@@ -241,8 +241,9 @@ final class NeptunProvider: SchoolProvider {
             .init(name: "request.termId", value: term.value), .init(name: "sortAndPage.firstRow", value: "0"),
             .init(name: "sortAndPage.lastRow", value: "1000"),
         ])
-        // Neptun gives no date for a result: the day it first shows up here
-        let seen = Dictionary(((old?.courses ?? []) + (old?.grades ?? [])).map { ($0.id, $0.date) }) { a, _ in a }
+        // Neptun gives no date for a result: the day it first shows up here (a course without one yet doesn't count)
+        let seen = Dictionary(((old?.courses ?? []) + (old?.grades ?? [])).filter { $0.number != nil || $0.text != nil }
+            .map { ($0.id, $0.date) }) { a, _ in a }
         let now = Date()
         let previous = Dictionary((old?.courses ?? []).map { ($0.id, $0) }) { a, _ in a }
         /// "No result yet" is an answer; a failed download isn't, and keeps the last result.

@@ -337,6 +337,26 @@ extension Global {
             return NeptunProvider(session: NeptunSession(institution: uni, accessToken: neptunJWT("a", expires: Date().addingTimeInterval(600)), cookies: [:]))
         }
 
+        @Test("a result's date is when it first showed up, not when the subject was taken; later syncs keep it")
+        func firstSeen() async throws {
+            var fake = FakeNeptun()
+            fake.results = [:]
+            let p = provider(fake)
+            let term = NeptunTerm(value: "t2", text: "2026/27/1")
+            var october = try await p.courses(term: term, old: nil)
+            for i in october.indices { october[i].date = Date().addingTimeInterval(-60 * 86400); october[i].recorded = october[i].date }
+            var old = Snapshot()
+            old.courses = october
+            fake.results = ["s1": #"{"resultValue":5,"resultName":"Jeles","passed":true}"#]
+            Stub.start(fake.reply)
+            let december = try await p.courses(term: term, old: old)
+            let first = try #require(december.first { $0.subject.id == "s1" })
+            #expect(first.date > Date().addingTimeInterval(-60), "the first December grade is new now")
+            old.courses = december
+            let later = try await p.courses(term: term, old: old)
+            #expect(later.first { $0.subject.id == "s1" }?.date == first.date)
+        }
+
         @Test("a subject whose details fail keeps its earlier result (no new grade when it comes back); the rest are filled in")
         func detailFails() async throws {
             var fake = FakeNeptun()
