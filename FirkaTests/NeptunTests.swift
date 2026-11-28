@@ -337,6 +337,14 @@ extension Global {
             return NeptunProvider(session: NeptunSession(institution: uni, accessToken: neptunJWT("a", expires: Date().addingTimeInterval(600)), cookies: [:]))
         }
 
+        @Test("terms listed oldest first still make the newest one current, and the list newest first")
+        func ascendingTerms() async throws {
+            var fake = FakeNeptun()
+            fake.terms = #"[{"value":"0","text":"0. félév"},{"value":"t1","text":"2025/26/2"},{"value":"t2","text":"2026/27/1"}]"#
+            let s = try await provider(fake).fetch(old: nil)
+            #expect(s.semesters.map(\.id) == ["t2", "t1"] && s.semesters.first?.current == true)
+        }
+
         @Test("a result's date is when it first showed up, not when the subject was taken; later syncs keep it")
         func firstSeen() async throws {
             var fake = FakeNeptun()
@@ -477,6 +485,18 @@ extension Global {
             fake.fail = ["TakenSubjects/Terms"]
             await #expect(throws: (any Error).self) { try await self.provider(fake).fetch(old: old) }
         }
+    }
+}
+
+@Suite("Neptun: the mailbox's first page")
+struct NeptunMessagePage {
+    func messages(_ n: Int, _ source: String) -> [Message] { (0..<n).map { Message(id: "\(source)\($0)", title: "x", date: .now, html: "") } }
+
+    @Test("a full first page (50) of Neptun messages says older ones aren't shown; fewer, or KRÉTA's, don't")
+    func onlyNewest() {
+        #expect(NeptunProvider.onlyNewest(messages(50, "m")))
+        #expect(!NeptunProvider.onlyNewest(messages(49, "m")))
+        #expect(!NeptunProvider.onlyNewest(messages(60, "p")))
     }
 }
 

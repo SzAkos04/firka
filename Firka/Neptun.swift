@@ -190,13 +190,18 @@ struct NeptunTerm: Decodable, Hashable {
 /// Neptun as a school system for the store.
 final class NeptunProvider: SchoolProvider {
     let client: NeptunClient
+    /// The mailbox's first page only (paging UNVERIFIED): the list says so when it's full.
+    static let messagePage = 50
+    static func onlyNewest(_ messages: [Message]) -> Bool { messages.filter { $0.source == "m" }.count >= messagePage }
+
     init(session: NeptunSession) { client = NeptunClient(session: session, store: .keychain) }
 
     /// The terms must load; the current term's courses and results, the calendar and the messages each keep
     /// what they had when they fail.
     func fetch(old: Snapshot?) async throws -> Snapshot {
         let terms: NeptunList<NeptunTerm> = try await client.get("TakenSubjects/Terms")
-        let real = terms.items.filter { $0.value != "0" && !$0.text.hasPrefix("0") }  // "0. félév": a placeholder [ref]
+        // "0. félév": a placeholder [ref]; newest first whatever order Neptun lists them in ("2026/27/1" sorts by text)
+        let real = terms.items.filter { $0.value != "0" && !$0.text.hasPrefix("0") }.sorted { $0.text > $1.text }
         let semesters = real.enumerated().map { Semester(id: $1.value, name: $1.text, current: $0 == 0) }
         let monday = Date().startOfWeek, next = monday.adding(days: 7)
         // each week on its own: one failing keeps the other's new lessons
@@ -204,7 +209,7 @@ final class NeptunProvider: SchoolProvider {
         async let nextWeek = Snapshot.soft("Calendar", nil) { [self] in try await week(next) }
         async let messages = Snapshot.soft("Messages", nil) { [client] in
             let list: NeptunList<NeptunMessage> = try await client.get("Message/GetReceivedMessages",
-                query: [.init(name: "firstRow", value: "0"), .init(name: "lastRow", value: "50"), .init(name: "filterType", value: "0")])
+                query: [.init(name: "firstRow", value: "0"), .init(name: "lastRow", value: String(Self.messagePage)), .init(name: "filterType", value: "0")])
             return list.items.map(Message.init(neptun:))
         }
         var courses = old?.courses ?? []

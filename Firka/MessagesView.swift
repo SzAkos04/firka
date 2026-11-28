@@ -35,6 +35,10 @@ struct MessagesList: View {
                     }
                 }
             }
+            if NeptunProvider.onlyNewest(store.data.messages) {
+                Text("Csak a legutóbbi \(NeptunProvider.messagePage) Neptun-üzenet látszik.")
+                    .font(.footnote).foregroundStyle(.secondary).listRowBackground(Color.clear)
+            }
         }
         .overlay {
             if messages.isEmpty {
