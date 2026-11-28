@@ -439,8 +439,8 @@ extension Global {
 
         @Test("a login the Keychain couldn't keep says so instead of looking saved for good")
         func keychainWriteFails() async {
-            KeychainFault.failWrites = true
-            defer { KeychainFault.failWrites = false; NeptunSession.delete() }
+            TestFault.keychainWrites = true
+            defer { TestFault.keychainWrites = false; NeptunSession.delete() }
             Stub.start(FakeKreta().reply)
             let s = AppStore()
             await s.signedIn(testToken(access: "new", user: "masik"))
@@ -471,6 +471,21 @@ extension Global {
 
             try Data(#"{"studentName": 5}"#.utf8).write(to: Snapshot.file)
             #expect(Snapshot.load() == nil, "a broken file isn't read as an empty one")
+        }
+
+        @Test("a cache that couldn't be written: the last good one stays readable, the app says so, the background task reports failure")
+        func cacheWriteFails() async throws {
+            var old = Snapshot()
+            old.studentName = "Teszt Elek"
+            old.updated = Date().addingTimeInterval(-3600)
+            let s = store(cache: old)
+            TestFault.cacheWrites = true
+            defer { TestFault.cacheWrites = false }
+            #expect(await Background.run() == false)
+            await s.refresh()
+            #expect(s.data.grades.count == 2, "shown now")
+            #expect(s.error == AppStore.cacheNotSaved)
+            #expect(Snapshot.load()?.grades.isEmpty == true && Snapshot.load()?.studentName == "Teszt Elek", "the last good file")
         }
 
         @Test("an inbox that never loaded stays unknown when it fails, so its first good list is a baseline, not 50 alerts")

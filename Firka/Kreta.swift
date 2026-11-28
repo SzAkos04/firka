@@ -205,7 +205,7 @@ struct Token: Codable {
     /// which the app and its background task, reading at the same time, would take as logged out.
     /// false: the Keychain didn't take it (the login works until the app quits, not after).
     @discardableResult func save() -> Bool {
-        if KeychainFault.failWrites { return false }
+        if TestFault.keychainWrites { return false }
         let find: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrAccount as String: Token.account]
         let value: [String: Any] = [// background refresh runs while the phone is locked
                                     kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
@@ -514,11 +514,13 @@ actor KretaClient {
     }()
 }
 
-/// Tests only: makes Keychain writes fail, as a full or locked Keychain would.
-enum KeychainFault {
+/// Tests only: makes writes fail, as a full or locked Keychain or a full disk would.
+enum TestFault {
     #if DEBUG
-    nonisolated(unsafe) static var failWrites = false
+    nonisolated(unsafe) static var keychainWrites = false
+    nonisolated(unsafe) static var cacheWrites = false
     #else
-    static let failWrites = false
+    static let keychainWrites = false
+    static let cacheWrites = false
     #endif
 }

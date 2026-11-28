@@ -38,15 +38,19 @@ struct Snapshot: Codable {
         return try? d.decode(Snapshot.self, from: data)
     }
 
-    func save(widget: Bool = true) {
+    /// false: not written (the last good file stays, atomic writes leave no half file); the widget isn't updated then.
+    @discardableResult func save(widget: Bool = true) -> Bool {
         let e = JSONEncoder()
         e.dateEncodingStrategy = .iso8601
         do {
+            if TestFault.cacheWrites { throw CocoaError(.fileWriteOutOfSpace) }
             try e.encode(self).write(to: Snapshot.file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         } catch {
             log.error("saving the cache failed: \(String(describing: error), privacy: .public)")
+            return false
         }
         if widget { writeWidgetData() }
+        return true
     }
 
     static func delete() {
@@ -258,6 +262,7 @@ final class AppStore {
         if !kept { error = Self.notSaved }
     }
 
+    static let cacheNotSaved = "Az adatokat nem sikerült elmenteni (megtelt a tárhely?): offline a korábbiak látszanak."
     static let notSaved = "A bejelentkezést nem sikerült elmenteni: az app következő indításakor újra be kell lépni."
 
     /// After hiding/renaming lessons: the widget and the Live Activity read the saved data.
@@ -352,11 +357,11 @@ final class AppStore {
             log.info("refresh ok: \(new.grades.count, privacy: .public) grades, \(new.lessons.count, privacy: .public) lessons, \(new.absences.count, privacy: .public) absences")
             new.keepBodies(from: data)  // a message opened while it downloaded
             data = new
-            data.save()
+            let saved = data.save()
             seedSeenGrades()
             await LessonLive.sync(data.widgetLessons, canStart: true)
             weeks = [:]
-            error = nil
+            error = saved ? nil : Self.cacheNotSaved
         } catch KretaError.reauth {
             if self.provider === provider { needsReauth = true }
         } catch where isCancellation(error) {
@@ -568,10 +573,10 @@ enum Background {
                 guard AppStore.account == account else { return false }  // logged out, or another account, meanwhile
                 let disk = Snapshot.load()
                 if let u = disk?.updated, u >= started { return false }  // the app synced after this started: that's newer
-                Notifier.post(old: old, new: new)
                 var new = new
                 new.keepBodies(from: disk)  // the app may have saved a message text meanwhile
-                new.save()
+                guard new.save() else { return false }  // not kept: the next run compares with the old file and announces again
+                Notifier.post(old: old, new: new)
                 return true
             }
             guard saved else { return false }

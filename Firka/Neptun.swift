@@ -37,7 +37,7 @@ struct NeptunSession: Codable, Equatable {
     /// In place, like Token.save: no moment without a session for another reader.
     /// false: the Keychain didn't take it.
     @discardableResult func save() -> Bool {
-        if KeychainFault.failWrites { return false }
+        if TestFault.keychainWrites { return false }
         let find: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrAccount as String: Self.account]
         let value: [String: Any] = [kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
                                     kSecValueData as String: try! JSONEncoder().encode(self)]
