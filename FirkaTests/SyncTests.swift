@@ -394,6 +394,49 @@ extension Global {
             #expect(await s.courses(semester: earlier).compactMap(\.number) == [2])
         }
 
+        @Test("another account doesn't get the previous one's renames, hidden lessons or push server; the device's own settings stay")
+        func accountContentVsDeviceSettings() async {
+            let saved = (HiddenLessons.shared.rules, Renames.shared.subjects, Renames.shared.teachers,
+                         UserDefaults.standard.object(forKey: Pref.serverPush), UserDefaults.standard.object(forKey: Pref.rounding(2)))
+            defer {
+                (HiddenLessons.shared.rules, Renames.shared.subjects, Renames.shared.teachers) = (saved.0, saved.1, saved.2)
+                UserDefaults.standard.set(saved.3, forKey: Pref.serverPush)
+                UserDefaults.standard.set(saved.4, forKey: Pref.rounding(2))
+            }
+            let s = store()
+            await s.refresh()
+            func setUp() {
+                HiddenLessons.shared.rules = [HideRule(.subject, for: lesson("x", day: Date(), from: 600))]
+                Renames.shared.subjects = ["matematika": "Matek"]
+                Renames.shared.teachers = ["Kovács Anna": "Anna néni"]
+                UserDefaults.standard.set(true, forKey: Pref.serverPush)
+            }
+            setUp()
+            s.surpriseGrades = false
+            UserDefaults.standard.set(0.6, forKey: Pref.rounding(2))
+            await s.signedIn(testToken(access: "again", user: "diak"))
+            #expect(HiddenLessons.shared.rules.count == 1 && Renames.shared.subjects.count == 1, "the same account keeps them")
+            #expect(UserDefaults.standard.bool(forKey: Pref.serverPush))
+
+            await s.signedIn(testToken(access: "other", user: "masik"))
+            #expect(HiddenLessons.shared.rules.isEmpty && Renames.shared.subjects.isEmpty && Renames.shared.teachers.isEmpty)
+            #expect(!UserDefaults.standard.bool(forKey: Pref.serverPush), "the server polls the previous account")
+            #expect(!s.surpriseGrades && UserDefaults.standard.double(forKey: Pref.rounding(2)) == 0.6, "the device's own settings")
+
+            setUp()
+            s.logout()
+            #expect(HiddenLessons.shared.rules.isEmpty && Renames.shared.subjects.isEmpty && !UserDefaults.standard.bool(forKey: Pref.serverPush))
+        }
+
+        @Test("raw answers an earlier debug build saved (Documents/probe) are removed at launch")
+        func probeLeftovers() throws {
+            let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("probe")
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try Data("{}".utf8).write(to: dir.appendingPathComponent("postalada.json"))
+            _ = AppStore()
+            #expect(!FileManager.default.fileExists(atPath: dir.path))
+        }
+
         @Test("an inbox that never loaded stays unknown when it fails, so its first good list is a baseline, not 50 alerts")
         func inboxNeverLoaded() async throws {
             var old = Snapshot()

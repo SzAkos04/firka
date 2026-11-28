@@ -112,7 +112,7 @@ Amire szüksége van: a Mac legyen ébren és bejelentkezve, az iPhone ugyanazon
   ```bash
   SIMCTL_CHILD_FIRKA_HIDE_NEWEST=3 xcrun simctl launch booted <APP_ID>
   ```
-  `FIRKA_ACTIVITY_DEMO=1` (vagy `=break`): a Live Activity egy kitalált nappal, épp óra (vagy szünet) közben. `FIRKA_FORCE_REFRESH`: lejártnak veszi a tokent, így a következő szinkronnak meg kell újítania. `FIRKA_HIDE_NEWEST=N`: a legújabb N jegyet újra meglepetésnek rejti. `FIRKA_DEMO=1`: tiszta lappal indul demó módban (a UI-tesztek ezt használják). `FIRKA_PROBE=1`: a nyers KRÉTA-válaszokat az app Documents/probe mappájába menti (a valódi adatok tanulmányozásához). Release buildben egyik sem létezik.
+  `FIRKA_ACTIVITY_DEMO=1` (vagy `=break`): a Live Activity egy kitalált nappal, épp óra (vagy szünet) közben. `FIRKA_FORCE_REFRESH`: lejártnak veszi a tokent, így a következő szinkronnak meg kell újítania. `FIRKA_HIDE_NEWEST=N`: a legújabb N jegyet újra meglepetésnek rejti. `FIRKA_DEMO=1`: tiszta lappal indul demó módban (a UI-tesztek ezt használják). Release buildben egyik sem létezik.
 - A `Firka/`, `FirkaWidget/`, `Shared/`, `FirkaTests/` és `FirkaUITests/` mappák fájljait az Xcode magától felveszi. A `Shared/` az appba és a widgetbe is belefordul.
 - Az összes beállítás kulcsa a `Firka/Prefs.swift`-ben van.
 

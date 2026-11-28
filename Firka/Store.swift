@@ -188,8 +188,10 @@ final class AppStore {
         provider = saved
         loggedIn = saved != nil || UserDefaults.standard.bool(forKey: Pref.demo)
         seedSeenGrades()
+        // raw KRÉTA answers an earlier debug build saved (FIRKA_PROBE, removed): personal data, not kept
+        try? FileManager.default.removeItem(at: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("probe"))
         #if DEBUG
-        if env["FIRKA_PROBE"] != nil, let p = provider as? KretaProvider { Task { await DebugProbe.run(p.client) } }
         if let demo = env["FIRKA_DEMO"], demo != "loggedOut" { startDemo(university: demo == "neptun") }
         if env["FIRKA_DEMO"] == "noClassAverages" { data.classAverages = nil; data.save() }
         if env["FIRKA_DEMO"] == "reportCard" {
@@ -298,6 +300,13 @@ final class AppStore {
         weeks = [:]
         otherTerms = [:]
         Self.newAccount()
+        // the account's own content goes with it; the device's settings (rounding, notification kinds,
+        // surprise grades, Live Activity, timetable view) stay
+        HiddenLessons.shared.rules = []
+        Renames.shared.subjects = [:]
+        Renames.shared.teachers = [:]
+        UserDefaults.standard.set(false, forKey: Pref.serverPush)  // the server polls the previous account
+        UNUserNotificationCenter.current().removeAllDeliveredNotifications()  // the previous account's grades and messages
         seenGrades = nil
         revealed = []
         revealNotes = [:]
