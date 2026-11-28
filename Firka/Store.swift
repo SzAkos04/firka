@@ -238,9 +238,9 @@ final class AppStore {
 
     /// After logging in on a university's Neptun page (NeptunLoginSheet): keep the session and sync.
     func signedIn(neptun session: NeptunSession) async {
-        if Token.load() != nil || NeptunSession.load()?.institution != session.institution {
-            clearAccountData()  // another account (or none before): don't mix data or "seen" grades
-        }
+        // ponytail: Neptun gives no verified user id, so every login starts clean (two students of one university
+        // share the institution); keep the offline data on a re-login once the session proves the same student
+        clearAccountData()
         Token.delete()  // one account at a time
         session.save()
         UserDefaults.standard.set(false, forKey: Pref.demo)
@@ -281,12 +281,18 @@ final class AppStore {
         Task { await LessonLive.endAll() }
     }
 
+    /// Which account the saved data belongs to: work started for one (the background refresh) writes only while it's the same.
+    nonisolated static var account: String? { UserDefaults.standard.string(forKey: Pref.account) }
+    private static func newAccount() { UserDefaults.standard.set(UUID().uuidString, forKey: Pref.account) }
+
     private func clearAccountData() {
         Snapshot.delete()
         try? FileManager.default.removeItem(at: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("attachments"))
         data = Snapshot()
         weeks = [:]
+        otherTerms = [:]
+        Self.newAccount()
         seenGrades = nil
         revealed = []
         revealNotes = [:]
@@ -505,12 +511,23 @@ enum Background {
     /// One background refresh (internal for the tests): download, alert, save for the app and the widget.
     static func run() async -> Bool {
         UserDefaults.standard.set(Date(), forKey: Pref.lastBackgroundRun)  // shown in Settings: does iOS run us at all?
+        // whole seconds: the cache keeps `updated` without fractions
+        let account = AppStore.account, started = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down))
         guard let provider = AppStore.savedProvider(), let old = Snapshot.load() else { return false }
         do {
-            var new = try await provider.fetch(old: old)
-            Notifier.post(old: old, new: new)
-            new.keepBodies(from: Snapshot.load())  // the app may have saved a message text meanwhile
-            new.save()
+            let new = try await provider.fetch(old: old)
+            // checked and saved in one go on the main actor, where logout and login change the account
+            let saved = await MainActor.run { () -> Bool in
+                guard AppStore.account == account else { return false }  // logged out, or another account, meanwhile
+                let disk = Snapshot.load()
+                if let u = disk?.updated, u >= started { return false }  // the app synced after this started: that's newer
+                Notifier.post(old: old, new: new)
+                var new = new
+                new.keepBodies(from: disk)  // the app may have saved a message text meanwhile
+                new.save()
+                return true
+            }
+            guard saved else { return false }
             await LessonLive.sync(new.widgetLessons, canStart: false)
             return true
         } catch {

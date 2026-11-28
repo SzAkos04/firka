@@ -58,7 +58,7 @@ extension Global {
     /// Syncing, logging in and out, and the app state around it, against the fake KRÉTA.
     @MainActor @Suite("Sync and app state", .serialized)
     final class Sync {
-        private let keys = [Pref.demo, Pref.seenGrades, Pref.surpriseGrades, Pref.liveActivity, Pref.lastBackgroundRun]
+        private let keys = [Pref.demo, Pref.seenGrades, Pref.surpriseGrades, Pref.liveActivity, Pref.lastBackgroundRun, Pref.account]
         nonisolated(unsafe) private let savedPrefs: [String: Any]  // read back in deinit
         private let savedToken = Token.load()
         private let savedCache = try? Data(contentsOf: Snapshot.file)
@@ -163,6 +163,116 @@ extension Global {
 
             Token.delete()
             #expect(await Background.run() == false, "logged out: nothing to do")
+        }
+
+        // MARK: Account switch: nothing of the previous account's survives or comes back
+
+        private static let uni = Institution(name: "Teszt", web: URL(string: "https://uni.neptun.test/hallgatoi/")!,
+                                             api: URL(string: "https://uni.neptun.test/hallgatoi/api/")!)
+        private func neptun(_ who: String) -> NeptunSession {
+            NeptunSession(institution: Self.uni, accessToken: neptunJWT(who, expires: Date().addingTimeInterval(600)), cookies: ["rt": who])
+        }
+        private func student(grade: Int) -> FakeNeptun {
+            var f = FakeNeptun()
+            f.results = ["s1": #"{"resultValue":\#(grade),"resultName":"x","passed":true}"#]
+            return f
+        }
+        private let earlier = Semester(id: "t1", name: "2025/26/2", current: false)
+
+        @Test("two students of one university, B logging in over A: B starts clean, A's earlier term isn't B's")
+        func sameUniversityDirectLogin() async {
+            defer { NeptunSession.delete() }
+            Stub.start(student(grade: 5).reply)
+            let s = AppStore()
+            await s.signedIn(neptun: neptun("a"))
+            #expect(s.data.grades.compactMap(\.number) == [5])
+            #expect(await s.courses(semester: earlier).compactMap(\.number) == [5])
+            Stub.start { _ in .init(status: 500, body: "") }  // B's first sync fails: what's left is what was kept
+            await s.signedIn(neptun: neptun("b"))
+            #expect(s.data.grades.isEmpty && s.data.courses.isEmpty, "no Neptun user id to prove it's A again: a new login starts clean")
+            Stub.start(student(grade: 2).reply)
+            #expect(await s.courses(semester: earlier).compactMap(\.number) == [2])
+        }
+
+        @Test("two students of one university, B after A's logout: A's earlier term isn't B's")
+        func sameUniversityAfterLogout() async {
+            defer { NeptunSession.delete() }
+            Stub.start(student(grade: 5).reply)
+            let s = AppStore()
+            await s.signedIn(neptun: neptun("a"))
+            #expect(await s.courses(semester: earlier).compactMap(\.number) == [5])
+            s.logout()
+            Stub.start(student(grade: 2).reply)
+            await s.signedIn(neptun: neptun("b"))
+            #expect(s.data.grades.compactMap(\.number) == [2])
+            #expect(await s.courses(semester: earlier).compactMap(\.number) == [2])
+        }
+
+        /// The background task's requests (KRÉTA token acc1) held until `gate` opens; the rest answered by `others`.
+        private func holdBackground(_ gate: Gate, _ background: FakeKreta = FakeKreta(), others: FakeKreta = FakeKreta(),
+                                    held: @escaping (URLRequest) -> Bool) {
+            Stub.start { r in
+                guard held(r) else { return others.reply(r) }
+                var reply = background.reply(r)
+                reply.until = { gate.isOpen }
+                return reply
+            }
+        }
+
+        @Test("a background refresh ending after logout writes nothing back: no cache, no widget file")
+        func backgroundAfterLogout() async throws {
+            var old = Snapshot()
+            old.studentName = "Teszt Elek"
+            old.updated = Date().addingTimeInterval(-3600)
+            let s = store(cache: old)
+            let gate = Gate()
+            holdBackground(gate) { _ in true }
+            let run = Task.detached { await Background.run() }
+            try await Stub.waitForRequest()
+            s.logout()
+            gate.release()
+            #expect(await run.value == false)
+            #expect(Snapshot.load() == nil)
+            #expect(!FileManager.default.fileExists(atPath: Shared.widgetFile.path))
+        }
+
+        @Test("A's background refresh ending after B's login doesn't overwrite B's data")
+        func backgroundAfterOtherLogin() async throws {
+            var old = Snapshot()
+            old.studentName = "Teszt Elek"
+            old.updated = Date().addingTimeInterval(-3600)
+            let s = store(cache: old)
+            let gate = Gate()
+            var b = FakeKreta()
+            b.grades = [gradeJSON("b1", 2, 100)]
+            holdBackground(gate, others: b) { $0.value(forHTTPHeaderField: "authorization") == "Bearer acc1" }
+            let run = Task.detached { await Background.run() }
+            try await Stub.waitForRequest()
+            await s.signedIn(testToken(access: "accB", user: "masik"))
+            #expect(Snapshot.load()?.grades.map(\.id) == ["b1"])
+            gate.release()
+            #expect(await run.value == false)
+            #expect(Snapshot.load()?.grades.map(\.id) == ["b1"], "still B's")
+        }
+
+        @Test("the same account: a background refresh started earlier and ending later doesn't overwrite the newer sync")
+        func backgroundOlderThanSaved() async throws {
+            var old = Snapshot()
+            old.studentName = "Teszt Elek"
+            old.updated = Date().addingTimeInterval(-3600)
+            let s = store(cache: old)
+            let gate = Gate(), foreground = Gate()
+            var newer = FakeKreta()
+            newer.grades.append(gradeJSON("g3", 4, 100))
+            holdBackground(gate, others: newer) { _ in !foreground.isOpen }
+            let run = Task.detached { await Background.run() }
+            try await Stub.waitForRequest()
+            foreground.release()  // from here on, requests are the app's own sync
+            await s.refresh()
+            #expect(Snapshot.load()?.grades.map(\.id) == ["g1", "g2", "g3"])
+            gate.release()
+            _ = await run.value
+            #expect(Snapshot.load()?.grades.map(\.id) == ["g1", "g2", "g3"], "the older download doesn't win")
         }
 
         @Test("an inbox that never loaded stays unknown when it fails, so its first good list is a baseline, not 50 alerts")

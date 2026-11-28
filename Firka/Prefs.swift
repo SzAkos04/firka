@@ -12,6 +12,8 @@ enum Pref {
     static let timetableMonth = "timetableMonth"
     static let lastBackgroundRun = "lastBackgroundRun"
     static let serverPush = "serverPush"
+    /// Changes whenever the app's data starts over (a new account's login, logout): see AppStore.account.
+    static let account = "account"
     static func rounding(_ n: Int) -> String { "rounding\(n)" }
 
     /// A Bool setting that defaults to on.

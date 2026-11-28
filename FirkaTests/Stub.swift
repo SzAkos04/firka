@@ -121,3 +121,18 @@ func inboxJSON(_ id: Int, kind: String = "BEERKEZETT", deleted: Bool = false, su
                read: Bool = true) -> String {
     #"{"azonosito":\#(id),"isElolvasva":\#(read),"isToroltElem":\#(deleted),"tipus":{"kod":"\#(kind)"},"uzenet":{"azonosito":\#(id),"kuldesDatum":"2026-11-18T09:50:50","feladoNev":"Varga Szabolcs","targy":"\#(subject)","szoveg":"\#(text)"}}"#
 }
+
+/// A reply held back (Stub.Reply.until) until the test lets it go: a race made to happen, not hoped for.
+final class Gate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var open = false
+    func release() { lock.withLock { open = true } }
+    var isOpen: Bool { lock.withLock { open } }
+}
+
+extension Stub {
+    /// Until a request has reached the stub (at most 3 s).
+    static func waitForRequest(where match: (URLRequest) -> Bool = { _ in true }) async throws {
+        for _ in 0..<300 where !requests.contains(where: match) { try await Task.sleep(for: .milliseconds(10)) }
+    }
+}
