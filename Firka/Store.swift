@@ -163,9 +163,20 @@ final class AppStore {
         return data.grades.filter { !hidden.contains($0.id) }
     }
 
+    /// University summaries: a hidden grade counts as no result yet, so the averages don't give it away.
+    func forSummary(_ courses: [Grade]) -> [Grade] {
+        courses.map { c in
+            guard isHidden(c) else { return c }
+            var c = c
+            (c.number, c.text, c.passed) = (nil, nil, nil)
+            return c
+        }
+    }
+
+    /// Only the grades to flip (this sync's, not seen yet): anything else, like another term's, can't be flipped, so isn't hidden.
     func isHidden(_ g: Grade) -> Bool {
         guard surpriseGrades, let seen = seenGrades else { return false }
-        return !seen.contains(g.id)
+        return !seen.contains(g.id) && data.grades.contains { $0.id == g.id }
     }
 
     /// Revealed this session; they stay in the "új jegyek" section with their note until the next launch.

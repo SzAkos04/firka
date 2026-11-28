@@ -12,7 +12,7 @@ struct UniversityGradesView: View {
         let current = data.semesters.first { $0.current } ?? data.semesters.first
         let picked = semester.flatMap { id in data.semesters.first { $0.id == id } } ?? current
         let courses = picked == current ? data.courses : (other ?? [])
-        let avg = CreditAverages(courses)
+        let avg = CreditAverages(store.forSummary(courses))
 
         NavigationStack {
             List {

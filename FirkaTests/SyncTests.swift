@@ -505,6 +505,27 @@ extension Global {
             #expect(await s.lessons(week: w1).map(\.id) == ["net1"], "tried again")
         }
 
+        @Test("university: a hidden new grade isn't given away by the averages; an earlier term's grades aren't hidden for good")
+        func hiddenInSummary() {
+            Token.delete()
+            let s = AppStore()
+            func course(_ id: String, _ n: Int) -> Grade {
+                Grade(id: id, date: .now, recorded: .now, subject: Subject(id: id, raw: id), kind: .other, value: .grade, number: n, credit: 5)
+            }
+            s.data.university = true
+            s.data.courses = [course("t2/a", 5)]
+            s.data.grades = s.data.courses
+            s.data.updated = Date()
+            s.surpriseGrades = true  // only grades from now on are surprises
+            s.data.courses.append(course("t2/b", 2))
+            s.data.grades = s.data.courses
+            #expect(s.hiddenGrades.map(\.id) == ["t2/b"])
+            #expect(CreditAverages(s.forSummary(s.data.courses)).average == 5, "the hidden 2 would show as 3.5")
+            #expect(!s.isHidden(course("t1/old", 4)), "another term's grade: not in the ones to flip, so never hidden")
+            s.reveal(s.hiddenGrades[0])
+            #expect(CreditAverages(s.forSummary(s.data.courses)).average == 3.5)
+        }
+
         @Test("an inbox that never loaded stays unknown when it fails, so its first good list is a baseline, not 50 alerts")
         func inboxNeverLoaded() async throws {
             var old = Snapshot()
