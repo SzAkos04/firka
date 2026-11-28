@@ -111,7 +111,16 @@ struct ExamsView: View {
                 if !upcoming.isEmpty { Section("Közelgő") { ForEach(upcoming) { ExamRow(exam: $0) } } }
                 if !past.isEmpty { Section("Korábbi") { ForEach(past) { ExamRow(exam: $0) } } }
             }
-            .overlay { if store.data.exams.isEmpty { ContentUnavailableView("Nincs vizsgád", systemImage: "checkmark.seal") } }
+            .overlay {
+                if store.data.exams.isEmpty {
+                    if store.isDemo {
+                        ContentUnavailableView(NeptunProvider.examsEmptyText(demo: true), systemImage: "checkmark.seal")
+                    } else {
+                        ContentUnavailableView(NeptunProvider.examsEmptyText(demo: false), systemImage: "hourglass",
+                                               description: Text("A vizsgáidat egyelőre a Neptun saját felületén látod."))
+                    }
+                }
+            }
             .navigationTitle("Vizsgák")
             .refreshable { await store.refresh() }
         }
@@ -122,18 +131,17 @@ private struct ExamRow: View {
     let exam: Exam
 
     var body: some View {
-        Button {} label: {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(exam.subject.name)
-                    Text([exam.start.hu("MMMMd EEEE HH:mm"), exam.room, exam.kind].compactMap { $0 }.joined(separator: " · "))
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
-                if let r = exam.result { GradeBadge(text: "\(r)", grade: r) }
+        // not a button: there is nothing to open yet
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(exam.subject.name)
+                Text([exam.start.hu("MMMMd EEEE HH:mm"), exam.room, exam.kind].compactMap { $0 }.joined(separator: " · "))
+                    .font(.caption).foregroundStyle(.secondary)
             }
+            Spacer()
+            if let r = exam.result { GradeBadge(text: "\(r)", grade: r) }
         }
-        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
         .accessibilityIdentifier("examRow")
     }
 }

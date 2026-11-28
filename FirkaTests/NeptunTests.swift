@@ -525,6 +525,22 @@ struct TermStateTests {
     }
 }
 
+@Suite("Neptun: what isn't downloaded yet says so")
+struct NeptunNotYet {
+    @Test("no exams from a real Neptun isn't \"Nincs vizsgád\"; the demo's empty list is")
+    func exams() {
+        #expect(NeptunProvider.examsEmptyText(demo: false) != "Nincs vizsgád")
+        #expect(NeptunProvider.examsEmptyText(demo: true) == "Nincs vizsgád")
+    }
+
+    @Test("a Neptun message without its text points to Neptun instead of showing nothing")
+    func messageText() {
+        let m = Message(id: "m1", title: "Vizsga", date: .now, html: "")
+        #expect(m.shownHTML.contains("Neptun"))
+        #expect(Message(id: "p1", title: "x", date: .now, html: "szia").shownHTML == "szia")
+    }
+}
+
 @Suite("Neptun: the mailbox's first page")
 struct NeptunMessagePage {
     func messages(_ n: Int, _ source: String) -> [Message] { (0..<n).map { Message(id: "\(source)\($0)", title: "x", date: .now, html: "") } }

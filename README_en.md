@@ -27,7 +27,7 @@ Demo data (debug builds: Demó mód on the login screen, or `FIRKA_DEMO=1`), iPh
 
 ### University (Neptun)
 
-On this branch only, not yet tested on real data (see `NEPTUN_PLAN.md`). Demo data: `FIRKA_DEMO=neptun`.
+On this branch only, not yet tested on real data (see `NEPTUN_PLAN.md`). Demo data: `FIRKA_DEMO=neptun`. Exams and messages' full text don't come from Neptun yet (their answers' shape is unverified): the Vizsgák tab says so, and the picture below shows the demo's data.
 
 <p>
   <img src="docs/screenshots/neptun-login.png" width="200" alt="Login: KRÉTA (középiskola) or Egyetem (Neptun)">

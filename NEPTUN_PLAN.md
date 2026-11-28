@@ -29,8 +29,10 @@ Done, with tests (192 unit, 25 UI, contrast audits light and dark; the phone and
 Left for when a real login exists (see section 5), each a fixture first, then the code:
 
 - Response bodies: every Neptun type marked UNVERIFIED in `Neptun.swift` (calendar times and titles above all).
-- Exams are not downloaded yet (`ExamRegisteredExams`, `ExamResults` shapes unknown): the tab shows only the demo's.
-- A message's full text (`Messages/{id}/Posts`), the student's name (`Account/GetUserInfo`), attachments.
+- Exams are not downloaded yet (`ExamRegisteredExams`, `ExamResults` shapes unknown): the tab says so on a real login
+  ("A vizsgák még nem jönnek át a Neptunból") and shows exams only in the demo.
+- A message's full text (`Messages/{id}/Posts`; until then the message says it's readable in Neptun), the student's
+  name (`Account/GetUserInfo`), attachments.
 - How long the session can be renewed (background refresh; whether reauth needs the 2FA code every time).
 - Merging `neptun` into `ios` only after that, on the owner's word.
 

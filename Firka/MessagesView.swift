@@ -69,7 +69,7 @@ struct MessageDetail: View {
                         .font(.footnote).foregroundStyle(Color.pending)
                     Button("Újra") { Task { await load() } }.font(.footnote)
                 }
-                HTMLText(html: html ?? message.html)
+                HTMLText(html: html ?? message.shownHTML)
                 if !message.attachments.isEmpty {
                     AttachmentList(attachments: message.attachments).padding(.top, 8)
                 }

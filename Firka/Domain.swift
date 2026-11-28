@@ -131,3 +131,10 @@ struct Attachment: Codable, Hashable, Identifiable {
     var name: String
     var url: URL
 }
+
+extension Message {
+    /// A Neptun message's text isn't downloaded yet (unverified): say where it is instead of showing nothing.
+    var shownHTML: String {
+        html.isEmpty && source == "m" ? "<p>Az üzenet szövege egyelőre csak a Neptunban olvasható.</p>" : html
+    }
+}

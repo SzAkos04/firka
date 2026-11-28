@@ -27,7 +27,7 @@ Demó adatokkal (debug buildben: Demó mód a bejelentkező képernyőn, vagy `F
 
 ### Egyetem (Neptun)
 
-Csak ezen az ágon, valódi adaton még nem kipróbálva (lásd `NEPTUN_PLAN.md`). Demó adatok: `FIRKA_DEMO=neptun`.
+Csak ezen az ágon, valódi adaton még nem kipróbálva (lásd `NEPTUN_PLAN.md`). Demó adatok: `FIRKA_DEMO=neptun`. A vizsgák és az üzenetek teljes szövege még nem jön át a Neptunból (a válaszuk formája nincs ellenőrizve): a Vizsgák fül ezt meg is mondja, a lenti kép a demó adatait mutatja.
 
 <p>
   <img src="docs/screenshots/neptun-login.png" width="200" alt="Bejelentkezés: KRÉTA (középiskola) vagy Egyetem (Neptun)">

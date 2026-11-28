@@ -427,7 +427,7 @@ final class FirkaUITests: XCTestCase {
         XCTAssertTrue(shows(app.staticTexts["Analízis 1"]))
         XCTAssertFalse(app.tabBars.buttons["Hiányzások"].exists)
         tab("Vizsgák")
-        XCTAssertTrue(shows(app.buttons.matching(identifier: "examRow").firstMatch))
+        XCTAssertTrue(shows(app.descendants(matching: .any).matching(identifier: "examRow").firstMatch))
         tab("Egyebek")
         XCTAssertTrue(shows(app.buttons["Üzenetek, feljegyzések"]))
         XCTAssertFalse(app.buttons["Házi feladatok"].exists, "universities have none in Neptun")
