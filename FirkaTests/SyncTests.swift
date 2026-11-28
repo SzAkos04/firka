@@ -451,6 +451,28 @@ extension Global {
             #expect(NeptunSession.load() == nil && s.error == AppStore.notSaved)
         }
 
+        @Test("a cache from the first v2 builds (no university fields yet) still opens offline; a broken file doesn't")
+        func oldV2Cache() throws {
+            var s = Snapshot()
+            s.studentName = "Teszt Elek"
+            s.grades = try grades(gradeJSON("g1", 5, 100))
+            s.messageList = [Message(id: "p1", title: "Régi üzenet", date: .now, html: "szia")]
+            s.updated = Date()
+            s.save(widget: false)
+            var json = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: Snapshot.file)) as? [String: Any])
+            for key in ["university", "courses", "semesters", "exams"] { json[key] = nil }  // f87d6f8 wrote none of these
+            try JSONSerialization.data(withJSONObject: json).write(to: Snapshot.file)
+            let old = try #require(Snapshot.load(), "the first v2 shape")
+            #expect(old.grades.map(\.id) == ["g1"] && old.messageList.map(\.id) == ["p1"] && !old.university && old.courses.isEmpty)
+
+            s.university = true
+            s.save(widget: false)
+            #expect(Snapshot.load()?.university == true, "today's file round-trips")
+
+            try Data(#"{"studentName": 5}"#.utf8).write(to: Snapshot.file)
+            #expect(Snapshot.load() == nil, "a broken file isn't read as an empty one")
+        }
+
         @Test("an inbox that never loaded stays unknown when it fails, so its first good list is a baseline, not 50 alerts")
         func inboxNeverLoaded() async throws {
             var old = Snapshot()

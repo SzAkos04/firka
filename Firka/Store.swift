@@ -72,6 +72,29 @@ struct Snapshot: Codable {
     }
 }
 
+extension Snapshot {
+    /// Only the fields the first v2 builds (f87d6f8) didn't write may be missing; any other missing key is a broken file.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        studentName = try c.decode(String.self, forKey: .studentName)
+        schoolName = try c.decodeIfPresent(String.self, forKey: .schoolName)
+        grades = try c.decode([Grade].self, forKey: .grades)
+        lessons = try c.decode([Lesson].self, forKey: .lessons)
+        absences = try c.decode([Absence].self, forKey: .absences)
+        homework = try c.decode([Homework].self, forKey: .homework)
+        tests = try c.decode([AnnouncedTest].self, forKey: .tests)
+        messageList = try c.decode([Message].self, forKey: .messageList)
+        university = try c.decodeIfPresent(Bool.self, forKey: .university) ?? false
+        courses = try c.decodeIfPresent([Grade].self, forKey: .courses) ?? []
+        semesters = try c.decodeIfPresent([Semester].self, forKey: .semesters) ?? []
+        exams = try c.decodeIfPresent([Exam].self, forKey: .exams) ?? []
+        messageSources = try c.decode(Set<String>.self, forKey: .messageSources)
+        classAverages = try c.decodeIfPresent([String: Double].self, forKey: .classAverages)
+        messageBodies = try c.decodeIfPresent([String: String].self, forKey: .messageBodies)
+        updated = try c.decodeIfPresent(Date.self, forKey: .updated)
+    }
+}
+
 @MainActor @Observable
 final class AppStore {
     var data = Snapshot.load() ?? Snapshot()
