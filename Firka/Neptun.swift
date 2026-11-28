@@ -74,7 +74,12 @@ actor NeptunClient {
         var comps = URLComponents(url: session.institution.api.appendingPathComponent(path), resolvingAgainstBaseURL: false)!
         if !query.isEmpty { comps.queryItems = query }
         let data = try await send(URLRequest(url: comps.url!, timeoutInterval: 30))
-        return try Kreta.apiDecoder.decode(NeptunWrapped<T>.self, from: data).data
+        do {
+            return try Kreta.apiDecoder.decode(NeptunWrapped<T>.self, from: data).data
+        } catch {
+            log.error("\(path, privacy: .public): unexpected answer (\(String(describing: type(of: error)), privacy: .public), \(data.count, privacy: .public) bytes)")
+            throw error
+        }
     }
 
     private func send(_ base: URLRequest) async throws -> Data {
@@ -289,11 +294,22 @@ struct NeptunList<T: Decodable>: Decodable, @unchecked Sendable {  // decoded on
         init?(intValue: Int) { return nil }
     }
 
+    /// An array; or an object whose array of these is the one whose rows decode (a metadata array beside it doesn't
+    /// count, whatever the key order). No array at all, or rows none of which decode (the shape changed), is an error:
+    /// the caller keeps its last good list instead of an empty one.
     init(from d: Decoder) throws {
-        if let list = try? d.singleValueContainer().decode([Lossy<T>].self) { items = list.compactMap(\.value); return }
-        let c = try d.container(keyedBy: AnyKey.self)
-        for k in c.allKeys { if let list = try? c.decode([Lossy<T>].self, forKey: k) { items = list.compactMap(\.value); return } }
-        items = []
+        let candidates: [[Lossy<T>]]
+        if let list = try? d.singleValueContainer().decode([Lossy<T>].self) {
+            candidates = [list]
+        } else {
+            let c = try d.container(keyedBy: AnyKey.self)
+            candidates = c.allKeys.sorted { $0.stringValue < $1.stringValue }.compactMap { try? c.decode([Lossy<T>].self, forKey: $0) }
+        }
+        guard !candidates.isEmpty else { throw KretaError.badAnswer }
+        let best = candidates.max { $0.compactMap(\.value).count < $1.compactMap(\.value).count }!
+        items = best.compactMap(\.value)
+        // rows, but none of them ours: not an empty list
+        if items.isEmpty, candidates.contains(where: { !$0.isEmpty }), !candidates.contains(where: \.isEmpty) { throw KretaError.badAnswer }
     }
 }
 

@@ -420,6 +420,33 @@ extension Global {
     }
 }
 
+@Suite("Neptun: list answers (shapes UNVERIFIED)")
+struct NeptunListTests {
+    func terms(_ json: String) throws -> [String] { try JSONDecoder().decode(NeptunList<NeptunTerm>.self, from: Data(json.utf8)).items.map(\.value) }
+    let t1 = #"{"value":"t1","text":"2026/27/1"}"#
+
+    @Test("a real empty list is empty; an object without a list, or with nothing but other things, is an error, not an empty list")
+    func emptyOrUnknown() throws {
+        #expect(try terms("[]").isEmpty)
+        #expect(try terms(#"{"items":[]}"#).isEmpty)
+        #expect(throws: (any Error).self) { try terms("{}") }
+        #expect(throws: (any Error).self) { try terms(#"{"total":3}"#) }
+    }
+
+    @Test("a metadata array beside the rows doesn't stand for them, whatever the key order")
+    func metadataBeside() throws {
+        for json in [#"{"meta":[{"page":1}],"items":[\#(t1)]}"#, #"{"items":[\#(t1)],"meta":[{"page":1}]}"#] {
+            #expect(try terms(json) == ["t1"])
+        }
+    }
+
+    @Test("one bad row is skipped; every row bad means the shape changed: an error, so the last good list stays")
+    func badRows() throws {
+        #expect(try terms(#"[\#(t1),{"value":5}]"#) == ["t1"])
+        #expect(throws: (any Error).self) { try terms(#"[{"value":5},{"other":true}]"#) }
+    }
+}
+
 @Suite("Neptun: taking over the session after logging in on Neptun's page")
 struct NeptunLoginTests {
     let uni = Institution(name: "Teszt", web: URL(string: "https://uni.neptun.test/hallgatoi/")!, api: URL(string: "https://uni.neptun.test/hallgatoi/api/")!)
