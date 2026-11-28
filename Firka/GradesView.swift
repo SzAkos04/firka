@@ -155,7 +155,7 @@ struct SubjectView: View {
                 ForEach(sorted) { g in NavigationLink(value: g) { GradeRow(grade: g) } }
             }
         }
-        .navigationTitle(subject.name)
+        .fullTitle(subject.name)
     }
 }
 

@@ -31,7 +31,12 @@ struct AbsencesView: View {
                     .listRowBackground(Color.clear)
                 }
 
-                if filter == .subjects {
+                if !all.isEmpty && byDay.isEmpty {
+                    ContentUnavailableView(filter.emptyText, systemImage: "checkmark.seal")
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                        .accessibilityIdentifier("absencesEmpty")
+                } else if filter == .subjects {
                     Section {
                         ForEach(AbsenceFilter.bySubject(all), id: \.subject.uid) { s in
                             LabeledContent(s.subject.name, value: s.lateMinutes > 0 ? "\(s.absences) óra · \(s.lateMinutes) perc késés" : "\(s.absences) óra")
@@ -90,7 +95,7 @@ struct AbsenceDetail: View {
             if a.igazolasAllapota == "Igazolt", let t = a.igazolasTipusa?.leiras { LabeledContent("Igazolás", value: t) }
             if let t = a.rogzitoTanarNeve { LabeledContent("Rögzítette", value: t.renamedTeacher) }
         }
-        .navigationTitle(a.tantargy.name)
+        .fullTitle(a.tantargy.name)
     }
 }
 

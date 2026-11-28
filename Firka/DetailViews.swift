@@ -32,7 +32,7 @@ struct LessonDetail: View {
                 Section("Házi feladat") { HTMLText(html: hw.szoveg ?? "") }
             }
         }
-        .navigationTitle(lesson.title)
+        .fullTitle(lesson.title)
     }
 }
 
@@ -58,7 +58,7 @@ struct GradeDetail: View {
                 LabeledContent("Rögzítve", value: grade.rogzitesDatuma.hu("yMMMMd"))
             }
         }
-        .navigationTitle(grade.tantargy.name)
+        .fullTitle(grade.tantargy.name)
     }
 }
 
@@ -75,7 +75,7 @@ struct HomeworkDetail: View {
             }
             Section("Feladat") { HTMLText(html: hw.szoveg ?? "") }
         }
-        .navigationTitle(hw.tantargy.name)
+        .fullTitle(hw.tantargy.name)
     }
 }
 
@@ -91,6 +91,6 @@ struct TestDetail: View {
             if let t = test.rogzitoTanarNeve { LabeledContent("Tanár", value: t.renamedTeacher) }
             LabeledContent("Bejelentve", value: test.bejelentesDatuma.hu("MMMMd"))
         }
-        .navigationTitle(test.tantargy.name)
+        .fullTitle(test.tantargy.name)
     }
 }

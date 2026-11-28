@@ -5,6 +5,8 @@ import SwiftUI
 struct LessonRow: View {
     let lesson: Ora
     var active = false
+    /// The test announced for it, shown as a line of its own.
+    var test: Szamonkeres?
 
     var body: some View {
         HStack(spacing: 12) {
@@ -19,9 +21,17 @@ struct LessonRow: View {
                     .foregroundStyle(lesson.isCancelled ? Color.cancelled : lesson.helyettesTanarNeve != nil ? Color.substituted : .primary)
                 Text([(lesson.helyettesTanarNeve ?? lesson.tanarNeve)?.renamedTeacher, lesson.teremNeve].compactMap { $0 }.joined(separator: " · "))
                     .font(.caption).foregroundStyle(.secondary)
+                if let t = test {
+                    let text = [t.modja?.leiras, t.temaja].compactMap { $0 }.joined(separator: " · ")
+                    // an inline image, not a Label: in a List row a Label's icon moves the row's separator
+                    let shown = text.isEmpty ? "Számonkérés" : text
+                    Text("\(Image(systemName: "exclamationmark.bubble.fill")) \(shown)")
+                        .accessibilityLabel(shown)
+                        .font(.caption.weight(.semibold)).foregroundStyle(Color.unjustified)  // the red that passes contrast
+                }
             }
             Spacer()
-            if lesson.bejelentettSzamonkeresUid != nil { Image(systemName: "exclamationmark.bubble.fill").foregroundStyle(.red) }
+            if test == nil, lesson.bejelentettSzamonkeresUid != nil { Image(systemName: "exclamationmark.bubble.fill").foregroundStyle(.red) }
             if lesson.haziFeladatUid != nil { Image(systemName: "house.fill").foregroundStyle(.blue) }
             VStack(alignment: .trailing) {
                 Text(lesson.kezdetIdopont.time)

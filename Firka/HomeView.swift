@@ -46,7 +46,7 @@ struct HomeView: View {
             if !dayLessons.isEmpty {
                 Section(day == now.startOfDay ? "Mai órák" : day.hu("EEEE, MMMM d.").capitalizedFirst) {
                     ForEach(dayLessons) { l in
-                        NavigationLink(value: l) { LessonRow(lesson: l, active: l.id == current?.id) }
+                        NavigationLink(value: l) { LessonRow(lesson: l, active: l.id == current?.id, test: l.announcedTest(in: store.data.tests)) }
                     }
                 }
             }

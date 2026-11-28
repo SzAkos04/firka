@@ -62,6 +62,27 @@ struct ScreenLogicTests {
         #expect(lesson("l", day: day.adding(days: 1), from: 600, number: 3).announcedTest(in: tests) == nil)
     }
 
+    @Test("day list: a test sits in its lesson's row; one whose lesson isn't shown that day goes under the lessons")
+    func dayTests() {
+        let day = budapest(2026, 11, 26)
+        let t = { (uid: String, n: Int?, subject: String, on: Date) in
+            Szamonkeres(uid: uid, datum: on, bejelentesDatuma: day, orarendiOraOraszama: n, tantargy: Tantargy(uid: "s-\(subject)", nev: subject))
+        }
+        let tests = [t("m", 3, "matematika", day), t("f", 2, "fizika", day), t("next", 3, "matematika", day.adding(days: 1))]
+        let shown = [lesson("a", day: day, from: 600, number: 3), lesson("b", day: day, from: 660, number: 4, subject: "angol")]
+        let s = HomeLogic.dayTests(tests, lessons: shown, day: day)
+        #expect(s.inLesson.mapValues(\.uid) == ["a": "m"])
+        #expect(s.rest.map(\.uid) == ["f"])
+    }
+
+    @Test("absences: an empty tab says so instead of showing nothing")
+    func absenceEmptyText() {
+        #expect(AbsenceFilter.all.emptyText == "Nincs hiányzásod")
+        #expect(AbsenceFilter.unexcused.emptyText == "Nincs igazolatlan hiányzásod")
+        #expect(AbsenceFilter.pending.emptyText == "Nincs igazolandó hiányzásod")
+        #expect(AbsenceFilter.subjects.emptyText == "Nincs hiányzásod")
+    }
+
     @Test("home: upcoming homework without the ones marked solved in KRÉTA")
     func openHomework() {
         let s = Tantargy(uid: "s", nev: "matematika")

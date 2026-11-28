@@ -146,6 +146,8 @@ final class FirkaUITests: XCTestCase {
         if Calendar.current.isDateInWeekend(Date()) { app.buttons["previousWeek"].tap() }
         app.buttons.matching(identifier: "day").element(boundBy: 3).tap()
         XCTAssertTrue(shows(app.staticTexts["Írásbeli témazáró · Az Árpád-kor"]), "the day's test, not only a dot on the strip")
+        let row = app.buttons.matching(identifier: "lessonRow").matching(NSPredicate(format: "label CONTAINS 'Az Árpád-kor'"))
+        XCTAssertEqual(row.count, 1, "in its lesson's row, not a row of its own above the lessons")
     }
 
     func testAbsenceFilterDetailAndSubjects() {
@@ -159,6 +161,8 @@ final class FirkaUITests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
         app.buttons["Tantárgyak"].tap()
         XCTAssertTrue(shows(app.staticTexts.matching(identifier: "absenceSubject").firstMatch))
+        app.buttons["Igazolatlan"].tap()
+        XCTAssertTrue(shows(app.staticTexts["Nincs igazolatlan hiányzásod"]), "an empty tab says so, not a blank page")
     }
 
     /// The largest text sizes: fixed widths grow with the text instead of squeezing it.

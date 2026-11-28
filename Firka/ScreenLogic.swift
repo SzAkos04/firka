@@ -18,6 +18,14 @@ extension Ora {
 }
 
 enum HomeLogic {
+    /// A day's tests: in the row of the shown lesson they belong to, the rest (no such lesson shown) listed apart.
+    static func dayTests(_ tests: [Szamonkeres], lessons: [Ora], day: Date) -> (inLesson: [String: Szamonkeres], rest: [Szamonkeres]) {
+        let today = tests.filter { $0.datum.startOfDay == day }
+        let inLesson = Dictionary(lessons.compactMap { l in l.announcedTest(in: today).map { (l.uid, $0) } }) { a, _ in a }
+        let used = Set(inLesson.values.map(\.uid))
+        return (inLesson, today.filter { !used.contains($0.uid) })
+    }
+
     /// Hungarian order: family name first, so the first given name is the 2nd word.
     static func greeting(name: String, hour: Int) -> String {
         let parts = name.split(separator: " ").map(String.init)
@@ -51,6 +59,14 @@ enum HomeLogic {
 /// The absences screen's filter.
 enum AbsenceFilter: String, CaseIterable {
     case all = "Mind", unexcused = "Igazolatlan", pending = "Igazolandó", subjects = "Tantárgyak"
+
+    var emptyText: String {
+        switch self {
+        case .unexcused: "Nincs igazolatlan hiányzásod"
+        case .pending: "Nincs igazolandó hiányzásod"
+        case .all, .subjects: "Nincs hiányzásod"
+        }
+    }
 
     func apply(_ all: [Mulasztas]) -> [Mulasztas] {
         switch self {

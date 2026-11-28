@@ -213,3 +213,16 @@ extension String {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
+
+extension View {
+    /// A title that can be long (a subject's name): wrapped on two lines instead of cut short as a large title.
+    func fullTitle(_ title: String) -> some View {
+        navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Text(title).font(.headline).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
+                }
+            }
+    }
+}

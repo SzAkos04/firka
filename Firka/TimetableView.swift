@@ -90,25 +90,28 @@ struct TimetableView: View {
         let events = items.filter(\.isEvent)
         let real = items.filter { !$0.isEvent }
         let hidden = real.filter(HiddenLessons.shared.isHidden)
-        let tests = store.data.tests.filter { $0.datum.startOfDay == day }
+        let shown = showHidden ? real : real.filter { !hidden.contains($0) }
+        let tests = HomeLogic.dayTests(store.data.tests, lessons: shown, day: day)
         return List {
             ForEach(events) { e in
                 Label(e.nev ?? e.tipus.leiras ?? "Esemény", systemImage: "flag.fill").foregroundStyle(.purple)
             }
-            ForEach(tests) { t in NavigationLink(value: t) { TestRow(test: t) } }
-            ForEach(showHidden ? real : real.filter { !hidden.contains($0) }) { l in
+            ForEach(shown) { l in
                 NavigationLink(value: l) {
-                    TimelineView(.everyMinute) { ctx in LessonRow(lesson: l, active: l.isOn(at: ctx.date)) }
+                    TimelineView(.everyMinute) { ctx in LessonRow(lesson: l, active: l.isOn(at: ctx.date), test: tests.inLesson[l.uid]) }
                 }
                     .accessibilityIdentifier("lessonRow")
                     .opacity(hidden.contains(l) ? 0.45 : 1)
                     .hideLessonActions(l)
             }
             HiddenFooter(count: hidden.count, showing: $showHidden)
+            if !tests.rest.isEmpty {
+                Section("Számonkérés") { ForEach(tests.rest) { t in NavigationLink(value: t) { TestRow(test: t) } } }
+            }
         }
         .overlay {
             if loading && items.isEmpty { ProgressView() }
-            else if real.isEmpty && events.isEmpty && tests.isEmpty { ContentUnavailableView("Nincs óra", systemImage: "sun.max") }
+            else if real.isEmpty && events.isEmpty && tests.rest.isEmpty { ContentUnavailableView("Nincs óra", systemImage: "sun.max") }
         }
         .onChange(of: day) { showHidden = false }
         .refreshable { await store.refresh(); await load() }
@@ -188,15 +191,17 @@ struct MonthTimetable: View {
                 ForEach(items.filter(\.isEvent)) { e in
                     Label(e.nev ?? e.tipus.leiras ?? "Esemény", systemImage: "flag.fill").foregroundStyle(.purple)
                 }
-                ForEach(tests[selected] ?? []) { t in NavigationLink(value: t) { TestRow(test: t) } }
                 let real = items.filter { !$0.isEvent }
                 let hidden = real.filter(HiddenLessons.shared.isHidden)
-                ForEach(showHidden ? real : real.filter { !hidden.contains($0) }) { l in
-                    NavigationLink(value: l) { LessonRow(lesson: l) }
+                let shown = showHidden ? real : real.filter { !hidden.contains($0) }
+                let dayTests = HomeLogic.dayTests(tests[selected] ?? [], lessons: shown, day: selected)
+                ForEach(shown) { l in
+                    NavigationLink(value: l) { LessonRow(lesson: l, test: dayTests.inLesson[l.uid]) }
                         .opacity(hidden.contains(l) ? 0.45 : 1)
                         .hideLessonActions(l)
                 }
                 HiddenFooter(count: hidden.count, showing: $showHidden)
+                ForEach(dayTests.rest) { t in NavigationLink(value: t) { TestRow(test: t) } }
                 if items.isEmpty && tests[selected] == nil {
                     Text(loading ? "Betöltés…" : "Nincs óra").foregroundStyle(.secondary)
                 }
