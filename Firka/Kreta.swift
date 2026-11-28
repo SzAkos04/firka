@@ -203,7 +203,9 @@ struct Token: Codable {
 
     /// Replaces the token in place (update, else add): deleting first would leave a moment without one,
     /// which the app and its background task, reading at the same time, would take as logged out.
-    func save() {
+    /// false: the Keychain didn't take it (the login works until the app quits, not after).
+    @discardableResult func save() -> Bool {
+        if KeychainFault.failWrites { return false }
         let find: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrAccount as String: Token.account]
         let value: [String: Any] = [// background refresh runs while the phone is locked
                                     kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
@@ -211,6 +213,7 @@ struct Token: Codable {
         var status = SecItemUpdate(find as CFDictionary, value as CFDictionary)
         if status == errSecItemNotFound { status = SecItemAdd(find.merging(value) { $1 } as CFDictionary, nil) }
         if status != errSecSuccess { log.error("keychain save failed: \(status, privacy: .public)") }
+        return status == errSecSuccess
     }
 
     static func delete() {
@@ -387,19 +390,22 @@ enum Kreta {
 /// KRÉTA's refresh tokens are single-use: two parallel renewals with the same one would log the user out.
 actor TokenRefresher {
     static let shared = TokenRefresher()
-    private var running: Task<Token, Error>?
+    /// By account (institute and user): two accounts' renewals are never shared.
+    private var running: [String: Task<Token, Error>] = [:]
 
     func fresh(_ token: Token, force: Bool) async throws -> Token {
-        if let running { return try await running.value }
+        let key = token.iss + "/" + token.username
+        if let running = running[key] { return try await running.value }
         // The keychain is the source of truth: another client (e.g. the background task) may have renewed it already.
-        let current = Token.load() ?? token
+        let current = Token.load().flatMap { $0.iss == token.iss && $0.username == token.username ? $0 : nil } ?? token
         if current.accessToken != token.accessToken, current.expiry > Date() { return current }
         if !force, current.expiry > Date() { return current }
         let task = Task { try await Kreta.refresh(current) }
-        running = task
-        defer { running = nil }
+        running[key] = task
+        defer { running[key] = nil }
         let new = try await task.value
-        guard Token.load() != nil else { throw KretaError.reauth }  // logged out meanwhile: don't resurrect the token
+        // logged out, or another login meanwhile: don't save over it (nor resurrect the token)
+        guard Token.load()?.refreshToken == current.refreshToken else { throw KretaError.reauth }
         new.save()
         return new
     }
@@ -502,4 +508,13 @@ actor KretaClient {
         f.dateFormat = "yyyy-MM-dd"
         return f
     }()
+}
+
+/// Tests only: makes Keychain writes fail, as a full or locked Keychain would.
+enum KeychainFault {
+    #if DEBUG
+    nonisolated(unsafe) static var failWrites = false
+    #else
+    static let failWrites = false
+    #endif
 }

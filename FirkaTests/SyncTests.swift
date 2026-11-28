@@ -437,6 +437,20 @@ extension Global {
             #expect(!FileManager.default.fileExists(atPath: dir.path))
         }
 
+        @Test("a login the Keychain couldn't keep says so instead of looking saved for good")
+        func keychainWriteFails() async {
+            KeychainFault.failWrites = true
+            defer { KeychainFault.failWrites = false; NeptunSession.delete() }
+            Stub.start(FakeKreta().reply)
+            let s = AppStore()
+            await s.signedIn(testToken(access: "new", user: "masik"))
+            #expect(Token.load() == nil && s.loggedIn, "works now, but nothing was kept")
+            #expect(s.error == AppStore.notSaved)
+            Stub.start(FakeNeptun().reply)
+            await s.signedIn(neptun: neptun("a"))
+            #expect(NeptunSession.load() == nil && s.error == AppStore.notSaved)
+        }
+
         @Test("an inbox that never loaded stays unknown when it fails, so its first good list is a baseline, not 50 alerts")
         func inboxNeverLoaded() async throws {
             var old = Snapshot()

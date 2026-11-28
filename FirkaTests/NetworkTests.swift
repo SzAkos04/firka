@@ -148,6 +148,27 @@ extension Global {
             #expect(Stub.requests.first?.value(forHTTPHeaderField: "authorization") == "Bearer fromBackground")
         }
 
+        @Test("another account's renewal running at the same time isn't shared, nor saved over the account logged in now")
+        func renewalsOfTwoAccounts() async throws {
+            let gate = Gate()
+            Stub.start { r in
+                guard r.url?.path == "/connect/token" else { return .init() }
+                let body = String(decoding: r.httpBody ?? Data(), as: UTF8.self)
+                return body.contains("refA") ? .init(body: grantJSON(access: "accA2"), until: { gate.isOpen }) : .init(body: grantJSON(access: "accB2"))
+            }
+            let a = testToken(access: "accA", refresh: "refA", expiresIn: -10, user: "diak")
+            let b = testToken(access: "accB", refresh: "refB", expiresIn: -10, user: "masik")
+            a.save()
+            async let x: [Ertekeles] = KretaClient(token: a).list("Ertekelesek")
+            try await Stub.waitForRequest { $0.url?.path == "/connect/token" }
+            b.save()  // B logged in meanwhile
+            let _: [Ertekeles] = try await KretaClient(token: b).list("Ertekelesek")
+            #expect(Token.load()?.accessToken == "accB2", "B's own renewal, not A's")
+            gate.release()
+            _ = try? await x
+            #expect(Token.load()?.accessToken == "accB2" && Token.load()?.username == "masik", "A's late token isn't saved over B's")
+        }
+
         @Test("logged out while a renewal was running: the new token isn't saved back")
         func logoutDuringRenewal() async {
             Stub.start { r in

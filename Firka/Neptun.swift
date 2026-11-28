@@ -35,13 +35,16 @@ struct NeptunSession: Codable, Equatable {
     }
 
     /// In place, like Token.save: no moment without a session for another reader.
-    func save() {
+    /// false: the Keychain didn't take it.
+    @discardableResult func save() -> Bool {
+        if KeychainFault.failWrites { return false }
         let find: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrAccount as String: Self.account]
         let value: [String: Any] = [kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
                                     kSecValueData as String: try! JSONEncoder().encode(self)]
         var status = SecItemUpdate(find as CFDictionary, value as CFDictionary)
         if status == errSecItemNotFound { status = SecItemAdd(find.merging(value) { $1 } as CFDictionary, nil) }
         if status != errSecSuccess { log.error("keychain save (neptun) failed: \(status, privacy: .public)") }
+        return status == errSecSuccess
     }
 
     static func delete() {
@@ -51,14 +54,19 @@ struct NeptunSession: Codable, Equatable {
 
 /// Neptun's API with one session: renews it before it runs out (one renewal at a time) and after a 401.
 actor NeptunClient {
-    private(set) var session: NeptunSession
-    private var renewing: Task<NeptunSession, Error>?
-    /// Where a renewed session goes (the Keychain in the app).
-    private let saved: @Sendable (NeptunSession) -> Void
+    /// Where the logged-in session lives (the Keychain in the app): shared by the app's and the background task's clients.
+    struct Store: Sendable {
+        var load: @Sendable () -> NeptunSession?
+        var save: @Sendable (NeptunSession) -> Void
+        static let keychain = Store(load: NeptunSession.load, save: { $0.save() })
+    }
 
-    init(session: NeptunSession, saved: @escaping @Sendable (NeptunSession) -> Void = { _ in }) {
+    private(set) var session: NeptunSession
+    private let store: Store?
+
+    init(session: NeptunSession, store: Store? = nil) {
         self.session = session
-        self.saved = saved
+        self.store = store
     }
 
     /// GET `path` under the API address; the answer's `data`.
@@ -92,16 +100,26 @@ actor NeptunClient {
     /// `turnedAway`: the session a 401 came back for; renewed meanwhile by another request: nothing to do.
     private func renew(after turnedAway: NeptunSession?) async throws {
         if let turnedAway, turnedAway.accessToken != session.accessToken { return }
-        if let renewing { session = try await renewing.value; return }
+        // renewed by the other client already (the app's or the background task's): use that. (After another login
+        // the stored session may be someone else's; whatever it fetches is dropped by the account check, AppStore.account.)
+        if let stored = store?.load(), stored.institution == session.institution, stored.accessToken != session.accessToken,
+           stored.expiry.addingTimeInterval(-30) > Date() {
+            session = stored
+            return
+        }
         let current = session
-        let task = Task { try await Self.newTokens(current) }
-        renewing = task
-        defer { renewing = nil }
-        session = try await task.value
-        saved(session)
+        session = try await NeptunRenewals.shared.renew(current)
+        persist(session, replacing: current)
     }
 
-    private static func newTokens(_ s: NeptunSession) async throws -> NeptunSession {
+    /// Into the store only while it still holds the session this one came from: not after logout, not over another login.
+    private func persist(_ new: NeptunSession, replacing old: NeptunSession) {
+        guard let store, store.load()?.accessToken == old.accessToken else { return }
+        // ponytail: load-then-save isn't atomic with a logout on the main actor; the window is one Keychain call
+        store.save(new)
+    }
+
+    static func newTokens(_ s: NeptunSession) async throws -> NeptunSession {
         var r = URLRequest(url: s.institution.api.appendingPathComponent("Account/GetNewTokens"), timeoutInterval: 30)
         r.httpMethod = "POST"
         r.httpBody = Data("{}".utf8)
@@ -125,13 +143,28 @@ actor NeptunClient {
     private func keepCookies(_ resp: URLResponse) {
         let fresh = Self.cookies(resp, institution: session.institution)
         guard !fresh.isEmpty else { return }
+        let before = session
         session.cookies.merge(fresh) { $1 }
-        saved(session)
+        persist(session, replacing: before)
     }
 
     private static func cookies(_ resp: URLResponse, institution: Institution) -> [String: String] {
         guard let h = resp as? HTTPURLResponse, let fields = h.allHeaderFields as? [String: String] else { return [:] }
         return Dictionary(HTTPCookie.cookies(withResponseHeaderFields: fields, for: institution.api).map { ($0.name, $0.value) }) { $1 }
+    }
+}
+
+/// One renewal per session at a time, whichever client asks (the app's and the background task's have their own).
+actor NeptunRenewals {
+    static let shared = NeptunRenewals()
+    private var running: [String: Task<NeptunSession, Error>] = [:]  // by the access token being renewed
+
+    func renew(_ s: NeptunSession) async throws -> NeptunSession {
+        if let t = running[s.accessToken] { return try await t.value }
+        let task = Task { try await NeptunClient.newTokens(s) }
+        running[s.accessToken] = task
+        defer { running[s.accessToken] = nil }
+        return try await task.value
     }
 }
 
@@ -149,7 +182,7 @@ struct NeptunTerm: Decodable, Hashable {
 /// Neptun as a school system for the store.
 final class NeptunProvider: SchoolProvider {
     let client: NeptunClient
-    init(session: NeptunSession) { client = NeptunClient(session: session, saved: { $0.save() }) }
+    init(session: NeptunSession) { client = NeptunClient(session: session, store: .keychain) }
 
     /// The terms must load; the current term's courses and results, the calendar and the messages each keep
     /// what they had when they fail.

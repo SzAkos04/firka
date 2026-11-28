@@ -169,6 +169,61 @@ extension Global {
             await #expect(throws: KretaError.self) { let _: [NeptunTerm] = try await NeptunClient(session: self.session()).get("TakenSubjects/Terms") }
         }
 
+        /// GetNewTokens answers `fresh` once `gate` opens.
+        func renewing(to fresh: String, gate: Gate) {
+            Stub.start { r in
+                if r.url?.path.hasSuffix("/Account/GetNewTokens") == true { return .init(body: #"{"accessToken":"\#(fresh)"}"#, until: { gate.isOpen }) }
+                return .init(body: #"{"data":[]}"#)
+            }
+        }
+
+        @Test("the app's and the background task's clients of one session renew it once, and the second uses what the first saved")
+        func oneRenewalForTwoClients() async throws {
+            defer { NeptunSession.delete() }
+            let old = session(expiresIn: 10), fresh = neptunJWT("a2", expires: Date().addingTimeInterval(600))
+            old.save()
+            let gate = Gate()
+            renewing(to: fresh, gate: gate)
+            let app = NeptunProvider(session: old).client, background = NeptunProvider(session: old).client
+            async let x: [NeptunTerm] = app.get("TakenSubjects/Terms")
+            try await Stub.waitForRequest()
+            async let y: [NeptunTerm] = background.get("TakenSubjects/Terms")
+            gate.release()
+            _ = try await (x, y)
+            let later = NeptunProvider(session: old).client  // made from the old session, after the renewal
+            let _: [NeptunTerm] = try await later.get("TakenSubjects/Terms")
+            #expect(Stub.paths().filter { $0.hasSuffix("GetNewTokens") }.count == 1)
+            #expect(NeptunSession.load()?.accessToken == fresh)
+        }
+
+        @Test("logged out while a renewal ran: the renewed session isn't saved back; another student's login isn't overwritten")
+        func renewalAfterLogout() async throws {
+            defer { NeptunSession.delete() }
+            let old = session(expiresIn: 10), fresh = neptunJWT("a2", expires: Date().addingTimeInterval(600))
+            old.save()
+            var gate = Gate()
+            renewing(to: fresh, gate: gate)
+            let c = NeptunProvider(session: old).client
+            async let x: [NeptunTerm] = c.get("TakenSubjects/Terms")
+            try await Stub.waitForRequest()
+            NeptunSession.delete()
+            gate.release()
+            _ = try? await x
+            #expect(NeptunSession.load() == nil)
+
+            old.save()
+            gate = Gate()
+            renewing(to: fresh, gate: gate)
+            let c2 = NeptunProvider(session: old).client
+            async let y: [NeptunTerm] = c2.get("TakenSubjects/Terms")
+            try await Stub.waitForRequest()
+            let b = session("b1", cookie: "b")
+            b.save()  // B logged in on this phone meanwhile
+            gate.release()
+            _ = try? await y
+            #expect(NeptunSession.load() == b)
+        }
+
         @Test("two requests turned away with one token: one renewal and one retry each, even when the second 401 comes after the renewal; its stale cookie doesn't roll the new session back")
         func late401() async throws {
             let fresh = neptunJWT("a2", expires: Date().addingTimeInterval(600))

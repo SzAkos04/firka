@@ -225,14 +225,17 @@ final class AppStore {
         if previous?.iss != token.iss || previous?.username != token.username {
             clearAccountData()  // another account (or none before): don't mix data or "seen" grades
         }
-        token.save()
+        let kept = token.save()
         NeptunSession.delete()  // one account at a time
         UserDefaults.standard.set(false, forKey: Pref.demo)
         provider = KretaProvider(token: token)
         needsReauth = false
         loggedIn = true
         await refresh()
+        if !kept { error = Self.notSaved }
     }
+
+    static let notSaved = "A bejelentkezést nem sikerült elmenteni: az app következő indításakor újra be kell lépni."
 
     /// After hiding/renaming lessons: the widget and the Live Activity read the saved data.
     func lessonsChanged() {
@@ -247,12 +250,13 @@ final class AppStore {
         // share the institution); keep the offline data on a re-login once the session proves the same student
         clearAccountData()
         Token.delete()  // one account at a time
-        session.save()
+        let kept = session.save()
         UserDefaults.standard.set(false, forKey: Pref.demo)
         provider = NeptunProvider(session: session)
         needsReauth = false
         loggedIn = true
         await refresh()
+        if !kept { error = Self.notSaved }
     }
 
     /// A university term's courses that isn't the current one (downloaded once per launch).
