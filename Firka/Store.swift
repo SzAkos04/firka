@@ -301,19 +301,19 @@ final class AppStore {
         if !kept { error = Self.notSaved }
     }
 
-    /// A university term's courses that isn't the current one (downloaded once per launch).
-    func courses(semester: Semester) async -> [Grade] {
+    /// A university term's courses that isn't the current one (downloaded once per launch); nil: it failed.
+    func courses(semester: Semester) async -> [Grade]? {
         if let c = otherTerms[semester.id] { return c }
         guard let neptun = provider as? NeptunProvider else { return [] }
         do {
             let account = Self.account
             let c = try await neptun.courses(term: NeptunTerm(value: semester.id, text: semester.name), old: data)
-            guard Self.account == account else { return [] }  // another account's by now
+            guard Self.account == account else { return nil }  // another account's by now
             otherTerms[semester.id] = c
             return c
         } catch {
             log.error("term \(semester.id, privacy: .public) failed: \(String(describing: error), privacy: .public)")
-            return []
+            return nil
         }
     }
     private var otherTerms: [String: [Grade]] = [:]

@@ -5,13 +5,16 @@ import SwiftUI
 struct UniversityGradesView: View {
     @Environment(AppStore.self) private var store
     @State private var semester: String?
-    @State private var other: [Grade]?  // courses of a term that isn't the current one
+    /// Other terms' courses by id; nil inside: the download failed (TermState).
+    @State private var loaded: [String: [Grade]?] = [:]
+    @State private var attempt = 0
 
     var body: some View {
         let data = store.data
         let current = data.semesters.first { $0.current } ?? data.semesters.first
         let picked = semester.flatMap { id in data.semesters.first { $0.id == id } } ?? current
-        let courses = picked == current ? data.courses : (other ?? [])
+        let state = TermState.of(picked: picked?.id, current: current?.id, currentCourses: data.courses, loaded: loaded)
+        let courses = if case .courses(let c) = state { c } else { [Grade]() }
         let avg = CreditAverages(store.forSummary(courses))
 
         NavigationStack {
@@ -20,7 +23,11 @@ struct UniversityGradesView: View {
                 Section {
                     // like the KRÉTA grades screen: the average as a badge, the rest as rows
                     HStack(spacing: 12) {
-                        AverageBadge(value: avg.average, size: 56)
+                        if avg.average == nil, courses.contains(where: store.isHidden) {
+                            GradeBadge(text: "?", grade: nil, size: 56)  // there is one, behind the hidden grades
+                        } else {
+                            AverageBadge(value: avg.average, size: 56)
+                        }
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Súlyozott átlag").font(.headline)
                             Text("\(avg.completed) kredit alapján").font(.subheadline).foregroundStyle(.secondary)
@@ -43,8 +50,22 @@ struct UniversityGradesView: View {
                     }
                 } footer: {
                     if avg.incomplete { Text("Egy vagy több tárgy kreditszáma hiányzik, ezért az összesítés nem teljes.") }
+                    else if courses.contains(where: store.isHidden) { Text("A rejtett jegyek a felfedésük után számítanak bele.") }
                 }
                 Section("Tárgyak") {
+                    // in the list, not over it: the term picker stays usable
+                    switch state {
+                    case .loading: ProgressView().frame(maxWidth: .infinity)
+                    case .failed:
+                        VStack(spacing: 8) {
+                            Text("Nem sikerült betölteni ezt a félévet.").foregroundStyle(.secondary)
+                            Button("Újrapróbálás") { if let id = picked?.id { loaded[id] = nil; attempt += 1 } }
+                                .accessibilityIdentifier("termRetry")
+                        }
+                        .frame(maxWidth: .infinity)
+                    case .courses([]): Text("Nincs tárgy ebben a félévben.").foregroundStyle(.secondary)
+                    case .courses: EmptyView()
+                    }
                     ForEach(courses) { c in
                         HStack(spacing: 12) {
                             VStack(alignment: .leading, spacing: 2) {
@@ -65,12 +86,16 @@ struct UniversityGradesView: View {
                     }
                 }
             }
-            .overlay { if courses.isEmpty { ContentUnavailableView("Nincs adat ebből a félévből", systemImage: "graduationcap") } }
             .navigationTitle("Jegyek")
-            .refreshable { await store.refresh() }
-            .task(id: picked?.id) {
-                guard let picked, picked != current else { other = nil; return }
-                other = await store.courses(semester: picked)
+            .refreshable {
+                await store.refresh()
+                loaded = loaded.filter { $0.value != nil }  // a failed term is tried again
+                attempt += 1
+            }
+            .task(id: "\(picked?.id ?? "")#\(attempt)") {
+                guard let picked, picked != current, loaded[picked.id] == nil else { return }
+                let answer = await store.courses(semester: picked)
+                loaded[picked.id] = .some(answer)  // under its own term: a late one doesn't show under another
             }
         }
     }

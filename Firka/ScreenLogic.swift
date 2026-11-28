@@ -176,3 +176,16 @@ enum AppTab: String {
         self.init(rawValue: host)
     }
 }
+
+/// What the university grades screen shows for the picked term.
+enum TermState: Equatable {
+    case loading, failed, courses([Grade])
+
+    /// `loaded`: the other terms' answers by id (nil inside: the download failed). Only the picked term's own answer
+    /// counts, so a slow earlier pick never shows under a newer one.
+    static func of(picked: String?, current: String?, currentCourses: [Grade], loaded: [String: [Grade]?]) -> TermState {
+        guard let picked, picked != current else { return .courses(currentCourses) }
+        guard let answer = loaded[picked] else { return .loading }
+        return answer.map(TermState.courses) ?? .failed
+    }
+}

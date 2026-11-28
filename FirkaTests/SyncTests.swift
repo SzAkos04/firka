@@ -195,12 +195,12 @@ extension Global {
             let s = AppStore()
             await s.signedIn(neptun: neptun("a"))
             #expect(s.data.grades.compactMap(\.number) == [5])
-            #expect(await s.courses(semester: earlier).compactMap(\.number) == [5])
+            #expect((await s.courses(semester: earlier) ?? []).compactMap(\.number) == [5])
             Stub.start { _ in .init(status: 500, body: "") }  // B's first sync fails: what's left is what was kept
             await s.signedIn(neptun: neptun("b"))
             #expect(s.data.grades.isEmpty && s.data.courses.isEmpty, "no Neptun user id to prove it's A again: a new login starts clean")
             Stub.start(student(grade: 2).reply)
-            #expect(await s.courses(semester: earlier).compactMap(\.number) == [2])
+            #expect((await s.courses(semester: earlier) ?? []).compactMap(\.number) == [2])
         }
 
         @Test("two students of one university, B after A's logout: A's earlier term isn't B's")
@@ -209,12 +209,12 @@ extension Global {
             Stub.start(student(grade: 5).reply)
             let s = AppStore()
             await s.signedIn(neptun: neptun("a"))
-            #expect(await s.courses(semester: earlier).compactMap(\.number) == [5])
+            #expect((await s.courses(semester: earlier) ?? []).compactMap(\.number) == [5])
             s.logout()
             Stub.start(student(grade: 2).reply)
             await s.signedIn(neptun: neptun("b"))
             #expect(s.data.grades.compactMap(\.number) == [2])
-            #expect(await s.courses(semester: earlier).compactMap(\.number) == [2])
+            #expect((await s.courses(semester: earlier) ?? []).compactMap(\.number) == [2])
         }
 
         /// The background task's requests (KRÉTA token acc1) held until `gate` opens; the rest answered by `others`.
@@ -391,7 +391,7 @@ extension Global {
             await s.signedIn(neptun: neptun("b"))
             gate.release()
             _ = await late.value
-            #expect(await s.courses(semester: earlier).compactMap(\.number) == [2])
+            #expect((await s.courses(semester: earlier) ?? []).compactMap(\.number) == [2])
         }
 
         @Test("another account doesn't get the previous one's renames, hidden lessons or push server; the device's own settings stay")

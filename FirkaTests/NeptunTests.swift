@@ -511,6 +511,20 @@ extension Global {
     }
 }
 
+@Suite("University grades: which term's courses show")
+struct TermStateTests {
+    let a = Grade(id: "t1/a", date: .now, recorded: .now, subject: Subject(id: "a", raw: "a"), kind: .other, value: .grade, number: 4, credit: 5)
+
+    @Test("the picked term's own answer only: loading, failed (with retry) and really empty are three states; a slow earlier pick never shows under a newer one")
+    func states() {
+        #expect(TermState.of(picked: "t2", current: "t2", currentCourses: [a], loaded: [:]) == .courses([a]))
+        #expect(TermState.of(picked: "t1", current: "t2", currentCourses: [], loaded: [:]) == .loading)
+        #expect(TermState.of(picked: "t1", current: "t2", currentCourses: [], loaded: ["t0": [a]]) == .loading, "t0's late answer isn't t1's")
+        #expect(TermState.of(picked: "t1", current: "t2", currentCourses: [], loaded: ["t1": [Grade]?.none]) == .failed)
+        #expect(TermState.of(picked: "t1", current: "t2", currentCourses: [], loaded: ["t1": []]) == .courses([]))
+    }
+}
+
 @Suite("Neptun: the mailbox's first page")
 struct NeptunMessagePage {
     func messages(_ n: Int, _ source: String) -> [Message] { (0..<n).map { Message(id: "\(source)\($0)", title: "x", date: .now, html: "") } }
