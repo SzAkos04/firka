@@ -256,6 +256,11 @@ final class AppStore {
 
     func login(code: String, pkce: PKCE) async throws {
         await signedIn(try await Kreta.exchange(code: code, verifier: pkce.verifier))
+        await afterLogin()
+    }
+
+    /// Either school system's login: notifications and the background refresh (a university's too).
+    func afterLogin() async {
         _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
         Background.schedule()
     }
@@ -291,6 +296,7 @@ final class AppStore {
         // ponytail: Neptun gives no verified user id, so every login starts clean (two students of one university
         // share the institution); keep the offline data on a re-login once the session proves the same student
         clearAccountData()
+        data.university = true  // known from the login: the university tabs even before the first sync lands
         Token.delete()  // one account at a time
         let kept = session.save()
         UserDefaults.standard.set(false, forKey: Pref.demo)

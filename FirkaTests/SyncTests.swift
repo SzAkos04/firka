@@ -526,6 +526,16 @@ extension Global {
             #expect(CreditAverages(s.forSummary(s.data.courses)).average == 3.5)
         }
 
+        @Test("a university login whose first sync fails still shows the university tabs, not KRÉTA's")
+        func universityTabsBeforeFirstSync() async {
+            defer { NeptunSession.delete() }
+            Token.delete()
+            Stub.start { _ in .init(status: 503, body: "") }
+            let s = AppStore()
+            await s.signedIn(neptun: neptun("a"))
+            #expect(s.data.updated == nil && s.data.university)
+        }
+
         @Test("an inbox that never loaded stays unknown when it fails, so its first good list is a baseline, not 50 alerts")
         func inboxNeverLoaded() async throws {
             var old = Snapshot()

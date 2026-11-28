@@ -78,6 +78,7 @@ struct NeptunLoginPage: View {
             signingIn = true
             Task {
                 await store.signedIn(neptun: session)
+                await store.afterLogin()
                 done()
             }
         }
