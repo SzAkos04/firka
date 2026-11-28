@@ -58,7 +58,7 @@ extension Snapshot {
                                   homework: homework ?? old?.homework ?? [], tests: tests ?? old?.tests ?? [],
                                   messageList: messages, messageSources: sources,
                                   classAverages: classAvg ?? old?.classAverages,  // keep the last known ones on failure
-                                  messageBodies: old?.messageBodies, updated: now)
+                                  messageBodies: old?.messageBodies, syncedWeeks: [week, week.adding(days: 7)], updated: now)
     }
 
     static func soft<T>(_ name: String, _ fallback: T, _ op: () async throws -> T) async throws -> T {

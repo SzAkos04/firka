@@ -488,6 +488,23 @@ extension Global {
             #expect(Snapshot.load()?.grades.isEmpty == true && Snapshot.load()?.studentName == "Teszt Elek", "the last good file")
         }
 
+        @Test("timetable weeks: the ones the last sync downloaded come from it (Sunday's sync on Monday too); the others are downloaded")
+        func syncedWeeksDecide() async {
+            let w0 = Date().startOfWeek.adding(days: -7), w1 = w0.adding(days: 7), w2 = w1.adding(days: 7)
+            let p = FakeProvider()
+            p.weeks = [w0: [lesson("net0", day: w0, from: 600)], w1: [lesson("net1", day: w1, from: 600)], w2: [lesson("net2", day: w2, from: 600)]]
+            Token.delete()
+            let s = AppStore()
+            s.provider = p
+            s.data.lessons = [lesson("c0", day: w0, from: 600), lesson("c1", day: w1, from: 600)]
+            s.data.updated = w0.adding(days: 6)  // Sunday of the week before
+            s.data.syncedWeeks = [w0, w1]
+            #expect(await s.lessons(week: w1).map(\.id) == ["c1"], "Monday: this week came with Sunday's sync")
+            #expect(await s.lessons(week: w2).map(\.id) == ["net2"])
+            s.data.syncedWeeks = [w0]  // w1 failed in the last sync
+            #expect(await s.lessons(week: w1).map(\.id) == ["net1"], "tried again")
+        }
+
         @Test("an inbox that never loaded stays unknown when it fails, so its first good list is a baseline, not 50 alerts")
         func inboxNeverLoaded() async throws {
             var old = Snapshot()
@@ -601,6 +618,7 @@ extension Global {
             var c = Snapshot()
             c.lessons = [lesson("cached", day: monday, from: 480)]
             c.updated = Date()
+            c.syncedWeeks = [monday, monday.adding(days: 7)]
             var fake = FakeKreta()
             fake.lessons = [lessonJSON("far", start: monday.adding(days: 21).addingTimeInterval(8 * 3600))]
             let s = store(cache: c, fake)
@@ -618,6 +636,7 @@ extension Global {
             var c = Snapshot()
             c.lessons = [lesson("old", day: monday.adding(days: -7), from: 480)]
             c.updated = monday.adding(days: -5)
+            c.syncedWeeks = [monday.adding(days: -7), monday]
             var fake = FakeKreta()
             fake.lessons = [lessonJSON("next", start: monday.adding(days: 7).addingTimeInterval(8 * 3600))]
             let s = store(cache: c, fake)

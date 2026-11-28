@@ -193,17 +193,21 @@ final class NeptunProvider: SchoolProvider {
         let terms: NeptunList<NeptunTerm> = try await client.get("TakenSubjects/Terms")
         let real = terms.items.filter { $0.value != "0" && !$0.text.hasPrefix("0") }  // "0. félév": a placeholder [ref]
         let semesters = real.enumerated().map { Semester(id: $1.value, name: $1.text, current: $0 == 0) }
-        let monday = Date().startOfWeek
-        async let lessons = Snapshot.soft("Calendar", nil) { [self] in try await week(monday) + week(monday.adding(days: 7)) }
+        let monday = Date().startOfWeek, next = monday.adding(days: 7)
+        // each week on its own: one failing keeps the other's new lessons
+        async let thisWeek = Snapshot.soft("Calendar", nil) { [self] in try await week(monday) }
+        async let nextWeek = Snapshot.soft("Calendar", nil) { [self] in try await week(next) }
         async let messages = Snapshot.soft("Messages", nil) { [client] in
             let list: NeptunList<NeptunMessage> = try await client.get("Message/GetReceivedMessages",
                 query: [.init(name: "firstRow", value: "0"), .init(name: "lastRow", value: "50"), .init(name: "filterType", value: "0")])
             return list.items.map(Message.init(neptun:))
         }
         var courses = old?.courses ?? []
-        if let term = real.first { courses = try await self.courses(term: term, old: old) }
+        if let term = real.first, let c = try await Snapshot.soft("Courses", nil, { try await self.courses(term: term, old: old) }) {
+            courses = c  // a failed course list keeps the old one, and the rest of the sync still lands
+        }
         let fetchedMessages: [Message]? = try await messages
-        let fetchedLessons: [Lesson]? = try await lessons
+        let weeks: [(start: Date, lessons: [Lesson]?)] = [(monday, try await thisWeek), (next, try await nextWeek)]
         let school = await client.session.institution.name
 
         let (msgs, sources) = Message.merge(["m": fetchedMessages], old: old)
@@ -212,7 +216,10 @@ final class NeptunProvider: SchoolProvider {
         s.schoolName = school
         s.grades = courses.filter { $0.number != nil }
         s.courses = courses
-        s.lessons = fetchedLessons ?? old?.lessons ?? []
+        s.lessons = weeks.flatMap { w in
+            w.lessons ?? (old?.lessons ?? []).filter { $0.start >= w.start && $0.start < w.start.adding(days: 7) }
+        }
+        s.syncedWeeks = Set(weeks.compactMap { $0.lessons == nil ? nil : $0.start })
         s.messageList = msgs
         s.messageSources = sources
         s.semesters = semesters

@@ -337,6 +337,41 @@ extension Global {
             return NeptunProvider(session: NeptunSession(institution: uni, accessToken: neptunJWT("a", expires: Date().addingTimeInterval(600)), cookies: [:]))
         }
 
+        @Test("one timetable week failing keeps the other's new lessons and its own old ones, and stays to be downloaded again")
+        func oneWeekFails() async throws {
+            let monday = Date().startOfWeek, next = monday.adding(days: 7)
+            let f = DateFormatter()
+            f.locale = Locale(identifier: "en_US_POSIX")
+            f.timeZone = Calendar.hu.timeZone
+            f.dateFormat = "yyyy-MM-dd"
+            let thisWeek = f.string(from: monday)
+            let fake = FakeNeptun()
+            let p = provider(fake)
+            Stub.start { r in  // next week's calendar fails
+                let start = URLComponents(url: r.url!, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "startDate" }?.value
+                if let start, !start.hasPrefix(thisWeek) { return .init(status: 503, body: "") }
+                return fake.reply(r)
+            }
+            var old = Snapshot()
+            old.lessons = [lesson("old-this", day: monday, from: 600), lesson("old-next", day: next, from: 600)]
+            let s = try await p.fetch(old: old)
+            #expect(!s.lessons.contains { $0.id == "old-this" } && s.lessons.contains { $0.id == "old-next" } && s.lessons.count == 2)
+            #expect(s.syncedWeeks == [monday])
+        }
+
+        @Test("the course list failing keeps the old courses and still brings the messages and the timetable")
+        func coursesFail() async throws {
+            var fake = FakeNeptun()
+            let p = provider(fake)
+            var old = try await p.fetch(old: nil)
+            old.messageList = []
+            fake.fail = ["TakenSubjects"]
+            Stub.start(fake.reply)
+            let s = try await p.fetch(old: old)
+            #expect(s.courses == old.courses && !s.courses.isEmpty)
+            #expect(!s.messageList.isEmpty && !s.lessons.isEmpty)
+        }
+
         @Test("semesters (without the 0. félév placeholder), the current one's courses with credits, grades where there is a result")
         func coursesAndGrades() async throws {
             let s = try await provider().fetch(old: nil)

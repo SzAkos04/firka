@@ -24,6 +24,8 @@ struct Snapshot: Codable {
     var messageSources: Set<String> = []
     var classAverages: [String: Double]?  // subject id -> class average
     var messageBodies: [String: String]?  // full message texts by message id
+    /// The timetable weeks (Mondays) the last sync downloaded; the others are downloaded when shown.
+    var syncedWeeks: Set<Date> = []
     var updated: Date?
 
     /// v2: the app's own models (Domain.swift). The KRÉTA-shaped cache of earlier builds is dropped, one sync refills it.
@@ -96,6 +98,7 @@ extension Snapshot {
         classAverages = try c.decodeIfPresent([String: Double].self, forKey: .classAverages)
         messageBodies = try c.decodeIfPresent([String: String].self, forKey: .messageBodies)
         updated = try c.decodeIfPresent(Date.self, forKey: .updated)
+        syncedWeeks = try c.decodeIfPresent(Set<Date>.self, forKey: .syncedWeeks) ?? []  // newer than any old file: download
     }
 }
 
@@ -387,9 +390,8 @@ final class AppStore {
         if let w = weeks[week] { return w }
         let end = week.adding(days: 7)
         let cached = data.lessons.filter { $0.start >= week && $0.start < end }
-        // the snapshot holds its own sync's week and the next: those come from it, whatever today is
-        let synced = data.updated?.startOfWeek
-        guard let provider, week != synced, week != synced?.adding(days: 7) else { return cached }
+        // the weeks the last sync downloaded come from it, whatever today is; a week it failed is tried again
+        guard let provider, !data.syncedWeeks.contains(week) else { return cached }
         let account = Self.account
         do {
             let w = try await provider.week(week)
