@@ -337,6 +337,46 @@ extension Global {
             return NeptunProvider(session: NeptunSession(institution: uni, accessToken: neptunJWT("a", expires: Date().addingTimeInterval(600)), cookies: [:]))
         }
 
+        @Test("a subject whose details fail keeps its earlier result (no new grade when it comes back); the rest are filled in")
+        func detailFails() async throws {
+            var fake = FakeNeptun()
+            fake.results["s3"] = #"{"resultValue":5,"resultName":"Jeles","passed":true}"#
+            let p = provider(fake)
+            let term = NeptunTerm(value: "t2", text: "2026/27/1")
+            let before = try await p.courses(term: term, old: nil)
+            var old = Snapshot()
+            old.courses = before
+            Stub.start { r in
+                if r.url!.query?.contains("subjectId=s3") == true { return .init(status: 503, body: "") }
+                return fake.reply(r)
+            }
+            let after = try await p.courses(term: term, old: old)
+            let s3 = try #require(after.first { $0.subject.id == "s3" })
+            #expect(s3.number == 5 && s3.date == before.first { $0.subject.id == "s3" }?.date)
+            #expect(after.first { $0.subject.id == "s1" }?.number == 4)
+        }
+
+        @Test("many subjects: at most 4 detail requests at a time; a cancel stops the sync instead of leaving results out")
+        func manyDetails() async throws {
+            var fake = FakeNeptun()
+            fake.subjects = "[" + (1...20).map { #"{"subjectId":"x\#($0)","subjectName":"Tárgy \#($0)","subjectCredit":2}"# }.joined(separator: ",") + "]"
+            let p = provider(fake)
+            let gate = Gate()
+            Stub.start { r in
+                var reply = fake.reply(r)
+                if r.url!.path.hasSuffix("GetSubjectDetails") { reply.until = { gate.isOpen } }
+                return reply
+            }
+            let details = { Stub.requests.filter { $0.url!.path.hasSuffix("GetSubjectDetails") }.count }
+            let sync = Task { try await p.courses(term: NeptunTerm(value: "t2", text: "x"), old: nil) }
+            try await Stub.waitForRequest { $0.url!.path.hasSuffix("GetSubjectDetails") }
+            try await Task.sleep(for: .milliseconds(200))  // a 5th would have started by now (no event says "none will")
+            #expect(details() == 4)
+            sync.cancel()
+            gate.release()
+            await #expect(throws: CancellationError.self) { try await sync.value }
+        }
+
         @Test("one timetable week failing keeps the other's new lessons and its own old ones, and stays to be downloaded again")
         func oneWeekFails() async throws {
             let monday = Date().startOfWeek, next = monday.adding(days: 7)

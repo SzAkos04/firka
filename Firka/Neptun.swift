@@ -244,24 +244,39 @@ final class NeptunProvider: SchoolProvider {
         // Neptun gives no date for a result: the day it first shows up here
         let seen = Dictionary(((old?.courses ?? []) + (old?.grades ?? [])).map { ($0.id, $0.date) }) { a, _ in a }
         let now = Date()
-        let results = await withTaskGroup(of: (Int, NeptunSubjectDetails.Result?).self) { group in
-            for (i, s) in list.items.enumerated() {
-                group.addTask { [client] in
-                    let d: NeptunSubjectDetails? = try? await client.get("SubjectCourse/GetSubjectDetails", query: [.init(name: "subjectId", value: s.subjectId)])
-                    return (i, d?.subjectResult)
-                }
+        let previous = Dictionary((old?.courses ?? []).map { ($0.id, $0) }) { a, _ in a }
+        /// "No result yet" is an answer; a failed download isn't, and keeps the last result.
+        enum Detail: Sendable { case loaded(NeptunSubjectDetails.Result?), failed }
+        let detail: @Sendable (Int, NeptunTakenSubject) async throws -> (Int, Detail) = { [client] i, s in
+            do {
+                let d: NeptunSubjectDetails = try await client.get("SubjectCourse/GetSubjectDetails", query: [.init(name: "subjectId", value: s.subjectId)])
+                return (i, .loaded(d.subjectResult))
+            } catch KretaError.reauth {
+                throw KretaError.reauth
+            } catch where isCancellation(error) {
+                throw CancellationError()
+            } catch {
+                log.error("subject details failed, keeping the last result: \(String(describing: error), privacy: .public)")
+                return (i, .failed)
             }
-            var out = [Int: NeptunSubjectDetails.Result?]()
-            for await (i, r) in group { out[i] = r }
+        }
+        let results = try await withThrowingTaskGroup(of: (Int, Detail).self) { group in
+            var pending = list.items.enumerated().makeIterator()
+            for _ in 0..<4 { if let (i, s) = pending.next() { group.addTask { try await detail(i, s) } } }  // 4 at a time
+            var out = [Int: Detail]()
+            while let (i, d) = try await group.next() {
+                out[i] = d
+                if let (i, s) = pending.next() { group.addTask { try await detail(i, s) } }
+            }
             return out
         }
         return list.items.enumerated().map { i, s in
-            let r = results[i] ?? nil
             let id = "\(term.value)/\(s.subjectId)"
             let date = seen[id] ?? now
+            var number = previous[id]?.number, text = previous[id]?.text
+            if case .loaded(let r) = results[i] { (number, text) = (r?.resultValue, r?.resultName) }
             return Grade(id: id, date: date, recorded: date, subject: Subject(id: s.subjectId, raw: s.subjectName), kind: .other,
-                         value: .grade, number: r?.resultValue, text: r?.resultName, credit: s.subjectCredit, mode: s.subjectCode,
-                         kindText: term.text)
+                         value: .grade, number: number, text: text, credit: s.subjectCredit, mode: s.subjectCode, kindText: term.text)
         }
     }
 
