@@ -124,9 +124,11 @@ struct TimetableView: View {
     }
 
     private func load() async {
+        let asked = week
         loading = true
-        let w = await store.lessons(week: week)
-        guard !Task.isCancelled else { return }  // moved on to another week: its own load sets the list
+        let w = await store.lessons(week: asked)
+        // moved on to another week (the .task is cancelled, a reload after a sync isn't): its own load sets the list
+        guard !Task.isCancelled, asked == week else { return }
         lessons = w
         loading = false
     }
@@ -231,8 +233,9 @@ struct MonthTimetable: View {
 
     /// The month's weeks at once, through the same per-week cache the week view uses.
     private func load() async {
+        let month = self.month  // the one asked for: a reload after a sync isn't cancelled when paging on
         loading = true
-        defer { loading = false }
+        defer { if month == self.month { loading = false } }
         let end = Calendar.hu.date(byAdding: .month, value: 1, to: month)!
         let weeks = stride(from: 0, to: 6, by: 1).map { month.startOfWeek.adding(days: 7 * $0) }.filter { $0 < end }
         let all = await withTaskGroup(of: [Lesson].self) { g in
@@ -241,7 +244,7 @@ struct MonthTimetable: View {
             for await w in g { all += w }
             return all
         }
-        guard !Task.isCancelled else { return }  // paged on to another month
+        guard !Task.isCancelled, month == self.month else { return }  // paged on to another month
         lessons = all.filter { $0.start >= month && $0.start < end }
     }
 }
