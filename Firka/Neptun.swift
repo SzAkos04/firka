@@ -128,11 +128,14 @@ actor NeptunClient {
         r.setValue("Bearer \(s.accessToken)", forHTTPHeaderField: "authorization")
         r.setValue(s.cookieHeader, forHTTPHeaderField: "cookie")
         let (data, resp) = try await URLSession.shared.data(for: r)
-        guard (resp as? HTTPURLResponse)?.statusCode == 200 else { throw KretaError.reauth }  // the session is over
+        let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        if [400, 401, 403].contains(status) { throw KretaError.reauth }  // refused: the session is over
+        guard status == 200 else { throw KretaError.http(status) }  // busy or down: the session may still be good
         // at PTE the token is at the top level, BME's client may wrap it in `data` (UNVERIFIED): take either
         struct Tokens: Decodable { var accessToken: String?; var data: Inner?; struct Inner: Decodable { var accessToken: String? } }
-        guard let t = try? JSONDecoder().decode(Tokens.self, from: data), let access = t.accessToken ?? t.data?.accessToken else {
-            throw KretaError.reauth
+        guard let t = try? JSONDecoder().decode(Tokens.self, from: data), let access = t.accessToken ?? t.data?.accessToken,
+              !access.isEmpty else {
+            throw KretaError.badAnswer  // not a refusal: keep the session for the next try
         }
         var new = s
         new.accessToken = access

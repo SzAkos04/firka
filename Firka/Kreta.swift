@@ -259,14 +259,17 @@ func isCancellation(_ error: Error) -> Bool {
     error is CancellationError || (error as? URLError)?.code == .cancelled
 }
 
-enum KretaError: LocalizedError {
+enum KretaError: LocalizedError, Equatable {
     case reauth
     case http(Int)
+    /// An answer of a shape we don't know.
+    case badAnswer
 
     var errorDescription: String? {
         switch self {
         case .reauth: "Lejárt a bejelentkezés, jelentkezz be újra."
         case .http(let code): "A KRÉTA szerver hibát adott (\(code))."
+        case .badAnswer: "A szerver váratlan választ adott."
         }
     }
 }
@@ -362,6 +365,7 @@ enum Kreta {
             var expires_in: Double
         }
         let g = try JSONDecoder().decode(Grant.self, from: data)
+        guard !g.access_token.isEmpty else { throw KretaError.badAnswer }  // not a new login: keep the old token
         let idToken = g.id_token ?? old?.idToken ?? ""
         let claims = jwtPayload(idToken)
         return Token(

@@ -148,6 +148,15 @@ extension Global {
             #expect(Stub.requests.first?.value(forHTTPHeaderField: "authorization") == "Bearer fromBackground")
         }
 
+        @Test("a renewal answering an empty token keeps the old one: an odd answer, not a new login")
+        func emptyRenewedToken() async {
+            Stub.start { r in r.url?.path == "/connect/token" ? .init(body: grantJSON(access: "")) : .init() }
+            let old = testToken(expiresIn: -10)
+            old.save()
+            await #expect(throws: KretaError.badAnswer) { let _: [Ertekeles] = try await KretaClient(token: old).list("Ertekelesek") }
+            #expect(Token.load()?.accessToken == old.accessToken)
+        }
+
         @Test("another account's renewal running at the same time isn't shared, nor saved over the account logged in now")
         func renewalsOfTwoAccounts() async throws {
             let gate = Gate()

@@ -169,6 +169,24 @@ extension Global {
             await #expect(throws: KretaError.self) { let _: [NeptunTerm] = try await NeptunClient(session: self.session()).get("TakenSubjects/Terms") }
         }
 
+        @Test("a renewal refused (400/401/403) means logging in again; a busy server or an odd answer keeps the session for the next try",
+              arguments: [(401, "", true), (403, "", true), (400, "", true), (429, "", false), (503, "", false),
+                          (200, #"{"unexpected":1}"#, false), (200, #"{"accessToken":""}"#, false), (200, "<html>", false)])
+        func renewalFailures(status: Int, body: String, reauth: Bool) async throws {
+            Stub.start { r in r.url?.path.hasSuffix("/Account/GetNewTokens") == true ? .init(status: status, body: body) : .init(body: #"{"data":[]}"#) }
+            let old = session(expiresIn: 10)
+            let c = NeptunClient(session: old)
+            do {
+                let _: [NeptunTerm] = try await c.get("TakenSubjects/Terms")
+                Issue.record("expected a failure")
+            } catch KretaError.reauth {
+                #expect(reauth, "\(status) \(body) isn't a refused session")
+            } catch {
+                #expect(!reauth, "\(status) means logging in again, got \(error)")
+            }
+            #expect(await c.session == old)
+        }
+
         /// GetNewTokens answers `fresh` once `gate` opens.
         func renewing(to fresh: String, gate: Gate) {
             Stub.start { r in
