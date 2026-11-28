@@ -168,6 +168,32 @@ extension Global {
             Stub.start { _ in .init(status: 401, body: "") }
             await #expect(throws: KretaError.self) { let _: [NeptunTerm] = try await NeptunClient(session: self.session()).get("TakenSubjects/Terms") }
         }
+
+        @Test("two requests turned away with one token: one renewal and one retry each, even when the second 401 comes after the renewal; its stale cookie doesn't roll the new session back")
+        func late401() async throws {
+            let fresh = neptunJWT("a2", expires: Date().addingTimeInterval(600))
+            let retried: @Sendable () -> Bool = {
+                Stub.requests.contains { $0.url?.path.hasSuffix("/Terms") == true && $0.value(forHTTPHeaderField: "authorization") == "Bearer " + fresh }
+            }
+            Stub.start { r in
+                if r.url?.path.hasSuffix("/Account/GetNewTokens") == true {
+                    return .init(body: #"{"accessToken":"\#(fresh)"}"#, headers: ["Set-Cookie": "rt=new; Path=/"])
+                }
+                if r.value(forHTTPHeaderField: "authorization") == "Bearer " + fresh { return .init(body: #"{"data":[]}"#) }
+                // the old token's 401 for this one comes back only after the other request has renewed and retried
+                if r.url?.path.hasSuffix("/TakenSubjects") == true {
+                    return .init(status: 401, body: "", until: retried, headers: ["Set-Cookie": "rt=stale; Path=/"])
+                }
+                return .init(status: 401, body: "")
+            }
+            let c = NeptunClient(session: session())
+            async let x: [NeptunTerm] = c.get("TakenSubjects/Terms")
+            async let y: [NeptunTerm] = c.get("TakenSubjects")
+            _ = try await (x, y)
+            #expect(Stub.paths().filter { $0.hasSuffix("GetNewTokens") }.count == 1)
+            #expect(Stub.paths().filter { !$0.hasSuffix("GetNewTokens") }.count == 4, "each request sent at most twice")
+            #expect(await c.session.cookies["rt"] == "new")
+        }
     }
 }
 

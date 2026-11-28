@@ -70,8 +70,10 @@ actor NeptunClient {
     }
 
     private func send(_ base: URLRequest) async throws -> Data {
+        var sent: NeptunSession?  // the session the last try went with: a 401 is about that one, not a newer one
         for attempt in 0..<2 {
-            if attempt > 0 || session.expiry.addingTimeInterval(-30) < Date() { try await renew(after: attempt > 0 ? session : nil) }
+            if let sent { try await renew(after: sent) } else if session.expiry.addingTimeInterval(-30) < Date() { try await renew(after: nil) }
+            sent = session
             var r = base
             r.httpShouldHandleCookies = false  // the session's own cookies, not the shared jar's
             r.setValue("Bearer \(session.accessToken)", forHTTPHeaderField: "authorization")
@@ -79,7 +81,7 @@ actor NeptunClient {
             r.setValue("application/json", forHTTPHeaderField: "accept")
             let (data, resp) = try await URLSession.shared.data(for: r)
             let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
-            keepCookies(resp)
+            if sent?.accessToken == session.accessToken { keepCookies(resp) }  // a late answer's cookies are older than the session's
             if status == 401 { if attempt == 0 { continue }; throw KretaError.reauth }
             guard (200..<300).contains(status) else { throw KretaError.http(status) }
             return data
