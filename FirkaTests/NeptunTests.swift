@@ -54,6 +54,26 @@ extension Global {
                 try await Institution.discover(web: URL(string: "https://uni.neptun.test/rossz/")!, name: "x")
             }
         }
+
+        @Test("the token goes only over HTTPS and only to the university's own site: no plain-HTTP landing, no API elsewhere",
+              arguments: [#"{"apiServer":{"url": "https://evil.example/api/"}}"#, #"{"apiServer":{"url": "http://uni.neptun.test/hallgatoi/api/"}}"#])
+        func onlyOwnHTTPS(config: String) async throws {
+            site(config: config)
+            await #expect(throws: NeptunError.notNeptun) {
+                try await Institution.discover(web: URL(string: "https://uni.neptun.test/hallgatoi/")!, name: "x")
+            }
+        }
+
+        @Test("an API on another host of the same university is fine; a redirect to plain HTTP isn't")
+        func sameSite() async throws {
+            site(config: #"{"apiServer":{"url": "https://api.neptun.test/hallgatoi/api/"}}"#)
+            let i = try await Institution.discover(web: URL(string: "https://uni.neptun.test/hallgatoi/")!, name: "x")
+            #expect(i.api.host == "api.neptun.test")
+            site("/hallgato/", redirect: (from: "/hallgatoing", to: "http://uni.neptun.test/hallgato/"))
+            await #expect(throws: (any Error).self) {
+                try await Institution.discover(web: URL(string: "https://uni.neptun.test/hallgatoing/")!, name: "x")
+            }
+        }
     }
 }
 
@@ -387,6 +407,34 @@ struct NeptunLoginTests {
     func notYet() {
         #expect(NeptunLogin.session(storage: [:], cookies: [], institution: uni) == nil)
         #expect(NeptunLogin.session(storage: ["access_token": ""], cookies: [], institution: uni) == nil)
+    }
+
+    @Test("the session is read only on the university's own HTTPS page, not on an SSO page on the way")
+    func readOnlyOnOwnPage() {
+        #expect(NeptunLogin.canRead(URL(string: "https://uni.neptun.test/hallgatoi/main"), institution: uni))
+        #expect(!NeptunLogin.canRead(URL(string: "https://idp.other.test/login"), institution: uni))
+        #expect(!NeptunLogin.canRead(URL(string: "http://uni.neptun.test/hallgatoi/main"), institution: uni))
+        #expect(!NeptunLogin.canRead(nil, institution: uni))
+        #expect(!NeptunLogin.script.contains("Object.entries"), "only the token's key, not the whole storage")
+        #expect(NeptunLogin.script.contains("access_token"))
+    }
+
+    @Test("cookies of one name: the live, most specific one wins; expired and deleted ones stay out")
+    func cookieChoice() throws {
+        let token = neptunJWT("a", expires: Date().addingTimeInterval(600))
+        func c(_ value: String, domain: String, path: String = "/", expires: Date? = nil) -> HTTPCookie {
+            var p: [HTTPCookiePropertyKey: Any] = [.name: "rt", .value: value, .domain: domain, .path: path]
+            if let expires { p[.expires] = expires }
+            return HTTPCookie(properties: p)!
+        }
+        let s = try #require(NeptunLogin.session(storage: ["access_token": token], cookies: [
+            c("wide", domain: ".neptun.test"), c("own", domain: "uni.neptun.test", path: "/hallgatoi"),
+            c("gone", domain: "uni.neptun.test", path: "/hallgatoi/api", expires: Date().addingTimeInterval(-60)),
+        ], institution: uni))
+        #expect(s.cookies == ["rt": "own"])
+        let none = try #require(NeptunLogin.session(storage: ["access_token": token],
+                                                    cookies: [c("gone", domain: "uni.neptun.test", expires: .distantPast)], institution: uni))
+        #expect(none.cookies.isEmpty)
     }
 
     @MainActor @Test("a login page closed before the page's session was read hands nothing over; an open one hands it over once")

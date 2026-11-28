@@ -136,9 +136,8 @@ struct NeptunLoginWebView: UIViewRepresentable {
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { check(webView) }
 
         private func check(_ web: WKWebView) {
-            guard !handed else { return }
-            let js = "JSON.stringify(Object.assign({}, Object.fromEntries(Object.entries(localStorage)), Object.fromEntries(Object.entries(sessionStorage))))"
-            web.evaluateJavaScript(js) { [weak self] result, _ in
+            guard !handed, NeptunLogin.canRead(web.url, institution: institution) else { return }
+            web.evaluateJavaScript(NeptunLogin.script) { [weak self] result, _ in
                 guard let self, let text = result as? String,
                       let storage = try? JSONDecoder().decode([String: String].self, from: Data(text.utf8)),
                       storage["access_token"]?.isEmpty == false else { return }

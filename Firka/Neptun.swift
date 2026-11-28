@@ -58,7 +58,7 @@ actor NeptunClient {
     struct Store: Sendable {
         var load: @Sendable () -> NeptunSession?
         var save: @Sendable (NeptunSession) -> Void
-        static let keychain = Store(load: NeptunSession.load, save: { $0.save() })
+        static let keychain = Store(load: { NeptunSession.load() }, save: { $0.save() })
     }
 
     private(set) var session: NeptunSession
@@ -338,15 +338,26 @@ extension Lesson {
 
 /// Taking the session over from Neptun's own page after the user logged in there (NeptunLoginSheet).
 enum NeptunLogin {
+    /// Only the token's key (BME's client keeps it in sessionStorage), not the page's whole storage.
+    static let script = "JSON.stringify({access_token: sessionStorage.getItem('access_token') || localStorage.getItem('access_token') || ''})"
+
+    /// The university's own page over HTTPS: an SSO page on the way (its own storage) is never read.
+    static func canRead(_ url: URL?, institution: Institution) -> Bool {
+        url?.scheme == "https" && url?.host == institution.web.host
+    }
+
     /// `storage`: the page's sessionStorage (BME's client keeps `access_token` there); `cookies`: the web view's.
     /// Only the university's own cookies are kept.
     static func session(storage: [String: String], cookies: [HTTPCookie], institution: Institution) -> NeptunSession? {
         guard let token = storage["access_token"], !token.isEmpty, let host = institution.api.host else { return nil }
+        let domain = { (c: HTTPCookie) in c.domain.hasPrefix(".") ? String(c.domain.dropFirst()) : c.domain }
         let own = cookies.filter { c in
-            let d = c.domain.hasPrefix(".") ? String(c.domain.dropFirst()) : c.domain
-            return host == d || host.hasSuffix("." + d)
+            (host == domain(c) || host.hasSuffix("." + domain(c))) && (c.expiresDate ?? .distantFuture) > Date()  // expired = deleted
         }
-        return NeptunSession(institution: institution, accessToken: token,
-                             cookies: Dictionary(own.map { ($0.name, $0.value) }) { $1 })
+        // one value per name: the most specific (own host over parent domain, longer path), as a browser would send first
+        let byName = Dictionary(grouping: own, by: \.name).compactMapValues { same in
+            same.max { (domain($0).count, $0.path.count) < (domain($1).count, $1.path.count) }?.value
+        }
+        return NeptunSession(institution: institution, accessToken: token, cookies: byName)
     }
 }

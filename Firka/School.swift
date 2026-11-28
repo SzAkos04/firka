@@ -27,7 +27,7 @@ struct Institution: Codable, Hashable {
     static func discover(web: URL, name: String, omCode: String? = nil) async throws -> Institution {
         let start = web.absoluteString.hasSuffix("/") ? web : web.appendingPathComponent("")
         let (_, page) = try await URLSession.shared.data(from: start)
-        guard let landed = page.url, (page as? HTTPURLResponse)?.statusCode == 200 else { throw NeptunError.notNeptun }
+        guard let landed = page.url, landed.scheme == "https", (page as? HTTPURLResponse)?.statusCode == 200 else { throw NeptunError.notNeptun }
         let base = landed.absoluteString.hasSuffix("/") ? landed : landed.deletingLastPathComponent()
         let (data, resp) = try await URLSession.shared.data(from: base.appendingPathComponent("assets/config/config.json"))
         struct Config: Decodable { struct Server: Decodable { var url: String }; var apiServer: Server }
@@ -35,9 +35,14 @@ struct Institution: Codable, Hashable {
         let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: CharacterSet(charactersIn: "\u{FEFF}").union(.whitespacesAndNewlines))
         guard (resp as? HTTPURLResponse)?.statusCode == 200,
               let config = try? JSONDecoder().decode(Config.self, from: Data(text.utf8)),
-              let api = URL(string: config.apiServer.url, relativeTo: base)?.absoluteURL else { throw NeptunError.notNeptun }
+              let api = URL(string: config.apiServer.url, relativeTo: base)?.absoluteURL,
+              api.scheme == "https", site(api) == site(landed) else { throw NeptunError.notNeptun }  // the token goes there
         return Institution(name: name, omCode: omCode, web: base, api: api)
     }
+
+    /// The registrable domain, roughly: neptun.bme.hu → bme.hu.
+    // ponytail: last two labels; a university under a two-label public suffix (e.g. .ac.xx) would need a suffix list
+    private static func site(_ u: URL) -> String? { u.host.map { $0.split(separator: ".").suffix(2).joined(separator: ".") } }
 }
 
 /// A university in the login's list (Firka/Institutions.json, made by scripts/neptun-institutions.mjs).
