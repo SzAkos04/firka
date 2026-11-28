@@ -63,6 +63,8 @@ struct Grade: Codable, Identifiable, Hashable {
     var teacher: String?
     /// The school system's name for the kind ("Évközi jegy/értékelés", "Félévi jegy").
     var kindText: String?
+    /// Neptun: whether the subject counts as completed (also for a text result like "Aláírva"); nil in KRÉTA.
+    var passed: Bool?
 }
 
 struct Absence: Codable, Identifiable, Hashable {

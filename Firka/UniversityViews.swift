@@ -26,9 +26,10 @@ struct UniversityGradesView: View {
                             Text("\(avg.completed) kredit alapján").font(.subheadline).foregroundStyle(.secondary)
                         }
                     }
-                    LabeledContent("Kreditindex", value: avg.creditIndex.hu2)
-                    LabeledContent("Korrigált kreditindex", value: avg.correctedCreditIndex.hu2)
-                    LabeledContent("Teljesített kredit", value: "\(avg.completed) / \(avg.taken)")
+                    // a course without its credits: no confident numbers from what's left
+                    LabeledContent("Kreditindex", value: avg.incomplete ? "–" : avg.creditIndex.hu2)
+                    LabeledContent("Korrigált kreditindex", value: avg.incomplete ? "–" : avg.correctedCreditIndex.hu2)
+                    LabeledContent("Teljesített kredit", value: avg.incomplete ? "–" : "\(avg.completed) / \(avg.taken)")
                 } header: {
                     if data.semesters.count > 1, let picked {
                         Picker("Félév", selection: Binding(get: { picked.id }, set: { semester = $0 })) {
@@ -40,6 +41,8 @@ struct UniversityGradesView: View {
                     } else if let picked {
                         Text(picked.name)
                     }
+                } footer: {
+                    if avg.incomplete { Text("Egy vagy több tárgy kreditszáma hiányzik, ezért az összesítés nem teljes.") }
                 }
                 Section("Tárgyak") {
                     ForEach(courses) { c in
@@ -52,6 +55,8 @@ struct UniversityGradesView: View {
                             Spacer()
                             if c.number != nil, store.isHidden(c) {  // no result yet is no surprise: "–"
                                 GradeBadge(text: "?", grade: nil)
+                            } else if c.number == nil, let text = c.text {  // a text result (Aláírva, Megfelelt)
+                                Text(text).font(.subheadline).foregroundStyle(.secondary)
                             } else {
                                 GradeBadge(text: c.number.map(String.init) ?? "–", grade: c.number)
                             }

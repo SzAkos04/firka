@@ -279,10 +279,11 @@ final class NeptunProvider: SchoolProvider {
         return list.items.enumerated().map { i, s in
             let id = "\(term.value)/\(s.subjectId)"
             let date = seen[id] ?? now
-            var number = previous[id]?.number, text = previous[id]?.text
-            if case .loaded(let r) = results[i] { (number, text) = (r?.resultValue, r?.resultName) }
+            var number = previous[id]?.number, text = previous[id]?.text, passed = previous[id]?.passed
+            if case .loaded(let r) = results[i] { (number, text, passed) = (r?.resultValue, r?.resultName, r?.passed) }
             return Grade(id: id, date: date, recorded: date, subject: Subject(id: s.subjectId, raw: s.subjectName), kind: .other,
-                         value: .grade, number: number, text: text, credit: s.subjectCredit, mode: s.subjectCode, kindText: term.text)
+                         value: .grade, number: number, text: text, credit: s.subjectCredit, mode: s.subjectCode, kindText: term.text,
+                         passed: passed)
         }
     }
 

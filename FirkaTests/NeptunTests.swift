@@ -112,6 +112,29 @@ struct CreditMathTests {
         #expect(abs(c.correctedCreditIndex - 1.4 * 10 / 18) < 1e-9, "credit index × completed / taken credits")
     }
 
+    func t(_ id: String, _ text: String, passed: Bool?, credit: Int?) -> Grade {
+        Grade(id: id, date: .now, recorded: .now, subject: Subject(id: id, raw: id), kind: .other, value: .grade, text: text, credit: credit, passed: passed)
+    }
+
+    @Test("a passed text result (Aláírva) completes its credits but isn't in the numeric average; Neptun's `passed` beats the number")
+    func textAndPassed() {
+        let c = CreditAverages([g("a", 5, credit: 6), t("b", "Aláírva", passed: true, credit: 2), t("pe", "Teljesítve", passed: true, credit: 0),
+                                t("c", "Nem teljesítette", passed: false, credit: 3)])
+        #expect(c.taken == 11 && c.completed == 8)
+        #expect(c.average == 5, "only the numeric grade, over its own credits")
+        #expect(c.creditIndex == 1, "5·6 / 30")
+        var failedTwo = g("d", 2, credit: 4)
+        failedTwo.passed = false
+        #expect(CreditAverages([failedTwo]).completed == 0)
+    }
+
+    @Test("a course without its credits makes the summary incomplete instead of a confident zero")
+    func missingCredit() {
+        let c = CreditAverages([Grade(id: "x", date: .now, recorded: .now, subject: Subject(id: "x", raw: "x"), kind: .other, value: .grade, number: 5)])
+        #expect(c.incomplete && c.taken == 0)
+        #expect(!CreditAverages([g("a", 5, credit: 6)]).incomplete)
+    }
+
     @Test("nothing completed yet: no average, indexes are zero")
     func empty() {
         let c = CreditAverages([g("a", nil, credit: 5)])

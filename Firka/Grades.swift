@@ -212,18 +212,22 @@ struct CreditAverages: Equatable {
     var average: Double?
     var creditIndex = 0.0
     var correctedCreditIndex = 0.0
+    var incomplete = false
 
     /// One grade per subject of the term, with its credits; no grade yet counts as taken, not completed.
+    /// Completed: Neptun's `passed` when it says, else a grade of 2 or more (1, elégtelen, is a fail). A passed text
+    /// result (Aláírva) completes its credits without being in the numeric average. A course without credits is
+    /// left out and makes the summary `incomplete`. (BME's rules UNVERIFIED; the usual Hungarian TVSZ formulas.)
     init(_ grades: [Grade]) {
-        var points = 0
+        var points = 0, graded = 0
         for g in grades {
-            let credit = g.credit ?? 0
+            guard let credit = g.credit else { incomplete = true; continue }
             taken += credit
-            guard let n = g.number, n >= 2 else { continue }  // 1 (elégtelen) is a fail
+            guard g.passed ?? ((g.number ?? 0) >= 2) else { continue }
             completed += credit
-            points += credit * n
+            if let n = g.number, n >= 2 { points += credit * n; graded += credit }
         }
-        average = completed > 0 ? Double(points) / Double(completed) : nil
+        average = graded > 0 ? Double(points) / Double(graded) : nil
         creditIndex = Double(points) / 30
         correctedCreditIndex = taken > 0 ? creditIndex * Double(completed) / Double(taken) : 0
     }
