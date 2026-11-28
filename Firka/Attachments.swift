@@ -80,7 +80,9 @@ extension AppStore {
         let file = dir.appendingPathComponent(a.safeFileName)
         if FileManager.default.fileExists(atPath: file.path) { return file }
         guard let provider else { throw KretaError.reauth }
+        let account = Self.account
         let data = try await provider.download(a)
+        guard Self.account == account else { throw CancellationError() }  // not into the next account's cache
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         try data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         return file

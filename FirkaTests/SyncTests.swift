@@ -47,11 +47,20 @@ final class FakeProvider: SchoolProvider, @unchecked Sendable {
     var weeks: [Date: [Lesson]] = [:]
     var bodies: [String: String] = [:]
     var fetches = 0
+    var weekError: Error?
+    /// With a gate, every answer waits for it; `reached` opens when the first call is waiting.
+    var gate: Gate?
+    let reached = Gate()
 
-    func fetch(old: Snapshot?) async throws -> Snapshot { fetches += 1; return snapshot }
-    func week(_ start: Date) async throws -> [Lesson] { weeks[start] ?? [] }
-    func fullMessage(_ id: String) async throws -> String? { bodies[id] }
-    func download(_ a: Firka.Attachment) async throws -> Data { Data(a.name.utf8) }
+    private func hold() async { reached.release(); await gate?.wait() }
+    func fetch(old: Snapshot?) async throws -> Snapshot { fetches += 1; await hold(); return snapshot }
+    func week(_ start: Date) async throws -> [Lesson] {
+        await hold()
+        if let weekError { throw weekError }
+        return weeks[start] ?? []
+    }
+    func fullMessage(_ id: String) async throws -> String? { await hold(); return bodies[id] }
+    func download(_ a: Firka.Attachment) async throws -> Data { await hold(); return Data(a.name.utf8) }
 }
 
 extension Global {
@@ -273,6 +282,116 @@ extension Global {
             gate.release()
             _ = await run.value
             #expect(Snapshot.load()?.grades.map(\.id) == ["g1", "g2", "g3"], "the older download doesn't win")
+        }
+
+        /// A store on account A whose answers wait for `gate`.
+        private func heldStore(_ gate: Gate) -> (AppStore, FakeProvider) {
+            let a = FakeProvider()
+            a.gate = gate
+            a.snapshot.studentName = "A"
+            a.snapshot.messageList = [Message(id: "m1", title: "A üzenete", date: .now, html: "eleje")]
+            a.bodies["m1"] = "A titka"
+            Token.delete()
+            Stub.start { _ in .init(status: 500, body: "") }
+            let s = AppStore()
+            s.provider = a
+            s.data = a.snapshot
+            return (s, a)
+        }
+
+        @Test("a message text arriving after logout isn't kept or saved")
+        func lateMessageAfterLogout() async throws {
+            let gate = Gate()
+            let (s, a) = heldStore(gate)
+            let open = Task { try? await s.fullMessage("m1") }
+            await a.reached.wait()
+            s.logout()
+            gate.release()
+            #expect(await open.value == nil)
+            #expect(s.data.messageBodies == nil && Snapshot.load() == nil)
+        }
+
+        @Test("another week arriving after the switch isn't cached for the next account, nor sends it to log in again")
+        func lateWeekAfterSwitch() async throws {
+            let gate = Gate()
+            let (s, a) = heldStore(gate)
+            let far = Date().startOfWeek.adding(days: 21)
+            a.weeks[far] = [lesson("a-far", day: far, from: 600)]
+            let first = Task { await s.lessons(week: far) }
+            await a.reached.wait()
+            s.logout()
+            let b = FakeProvider()
+            b.weeks[far] = [lesson("b-far", day: far, from: 600)]
+            s.provider = b
+            s.loggedIn = true
+            gate.release()
+            _ = await first.value
+            #expect(await s.lessons(week: far).map(\.id) == ["b-far"])
+
+            let gate2 = Gate()
+            let (s2, a2) = heldStore(gate2)
+            a2.weekError = KretaError.reauth
+            let late = Task { await s2.lessons(week: far) }
+            await a2.reached.wait()
+            s2.logout()
+            s2.provider = FakeProvider()
+            gate2.release()
+            _ = await late.value
+            #expect(!s2.needsReauth && s2.error == nil, "A's expired login isn't the new account's")
+        }
+
+        @Test("an attachment downloaded for the previous account isn't written into the cache")
+        func lateAttachmentAfterLogout() async throws {
+            let gate = Gate()
+            let (s, a) = heldStore(gate)
+            let file = Firka.Attachment(id: "late1", name: "a.pdf", url: URL(string: "https://x.test/a.pdf")!)
+            let got = Task { try? await s.download(file) }
+            await a.reached.wait()
+            s.logout()
+            gate.release()
+            #expect(await got.value == nil)
+            let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("attachments/late1")
+            #expect(!FileManager.default.fileExists(atPath: dir.path))
+        }
+
+        @Test("B's first sync runs even while A's is still downloading; A's late answer is dropped")
+        func firstSyncDuringOldOne() async throws {
+            let gate = Gate()
+            let (s, a) = heldStore(gate)
+            let old = Task { await s.refresh() }
+            await a.reached.wait()
+            var b = FakeKreta()
+            b.grades = [gradeJSON("b1", 2, 100)]
+            Stub.start(b.reply)
+            await s.signedIn(testToken(access: "accB", user: "masik"))
+            #expect(s.data.grades.map(\.id) == ["b1"], "B's own sync, not skipped because A's was loading")
+            gate.release()
+            await old.value
+            #expect(s.data.grades.map(\.id) == ["b1"] && s.data.studentName != "A")
+            #expect(!s.loading)
+        }
+
+        @Test("an earlier term arriving after the switch isn't B's")
+        func lateTermAfterSwitch() async throws {
+            defer { NeptunSession.delete() }
+            let sa = neptun("a")
+            Stub.start(student(grade: 5).reply)
+            let s = AppStore()
+            await s.signedIn(neptun: sa)
+            let gate = Gate()
+            let a = student(grade: 5), b = student(grade: 2)
+            Stub.start { r in  // A's requests (its token) wait for the gate, B's are answered
+                guard r.value(forHTTPHeaderField: "Authorization") == "Bearer \(sa.accessToken)" else { return b.reply(r) }
+                var reply = a.reply(r)
+                reply.until = { gate.isOpen }
+                return reply
+            }
+            let late = Task { await s.courses(semester: earlier) }
+            try await Stub.waitForRequest()
+            await s.signedIn(neptun: neptun("b"))
+            gate.release()
+            _ = await late.value
+            #expect(await s.courses(semester: earlier).compactMap(\.number) == [2])
         }
 
         @Test("an inbox that never loaded stays unknown when it fails, so its first good list is a baseline, not 50 alerts")

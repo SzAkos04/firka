@@ -289,4 +289,18 @@ struct NeptunLoginTests {
         #expect(NeptunLogin.session(storage: [:], cookies: [], institution: uni) == nil)
         #expect(NeptunLogin.session(storage: ["access_token": ""], cookies: [], institution: uni) == nil)
     }
+
+    @MainActor @Test("a login page closed before the page's session was read hands nothing over; an open one hands it over once")
+    func closedPage() {
+        let storage = ["access_token": neptunJWT("a", expires: Date().addingTimeInterval(600))]
+        var got: [NeptunSession] = []
+        let closed = NeptunLoginWebView.Coordinator(institution: uni) { got.append($0) }
+        closed.stop()
+        closed.deliver(storage: storage, cookies: [])
+        #expect(got.isEmpty)
+        let open = NeptunLoginWebView.Coordinator(institution: uni) { got.append($0) }
+        open.deliver(storage: storage, cookies: [])
+        open.deliver(storage: storage, cookies: [])
+        #expect(got.count == 1)
+    }
 }

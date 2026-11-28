@@ -80,6 +80,7 @@ final class AppStore {
     var loading = false
     var error: String?
     private var weeks: [Date: [Lesson]] = [:]
+    private var refreshing: SchoolProvider?
     /// The logged-in school system; internal so tests can plug in their own.
     var provider: SchoolProvider?
 
@@ -88,8 +89,10 @@ final class AppStore {
     func fullMessage(_ id: String) async throws -> String? {
         if let body = data.messageBodies?[id] { return body }
         guard let provider else { return nil }
+        let account = Self.account
         do {
             guard let body = try await provider.fullMessage(id) else { return nil }
+            guard Self.account == account else { throw CancellationError() }  // logged out or switched meanwhile
             data.messageBodies = (data.messageBodies ?? [:]).merging([id: body]) { $1 }
             data.save(widget: false)
             return body
@@ -255,7 +258,9 @@ final class AppStore {
         if let c = otherTerms[semester.id] { return c }
         guard let neptun = provider as? NeptunProvider else { return [] }
         do {
+            let account = Self.account
             let c = try await neptun.courses(term: NeptunTerm(value: semester.id, text: semester.name), old: data)
+            guard Self.account == account else { return [] }  // another account's by now
             otherTerms[semester.id] = c
             return c
         } catch {
@@ -300,9 +305,11 @@ final class AppStore {
     }
 
     func refresh() async {
-        guard let provider, !loading else { return }
+        // one sync per provider: a new account's first sync runs even while the old one's is still downloading
+        guard let provider, refreshing !== provider else { return }
+        refreshing = provider
         loading = true
-        defer { loading = false }
+        defer { if refreshing === provider { refreshing = nil; loading = false } }
         do {
             var new = try await provider.fetch(old: data)
             guard self.provider === provider else { return }  // logged out (or switched) while downloading
@@ -342,11 +349,15 @@ final class AppStore {
         // the snapshot holds its own sync's week and the next: those come from it, whatever today is
         let synced = data.updated?.startOfWeek
         guard let provider, week != synced, week != synced?.adding(days: 7) else { return cached }
+        let account = Self.account
         do {
             let w = try await provider.week(week)
+            guard Self.account == account else { return [] }  // logged out or switched meanwhile
             weeks[week] = w
             if error == Self.timetableError { error = nil }
             return w
+        } catch _ where Self.account != account {
+            return []  // the previous account's failure, expired login included, isn't this one's
         } catch KretaError.reauth {
             needsReauth = true
         } catch where isCancellation(error) {

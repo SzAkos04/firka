@@ -127,7 +127,11 @@ struct NeptunLoginWebView: UIViewRepresentable {
             }
         }
 
-        func stop() { timer?.invalidate() }
+        /// The page is closed (or done): a read still on its way hands nothing over.
+        func stop() {
+            handed = true
+            timer?.invalidate()
+        }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { check(webView) }
 
@@ -139,14 +143,17 @@ struct NeptunLoginWebView: UIViewRepresentable {
                       let storage = try? JSONDecoder().decode([String: String].self, from: Data(text.utf8)),
                       storage["access_token"]?.isEmpty == false else { return }
                 web.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
-                    Task { @MainActor in
-                        guard !self.handed, let s = NeptunLogin.session(storage: storage, cookies: cookies, institution: self.institution) else { return }
-                        self.handed = true
-                        self.stop()
-                        self.onSession(s)
-                    }
+                    Task { @MainActor in self.deliver(storage: storage, cookies: cookies) }
                 }
             }
+        }
+
+        /// Once, and only while the page is open: a read still running when it was closed hands nothing over.
+        func deliver(storage: [String: String], cookies: [HTTPCookie]) {
+            guard !handed, let s = NeptunLogin.session(storage: storage, cookies: cookies, institution: institution) else { return }
+            handed = true
+            stop()
+            onSession(s)
         }
     }
 }

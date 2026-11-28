@@ -128,6 +128,8 @@ final class Gate: @unchecked Sendable {
     private var open = false
     func release() { lock.withLock { open = true } }
     var isOpen: Bool { lock.withLock { open } }
+    /// Until released (at most 3 s).
+    func wait() async { for _ in 0..<600 where !isOpen { try? await Task.sleep(for: .milliseconds(5)) } }
 }
 
 extension Stub {
