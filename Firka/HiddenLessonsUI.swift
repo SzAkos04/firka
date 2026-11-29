@@ -57,13 +57,40 @@ struct HideLessonDialog: ViewModifier {
             Button("A tantárgy összes órája") { apply { HiddenLessons.shared.hide(.subject, lesson) } }
             Button("Mégse", role: .cancel) {}
         } message: {
-            Text("Az órát a KRÉTA továbbra is mutatja, de a Firka elrejti az órarendből, a kezdőlapról, a widgetből és az értesítésekből.")
+            Text("Az elrejtés csak a Firkában érvényes: az óra eltűnik az órarendből, a kezdőlapról, a widgetből és az értesítésekből.")
         }
     }
 
     private func apply(_ change: () -> Void) {
         withAnimation { change() }
         store.lessonsChanged()
+    }
+}
+
+/// "Elrejtve · Visszavonás" for a few seconds after hiding: takes back just that rule.
+struct UndoHideBanner: View {
+    @Environment(AppStore.self) private var store
+
+    var body: some View {
+        if let rule = HiddenLessons.shared.undoable {
+            HStack {
+                Text("Óra elrejtve").foregroundStyle(.secondary)
+                Spacer()
+                Button("Visszavonás") {
+                    withAnimation { HiddenLessons.shared.undo(rule) }
+                    store.lessonsChanged()
+                }
+                .bold()
+            }
+            .padding(.horizontal).padding(.vertical, 10)
+            .background(.regularMaterial, in: Capsule())
+            .padding(.horizontal).padding(.bottom, 6)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .task(id: rule) {
+                try? await Task.sleep(for: .seconds(6))
+                if HiddenLessons.shared.undoable == rule { withAnimation { HiddenLessons.shared.undoable = nil } }
+            }
+        }
     }
 }
 

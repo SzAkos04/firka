@@ -35,6 +35,18 @@ enum HomeLogic {
         return (current, next, day, lessons.filter { $0.start.startOfDay == day })
     }
 
+    /// A home section's preview: five, and whether a link to the whole list is needed (only with a sixth).
+    static func preview<T>(_ items: [T], limit: Int = 5) -> ([T], Bool) { (Array(items.prefix(limit)), items.count > limit) }
+
+    enum Freshness: Equatable { case fresh, neverLoaded, stale(Date) }
+
+    /// Whether the home screen's lessons can be trusted: a free day is only celebrated when the timetable is today's.
+    static func freshness(updated: Date?, syncedWeeks: Set<Date>, error: String?, now: Date) -> Freshness {
+        guard error != nil else { return .fresh }
+        guard let updated else { return .neverLoaded }
+        return updated < now.startOfDay || !syncedWeeks.contains(now.startOfWeek) ? .stale(updated) : .fresh
+    }
+
     /// "Még N perc" on the lesson card.
     static func minutesLeft(until end: Date, now: Date) -> Int { Int((end.timeIntervalSince(now) / 60).rounded(.up)) }
 
@@ -175,6 +187,12 @@ enum AppTab: String {
         guard url.scheme == "firka", let host = url.host() else { return nil }
         self.init(rawValue: host)
     }
+
+    /// firka://more/<list>: the list a notification is about (messages, homework, tests); nil leaves the tab as it is.
+    static func page(_ url: URL) -> MoreView.Page? {
+        guard AppTab(url: url) == .more, url.pathComponents.count == 2 else { return nil }
+        return switch url.pathComponents[1] { case "messages": .messages; case "homework": .homework; case "tests": .tests; default: nil }
+    }
 }
 
 /// What the university grades screen shows for the picked term.
@@ -187,5 +205,14 @@ enum TermState: Equatable {
         guard let picked, picked != current else { return .courses(currentCourses) }
         guard let answer = loaded[picked] else { return .loading }
         return answer.map(TermState.courses) ?? .failed
+    }
+}
+
+extension Lesson {
+    /// Cancelled or substituted, in words (not only by strikethrough and colour).
+    var status: String? { cancelled ? "Elmarad" : substitute != nil ? "Helyettesítés" : nil }
+    /// What VoiceOver reads for a lesson row: subject, state, time, room.
+    var spoken: String {
+        [title, status, "\(start.time)–\(end.time)", room.map { "terem: \($0)" }].compactMap { $0 }.joined(separator: ", ")
     }
 }

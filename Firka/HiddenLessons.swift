@@ -49,7 +49,22 @@ final class HiddenLessons {
     }
 
     func isHidden(_ o: Lesson) -> Bool { rules.contains { $0.matches(o) } }
-    func hide(_ kind: HideRule.Kind, _ o: Lesson) { if !isHidden(o) { rules.append(HideRule(kind, for: o)) } }
+    /// The rule added (nil: it was hidden already), for undoing just that one.
+    @discardableResult func hide(_ kind: HideRule.Kind, _ o: Lesson) -> HideRule? {
+        guard !isHidden(o) else { return nil }
+        let rule = HideRule(kind, for: o)
+        rules.append(rule)
+        undoable = rule
+        return rule
+    }
+    /// Takes back only `rule`: an older rule for the same lesson stays.
+    func undo(_ rule: HideRule?) {
+        guard let rule else { return }
+        rules.removeAll { $0 == rule }
+        if undoable == rule { undoable = nil }
+    }
+    /// The rule just added, while the "Visszavonás" button offers it.
+    var undoable: HideRule?
     /// Shows the lesson again by dropping every rule that hides it.
     func unhide(_ o: Lesson) { rules.removeAll { $0.matches(o) } }
 

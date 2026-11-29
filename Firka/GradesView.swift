@@ -74,7 +74,8 @@ struct GradesView: View {
                     ReportCardSection(grades: grades)
                 }
             }
-            .overlay { if grades.isEmpty { ContentUnavailableView("Még nincs jegyed", systemImage: "star") } }
+            // every grade still hidden isn't "no grades": their rows to flip are in the list
+            .overlay { if store.data.grades.isEmpty { ContentUnavailableView("Még nincs jegyed", systemImage: "star") } }
             .navigationTitle("Jegyek")
             .onChange(of: grades.contains { $0.term != nil }, initial: true) { _, has in if !has && mode == 2 { mode = 0 } }
             .refreshable { await store.refresh() }

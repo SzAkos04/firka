@@ -207,4 +207,43 @@ struct ScreenLogicTests {
     func icons(_ name: String, _ icon: String) {
         #expect(AttachmentList.icon(name) == icon)
     }
+
+    @Test("home: a free day, a first load that failed and yesterday's timetable with today's refresh failing are three things")
+    func timetableFreshness() {
+        let now = budapest(2026, 11, 26).addingTimeInterval(10 * 3600), week = now.startOfWeek
+        #expect(HomeLogic.freshness(updated: now.addingTimeInterval(-600), syncedWeeks: [week], error: nil, now: now) == .fresh)
+        #expect(HomeLogic.freshness(updated: nil, syncedWeeks: [], error: "x", now: now) == .neverLoaded)
+        let yesterday = now.addingTimeInterval(-86400)
+        #expect(HomeLogic.freshness(updated: yesterday, syncedWeeks: [week], error: "x", now: now) == .stale(yesterday))
+        #expect(HomeLogic.freshness(updated: now.addingTimeInterval(-600), syncedWeeks: [week], error: "x", now: now) == .fresh,
+                "this morning's is today's")
+    }
+
+    @Test("an error from the server isn't called a missing internet; one from the network is")
+    func errorWords() {
+        #expect(!AppStore.message(for: KretaError.http(503)).contains("internet") && AppStore.message(for: KretaError.http(503)).contains("503"))
+        #expect(!AppStore.message(for: KretaError.http(503)).contains("KRÉTA"), "a university's server too")
+        #expect(AppStore.message(for: URLError(.notConnectedToInternet)).contains("internet"))
+        #expect(AppStore.message(for: CocoaError(.fileReadCorruptFile)) == "Nem sikerült frissíteni.")
+    }
+
+    @Test("a lesson row says its state in words, read out as subject, state, time, room")
+    func lessonWords() {
+        let day = budapest(2026, 11, 26)
+        var l = Lesson(id: "x", start: day.addingTimeInterval(8 * 3600), end: day.addingTimeInterval(8 * 3600 + 2700),
+                       subject: Subject(id: "s", raw: "matematika"), name: "matematika", number: 1, room: "21")
+        #expect(l.status == nil)
+        #expect(l.spoken == "Matematika, 8:00–8:45, terem: 21")
+        l.substitute = "Kiss Anna"
+        #expect(l.status == "Helyettesítés")
+        #expect(l.spoken == "Matematika, Helyettesítés, 8:00–8:45, terem: 21")
+        l.cancelled = true
+        #expect(l.status == "Elmarad")
+    }
+
+    @Test("home previews: five shown, a link to all only when there's a sixth")
+    func previewLimit() {
+        #expect(HomeLogic.preview(Array(1...5)) == ([1, 2, 3, 4, 5], false))
+        #expect(HomeLogic.preview(Array(1...6)) == ([1, 2, 3, 4, 5], true))
+    }
 }

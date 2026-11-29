@@ -107,6 +107,14 @@ extension String {
 enum MessageFilter: String, CaseIterable {
     case all = "Mind", inbox = "Üzenetek", notices = "Faliújság", notes = "Feljegyzések"
 
+    /// The sources to pick from: none for a university's single mailbox (Neptun: "m").
+    static func choices(sources: Set<String>) -> [MessageFilter] { sources == ["m"] ? [] : allCases }
+    static func menuTitle(university: Bool) -> String { university ? "Üzenetek" : "Üzenetek, feljegyzések" }
+    /// An empty mailbox, a search with no result and an empty source are told apart.
+    static func emptyTitle(anyMessages: Bool, search: String) -> String {
+        !anyMessages ? "Nincs üzenet" : search.trimmingCharacters(in: .whitespaces).isEmpty ? "Ebben nincs üzenet" : "Nincs találat"
+    }
+
     func apply(_ all: [Message], search: String) -> [Message] {
         let prefix: String? = switch self { case .all: nil; case .inbox: "p"; case .notices: "n"; case .notes: "f" }
         let q = search.trimmingCharacters(in: .whitespaces)

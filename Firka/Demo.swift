@@ -99,7 +99,9 @@ extension Snapshot {
         s.semesters = [Semester(id: "t2", name: "2026/27/1", current: true), Semester(id: "t1", name: "2025/26/2", current: false)]
         s.exams = [exam(0, -6, 4), exam(2, 12, nil), exam(4, 19, nil)]
         s.messageList = [Message(id: "m1", title: "Vizsgajelentkezés megnyílt", author: "Tanulmányi Osztály", date: now.adding(days: -1),
-                                 html: "<p>A vizsgaidőszak jelentkezése december 1-jén nyílik.</p>", unread: true)]
+                                 html: "<p>A vizsgaidőszak jelentkezése december 1-jén nyílik.</p>", unread: true),
+                         Message(id: "m2", title: "Órarendváltozás", author: "Kar", date: now.adding(days: -3),
+                                 html: "<p>A csütörtöki gyakorlat a K.287-ben lesz.</p>")]
         s.messageSources = ["m"]
         s.updated = now
         return s

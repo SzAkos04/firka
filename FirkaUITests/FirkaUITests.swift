@@ -224,6 +224,111 @@ final class FirkaUITests: XCTestCase {
     }
 
     /// A launch with something extra in the environment (FIRKA_DEMO variants, the push server's address).
+    /// Arriving at the lesson: with eight new grades the lesson card is first, its room in view without scrolling,
+    /// and the card opens the lesson; a long university subject name keeps its room whole.
+    func testLessonCardFirstWithManyNewGrades() {
+        relaunch(["FIRKA_DEMO": "1", "FIRKA_HIDE_NEWEST": "8"])
+        let card = app.buttons["nowCard"]
+        XCTAssertTrue(shows(card))
+        let window = app.windows.firstMatch.frame
+        XCTAssertTrue(window.contains(card.frame), "the card in view at first, not under the new grades")
+        let newGrades = app.buttons.matching(identifier: "newGradeRow").firstMatch
+        if newGrades.exists { XCTAssertLessThan(card.frame.minY, newGrades.frame.minY, "the lesson before the new grades") }
+        XCTAssertLessThanOrEqual(app.buttons.matching(identifier: "newGradeRow").count, 3, "the rest behind one row")
+        card.tap()
+        XCTAssertTrue(shows(app.staticTexts["Időpont"]), "the card opens the lesson")
+
+        relaunch(["FIRKA_DEMO": "neptun"])
+        let uni = app.buttons["nowCard"]
+        XCTAssertTrue(shows(uni))
+        XCTAssertTrue(["K.287", "IB.025", "F29", "QBF13"].contains { uni.label.contains($0) }, "the room whole: \(uni.label)")
+    }
+
+    /// The timetable remembers the day: a day picked next month is the one the week view shows, and back.
+    func testTimetableKeepsTheDayAcrossViews() {
+        tab("Órarend")
+        let initialWeek = weekTitle.label
+        app.buttons["Hónap"].tap()
+        app.buttons["Következő hónap"].tap()
+        let day = app.buttons.matching(identifier: "monthDay").element(boundBy: 9)
+        XCTAssertTrue(shows(day))
+        let picked = day.label
+        day.tap()
+        app.buttons["Hét"].tap()
+        XCTAssertTrue(shows(weekTitle))
+        XCTAssertNotEqual(weekTitle.label, initialWeek, "the picked day's week, not this one")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == 'day' AND isSelected == true")).firstMatch.exists)
+        app.buttons["Hónap"].tap()
+        XCTAssertTrue(app.buttons.matching(identifier: "monthDay").matching(NSPredicate(format: "label == %@ AND isSelected == true", picked)).firstMatch.exists,
+                      "back in the month: the same day still picked")
+    }
+
+    /// A university's mailbox: no KRÉTA sources to pick, both messages from the menu and by search, and a search
+    /// with no result cleared in one tap.
+    func testUniversityMessages() {
+        relaunch(["FIRKA_DEMO": "neptun"])
+        tab("Egyebek")
+        app.buttons["Üzenetek"].tap()
+        XCTAssertTrue(shows(app.staticTexts["Vizsgajelentkezés megnyílt"]))
+        XCTAssertTrue(app.staticTexts["Órarendváltozás"].exists)
+        XCTAssertFalse(app.buttons["Faliújság"].exists, "no KRÉTA sources")
+        let search = app.searchFields.firstMatch
+        search.tap()
+        search.typeText("zzz")
+        XCTAssertTrue(shows(app.staticTexts["Nincs találat"]))
+        app.buttons["clearMessageSearch"].tap()
+        XCTAssertTrue(shows(app.staticTexts["Órarendváltozás"]))
+        search.tap()
+        search.typeText("Vizsga")
+        XCTAssertTrue(shows(app.staticTexts["Vizsgajelentkezés megnyílt"]))
+        XCTAssertFalse(app.staticTexts["Órarendváltozás"].exists)
+    }
+
+    /// Every grade hidden isn't "no grades": the rows to flip are there, their values unsaid until flipped,
+    /// and a flipped one reads out its subject and grade.
+    func testAllGradesHiddenIsNotEmpty() {
+        relaunch(["FIRKA_DEMO": "1", "FIRKA_HIDE_NEWEST": "99"])
+        tab("Jegyek")
+        let row = app.buttons.matching(identifier: "newGradeRow").firstMatch
+        XCTAssertTrue(shows(row))
+        XCTAssertFalse(app.staticTexts["Még nincs jegyed"].exists)
+        XCTAssertTrue(row.label.hasSuffix("rejtve") && row.label.rangeOfCharacter(from: .decimalDigits) == nil, "no value before the tap: \(row.label)")
+        row.tap()
+        let flipped = app.descendants(matching: .any).matching(identifier: "newGradeRow").firstMatch
+        XCTAssertTrue(flipped.label.rangeOfCharacter(from: .decimalDigits) != nil, "the grade read out after: \(flipped.label)")
+    }
+
+    /// A notification about messages, homework or tests opens that list, also over a page already open.
+    func testNotificationOpensItsList() {
+        app.open(URL(string: "firka://more/messages")!)
+        XCTAssertTrue(shows(app.staticTexts["Szalagavató próba"]), "the messages")
+        app.staticTexts["Szalagavató próba"].tap()
+        app.open(URL(string: "firka://more/homework")!)
+        XCTAssertTrue(shows(app.navigationBars["Házi feladatok"]), "from a message's page to the homework list")
+        tab("Kezdőlap")
+        app.open(URL(string: "firka://more")!)
+        let more = app.tabBars.buttons["Egyebek"]
+        XCTAssertTrue(more.waitForExistence(timeout: 3) && more.isSelected, "firka://more still opens the Egyebek tab")
+    }
+
+    /// Hiding a lesson says it's only in Firka, and can be undone at once.
+    func testHideLessonAndUndo() {
+        tab("Órarend")
+        let rows = app.buttons.matching(identifier: "lessonRow")
+        XCTAssertTrue(shows(rows.firstMatch))
+        let before = rows.count
+        rows.firstMatch.press(forDuration: 1)
+        app.buttons["Elrejtés…"].tap()
+        XCTAssertTrue(shows(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'csak a Firkában'")).firstMatch))
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'KRÉTA'")).firstMatch.exists)
+        app.buttons["A tantárgy összes órája"].tap()
+        let undo = app.buttons["Visszavonás"]
+        XCTAssertTrue(shows(undo))
+        XCTAssertLessThan(rows.count, before)
+        undo.tap()
+        wait(rows, count: "==", before, "the lesson back")
+    }
+
     private func relaunch(_ env: [String: String]) {
         app.terminate()
         app.launchEnvironment.merge(env) { $1 }
@@ -429,7 +534,7 @@ final class FirkaUITests: XCTestCase {
         tab("Vizsgák")
         XCTAssertTrue(shows(app.descendants(matching: .any).matching(identifier: "examRow").firstMatch))
         tab("Egyebek")
-        XCTAssertTrue(shows(app.buttons["Üzenetek, feljegyzések"]))
+        XCTAssertTrue(shows(app.buttons["Üzenetek"]), "one mailbox: just Üzenetek")
         XCTAssertFalse(app.buttons["Házi feladatok"].exists, "universities have none in Neptun")
     }
 }

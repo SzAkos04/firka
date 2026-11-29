@@ -3,9 +3,10 @@ import SwiftUI
 struct MoreView: View {
     enum Page: Hashable { case homework, tests, messages, settings, rename, hidden }
     @Environment(AppStore.self) private var store
+    @Binding var path: NavigationPath
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
                 Section {
                     VStack(alignment: .leading) {
@@ -18,7 +19,7 @@ struct MoreView: View {
                         NavigationLink(value: Page.homework) { Label("Házi feladatok", systemImage: "house") }
                         NavigationLink(value: Page.tests) { Label("Számonkérések", systemImage: "exclamationmark.bubble") }
                     }
-                    NavigationLink(value: Page.messages) { Label("Üzenetek, feljegyzések", systemImage: "envelope") }
+                    NavigationLink(value: Page.messages) { Label(MessageFilter.menuTitle(university: store.data.university), systemImage: "envelope") }
                 }
                 Section {
                     NavigationLink(value: Page.rename) { Label("Tantárgyak, tanárok átnevezése", systemImage: "pencil") }

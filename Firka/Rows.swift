@@ -20,7 +20,7 @@ struct LessonRow: View {
                     .font(.body.weight(active ? .bold : .regular))
                     .strikethrough(lesson.cancelled)
                     .foregroundStyle(lesson.cancelled ? Color.cancelled : lesson.substitute != nil ? Color.substituted : .primary)
-                Text([(lesson.substitute ?? lesson.teacher)?.renamedTeacher, lesson.room].compactMap { $0 }.joined(separator: " · "))
+                Text([lesson.status, (lesson.substitute ?? lesson.teacher)?.renamedTeacher, lesson.room].compactMap { $0 }.joined(separator: " · "))
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
@@ -32,6 +32,10 @@ struct LessonRow: View {
             }
             .font(.caption.monospacedDigit())
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(lesson.spoken)  // subject, state, time, room; the icons below as their own words
+        .accessibilityValue([lesson.testID != nil ? "számonkérés" : nil, lesson.homeworkID != nil ? "házi feladat" : nil]
+            .compactMap { $0 }.joined(separator: ", "))
     }
 }
 

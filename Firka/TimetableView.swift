@@ -8,6 +8,7 @@ struct TimetableView: View {
     @State private var loading = false
     @AppStorage(Pref.timetableMonth) private var monthMode = false
     @State private var showHidden = false
+    @State private var opened = false
     @ScaledMetric(relativeTo: .headline) private var titleWidth = 140.0  // fixed, so the arrows don't move from week to week
 
     /// Days with real lessons: the cached this/next week plus the loaded one.
@@ -22,7 +23,15 @@ struct TimetableView: View {
     var body: some View {
         NavigationStack {
             Group {
-                if monthMode { MonthTimetable() } else { weekView }
+                // one picked day for both views: the month opens on the week's day, the week on the month's
+                if monthMode { MonthTimetable(selected: $day) } else { weekView }
+            }
+            .onChange(of: monthMode) { if !monthMode { show(day) } }
+            .onAppear {
+                // the first time with the cached lessons known, so a school Saturday isn't taken for a free weekend
+                guard !opened else { return }
+                opened = true
+                show(TimetableNav.openingDay(today: Date().startOfDay, lessonDays: lessonDays))
             }
             .navigationTitle("Órarend")
             .navigationBarTitleDisplayMode(.inline)
@@ -38,6 +47,7 @@ struct TimetableView: View {
             }
             .navigationDestination(for: Lesson.self) { LessonDetail(lesson: $0) }
             .navigationDestination(for: AnnouncedTest.self) { TestDetail(test: $0) }
+            .safeAreaInset(edge: .bottom) { UndoHideBanner() }
         }
     }
 
@@ -56,6 +66,10 @@ struct TimetableView: View {
                 }
                 .font(.title3.weight(.semibold))
                 .padding(.bottom, 4)
+
+                if let note = TimetableNav.weekendNote(today: Date().startOfDay, shown: day, lessonDays: lessonDays) {
+                    Text(note).font(.footnote).foregroundStyle(.secondary).padding(.bottom, 4)
+                }
 
                 let testDays = Set(store.data.tests.map { $0.date.startOfDay })
                 let today = Date().startOfDay
@@ -137,8 +151,13 @@ struct TimetableView: View {
 /// Calendar month: dots for lessons, tests, changes and school-calendar events; the chosen day's lessons below.
 struct MonthTimetable: View {
     @Environment(AppStore.self) private var store
-    @State private var month = Date().startOfMonth
-    @State private var selected = Date().startOfDay
+    @Binding var selected: Date
+    @State private var month: Date
+
+    init(selected: Binding<Date>) {
+        _selected = selected
+        _month = State(initialValue: selected.wrappedValue.startOfMonth)
+    }
     @State private var lessons: [Lesson] = []
     @State private var loading = false
     @State private var showHidden = false
@@ -264,8 +283,9 @@ private struct DayCell: View {
             Text(date.hu("d"))
                 .font(.callout.monospacedDigit().weight(today ? .bold : .regular))
                 .frame(width: 32, height: 32)
-                .background(selected ? Color.accentColor : today ? Color.accentColor.opacity(0.15) : .clear, in: Circle())
-                .foregroundStyle(selected ? Color(.systemBackground) : real.isEmpty ? .secondary : .primary)
+                // today like on the week strip: in the accent colour, no tinted circle (that failed the contrast audit)
+                .background(selected ? Color.accentColor : .clear, in: Circle())
+                .foregroundStyle(selected ? Color(.systemBackground) : today ? Color.accentColor : real.isEmpty ? .secondary : .primary)
             HStack(spacing: 3) {
                 if !real.isEmpty { Dot(color: .accentColor) }
                 if hasTest { Dot(color: .red) }
@@ -279,6 +299,7 @@ private struct DayCell: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(date.hu("MMMMd")), \(real.count) óra\(hasTest ? ", dolgozat" : "")\(changed ? ", változás" : "")")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityIdentifier("monthDay")
     }
 }
 

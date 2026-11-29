@@ -6,14 +6,23 @@ import UIKit
 
 struct NewGradesSection: View {
     @Environment(AppStore.self) private var store
+    @State private var expanded = false
+    @State private var revealingAll = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// More than this many new grades: the rest behind one row, so they don't push the day out of view.
+    static let shown = 3
 
     var body: some View {
         let rows = store.newGradeRows
         let hidden = store.hiddenGrades.count
         if !rows.isEmpty {
             Section {
-                ForEach(rows) { g in
+                ForEach(expanded ? rows : Array(rows.prefix(Self.shown))) { g in
                     NewGradeRow(grade: g, hidden: store.isHidden(g), note: store.revealNotes[g.id]) { reveal(g) }
+                }
+                if !expanded, rows.count > Self.shown {
+                    Button("További \(rows.count - Self.shown) új jegy") { withAnimation { expanded = true } }
+                        .accessibilityIdentifier("moreNewGrades")
                 }
             } header: {
                 HStack {
@@ -21,6 +30,7 @@ struct NewGradesSection: View {
                     Spacer()
                     if hidden > 1 {
                         Button("Mind felfedése") { revealAll() }
+                            .disabled(revealingAll)  // a second tap doesn't start another run over this one
                             .font(.subheadline)
                             .textCase(nil)
                     }
@@ -30,19 +40,22 @@ struct NewGradesSection: View {
     }
 
     private func reveal(_ g: Grade) {
-        withAnimation(.snappy) { store.reveal(g) }
+        withAnimation(reduceMotion ? nil : .snappy) { store.reveal(g) }
         RevealFeel.of([g])?.play()
     }
 
     /// Oldest first, slightly staggered, so each average change builds on the previous one; one buzz at the end.
     private func revealAll() {
+        guard !revealingAll else { return }
         let all = store.hiddenGrades
+        revealingAll = true
         Task {
             for g in all {
-                withAnimation(.snappy) { store.reveal(g) }  // skips one a sync took away meanwhile
-                try? await Task.sleep(for: .milliseconds(180))
+                withAnimation(reduceMotion ? nil : .snappy) { store.reveal(g) }  // skips one a sync took away meanwhile
+                if !reduceMotion { try? await Task.sleep(for: .milliseconds(180)) }  // Reduce Motion: all at once
             }
             RevealFeel.of(all)?.play()
+            revealingAll = false
         }
     }
 }
@@ -67,6 +80,7 @@ private struct NewGradeRow: View {
     let hidden: Bool
     let note: RevealNote?
     let onReveal: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var good: Bool { (grade.level ?? 0) >= 4 }
 
@@ -76,7 +90,8 @@ private struct NewGradeRow: View {
             GradeBadge(text: hidden ? "?" : grade.display, grade: hidden ? nil : grade.level)
                 .accessibilityHidden(hidden)
                 // short pop when revealed; bigger for good grades
-                .keyframeAnimator(initialValue: 1.0, trigger: hidden) { view, scale in
+                // no pop with Reduce Motion
+                .keyframeAnimator(initialValue: 1.0, trigger: reduceMotion ? false : hidden) { view, scale in
                     view.scaleEffect(scale)
                 } keyframes: { _ in
                     KeyframeTrack {
@@ -111,9 +126,11 @@ private struct NewGradeRow: View {
         .contentShape(Rectangle())
         .onTapGesture { if hidden { onReveal() } }
         .accessibilityElement(children: hidden ? .ignore : .combine)
-        .accessibilityLabel(hidden ? "Új \(grade.subject.name) jegy, rejtve" : "")
+        // hidden: no value said; flipped: the subject and the grade (an empty label here read out nothing)
+        .accessibilityLabel(hidden ? "Új \(grade.subject.name) jegy, rejtve" : "\(grade.subject.name): \(grade.display), \(details)")
         .accessibilityAddTraits(hidden ? .isButton : [])
         .accessibilityAction { if hidden { onReveal() } }
+        .accessibilityIdentifier("newGradeRow")
     }
 
     private var details: String { grade.details }

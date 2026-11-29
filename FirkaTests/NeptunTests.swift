@@ -541,6 +541,24 @@ struct NeptunNotYet {
     }
 }
 
+@Suite("Messages: the filter fits the account")
+struct MessageFilterFit {
+    @Test("a university's single source needs no source picker and its menu item is just Üzenetek; KRÉTA keeps its sources")
+    func choices() {
+        #expect(MessageFilter.choices(sources: ["m"]).isEmpty)
+        #expect(MessageFilter.choices(sources: ["n", "f", "p"]) == MessageFilter.allCases)
+        #expect(MessageFilter.menuTitle(university: true) == "Üzenetek")
+        #expect(MessageFilter.menuTitle(university: false) == "Üzenetek, feljegyzések")
+    }
+
+    @Test("an empty mailbox and a search with no result say different things")
+    func emptyStates() {
+        #expect(MessageFilter.emptyTitle(anyMessages: false, search: "") == "Nincs üzenet")
+        #expect(MessageFilter.emptyTitle(anyMessages: true, search: "zzz") == "Nincs találat")
+        #expect(MessageFilter.emptyTitle(anyMessages: true, search: "") == "Ebben nincs üzenet")
+    }
+}
+
 @Suite("Neptun: the mailbox's first page")
 struct NeptunMessagePage {
     func messages(_ n: Int, _ source: String) -> [Message] { (0..<n).map { Message(id: "\(source)\($0)", title: "x", date: .now, html: "") } }

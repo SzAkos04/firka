@@ -10,6 +10,15 @@ struct TimetableNavTests {
     let lastMonday = budapest(2026, 11, 16)
     var schoolWeek: Set<Date> { Set((0..<5).map { monday.adding(days: $0) } + (0..<5).map { lastMonday.adding(days: $0) }) }
 
+    @Test("a free weekend's jump to the next school day says so; a school Saturday or a weekday doesn't")
+    func weekendNote() {
+        #expect(TimetableNav.weekendNote(today: sunday, shown: monday, lessonDays: schoolWeek) != nil)
+        #expect(TimetableNav.weekendNote(today: sunday, shown: sunday, lessonDays: schoolWeek) == nil, "picked the Sunday itself")
+        let saturday = monday.adding(days: 5)
+        #expect(TimetableNav.weekendNote(today: saturday, shown: saturday, lessonDays: schoolWeek.union([saturday])) == nil)
+        #expect(TimetableNav.weekendNote(today: monday, shown: monday, lessonDays: schoolWeek) == nil)
+    }
+
     @Test("on a free Sunday the timetable opens on next Monday")
     func opensNextMonday() {
         #expect(TimetableNav.openingDay(today: sunday, lessonDays: schoolWeek) == monday)

@@ -54,6 +54,12 @@ enum TimetableNav {
     /// Empty cells before the 1st in a Monday-first grid.
     static func leadingBlanks(month: Date) -> Int { (Calendar.hu.component(.weekday, from: month) + 5) % 7 }
 
+    /// On a free weekend the timetable shows the next school day: says so, so "Ma" leading there isn't a surprise.
+    static func weekendNote(today: Date, shown: Date, lessonDays: Set<Date>) -> String? {
+        guard isFreeWeekend(today, lessonDays), shown == openingDay(today: today, lessonDays: lessonDays) else { return nil }
+        return "Hétvége van: a következő tanítási nap órái"
+    }
+
     private static func isFreeWeekend(_ day: Date, _ lessonDays: Set<Date>) -> Bool {
         Calendar.hu.isDateInWeekend(day) && !lessonDays.contains(day)
     }

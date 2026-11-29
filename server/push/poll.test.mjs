@@ -76,6 +76,9 @@ test('changes to known items: an absence turned unexcused, another substitute, a
   assert.deepEqual(lines(changes(state, after, now, { surprise: false }).alerts).slice(0, 2), ['Módosult egy jegy', 'Irodalom: 3 → 4'])
   assert.deepEqual(changes(r.state, after, now).alerts, [])
   assert.equal(link('unexcused'), 'firka://absences')
+  assert.equal(link('messages'), 'firka://more/messages')
+  assert.equal(link('homework'), 'firka://more/homework')
+  assert.equal(link('tests'), 'firka://more/tests')
   assert.equal(link('edited'), 'firka://grades')
 })
 
@@ -133,7 +136,6 @@ test('a tap on a notification opens Firka on the tab it is about', () => {
   assert.equal(link('cancelled'), 'firka://timetable')
   assert.equal(link('substituted'), 'firka://timetable')
   assert.equal(link('absences'), 'firka://absences')
-  for (const id of ['homework', 'tests', 'messages']) assert.equal(link(id), 'firka://more')
   assert.equal(link(undefined), undefined)
 })
 

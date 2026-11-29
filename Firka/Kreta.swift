@@ -268,7 +268,7 @@ enum KretaError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .reauth: "Lejárt a bejelentkezés, jelentkezz be újra."
-        case .http(let code): "A KRÉTA szerver hibát adott (\(code))."
+        case .http(let code): "A szerver hibát adott (\(code))."
         case .badAnswer: "A szerver váratlan választ adott."
         }
     }

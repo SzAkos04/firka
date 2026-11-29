@@ -7,13 +7,27 @@ struct MessagesList: View {
 
     var body: some View {
         let messages = filter.apply(store.data.messages, search: search)
+        let choices = MessageFilter.choices(sources: store.data.messageSources)
         List {
-            Picker("Forrás", selection: $filter) {
-                ForEach(MessageFilter.allCases, id: \.self) { Text($0.rawValue) }
+            if !choices.isEmpty {
+                Picker("Forrás", selection: $filter) {
+                    ForEach(choices, id: \.self) { Text($0.rawValue) }
+                }
+                .pickerStyle(.segmented)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
             }
-            .pickerStyle(.segmented)
-            .listRowInsets(EdgeInsets())
-            .listRowBackground(Color.clear)
+            // in the list, not over it: the source picker and the search stay usable
+            if messages.isEmpty {
+                VStack(spacing: 8) {
+                    Text(MessageFilter.emptyTitle(anyMessages: !store.data.messages.isEmpty, search: search)).font(.headline)
+                    if !search.isEmpty {
+                        Button("Keresés törlése") { search = "" }.accessibilityIdentifier("clearMessageSearch")
+                    }
+                }
+                .frame(maxWidth: .infinity).padding(.vertical, 24)
+                .listRowBackground(Color.clear)
+            }
             ForEach(messages) { m in
                 NavigationLink(value: m) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -38,11 +52,6 @@ struct MessagesList: View {
             if NeptunProvider.onlyNewest(store.data.messages) {
                 Text("Csak a legutóbbi \(NeptunProvider.messagePage) Neptun-üzenet látszik.")
                     .font(.footnote).foregroundStyle(.secondary).listRowBackground(Color.clear)
-            }
-        }
-        .overlay {
-            if messages.isEmpty {
-                if search.isEmpty { ContentUnavailableView("Nincs üzenet", systemImage: "envelope.open") } else { ContentUnavailableView.search(text: search) }
             }
         }
         .searchable(text: $search, prompt: "Keresés")

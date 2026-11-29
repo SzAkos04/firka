@@ -42,6 +42,21 @@ extension Global {
             #expect(h.rules.isEmpty && !h.isHidden(l))
         }
 
+        @Test("undoing a hide takes back only the rule just added, not an older one for the same lesson")
+        func undoOnlyTheNewRule() {
+            let h = HiddenLessons.shared
+            let saved = h.rules
+            defer { h.rules = saved }
+            h.rules = []
+            let monday8 = lesson("a", day: monday, from: 480), tuesday = lesson("b", day: monday.adding(days: 1), from: 600)
+            h.hide(.weekly, monday8)
+            let added = h.hide(.subject, tuesday)
+            #expect(h.rules.count == 2)
+            h.undo(added)
+            #expect(h.rules.map(\.kind) == [.weekly] && h.isHidden(monday8) && !h.isHidden(tuesday))
+            #expect(h.hide(.once, monday8) == nil, "already hidden: nothing added, nothing to undo")
+        }
+
         @Test("rounding thresholds are saved; missing ones are 0.5")
         func rounding() {
             Rounding(t: [0.5, 0.6, 0.7, 0.8]).save()

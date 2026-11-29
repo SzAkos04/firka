@@ -82,6 +82,17 @@ extension Global {
 
 @Suite("Links into the app")
 struct AppLinkTests {
+    @Test("firka://more/<list> opens that list on the Egyebek tab; firka://more alone stays the tab; an unknown list is just the tab")
+    func listLinks() {
+        #expect(AppTab.page(URL(string: "firka://more/messages")!) == .messages)
+        #expect(AppTab.page(URL(string: "firka://more/homework")!) == .homework)
+        #expect(AppTab.page(URL(string: "firka://more/tests")!) == .tests)
+        #expect(AppTab.page(URL(string: "firka://more")!) == nil)
+        #expect(AppTab.page(URL(string: "firka://more/settings")!) == nil, "only the lists a notification is about")
+        #expect(AppTab.page(URL(string: "firka://grades/messages")!) == nil)
+        #expect(AppTab(url: URL(string: "firka://more/messages")!) == .more)
+    }
+
     @Test("firka://<tab> opens that tab (the server's notifications carry one); anything else is ignored")
     func tabs() {
         #expect(AppTab(url: URL(string: "firka://grades")!) == .grades)

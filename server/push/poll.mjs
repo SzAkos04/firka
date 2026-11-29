@@ -215,7 +215,7 @@ function hidden(o, rules = []) {
 // --- one poll, and the loop ---
 
 /** Where a tap on the notification opens Firka (its URL scheme, AppTab in the app). */
-const tabs = { test: 'home', grades: 'grades', edited: 'grades', unexcused: 'absences', cancelled: 'timetable', substituted: 'timetable', absences: 'absences', homework: 'more', tests: 'more', messages: 'more' }
+const tabs = { test: 'home', grades: 'grades', edited: 'grades', unexcused: 'absences', cancelled: 'timetable', substituted: 'timetable', absences: 'absences', homework: 'more/homework', tests: 'more/tests', messages: 'more/messages' }
 export const link = (id) => tabs[id] && `firka://${tabs[id]}`
 
 async function publish(ntfy, a, timeout = 15_000) {

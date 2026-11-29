@@ -282,6 +282,13 @@ final class AppStore {
     }
 
     static let cacheNotSaved = "Az adatokat nem sikerült elmenteni (megtelt a tárhely?): offline a korábbiak látszanak."
+    /// What went wrong, in words: the server's own error isn't called a missing internet.
+    nonisolated static func message(for error: Error) -> String {
+        if let k = error as? KretaError { return k.errorDescription ?? "Nem sikerült frissíteni." }
+        if error is URLError { return "Nem sikerült frissíteni (nincs internet?)." }
+        return "Nem sikerült frissíteni."
+    }
+
     static let notSaved = "A bejelentkezést nem sikerült elmenteni: az app következő indításakor újra be kell lépni."
 
     /// After hiding/renaming lessons: the widget and the Live Activity read the saved data.
@@ -388,7 +395,7 @@ final class AppStore {
         } catch {
             guard self.provider === provider else { return }
             log.error("refresh failed: \(String(describing: error), privacy: .public)")
-            self.error = (error as? LocalizedError)?.errorDescription ?? "Nem sikerült frissíteni (nincs internet?)."
+            self.error = Self.message(for: error)
         }
     }
 

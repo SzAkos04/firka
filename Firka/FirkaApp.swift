@@ -42,6 +42,7 @@ struct MainTabs: View {
     @Environment(AppStore.self) private var store
     @Environment(\.scenePhase) private var phase
     @State private var tab = AppTab.home
+    @State private var morePath = NavigationPath()
 
     var body: some View {
         TabView(selection: $tab) {
@@ -54,9 +55,13 @@ struct MainTabs: View {
                 Tab("Jegyek", systemImage: "chart.line.uptrend.xyaxis", value: .grades) { GradesView() }
                 Tab("Hiányzások", systemImage: "person.badge.clock", value: .absences) { AbsencesView() }
             }
-            Tab("Egyebek", systemImage: "ellipsis.circle", value: AppTab.more) { MoreView() }
+            Tab("Egyebek", systemImage: "ellipsis.circle", value: AppTab.more) { MoreView(path: $morePath) }
         }
-        .onOpenURL { if let t = AppTab(url: $0) { tab = t } }  // a tapped server notification
+        .onOpenURL { url in  // a tapped server notification, the widget, the Live Activity
+            guard let t = AppTab(url: url) else { return }
+            tab = t
+            if let page = AppTab.page(url) { morePath = NavigationPath([page]) }  // that list, over whatever was open
+        }
         // While the app is open, move the Live Activity headline along at lesson changes.
         .task {
             while !Task.isCancelled {
