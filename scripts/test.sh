@@ -10,8 +10,11 @@ cd ${0:A:h:h}
 OUT=build
 
 echo "== push server and scripts"
-node --test 'server/push/*.test.mjs' 'scripts/*.test.mjs' ||   # files, not folders: Node 22 (the server's) takes no folders { echo "SERVER/SCRIPT TESTS FAILED"; exit 1; }
-scripts/renew-on-iphone.test.sh >/dev/null && scripts/simulator.test.sh >/dev/null || { echo "SCRIPT TESTS FAILED"; exit 1; }
+# files, not folders: Node 22 (the server's) takes no folders. Each check stops the release on its own.
+node --test 'server/push/*.test.mjs' 'scripts/*.test.mjs' || { echo "SERVER/SCRIPT TESTS FAILED"; exit 1; }
+scripts/renew-on-iphone.test.sh >/dev/null || { echo "RENEW SCRIPT TESTS FAILED"; exit 1; }
+scripts/simulator.test.sh >/dev/null || { echo "SIMULATOR SCRIPT TESTS FAILED"; exit 1; }
+scripts/test-sh.test.sh >/dev/null || { echo "TEST.SH TESTS FAILED"; exit 1; }
 
 SIM_ID=$(scripts/simulator.sh)   # by id: one name can be in several runtimes
 echo "== tests on ${SIM:-the first iPhone} ($SIM_ID)"
