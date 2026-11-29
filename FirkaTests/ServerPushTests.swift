@@ -404,6 +404,16 @@ struct AppLinkTests {
         #expect(AppTab(url: URL(string: "firka://more/messages")!) == .more)
     }
 
+    @Test("firka://timetable/<yyyy-MM-dd> opens the timetable on that day (a changed lesson's); anything else, no day")
+    func dayLinks() {
+        let cal = Calendar.current
+        #expect(AppTab.day(URL(string: "firka://timetable/2026-12-02")!) == cal.date(from: DateComponents(year: 2026, month: 12, day: 2)))
+        #expect(AppTab(url: URL(string: "firka://timetable/2026-12-02")!) == .timetable)
+        #expect(AppTab.day(URL(string: "firka://timetable")!) == nil)
+        #expect(AppTab.day(URL(string: "firka://timetable/holnap")!) == nil)
+        #expect(AppTab.day(URL(string: "firka://grades/2026-12-02")!) == nil)
+    }
+
     @Test("firka://<tab> opens that tab (the server's notifications carry one); anything else is ignored")
     func tabs() {
         #expect(AppTab(url: URL(string: "firka://grades")!) == .grades)

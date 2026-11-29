@@ -163,7 +163,7 @@ export function changes(old, d, now, prefs = {}) {
   const subject = (nev) => pick(prefs.subjects?.[cap(nev)], cap(nev))
   const teacher = (n) => pick(prefs.teachers?.[n], n)
   const out = []
-  const add = (id, one, many, ls) => { if (ls.length) out.push({ id, title: ls.length === 1 ? one : many(ls.length), lines: ls.slice(0, 5) }) }
+  const add = (id, one, many, ls, day) => { if (ls.length) out.push({ id, title: ls.length === 1 ? one : many(ls.length), lines: ls.slice(0, 5), ...(day && { day }) }) }
   const fresh = (kind, items, idOf = (x) => x.Uid) => {
     const seen = old?.[kind] && new Set(old[kind])
     if (!items || !seen || (seen.size === 0 && items.length > 3)) return []
@@ -194,13 +194,15 @@ export function changes(old, d, now, prefs = {}) {
   }
   if (on('notifyLessons') && old?.lessons) {
     const future = d.lessons.filter((o) => o.Tipus?.Nev !== 'TanevRendjeEsemeny' && new Date(o.VegIdopont) > now && !hidden(o, prefs.hidden))
-    add('cancelled', 'Elmaradt óra', (n) => `${n} elmaradt óra`,
-      future.filter((o) => cancelled(o) && !old.cancelled.includes(o.Uid)).map((o) => `${title(o)} – ${when(o.KezdetIdopont)}`))
+    // a tap opens the timetable on the (earliest) changed day
+    const first = (ls) => ls.length ? day(new Date(Math.min(...ls.map((o) => +new Date(o.KezdetIdopont))))) : undefined
+    const off = future.filter((o) => cancelled(o) && !old.cancelled.includes(o.Uid))
+    add('cancelled', 'Elmaradt óra', (n) => `${n} elmaradt óra`, off.map((o) => `${title(o)} – ${when(o.KezdetIdopont)}`), first(off))
+    // subst was a list of uids before it kept the names: then only a lesson not in it is news
+    const subst = future.filter((o) => !cancelled(o) && o.HelyettesTanarNeve &&
+      (Array.isArray(old.subst) ? !old.subst.includes(o.Uid) : old.subst?.[o.Uid] !== o.HelyettesTanarNeve))
     add('substituted', 'Helyettesítés', (n) => `${n} helyettesítés`,
-      // subst was a list of uids before it kept the names: then only a lesson not in it is news
-      future.filter((o) => !cancelled(o) && o.HelyettesTanarNeve &&
-        (Array.isArray(old.subst) ? !old.subst.includes(o.Uid) : old.subst?.[o.Uid] !== o.HelyettesTanarNeve))
-        .map((o) => `${title(o)}: ${teacher(o.HelyettesTanarNeve)} (${when(o.KezdetIdopont)})`))
+      subst.map((o) => `${title(o)}: ${teacher(o.HelyettesTanarNeve)} (${when(o.KezdetIdopont)})`), first(subst))
   }
   if (on('notifyHomework')) {
     add('homework', 'Új házi feladat', (n) => `${n} új házi feladat`, fresh('homework', d.homework).map((h) => of(h)))
@@ -255,12 +257,12 @@ function hidden(o, rules = []) {
 
 /** Where a tap on the notification opens Firka (its URL scheme, AppTab in the app). */
 const tabs = { test: 'home', grades: 'grades', edited: 'grades', unexcused: 'absences', cancelled: 'timetable', substituted: 'timetable', absences: 'absences', homework: 'more/homework', tests: 'more/tests', messages: 'more/messages' }
-export const link = (id) => tabs[id] && `firka://${tabs[id]}`
+export const link = (id, day) => tabs[id] && `firka://${tabs[id]}${day ? `/${day}` : ''}`
 
 async function publish(ntfy, a, timeout = 15_000) {
   const r = await fetch(ntfy.url, {
     method: 'POST', headers: { authorization: `Bearer ${ntfy.token}` },
-    body: JSON.stringify({ topic: ntfy.topic, title: a.title, message: a.lines.join('\n'), click: link(a.id) }),
+    body: JSON.stringify({ topic: ntfy.topic, title: a.title, message: a.lines.join('\n'), click: link(a.id, a.day) }),
     signal: AbortSignal.timeout(timeout),
   })
   if (!r.ok) throw new Http(`ntfy: HTTP ${r.status}`)

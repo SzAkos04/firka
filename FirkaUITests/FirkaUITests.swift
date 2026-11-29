@@ -316,6 +316,25 @@ final class FirkaUITests: XCTestCase {
         XCTAssertTrue(more.waitForExistence(timeout: 3) && more.isSelected, "firka://more still opens the Egyebek tab")
     }
 
+    /// A notification about a changed lesson opens the timetable on that day: before the tab was ever shown, and after.
+    func testTimetableNotificationOpensItsDay() {
+        let cal = Calendar.current, key = DateFormatter()
+        key.locale = Locale(identifier: "en_US_POSIX")
+        key.dateFormat = "yyyy-MM-dd"
+        // Wednesdays two and three weeks ahead: weekdays always have a day button, and neither is this week
+        let wed = cal.nextDate(after: Date(), matching: DateComponents(weekday: 4), matchingPolicy: .nextTime)!
+        let selected = app.buttons.matching(NSPredicate(format: "identifier == 'day' AND isSelected == true")).firstMatch
+        var weeks: [String] = []
+        for ahead in [14, 21] {
+            let target = cal.date(byAdding: .day, value: ahead, to: wed)!
+            app.open(URL(string: "firka://timetable/\(key.string(from: target))")!)
+            XCTAssertTrue(shows(weekTitle) && app.tabBars.buttons["Órarend"].isSelected)
+            XCTAssertTrue(shows(selected) && selected.label.contains("\(cal.component(.day, from: target))"), "that day picked: \(selected.label)")
+            weeks.append(weekTitle.label)
+        }
+        XCTAssertNotEqual(weeks[0], weeks[1], "the second link moves to its own week")
+    }
+
     /// Hiding a lesson says it's only in Firka, and can be undone at once.
     func testHideLessonAndUndo() {
         tab("Órarend")

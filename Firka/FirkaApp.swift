@@ -43,11 +43,12 @@ struct MainTabs: View {
     @Environment(\.scenePhase) private var phase
     @State private var tab = AppTab.home
     @State private var morePath = NavigationPath()
+    @State private var timetableDay: Date?  // a timetable notification's day, until the timetable shows it
 
     var body: some View {
         TabView(selection: $tab) {
             Tab("Kezdőlap", systemImage: "house", value: .home) { HomeView() }
-            Tab("Órarend", systemImage: "calendar", value: .timetable) { TimetableView() }
+            Tab("Órarend", systemImage: "calendar", value: .timetable) { TimetableView(opening: $timetableDay) }
             if store.data.university {
                 Tab("Jegyek", systemImage: "chart.line.uptrend.xyaxis", value: .grades) { UniversityGradesView() }
                 Tab("Vizsgák", systemImage: "pencil.and.list.clipboard", value: .absences) { ExamsView() }
@@ -61,6 +62,7 @@ struct MainTabs: View {
             guard let t = AppTab(url: url) else { return }
             tab = t
             if let page = AppTab.page(url) { morePath = NavigationPath([page]) }  // that list, over whatever was open
+            if let day = AppTab.day(url) { timetableDay = day }  // the day whose lesson changed
         }
         // While the app is open, move the Live Activity headline along at lesson changes.
         .task {

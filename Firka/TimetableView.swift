@@ -2,6 +2,8 @@ import SwiftUI
 
 struct TimetableView: View {
     @Environment(AppStore.self) private var store
+    /// A day to open on (a timetable notification's); cleared once shown.
+    @Binding var opening: Date?
     @State private var week = TimetableNav.openingDay(today: Date().startOfDay, lessonDays: []).startOfWeek
     @State private var day = TimetableNav.openingDay(today: Date().startOfDay, lessonDays: [])
     @State private var lessons: [Lesson] = []
@@ -21,6 +23,14 @@ struct TimetableView: View {
         week = day.startOfWeek
     }
 
+    /// The asked day itself, even a Saturday: a lesson on it changed.
+    private func openAsked() {
+        guard let d = opening else { return }
+        opening = nil
+        day = d.startOfDay
+        week = day.startOfWeek
+    }
+
     var body: some View {
         NavigationStack {
             Group {
@@ -32,8 +42,9 @@ struct TimetableView: View {
                 // the first time with the cached lessons known, so a school Saturday isn't taken for a free weekend
                 guard !opened else { return }
                 opened = true
-                show(TimetableNav.openingDay(today: Date().startOfDay, lessonDays: lessonDays))
+                if opening == nil { show(TimetableNav.openingDay(today: Date().startOfDay, lessonDays: lessonDays)) } else { openAsked() }
             }
+            .onChange(of: opening) { if opened { openAsked() } }
             .navigationTitle("Órarend")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

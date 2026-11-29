@@ -143,6 +143,17 @@ test('a tap on a notification opens Firka on the tab it is about', () => {
   assert.equal(link(undefined), undefined)
 })
 
+test('a timetable change opens the changed day (the earliest, when several), other alerts just their tab', () => {
+  const { state } = changes(null, data({ lessons: [lesson('l0', '2026-11-27T08:00:00+01:00')] }), now)
+  const wed = lesson('l1', '2026-12-02T08:00:00+01:00', { HelyettesTanarNeve: 'Kiss Anna' })
+  const tue = lesson('l2', '2026-12-01T09:00:00+01:00', { HelyettesTanarNeve: 'Nagy Béla' })
+  const off = lesson('l3', '2026-12-03T07:15:00+01:00', { Allapot: { Nev: 'Elmaradt' } })
+  const r = changes(state, data({ lessons: [wed, tue, off], grades: [] }), now)
+  assert.deepEqual(r.alerts.map((a) => [a.id, a.day]), [['cancelled', '2026-12-03'], ['substituted', '2026-12-01']])
+  assert.equal(link('substituted', '2026-12-02'), 'firka://timetable/2026-12-02')
+  assert.equal(link('grades'), 'firka://grades')
+})
+
 test('it polls every 5 minutes in the day and every 30 at night', () => {
   assert.equal(interval(new Date('2026-11-26T06:00:00+01:00')), 5 * 60e3)
   assert.equal(interval(new Date('2026-11-26T21:59:00+01:00')), 5 * 60e3)

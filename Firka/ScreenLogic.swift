@@ -210,6 +210,12 @@ enum AppTab: String {
         guard AppTab(url: url) == .more, url.pathComponents.count == 2 else { return nil }
         return switch url.pathComponents[1] { case "messages": .messages; case "homework": .homework; case "tests": .tests; default: nil }
     }
+
+    /// firka://timetable/<yyyy-MM-dd>: the day a timetable notification is about (the server's `day`).
+    static func day(_ url: URL) -> Date? {
+        guard AppTab(url: url) == .timetable, url.pathComponents.count == 2 else { return nil }
+        return HiddenLessons.dayFormat.date(from: url.pathComponents[1])
+    }
 }
 
 /// What the university grades screen shows for the picked term.
