@@ -29,6 +29,7 @@ export async function tokenRequest(form, k = KRETA) {
   const r = await fetch(`${k.idp}/connect/token`, {
     method: 'POST', body: new URLSearchParams(form),
     headers: { 'content-type': 'application/x-www-form-urlencoded; charset=UTF-8', 'user-agent': k.userAgent },
+    signal: AbortSignal.timeout(30_000),
   })
   if (r.status === 400 || r.status === 401) throw new Reauth('KRÉTA refused the session')
   if (!r.ok) throw new Http(`token: HTTP ${r.status}`)
@@ -132,14 +133,15 @@ export function changes(old, d, now, prefs = {}) {
   }
   const cancelled = (o) => (o.Allapot?.Nev ?? '').toLowerCase().includes('elmarad') || o.Tipus?.Nev === 'UresOra'
   const title = (o) => subject(o.Tantargy?.Nev ?? o.Nev ?? 'Óra')
+  const of = (x) => subject(x.Tantargy?.Nev ?? 'Tantárgy')   // a row without its subject still says something
 
   if (on('notifyGrades')) {
     add('grades', 'Új jegy érkezett', (n) => `${n} új jegy érkezett`,
-      fresh('grades', d.grades).map((g) => `${subject(g.Tantargy.Nev)}: ${surprise ? 'új jegy' : display(g)}`))
+      fresh('grades', d.grades).map((g) => `${of(g)}: ${surprise ? 'új jegy' : display(g)}`))
     // the same grade with another value: the teacher corrected it (no values kept before this: nothing to compare)
     add('edited', 'Módosult egy jegy', (n) => `${n} jegy módosult`, old?.values ? d.grades.flatMap((g) => {
       const before = old.values[g.Uid]
-      return before === undefined || before === display(g) ? [] : [`${subject(g.Tantargy.Nev)}: ${surprise ? 'módosult' : `${before} → ${display(g)}`}`]
+      return before === undefined || before === display(g) ? [] : [`${of(g)}: ${surprise ? 'módosult' : `${before} → ${display(g)}`}`]
     }) : [])
   }
   if (on('notifyLessons') && old?.lessons) {
@@ -153,17 +155,17 @@ export function changes(old, d, now, prefs = {}) {
         .map((o) => `${title(o)}: ${teacher(o.HelyettesTanarNeve)} (${when(o.KezdetIdopont)})`))
   }
   if (on('notifyHomework')) {
-    add('homework', 'Új házi feladat', (n) => `${n} új házi feladat`, fresh('homework', d.homework).map((h) => subject(h.Tantargy.Nev)))
+    add('homework', 'Új házi feladat', (n) => `${n} új házi feladat`, fresh('homework', d.homework).map((h) => of(h)))
     add('tests', 'Új számonkérés', (n) => `${n} új számonkérés`,
-      fresh('tests', d.tests).map((t) => `${subject(t.Tantargy.Nev)}: ${t.Temaja ?? t.Modja?.Leiras ?? ''}`))
+      fresh('tests', d.tests).map((t) => `${of(t)}: ${t.Temaja ?? t.Modja?.Leiras ?? ''}`))
   }
   if (on('notifyAbsences')) {
     add('absences', 'Új hiányzás/késés', (n) => `${n} új hiányzás/késés`,
-      fresh('absences', d.absences).map((a) => `${subject(a.Tantargy.Nev)}: ${absence(a)}`))
+      fresh('absences', d.absences).map((a) => `${of(a)}: ${absence(a)}`))
     // KRÉTA keeps the absence and changes its state; unexcused is the one that matters
     add('unexcused', 'Igazolatlan lett', (n) => `${n} mulasztás igazolatlan lett`, d.absences && old?.unexcused && old.absences ? d.absences
       .filter((a) => a.IgazolasAllapota === 'Igazolatlan' && old.absences.includes(a.Uid) && !old.unexcused.includes(a.Uid))
-      .map((a) => `${subject(a.Tantargy.Nev)}: ${absence(a)}`) : [])
+      .map((a) => `${of(a)}: ${absence(a)}`) : [])
   }
   // Messages by source (the id's first letter): a source that failed keeps its ids; one never loaded before is a baseline.
   const loaded = Object.keys(d.messages).filter((src) => d.messages[src])
@@ -207,15 +209,24 @@ function hidden(o, rules = []) {
 const tabs = { test: 'home', grades: 'grades', edited: 'grades', unexcused: 'absences', cancelled: 'timetable', substituted: 'timetable', absences: 'absences', homework: 'more', tests: 'more', messages: 'more' }
 export const link = (id) => tabs[id] && `firka://${tabs[id]}`
 
-async function publish(ntfy, a) {
+async function publish(ntfy, a, timeout = 15_000) {
   const r = await fetch(ntfy.url, {
     method: 'POST', headers: { authorization: `Bearer ${ntfy.token}` },
     body: JSON.stringify({ topic: ntfy.topic, title: a.title, message: a.lines.join('\n'), click: link(a.id) }),
+    signal: AbortSignal.timeout(timeout),
   })
   if (!r.ok) throw new Http(`ntfy: HTTP ${r.status}`)
 }
 
-export async function pollOnce(dir, { k = KRETA, ntfy, now = new Date() }) {
+/** The parts of the state each alert announces: saved as soon as it is out, so a later failure doesn't send it again. */
+const covers = { grades: ['grades'], edited: ['values'], cancelled: ['cancelled'], substituted: ['subst'], homework: ['homework'],
+  tests: ['tests'], absences: ['absences'], unexcused: ['unexcused'], messages: ['messages', 'sources'] }
+
+/**
+ * Delivery: each alert at least once. A publish that ntfy took but whose answer was lost (a timeout) is sent again
+ * next poll; one that succeeded is saved at once, so a later one failing doesn't repeat it.
+ */
+export async function pollOnce(dir, { k = KRETA, ntfy, now = new Date(), timeout = 15_000 }) {
   const tokenFile = join(dir, 'token.json'), stateFile = join(dir, 'state.json')
   const s = session(tokenFile, k)
   if (!s) return 'no-login'
@@ -226,7 +237,12 @@ export async function pollOnce(dir, { k = KRETA, ntfy, now = new Date() }) {
     for (const g of d.grades) {
       if (old?.grades && !old.grades.includes(g.Uid)) console.log(`new grade, ${Math.round((now - new Date(g.RogzitesDatuma)) / 60e3)} min after KRÉTA recorded it`)
     }
-    for (const a of alerts) await publish(ntfy, a)   // state saved after: a failed publish is retried next poll
+    let saved = { ...(old ?? {}) }
+    for (const a of alerts) {
+      await publish(ntfy, a, timeout)   // a failure throws: what's not out yet is retried next poll
+      saved = { ...saved, ...Object.fromEntries((covers[a.id] ?? []).map((key) => [key, state[key]])) }
+      writeJSON(stateFile, saved)
+    }
     writeJSON(stateFile, state)
     return alerts.length ? `${alerts.length} sent` : 'ok'
   } catch (e) {

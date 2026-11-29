@@ -145,7 +145,7 @@ test('it polls every 5 minutes in the day and every 30 at night', () => {
 
 // --- one poll against a fake KRÉTA and a fake ntfy ---
 
-async function fakes({ idp = 200, first401 = false } = {}) {
+async function fakes({ idp = 200, first401 = false, homework = [], ntfyFails = () => false, ntfySilent = false } = {}) {
   const log = [], sent = []
   let refreshed = 0, denied = false
   const kreta = createServer((req, res) => {
@@ -165,13 +165,19 @@ async function fakes({ idp = 200, first401 = false } = {}) {
       if (req.headers.authorization !== `Bearer a${refreshed}`) return json(401, {})
       if (url.pathname.endsWith('/Ertekelesek')) return json(200, [grade('g1'), grade('g2', 'történelem')])
       if (url.pathname.endsWith('/postaladaelemek/sajat')) return json(200, [])
+      if (url.pathname.endsWith('/HaziFeladatok')) return json(200, homework)
       return json(200, [])
     })
   })
   const ntfy = createServer((req, res) => {
     let body = ''
     req.on('data', (c) => (body += c))
-    req.on('end', () => { sent.push({ auth: req.headers.authorization, ...JSON.parse(body) }); res.end('{}') })
+    req.on('end', () => {
+      if (ntfySilent) return                                   // never answers
+      const msg = { auth: req.headers.authorization, ...JSON.parse(body) }
+      if (ntfyFails(msg)) { res.writeHead(500); return res.end() }
+      sent.push(msg); res.end('{}')
+    })
   })
   await Promise.all([kreta, ntfy].map((s) => new Promise((ok) => s.listen(0, '127.0.0.1', ok))))
   const base = `http://127.0.0.1:${kreta.address().port}`
@@ -290,4 +296,34 @@ test('Uptime Kuma asks /health, no login needed: down when signed out or no good
   const r = await health()
   assert.equal(r.status, 200)
   assert.equal(await r.text(), 'ok')
+})
+
+test('two alerts, the second one failing: the next poll sends only the second, not the first again', async (t) => {
+  let down = true
+  const f = await fakes({ homework: [{ Uid: 'h1', Tantargy: subj('fizika') }], ntfyFails: (m) => down && m.title === 'Új házi feladat' })
+  t.after(f.close)
+  const d = dir()
+  await assert.rejects(pollOnce(d, { k: f.k, ntfy: f.ntfy, now }))
+  assert.deepEqual(f.sent.map((m) => m.title), ['Új jegy érkezett'])
+  down = false
+  assert.equal(await pollOnce(d, { k: f.k, ntfy: f.ntfy, now }), '1 sent')
+  assert.deepEqual(f.sent.map((m) => m.title), ['Új jegy érkezett', 'Új házi feladat'])
+  // and after a restart (state read back from the file) nothing is sent again
+  assert.equal(await pollOnce(d, { k: f.k, ntfy: f.ntfy, now }), 'ok')
+})
+
+test('a publish that never answers times out instead of hanging the poll loop', async (t) => {
+  const f = await fakes({ ntfySilent: true }); t.after(f.close)
+  await assert.rejects(pollOnce(dir(), { k: f.k, ntfy: f.ntfy, now, timeout: 300 }), /timeout|abort/i)
+})
+
+test("a row without a subject name or with a broken date doesn't stop the valid rows", () => {
+  const old = changes(null, data({ grades: [], lessons: [lesson('l0', '2026-11-27T08:00:00+01:00')] }), now).state
+  const { alerts } = changes(old, data({
+    grades: [grade('g1'), { Uid: 'bad', ErtekFajta: { Nev: 'Osztalyzat' }, SzamErtek: 4 }],
+    lessons: [lesson('l0', '2026-11-27T08:00:00+01:00', { Allapot: { Nev: 'Elmaradt' } }), { Uid: 'x', KezdetIdopont: 'nonsense', VegIdopont: 'nonsense' }],
+  }), now)
+  const all = lines(alerts)
+  assert.ok(all.includes('Irodalom: új jegy'))
+  assert.ok(all.some((l) => l.startsWith('Matematika –')), 'the cancelled lesson is still announced')
 })
