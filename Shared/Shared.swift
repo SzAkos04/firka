@@ -33,6 +33,16 @@ struct WidgetLesson: Codable, Hashable {
     var substituted: Bool
 }
 
+extension WidgetLesson {
+    /// The widget's snapshot: the real lessons (none is empty, e.g. after logout); sample ones only for the gallery.
+    static func snapshot(_ all: [WidgetLesson], isPreview: Bool, now: Date) -> (current: WidgetLesson?, upcoming: [WidgetLesson]) {
+        let s = now
+        let sample = (WidgetLesson(subject: "Matematika", room: "112", start: s, end: s.addingTimeInterval(2700), number: 2, cancelled: false, substituted: false),
+                      [WidgetLesson(subject: "Történelem", room: "204", start: s.addingTimeInterval(3300), end: s.addingTimeInterval(6000), number: 3, cancelled: false, substituted: false)])
+        return all.isEmpty && isPreview ? sample : all.widgetView(at: now)
+    }
+}
+
 extension Array where Element == WidgetLesson {
     /// The lesson to headline at `now`: the one in progress, else the next one. Cancelled lessons are skipped.
     func headline(at now: Date) -> (index: Int, inProgress: Bool)? {
@@ -44,7 +54,8 @@ extension Array where Element == WidgetLesson {
     func widgetView(at now: Date) -> (current: WidgetLesson?, upcoming: [WidgetLesson]) {
         guard let h = headline(at: now) else { return (nil, []) }
         let first = self[h.index]
-        let later = self[(h.index + 1)...].filter { !$0.cancelled && $0.start > now && $0.start.startOfDay == first.start.startOfDay }
+        // still to end, not still to start: an overlapping lesson already running stays listed
+        let later = self[(h.index + 1)...].filter { !$0.cancelled && $0.end > now && $0.start.startOfDay == first.start.startOfDay }
         return h.inProgress ? (first, Array(later)) : (nil, [first] + later)
     }
 

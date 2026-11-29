@@ -6,8 +6,21 @@ import UIKit
 enum LessonLive {
     static var enabled: Bool { Pref.on(Pref.liveActivity) }
 
+    @MainActor private static var queue: Task<Void, Never>?
+
     /// - canStart: iOS only lets an app start an activity while it's in the foreground.
-    static func sync(_ all: [WidgetLesson], now: Date = Date(), canStart: Bool) async {
+    /// One at a time: two at once (a sync's and the app coming to the front) would both see none running and start two.
+    @MainActor static func sync(_ all: [WidgetLesson], now: Date = Date(), canStart: Bool) async {
+        let previous = queue
+        let task = Task { @MainActor in
+            await previous?.value
+            await syncNow(all, now: now, canStart: canStart)
+        }
+        queue = task
+        await task.value
+    }
+
+    @MainActor private static func syncNow(_ all: [WidgetLesson], now: Date, canStart: Bool) async {
         var lessons = all.filter { Calendar.hu.isDate($0.start, inSameDayAs: now) }
         #if DEBUG
         if ProcessInfo.processInfo.environment["FIRKA_ACTIVITY_DEMO"] != nil { lessons = demoDay(now) }
