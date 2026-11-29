@@ -152,8 +152,8 @@ const when = (iso) => { const d = new Date(iso); return `${weekday.format(d)} ${
 /** The phone's settings for the account logged in now. Another account's are the defaults until its own arrive. */
 export function prefsFor(dir) {
   const p = readJSON(join(dir, 'prefs.json'), {}), t = readJSON(join(dir, 'token.json'), null)
-  // no account in them: an older app's, written while this account was in (another login deletes the file)
-  return t && (p.account === undefined || sameAccount(p.account, t)) ? p : {}
+  // without an account (an older app's or server's) their owner isn't known: nobody's
+  return t && sameAccount(p.account, t) ? p : {}
 }
 const sameAccount = (a, t) => a != null && a.iss === t.iss && a.user === t.user
 
@@ -324,7 +324,10 @@ export function api(dir, owner, status, send) {
       res.writeHead(why ? 503 : 200, { 'content-type': 'text/plain' }); return res.end(why ?? 'ok')
     }
     if (!owner || req.headers['tailscale-user-login'] !== owner) return reply(403)
-    if (req.method === 'GET' && req.url === '/api/status') return reply(200, { ...status, loggedIn: existsSync(join(dir, 'token.json')) })
+    if (req.method === 'GET' && req.url === '/api/status') {
+      const t = readJSON(join(dir, 'token.json'), null)   // which account it polls: the phone tells when it's another
+      return reply(200, { ...status, loggedIn: t != null, account: t && { iss: t.iss, user: t.user } })
+    }
     if (req.method === 'POST' && req.url === '/api/test') {
       send({ id: 'test', title: 'Firka teszt', lines: ['A szerver értesítései működnek.'] }).then(() => reply(204), (e) => { console.error(String(e)); reply(502) })
       return
@@ -343,8 +346,9 @@ export function api(dir, owner, status, send) {
         // checked and written under the login's lock: a save meant for an account no longer logged in is refused
         const code = withSessionLock(dir, () => {
           const t = readJSON(join(dir, 'token.json'), null)
-          if (!t || (p.account && !sameAccount(p.account, t))) return 409
-          writeJSON(join(dir, 'prefs.json'), { ...p, account: p.account ?? { iss: t.iss, user: t.user } })
+          // not for the account logged in now, or not saying whose (an older app's): never someone else's
+          if (!t || !sameAccount(p.account, t)) return 409
+          writeJSON(join(dir, 'prefs.json'), p)
           return 204
         })
         reply(code)

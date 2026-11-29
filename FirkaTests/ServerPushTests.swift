@@ -17,12 +17,23 @@ struct ServerPushTests {
         #expect(rules[1] == ["kind": "subject", "subject": "Matematika"])
     }
 
-    @Test("the server is in charge only when there is one, it's switched on, and the account is KRÉTA's (it polls nothing else)")
+    @Test("the server is in charge only when there is one, it's switched on, and it confirmed it polls this KRÉTA account")
     func inCharge() {
-        #expect(ServerPush.isActive(configured: true, switchedOn: true, kreta: true))
-        #expect(!ServerPush.isActive(configured: true, switchedOn: true, kreta: false), "a university account: the phone's own notifications")
-        #expect(!ServerPush.isActive(configured: false, switchedOn: true, kreta: true), "a build without a server")
-        #expect(!ServerPush.isActive(configured: true, switchedOn: false, kreta: true))
+        let b = ServerPush.Prefs.Account(iss: "klik1", user: "B"), a = ServerPush.Prefs.Account(iss: "klik1", user: "A")
+        #expect(ServerPush.isActive(configured: true, switchedOn: true, current: b, confirmed: b))
+        #expect(!ServerPush.isActive(configured: true, switchedOn: true, current: b, confirmed: a), "it polls A: B's phone keeps its own")
+        #expect(!ServerPush.isActive(configured: true, switchedOn: true, current: b, confirmed: nil), "not confirmed yet")
+        #expect(!ServerPush.isActive(configured: true, switchedOn: true, current: nil, confirmed: nil), "a university account")
+        #expect(!ServerPush.isActive(configured: false, switchedOn: true, current: b, confirmed: b), "a build without a server")
+        #expect(!ServerPush.isActive(configured: true, switchedOn: false, current: b, confirmed: b))
+    }
+
+    @Test("the server's status says which account it polls; another one than the phone's is told")
+    func statusAccount() throws {
+        let st = try JSONDecoder().decode(ServerPush.Status.self, from: Data(#"{"loggedIn":true,"account":{"iss":"klik1","user":"A"}}"#.utf8))
+        #expect(st.account == ServerPush.Prefs.Account(iss: "klik1", user: "A"))
+        #expect(st.note(current: .init(iss: "klik1", user: "B")) != nil)
+        #expect(st.note(current: .init(iss: "klik1", user: "A")) == nil)
     }
 
     @Test("when the server sends the notifications, the phone sends none")
@@ -41,6 +52,32 @@ extension Global {
     final class ServerPushNetwork {
         let base = URL(string: "https://push.test:8446")!
         deinit { Stub.stop() }
+
+        @Test("phone on B, server on A: the refused save brings B's own notifications back (B's new grade is announced); the server confirming B quiets them again, so none comes twice")
+        func otherAccountOnTheServer() async throws {
+            let saved = Token.load()
+            defer { Token.delete(); saved?.save(); UserDefaults.standard.removeObject(forKey: Pref.serverAccount) }
+            testToken(user: "B").save()
+            var old = Snapshot(), new = Snapshot()
+            old.studentName = "B"; new.studentName = "B"; old.updated = budapest(2026, 11, 26)
+            new.grades = try grades(gradeJSON("b9", 4, 100))
+            let alerts = {
+                Notifier.toPost(old: old, new: new, server: ServerPush.isActive(configured: true, switchedOn: true),
+                                enabled: { _ in true }, surprise: true, isHidden: { _ in false })
+            }
+
+            Stub.start { _ in .init(status: 409, body: "") }  // the server polls A
+            await ServerPush.sync(to: base)
+            #expect(alerts().map(\.title) == ["Új jegy érkezett"], "the phone announces B's grade itself")
+
+            Stub.start { _ in .init(status: 204, body: "") }  // the server logged in to B
+            await ServerPush.sync(to: base)
+            #expect(alerts().isEmpty, "the server sends it: the phone doesn't, no second one")
+
+            Stub.start { _ in .init(status: 500, body: "") }  // the server down for a while: the last word stands
+            await ServerPush.sync(to: base)
+            #expect(alerts().isEmpty)
+        }
 
         @Test("the settings say which KRÉTA account they're for, so the server applies them only to it")
         func settingsCarryTheAccount() throws {

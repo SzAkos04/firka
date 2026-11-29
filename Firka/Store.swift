@@ -398,6 +398,7 @@ final class AppStore {
         Renames.shared.subjects = [:]
         Renames.shared.teachers = [:]
         UserDefaults.standard.set(false, forKey: Pref.serverPush)  // the server polls the previous account
+        UserDefaults.standard.removeObject(forKey: Pref.serverAccount)
         UNUserNotificationCenter.current().removeAllDeliveredNotifications()  // the previous account's grades and messages
         seenGrades = nil
         revealed = []

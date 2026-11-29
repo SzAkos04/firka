@@ -12,6 +12,8 @@ enum Pref {
     static let timetableMonth = "timetableMonth"
     static let lastBackgroundRun = "lastBackgroundRun"
     static let serverPush = "serverPush"
+    /// The KRÉTA account the push server last confirmed it polls (a settings save it took): see ServerPush.active.
+    static let serverAccount = "serverAccount"
     /// Changes whenever the app's data starts over (a new account's login, logout): see AppStore.account.
     static let account = "account"
     static func rounding(_ n: Int) -> String { "rounding\(n)" }

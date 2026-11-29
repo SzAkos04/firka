@@ -13,11 +13,23 @@ enum ServerPush {
     }
 
     /// The server sends the notifications: the phone's own ones stay off.
-    static var active: Bool {
-        isActive(configured: base != nil, switchedOn: UserDefaults.standard.bool(forKey: Pref.serverPush), kreta: Token.load() != nil)
+    static var active: Bool { isActive(configured: base != nil, switchedOn: UserDefaults.standard.bool(forKey: Pref.serverPush)) }
+    static func isActive(configured: Bool, switchedOn: Bool) -> Bool {
+        isActive(configured: configured, switchedOn: switchedOn, current: currentAccount, confirmed: confirmedAccount)
     }
-    /// Only for a KRÉTA account: the server polls nothing else, so a university's notifications stay the phone's own.
-    static func isActive(configured: Bool, switchedOn: Bool, kreta: Bool) -> Bool { configured && switchedOn && kreta }
+    /// Only while the server confirmed it polls this phone's KRÉTA account: polling another (or a university account
+    /// here, which it never polls) would leave this one with no notifications at all.
+    static func isActive(configured: Bool, switchedOn: Bool, current: Prefs.Account?, confirmed: Prefs.Account?) -> Bool {
+        configured && switchedOn && current != nil && current == confirmed
+    }
+
+    static var currentAccount: Prefs.Account? { Token.load().map { Prefs.Account(iss: $0.iss, user: $0.username) } }
+
+    /// Set by a settings save the server took (it checks the account), cleared by one it refused as another account's.
+    static var confirmedAccount: Prefs.Account? {
+        get { UserDefaults.standard.data(forKey: Pref.serverAccount).flatMap { try? JSONDecoder().decode(Prefs.Account.self, from: $0) } }
+        set { UserDefaults.standard.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: Pref.serverAccount) }
+    }
 
     /// The settings that shape the notifications, as server/push/poll.mjs reads them.
     struct Prefs: Codable, Equatable {
@@ -47,10 +59,23 @@ enum ServerPush {
         _ = try await send(req)
     }
 
-    /// Sends the settings if the server is in charge; a failure only logs (next time the app opens it goes again).
+    /// Sends the settings when the server is switched on for a KRÉTA account; its answer confirms (or not) that it
+    /// polls this account. Other failures only log and leave the last word (next time the app opens it goes again).
     static func sync() async {
-        guard active, let base else { return }
-        do { try await upload(current(), to: base) } catch { log.error("server prefs: \(String(describing: error), privacy: .public)") }
+        guard let base, UserDefaults.standard.bool(forKey: Pref.serverPush), currentAccount != nil else { return }
+        await sync(to: base)
+    }
+
+    static func sync(to base: URL) async {
+        let prefs = current()
+        do {
+            try await upload(prefs, to: base)
+            confirmedAccount = prefs.account
+        } catch KretaError.http(409) {
+            confirmedAccount = nil  // it polls another account: this phone sends its own notifications again
+        } catch {
+            log.error("server prefs: \(String(describing: error), privacy: .public)")
+        }
     }
 
     /// Settings' test button: the server sends one notification through ntfy.
@@ -72,13 +97,22 @@ enum ServerPush {
         var lastPoll: Date?
         var result: String?
         var loggedIn: Bool
+        /// The KRÉTA account it polls.
+        var account: Prefs.Account?
 
-        enum CodingKeys: CodingKey { case lastPoll, result, loggedIn }
+        enum CodingKeys: CodingKey { case lastPoll, result, loggedIn, account }
         init(from d: Decoder) throws {
             let c = try d.container(keyedBy: CodingKeys.self)
             lastPoll = try c.decodeIfPresent(String.self, forKey: .lastPoll).flatMap(Kreta.parseDate)
             result = try c.decodeIfPresent(String.self, forKey: .result)
             loggedIn = try c.decode(Bool.self, forKey: .loggedIn)
+            account = try? c.decodeIfPresent(Prefs.Account.self, forKey: .account)
+        }
+
+        /// It polls another account than the phone's: told in Settings.
+        func note(current: Prefs.Account?) -> String? {
+            guard loggedIn, let account, account != current else { return nil }
+            return "A szerver egy másik KRÉTA-fiókot figyel, ezért ezen a telefonon a Firka küldi az értesítéseket. Jelentkeztesd be a szervert ugyanabba a fiókba."
         }
     }
 

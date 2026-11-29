@@ -24,6 +24,8 @@ struct SettingsView: View {
                 ForEach(Notifier.kinds, id: \.key) { k in NotifToggle(key: k.key, label: k.label) }
                 if serverPush, server != nil {
                     switch serverStatus {
+                    case .success(let st) where st.note(current: ServerPush.currentAccount) != nil:
+                        Label(st.note(current: ServerPush.currentAccount) ?? "", systemImage: "exclamationmark.triangle.fill")
                     case .success(let st) where !st.loggedIn:
                         Label("A szerver nincs bejelentkezve a KRÉTA-ba", systemImage: "exclamationmark.triangle.fill")
                     case .success(let st):

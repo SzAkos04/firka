@@ -247,7 +247,8 @@ test('the phone sends its settings; only the owner, as Tailscale names them', as
   const url = (p) => `http://127.0.0.1:${srv.address().port}${p}`
   const who = (login) => (login ? { 'tailscale-user-login': login } : {})
   const put = (body, login = 'owner@example.com') => fetch(url('/api/prefs'), { method: 'PUT', headers: who(login), body })
-  const prefs = { kinds: { notifyGrades: false }, surprise: false, subjects: { Irodalom: 'Iroda' }, teachers: {}, hidden: [{ kind: 'subject', subject: 'Fizika' }] }
+  const prefs = { kinds: { notifyGrades: false }, surprise: false, subjects: { Irodalom: 'Iroda' }, teachers: {}, hidden: [{ kind: 'subject', subject: 'Fizika' }],
+    account: { iss: 'klik1', user: 'diak' } }
 
   assert.equal((await put(JSON.stringify(prefs), null)).status, 403)
   assert.equal((await put(JSON.stringify(prefs), 'someone@else.com')).status, 403)
@@ -260,10 +261,10 @@ test('the phone sends its settings; only the owner, as Tailscale names them', as
   assert.equal((await put('{"subjects":{"a":"' + 'x'.repeat(1.1e6) + '"}}')).status, 413)
   assert.equal(existsSync(join(d, 'prefs.json')), false)
   assert.equal((await put(JSON.stringify(prefs))).status, 204)
-  assert.deepEqual(JSON.parse(readFileSync(join(d, 'prefs.json'))), { ...prefs, account: { iss: 'klik1', user: 'diak' } }, "kept for the account logged in")
+  assert.deepEqual(JSON.parse(readFileSync(join(d, 'prefs.json'))), prefs, "kept with its account")
 
   const st = await fetch(url('/api/status'), { headers: who('owner@example.com') })
-  assert.deepEqual(await st.json(), { ...status, loggedIn: true })
+  assert.deepEqual(await st.json(), { ...status, loggedIn: true, account: { iss: 'klik1', user: 'diak' } }, 'and which account it polls')
   assert.equal((await fetch(url('/api/status'))).status, 403)
   assert.equal((await fetch(url('/nope'), { headers: who('owner@example.com') })).status, 404)
 })
@@ -356,15 +357,16 @@ test('settings: an accented name split across chunks stays whole, the limit is i
     for (const c of chunks) r.write(c)
     r.end()
   })
-  const body = Buffer.from(JSON.stringify({ subjects: { Irodalom: 'Ágnes' } }))
+  const account = { iss: 'klik1', user: 'diak' }
+  const body = Buffer.from(JSON.stringify({ subjects: { Irodalom: 'Ágnes' }, account }))
   const cut = body.indexOf(0xc3) + 1                                  // in the middle of Á's two bytes
   assert.equal(await send([body.subarray(0, cut), body.subarray(cut)]), 204)
   assert.equal(JSON.parse(readFileSync(join(d, 'prefs.json'), 'utf8')).subjects.Irodalom, 'Ágnes')
-  assert.equal(await send([JSON.stringify({ subjects: { a: 'ő'.repeat(6e5) } })]), 413, '600 000 letters, 1.2 MB')
+  assert.equal(await send([JSON.stringify({ subjects: { a: 'ő'.repeat(6e5) }, account })]), 413, '600 000 letters, 1.2 MB')
   chmodSync(d, 0o500)
   t.after(() => chmodSync(d, 0o700))
   t.mock.method(console, 'error', () => {})
-  assert.equal(await send([JSON.stringify({ surprise: true })]), 500)
+  assert.equal(await send([JSON.stringify({ surprise: true, account })]), 500)
   assert.equal((await fetch(`http://127.0.0.1:${srv.address().port}/health`)).status, 200, 'still answering (signed in)')
 })
 
@@ -479,4 +481,33 @@ test("push settings belong to the account they were sent for: B starts on the de
   assert.equal((await put({ account: { iss: 'klik1', user: 'B' }, subjects: { Fizika: 'B fizikája' } })).status, 204)
   saveLogin(d, grant, who('B'))  // the same account again
   assert.ok(notify(prefsFor(d)).includes('B fizikája: új jegy'), "B's own settings stay over B's re-login")
+})
+
+test("a settings save that doesn't say its account (an older app's) is tied to no account: refused, and never given to whoever is logged in when it lands", async (t) => {
+  const d = mkdtempSync(join(tmpdir(), 'firka-push-'))
+  const grant = { access_token: 'a', refresh_token: 'r', expires_in: 1800 }
+  const who = (user) => ({ 'kreta:institute_code': 'klik1', 'kreta:user_name': user })
+  const srv = createServer(api(d, 'owner@example.com', {}))
+  await new Promise((ok) => srv.listen(0, '127.0.0.1', ok)); t.after(() => srv.close())
+  const put = (p) => fetch(`http://127.0.0.1:${srv.address().port}/api/prefs`,
+    { method: 'PUT', headers: { 'tailscale-user-login': 'owner@example.com' }, body: JSON.stringify(p) })
+  const notify = () => {
+    const prefs = prefsFor(d)
+    const base = changes(null, data({ grades: [] }), now, prefs).state
+    return lines(changes(base, data({ grades: [grade('g9', 'fizika', 4)] }), now, prefs).alerts)
+  }
+  const legacy = { surprise: false, subjects: { Fizika: 'A saját neve' } }  // A's, no account in it
+
+  saveLogin(d, grant, who('A'))
+  assert.equal((await put(legacy)).status, 409, 'whose? not known: refused')
+  saveLogin(d, grant, who('B'))
+  assert.equal((await put(legacy)).status, 409, "A's save started before B's login, landing after it")
+  assert.deepEqual(notify(), ['Új jegy érkezett', 'Fizika: új jegy'], 'B on the defaults')
+  assert.equal((await put({ ...legacy, account: { iss: 'klik1', user: 'A' } })).status, 409)
+  assert.equal((await put({ subjects: { Fizika: 'B fizikája' }, account: { iss: 'klik1', user: 'B' } })).status, 204)
+  saveLogin(d, grant, who('B'))
+  assert.deepEqual(notify(), ['Új jegy érkezett', 'B fizikája: új jegy'], "B's own over a re-login")
+
+  writeFileSync(join(d, 'prefs.json'), JSON.stringify(legacy))  // a file an older server wrote
+  assert.deepEqual(notify(), ['Új jegy érkezett', 'Fizika: új jegy'], 'an ownerless file applies to nobody')
 })
