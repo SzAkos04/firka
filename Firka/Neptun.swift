@@ -378,15 +378,35 @@ struct NeptunTakenSubject: Decodable {
         subjectId = try c.decode(String.self, forKey: .subjectId)
         subjectName = try c.decode(String.self, forKey: .subjectName)
         subjectCode = (try? c.decodeIfPresent(String.self, forKey: .subjectCode)) ?? nil
-        subjectCredit = (try? c.decodeIfPresent(Double.self, forKey: .subjectCredit)) ?? nil
-        termId = ((try? c.decodeIfPresent(String.self, forKey: .termId)) ?? nil)
-            ?? ((try? c.decodeIfPresent(Int.self, forKey: .termId)) ?? nil).map(String.init)
+        // a negative credit can't be right: unknown (the summary says incomplete), never subtracted
+        subjectCredit = ((try? c.decodeIfPresent(Double.self, forKey: .subjectCredit)) ?? nil).flatMap { $0 >= 0 ? $0 : nil }
+        // the shapes known: missing (or null), a string, a whole number; anything else present can't be placed in a
+        // term, so the row is unreadable rather than taken as one without a term id
+        if !c.contains(.termId) || (try? c.decodeNil(forKey: .termId)) == true {
+            termId = nil
+        } else if let text = try? c.decode(String.self, forKey: .termId) {
+            termId = text
+        } else if let number = try? c.decode(Int.self, forKey: .termId) {
+            termId = String(number)
+        } else {
+            throw KretaError.badAnswer
+        }
     }
 }
 
 struct NeptunSubjectDetails: Decodable {
     struct Result: Decodable { var resultValue: Int?; var resultName: String?; var passed: Bool? }
+    /// nil: an explicit `"subjectResult": null`, no result yet (the shape the references show, UNVERIFIED at BME).
     var subjectResult: Result?
+
+    private enum CodingKeys: String, CodingKey { case subjectResult }
+
+    /// Without the field the answer is of an unknown shape: an error, so the last result is kept (not taken as none).
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        guard c.contains(.subjectResult) else { throw KretaError.badAnswer }
+        subjectResult = try c.decodeIfPresent(Result.self, forKey: .subjectResult)
+    }
 }
 
 struct NeptunMessage: Decodable {

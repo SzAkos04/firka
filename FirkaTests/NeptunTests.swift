@@ -367,6 +367,8 @@ struct FakeNeptun {
         return #"[{"classInstanceId":"c1","title":"Analízis 1 (EA)","start":"\#(start)","end":"\#(end)","location":"K.287","courseType":"Elmélet"},{"title":"no times"}]"#
     }()
     var fail: Set<String> = []
+    /// The details answer's `data` as is, instead of `{"subjectResult": …}` (an unknown shape).
+    var details: String?
 
     func reply(_ r: URLRequest) -> Stub.Reply {
         let path = r.url!.path.replacingOccurrences(of: "/hallgatoi/api/", with: "")
@@ -377,6 +379,7 @@ struct FakeNeptun {
         case "TakenSubjects":  // the rows of the term asked for, like the real server
             let asked = URLComponents(url: r.url!, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "request.termId" }?.value ?? "t2"
             return wrap(subjects.replacingOccurrences(of: #""termId":"t2""#, with: #""termId":"\#(asked)""#))
+        case "SubjectCourse/GetSubjectDetails" where details != nil: return wrap(details!)
         case "SubjectCourse/GetSubjectDetails":
             let id = URLComponents(url: r.url!, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "subjectId" }?.value ?? ""
             return wrap(#"{"subjectResult":\#(results[id] ?? "null")}"#)
@@ -496,6 +499,18 @@ extension Global {
             #expect(try await courses([bare]) == ["t2/s2"])
             #expect(try await courses([own, bare, other]) == ["t2/s1", "t2/s2"], "mixed: only this term's")
             await #expect(throws: (any Error).self) { _ = try await courses([other]) }
+        }
+
+        @Test("a course list of unreadable rows only keeps the last good list of this term, marked as not downloaded")
+        func unreadableRowsKeepTheLastGoodTerm() async throws {
+            var fake = FakeNeptun()
+            let p = provider(fake)
+            let good = try await p.fetch(old: nil)
+            #expect(good.courses.map(\.id).allSatisfy { $0.hasPrefix("t2/") } && !good.courses.isEmpty)
+            fake.subjects = #"[{"subjectId":"s9","subjectName":"B","termId":{"value":"T1"}}]"#
+            Stub.start(fake.reply)
+            let next = try await p.fetch(old: good)
+            #expect(next.courses == good.courses && next.grades == good.grades && next.courseListUnavailable == true)
         }
 
         @Test("one timetable week failing keeps the other's new lessons and its own old ones, and stays to be downloaded again")
@@ -664,6 +679,21 @@ struct NeptunCreditDecoding {
     ] as [(String?, Double?)])
     func creditValue(credit: String?, value: Double?) throws {
         #expect(try subjects(credit)[1].subjectCredit == value)
+    }
+
+    @Test("a term id present but not a string or a number makes the row unreadable, not one without a term id")
+    func unreadableTermId() throws {
+        let decode = { (json: String) in try JSONDecoder().decode(NeptunList<NeptunTakenSubject>.self, from: Data(json.utf8)).items.map(\.subjectId) }
+        let good = #"{"subjectId":"s1","subjectName":"A","termId":"t2"}"#, bad = #"{"subjectId":"s9","subjectName":"B","termId":{"value":"T1"}}"#
+        #expect(try decode("[\(good),\(bad)]") == ["s1"], "mixed: the readable row only")
+        #expect(throws: (any Error).self) { try decode("[\(bad)]") }
+        #expect(try decode(#"[{"subjectId":"s2","subjectName":"C","termId":null}]"#) == ["s2"], "null is no term id, like a missing one")
+    }
+
+    @Test("a negative credit is unknown: the subject stays, the summary says it's incomplete instead of subtracting it")
+    func negativeCredit() throws {
+        let s = try subjects("-3")
+        #expect(s.map(\.subjectId) == ["s1", "s2"] && s[1].subjectCredit == nil)
     }
 
     @Test("a term id sent as a number is read too")

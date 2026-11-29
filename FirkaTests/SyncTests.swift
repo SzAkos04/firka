@@ -683,6 +683,33 @@ extension Global {
             #expect((await s.courses(semester: earlier, refresh: true) ?? []).compactMap(\.number) == [5])
         }
 
+        @Test("a details answer of an unknown shape keeps the last result (grade, date, passed) through sync, save and reload; an explicit null is no result",
+              arguments: [(#"{"other":true}"#, true), (#"{"subjectResult":{"resultValue":"x"}}"#, true), (#"{"subjectResult":null}"#, false)])
+        func unknownDetailsKeepTheGrade(details: String, kept: Bool) async throws {
+            defer { NeptunSession.delete() }
+            Token.delete()
+            var fake = FakeNeptun()
+            fake.results = ["s1": #"{"resultValue":5,"resultName":"Jeles","passed":true}"#]
+            Stub.start(fake.reply)
+            let s = AppStore()
+            await s.signedIn(neptun: neptun("a"))
+            let before = try #require(s.data.grades.first { $0.subject.id == "s1" })
+            #expect(before.number == 5)
+            fake.details = details
+            Stub.start(fake.reply)
+            await s.refresh()
+            let saved = try #require(Snapshot.load())
+            for data in [s.data, saved, AppStore().data] {
+                let g = data.courses.first { $0.subject.id == "s1" }
+                if kept {
+                    #expect(g?.number == 5 && g?.passed == true && abs((g?.date ?? .distantPast).timeIntervalSince(before.date)) < 1  // the cache keeps whole seconds
+                            && data.grades.contains { $0.id == before.id })
+                } else {
+                    #expect(g != nil && g?.number == nil && !data.grades.contains { $0.id == before.id }, "the contract's null: no result now")
+                }
+            }
+        }
+
         @Test("an inbox that never loaded stays unknown when it fails, so its first good list is a baseline, not 50 alerts")
         func inboxNeverLoaded() async throws {
             var old = Snapshot()
