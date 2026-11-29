@@ -67,29 +67,34 @@ phone and the server shared one login, whichever refreshed second would be signe
   - `account` (`iss`, `user`): the server keeps a save only for the account it polls (another: 409, and the
     phone then sends its own notifications); `prefs.json` applies to nobody else, and another login deletes it;
   - `client` (the app's id) and `version` (a number the app keeps counting across restarts);
-  - `takeover: true` once, when the switch is turned on in that app.
+  - `takeover: true` and `basis`, once, when the switch is turned on in that app: `basis` is the account's
+    takeover generation the app read then (`GET /api/status` → `generation`).
 
-  **One active installation per account.** The stored save's `client` is the one that writes; under the login's
-  lock the server takes its saves only when newer than the stored one (an older one landing late, after a
-  timeout or a restart while a proxy still had it, or a repeat: 204, nothing changes). Another installation
-  (another phone, a reinstall: a new client id) gets 412 until it takes over; from then on the one before it
-  gets 412, even with a save the server has never seen. With no active installation (no `prefs.json`, or one
-  without an account, or another account's) the first save claims it.
+  **One active installation per account.** The stored save's `client` is the one that writes. Under the login's
+  lock: a save of the active installation that isn't newer than the stored one (an older one landing late after
+  a timeout or a restart while a proxy still had it, or a repeat, a takeover sent again too) changes nothing
+  (204), so its number never goes back. A takeover is taken only if its `basis` is still the generation; it then
+  moves the generation on, so any takeover decided before it (one sent again, one held on the way, one whose
+  answer was lost) is refused (412) from then on. Another installation's ordinary save is refused (412). With
+  no active installation (no `prefs.json`, one without an account, or another account's) the first save
+  claims it. Taking the write back later is a new switch-on, decided on the generation read then.
 
-  The app: 204 confirms the account and ends a pending takeover; 409 (another account) brings the phone's own
-  notifications back; 412 keeps the account confirmed (the server polls it and sends the notifications, with
-  the other installation's settings), isn't sent again on its own, and Settings says so; turning the switch
-  off and on there takes over. No answer, or a 400, leaves everything as it was and a takeover still to do.
-  The phone stays quiet only while the server confirmed its account.
+  The app: a pending takeover is one operation kept on the phone (its basis and its number), sent again as
+  itself after a lost answer or a restart, never re-decided on its own; a 204 ends it (and confirms the
+  account), a 412 ends it too (another took over since: Settings tells; the server still polls this account,
+  so its notifications still come from the server). 409 (another account) brings the phone's own notifications
+  back. No answer, or a 400, leaves everything as it was. The phone stays quiet only while the server
+  confirmed its account.
 
   **Upgrading.** The server first, then the app:
-  - new server, the app before it (`client`, `version`, no `takeover`): goes on while it's the active
-    installation (a `prefs.json` it wrote stays its own); it can't take over, so after another installation
-    did, its saves are refused and that one's settings apply;
+  - new server, the app before it (takeover without `basis`): its ordinary saves go on while it's the active
+    installation; its takeover is refused (400) and stays pending in it, so the active installation and the
+    stored settings stay as they are;
   - new server, an app from before `client` (no version): its saves are refused (400); the stored settings
-    keep applying as they are (an ownerless `prefs.json` from that time applies to nobody: the defaults);
-  - new app, the server before it: ordinary saves work; a takeover is refused (400, unknown field) and stays
-    to do until the server is updated; nothing stored changes meanwhile.
+    keep applying (an ownerless `prefs.json` from that time applies to nobody: the defaults);
+  - a `prefs.json` from before the generation: its installation stays the active one, at generation 0;
+  - new app, the server before it: ordinary saves work; a takeover is refused (400, an unknown field) and
+    stays pending until the server is updated; nothing stored changes meanwhile.
 
 ### 3. ntfy
 

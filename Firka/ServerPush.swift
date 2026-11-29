@@ -45,8 +45,10 @@ enum ServerPush {
         /// the newer of two saves even if an older one lands late (it timed out here, or the app restarted).
         var client: String?
         var version: Int?
-        /// One installation writes an account's settings; another one takes over only when asked (its switch turned on).
+        /// One installation writes an account's settings; another one takes over only when asked (its switch turned on),
+        /// decided on the takeover generation the server had then (`basis`): one moved on since refuses it.
         var takeover: Bool?
+        var basis: Int?
 
         struct Account: Codable, Equatable { var iss: String; var user: String }
     }
@@ -70,7 +72,9 @@ enum ServerPush {
     /// The Settings switch: on, this phone takes over writing the settings (one save, kept until it's taken); off,
     /// nothing is pending and nothing is confirmed.
     static func toggled(on: Bool) {
-        UserDefaults.standard.set(on, forKey: Pref.serverTakeover)
+        UserDefaults.standard.set(on, forKey: Pref.serverTakeover)  // a new intent: decided again on what the server says now
+        UserDefaults.standard.removeObject(forKey: Pref.serverTakeoverBasis)
+        UserDefaults.standard.removeObject(forKey: Pref.serverTakeoverVersion)
         if !on { UserDefaults.standard.removeObject(forKey: Pref.serverConflict) }
     }
 
@@ -121,10 +125,28 @@ enum ServerPush {
         let since = period
         var prefs = current()
         prefs.client = clientID
-        prefs.version = UserDefaults.standard.integer(forKey: Pref.serverVersion) + 1
-        UserDefaults.standard.set(prefs.version, forKey: Pref.serverVersion)  // kept before it goes: a restart counts on
-        let takingOver = UserDefaults.standard.bool(forKey: Pref.serverTakeover)
-        prefs.takeover = takingOver ? true : nil
+        let nextVersion = {
+            let v = UserDefaults.standard.integer(forKey: Pref.serverVersion) + 1
+            UserDefaults.standard.set(v, forKey: Pref.serverVersion)  // kept before it goes: a restart counts on
+            return v
+        }
+        // A pending takeover is one operation: decided once on the generation the server says then, and sent again
+        // as itself (same number, same basis) after a lost answer or a restart, never re-decided on its own.
+        var takeover: (basis: Int, version: Int)?
+        if UserDefaults.standard.bool(forKey: Pref.serverTakeover) {
+            if let basis = UserDefaults.standard.object(forKey: Pref.serverTakeoverBasis) as? Int,
+               let version = UserDefaults.standard.object(forKey: Pref.serverTakeoverVersion) as? Int {
+                takeover = (basis, version)
+            } else {
+                guard let st = try? await status(from: base) else { return }  // can't decide it yet: next time
+                takeover = (st.generation ?? 0, nextVersion())
+                UserDefaults.standard.set(takeover!.basis, forKey: Pref.serverTakeoverBasis)
+                UserDefaults.standard.set(takeover!.version, forKey: Pref.serverTakeoverVersion)
+            }
+        }
+        prefs.version = takeover?.version ?? nextVersion()
+        prefs.takeover = takeover.map { _ in true }
+        prefs.basis = takeover?.basis
         let confirmed: Prefs.Account??
         var conflict: Bool?
         do {
@@ -150,7 +172,11 @@ enum ServerPush {
         confirmedAccount = confirmed
         if let conflict {
             UserDefaults.standard.set(conflict, forKey: Pref.serverConflict)
-            if !conflict && takingOver { UserDefaults.standard.set(false, forKey: Pref.serverTakeover) }  // taken over
+            // this takeover is answered: taken (204), or over because another one happened since (412); a newer
+            // switch-on (another operation) is left as it is
+            if let takeover, UserDefaults.standard.object(forKey: Pref.serverTakeoverVersion) as? Int == takeover.version {
+                UserDefaults.standard.set(false, forKey: Pref.serverTakeover)
+            }
         }
     }
 
@@ -173,16 +199,18 @@ enum ServerPush {
         var lastPoll: Date?
         var result: String?
         var loggedIn: Bool
-        /// The KRÉTA account it polls.
+        /// The KRÉTA account it polls, and its takeover generation (what a switch-on decides a takeover on).
         var account: Prefs.Account?
+        var generation: Int?
 
-        enum CodingKeys: CodingKey { case lastPoll, result, loggedIn, account }
+        enum CodingKeys: CodingKey { case lastPoll, result, loggedIn, account, generation }
         init(from d: Decoder) throws {
             let c = try d.container(keyedBy: CodingKeys.self)
             lastPoll = try c.decodeIfPresent(String.self, forKey: .lastPoll).flatMap(Kreta.parseDate)
             result = try c.decodeIfPresent(String.self, forKey: .result)
             loggedIn = try c.decode(Bool.self, forKey: .loggedIn)
             account = try? c.decodeIfPresent(Prefs.Account.self, forKey: .account)
+            generation = try? c.decodeIfPresent(Int.self, forKey: .generation)
         }
 
         /// It polls another account than the phone's: told in Settings.

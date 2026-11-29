@@ -19,6 +19,9 @@ enum Pref {
     static let serverVersion = "serverVersion"
     /// This phone is to take over writing the server's settings (its switch was turned on), until a save is taken.
     static let serverTakeover = "serverTakeover"
+    /// The pending takeover as one operation: the takeover generation it was decided on and its save's number.
+    static let serverTakeoverBasis = "serverTakeoverBasis"
+    static let serverTakeoverVersion = "serverTakeoverVersion"
     /// The server kept another installation's settings (412): Settings says so.
     static let serverConflict = "serverConflict"
     /// Changes whenever the app's data starts over (a new account's login, logout): see AppStore.account.

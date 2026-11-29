@@ -264,10 +264,10 @@ test('the phone sends its settings; only the owner, as Tailscale names them', as
   assert.equal((await put('{"subjects":{"a":"' + 'x'.repeat(1.1e6) + '"}}')).status, 413)
   assert.equal(existsSync(join(d, 'prefs.json')), false)
   assert.equal((await put(JSON.stringify(prefs))).status, 204)
-  assert.deepEqual(JSON.parse(readFileSync(join(d, 'prefs.json'))), prefs, "kept with its account")
+  assert.deepEqual(JSON.parse(readFileSync(join(d, 'prefs.json'))), { ...prefs, generation: 0 }, "kept with its account")
 
   const st = await fetch(url('/api/status'), { headers: who('owner@example.com') })
-  assert.deepEqual(await st.json(), { ...status, loggedIn: true, account: { iss: 'klik1', user: 'diak' } }, 'and which account it polls')
+  assert.deepEqual(await st.json(), { ...status, loggedIn: true, account: { iss: 'klik1', user: 'diak' }, generation: 0 }, 'and which account it polls')
   assert.equal((await fetch(url('/api/status'))).status, 403)
   assert.equal((await fetch(url('/nope'), { headers: who('owner@example.com') })).status, 404)
 })
@@ -585,7 +585,7 @@ test("an older save landing late (the app timed out, or restarted, before it got
   assert.deepEqual(notify(), ['Új jegy érkezett', 'Fizi: új jegy'])
   // a reinstalled app (a new client id) writes only by taking over (its switch turned on); then its versions start again
   assert.equal(await direct({ client: 'phone2', version: 1, surprise: true }), 412)
-  assert.equal(await direct({ client: 'phone2', version: 1, surprise: true, takeover: true }), 204)
+  assert.equal(await direct({ client: 'phone2', version: 1, surprise: true, takeover: true, basis: 0 }), 204)
   assert.deepEqual(notify(), ['Új jegy érkezett', 'Fizika: új jegy'])
   // another account's save is still refused, whatever its version
   assert.equal(await direct({ client: 'phone2', version: 9, account: { iss: 'klik1', user: 'A' }, surprise: false }), 409)
@@ -608,7 +608,9 @@ async function settingsServer(t) {
     const base = changes(null, data({ grades: [] }), now, prefsFor(d)).state
     return lines(changes(base, data({ grades: [grade('g9', 'fizika', 4)] }), now, prefsFor(d)).alerts)
   }
-  return { d, put, surprise, notify }
+  const gen = () => fetch(`http://127.0.0.1:${srv.address().port}/api/status`, { headers: { 'tailscale-user-login': 'owner@example.com' } })
+    .then((r) => r.json()).then((st) => st.generation)
+  return { d, put, surprise, notify, gen }
 }
 
 test("a save the server already set aside can't come back after another installation took over: hidden stays hidden", async (t) => {
@@ -617,7 +619,7 @@ test("a save the server already set aside can't come back after another installa
   assert.equal(await put({ client: 'X', version: 1, surprise: false }), 204, 'older: set aside')
   assert.equal(surprise(), true)
   assert.equal(await put({ client: 'Y', version: 1, surprise: true }), 412, 'another installation, without taking over')
-  assert.equal(await put({ client: 'Y', version: 1, surprise: true, takeover: true }), 204, 'Y takes over (its switch turned on)')
+  assert.equal(await put({ client: 'Y', version: 1, surprise: true, takeover: true, basis: 0 }), 204, 'Y takes over (its switch turned on)')
   assert.equal(await put({ client: 'X', version: 1, surprise: false }), 412, "X's old save again: X isn't the active one any more")
   assert.equal(surprise(), true)
   assert.deepEqual(notify(), ['Új jegy érkezett', 'Fizika: új jegy'])
@@ -627,7 +629,7 @@ test("an installation's save the server has never seen, sent before another one 
   const { put, surprise, notify } = await settingsServer(t)
   assert.equal(await put({ client: 'X', version: 2, surprise: true }), 204)
   const proxyHeld = { client: 'X', version: 3, surprise: false }              // X's, held on the way
-  assert.equal(await put({ client: 'Y', version: 1, surprise: true, takeover: true }), 204)
+  assert.equal(await put({ client: 'Y', version: 1, surprise: true, takeover: true, basis: 0 }), 204)
   assert.equal(await put(proxyHeld), 412, 'X lost the write when Y took over')
   assert.equal(surprise(), true)
   assert.deepEqual(notify(), ['Új jegy érkezett', 'Fizika: új jegy'])
@@ -636,8 +638,8 @@ test("an installation's save the server has never seen, sent before another one 
 test('a deliberate change from the other installation still works: it takes over again, and the one before it is out', async (t) => {
   const { put, surprise, notify } = await settingsServer(t)
   assert.equal(await put({ client: 'X', version: 2, surprise: true }), 204)
-  assert.equal(await put({ client: 'Y', version: 1, surprise: true, takeover: true }), 204)
-  assert.equal(await put({ client: 'X', version: 3, surprise: false, takeover: true }), 204, 'X takes over to change it')
+  assert.equal(await put({ client: 'Y', version: 1, surprise: true, takeover: true, basis: 0 }), 204)
+  assert.equal(await put({ client: 'X', version: 3, surprise: false, takeover: true, basis: 1 }), 204, 'X takes over to change it')
   assert.equal(surprise(), false)
   assert.deepEqual(notify(), ['Új jegy érkezett', 'Fizika: 4'], 'what X chose now')
   assert.equal(await put({ client: 'Y', version: 2, surprise: true }), 412, "Y's ordinary save after that is out")
@@ -654,4 +656,56 @@ test("a prefs.json from before takeovers: its installation stays the active one;
   assert.equal(await put({ client: 'Y', version: 1, surprise: true }), 204, 'no active installation: the first save claims it')
   assert.equal(await put({ client: 'X', version: 7, surprise: false }), 412)
   assert.equal(surprise(), true)
+})
+
+// --- a takeover is bound to the takeover generation the phone saw when the switch was turned on ---
+
+const stored = (d) => { const p = JSON.parse(readFileSync(join(d, 'prefs.json'))); return { client: p.client, version: p.version, surprise: p.surprise } }
+
+test('A: one phone: its own old takeover sent again can\'t take the version back; hidden stays hidden', async (t) => {
+  const { d, put, notify } = await settingsServer(t)
+  const first = { client: 'X', version: 1, takeover: true, basis: 0, surprise: false }
+  assert.equal(await put(first), 204)
+  assert.equal(await put({ client: 'X', version: 2, surprise: true }), 204)
+  assert.equal(await put(first), 204, 'a repeat of what was taken: nothing changes')
+  assert.deepEqual(stored(d), { client: 'X', version: 2, surprise: true })
+  assert.deepEqual(notify(), ['Új jegy érkezett', 'Fizika: új jegy'])
+})
+
+test("B: the earlier phone's old takeover sent again after another took over: refused, the new one stays and saves on", async (t) => {
+  const { d, put, notify } = await settingsServer(t)
+  const xFirst = { client: 'X', version: 1, takeover: true, basis: 0, surprise: false }
+  assert.equal(await put(xFirst), 204)
+  assert.equal(await put({ client: 'Y', version: 1, takeover: true, basis: 1, surprise: true }), 204, 'Y took over generation 1')
+  assert.equal(await put(xFirst), 412, "X's takeover was of generation 0: another one happened since")
+  assert.deepEqual(stored(d), { client: 'Y', version: 1, surprise: true })
+  assert.deepEqual(notify(), ['Új jegy érkezett', 'Fizika: új jegy'])
+  assert.equal(await put({ client: 'Y', version: 2, surprise: true, subjects: { Fizika: 'F' } }), 204, "Y's next save")
+  assert.deepEqual(notify(), ['Új jegy érkezett', 'F: új jegy'])
+})
+
+test("X's takeover accepted but its answer lost, Y takes over, X tries again (restarted or not): Y stays; a takeover held before it ever arrived: refused too", async (t) => {
+  const { d, put } = await settingsServer(t)
+  const xTakeover = { client: 'X', version: 5, takeover: true, basis: 0, surprise: false }
+  assert.equal(await put(xTakeover), 204)                       // the answer never reached X
+  assert.equal(await put({ client: 'Y', version: 1, takeover: true, basis: 1, surprise: true }), 204)
+  assert.equal(await put(xTakeover), 412, 'the same operation again, as X keeps it across a restart')
+  assert.deepEqual(stored(d), { client: 'Y', version: 1, surprise: true })
+
+  const held = { client: 'X', version: 6, takeover: true, basis: 2, surprise: false }   // X's, decided on generation 2
+  assert.equal(await put({ client: 'Y', version: 2, takeover: true, basis: 2, surprise: true }), 204)  // Y retakes first
+  assert.equal(await put(held), 412)
+  assert.equal(stored(d).client, 'Y')
+})
+
+test('X deliberately takes it back: a new switch-on, decided on the generation it reads now', async (t) => {
+  const { d, put, gen } = await settingsServer(t)
+  assert.equal(await put({ client: 'X', version: 1, takeover: true, basis: 0, surprise: false }), 204)
+  assert.equal(await put({ client: 'Y', version: 1, takeover: true, basis: 1, surprise: true }), 204)
+  assert.equal(await gen(), 2, 'what /api/status says now')
+  assert.equal(await put({ client: 'X', version: 2, takeover: true, basis: await gen(), surprise: false }), 204)
+  assert.deepEqual(stored(d), { client: 'X', version: 2, surprise: false })
+  assert.equal(await put({ client: 'Y', version: 2, surprise: true }), 412, "Y's ordinary save after that")
+  assert.equal(await put({ client: 'X', version: 1, takeover: true, basis: 0, surprise: true }), 204, "X's own oldest takeover again: nothing")
+  assert.deepEqual(stored(d), { client: 'X', version: 2, surprise: false })
 })

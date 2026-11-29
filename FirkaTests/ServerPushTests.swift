@@ -147,15 +147,99 @@ extension Global {
             #expect(ServerPush.conflict != nil, "Settings says another installation's settings apply")
 
             ServerPush.toggled(on: true)  // the user turns the switch on here: this phone takes over
-            Stub.start { _ in .init(status: 400, body: "") }  // a server from before takeovers
+            let status = { (r: URLRequest) -> Stub.Reply? in r.url?.path == "/api/status" ? .init(body: #"{"loggedIn":true,"generation":0}"#) : nil }
+            Stub.start { status($0) ?? .init(status: 400, body: "") }  // a server from before this protocol
             await ServerPush.sync(to: base)
             #expect(UserDefaults.standard.bool(forKey: Pref.serverTakeover), "still to do: kept for the next save")
-            Stub.start { _ in .init(status: 204, body: "") }
+            Stub.start { status($0) ?? .init(status: 204, body: "") }
             await ServerPush.sync(to: base)
-            #expect(try body(Stub.requests[0]).takeover == true && ServerPush.conflict == nil)
+            #expect(try body(Stub.requests.last!).takeover == true && ServerPush.conflict == nil)
             Stub.start { _ in .init(status: 204, body: "") }
             await ServerPush.sync(to: base)
             #expect(try body(Stub.requests[0]).takeover == nil, "taken over once; ordinary saves after it")
+        }
+
+        @Test("a takeover is bound to the generation read at switch-on; its answer lost, it's sent again as the same operation (also after a restart); refused because another took over since: it ends, Settings tells, the server still sends")
+        func takeoverKeepsItsIdentity() async throws {
+            let saved = Token.load(), wasOn = UserDefaults.standard.object(forKey: Pref.serverPush)
+            defer {
+                Token.delete(); saved?.save()
+                for k in [Pref.serverAccount, Pref.serverTakeover, Pref.serverTakeoverBasis, Pref.serverTakeoverVersion, Pref.serverConflict] {
+                    UserDefaults.standard.removeObject(forKey: k)
+                }
+                UserDefaults.standard.set(wasOn, forKey: Pref.serverPush)
+            }
+            testToken(user: "X").save()
+            UserDefaults.standard.set(true, forKey: Pref.serverPush)
+            var old = Snapshot(), new = Snapshot()
+            old.studentName = "x"; new.studentName = "x"; old.updated = budapest(2026, 11, 26)
+            new.grades = try grades(gradeJSON("n1", 4, 100))
+            let phoneAnnounces = {
+                !Notifier.toPost(old: old, new: new, server: ServerPush.isActive(configured: true, switchedOn: true),
+                                 enabled: { _ in true }, surprise: true, isHidden: { _ in false }).isEmpty
+            }
+            let body = { (r: URLRequest) in try JSONDecoder().decode(ServerPush.Prefs.self, from: try #require(r.httpBody)) }
+            let puts = { Stub.requests.filter { $0.httpMethod == "PUT" } }
+            var generation = 0
+            func serve(put: @escaping (ServerPush.Prefs) -> Stub.Reply) {
+                Stub.start { r in
+                    if r.url?.path == "/api/status" { return .init(body: #"{"loggedIn":true,"generation":\#(generation)}"#) }
+                    return put((try? JSONDecoder().decode(ServerPush.Prefs.self, from: r.httpBody ?? Data()))!)
+                }
+            }
+
+            ServerPush.toggled(on: true)  // the user's switch-on here, while generation 0 is the server's
+            serve { _ in .init(status: 502, body: "") }  // the server took it, the answer was lost on the way
+            await ServerPush.sync(to: base)
+            let first = try body(try #require(puts().first))
+            #expect(first.takeover == true && first.basis == 0)
+            #expect(UserDefaults.standard.bool(forKey: Pref.serverTakeover), "still to do")
+
+            generation = 2  // Y took over meanwhile; then X syncs with no new switch-on (the store re-read: a restart)
+            serve { p in p.basis == 2 ? .init(status: 204, body: "") : .init(status: 412, body: "") }
+            await ServerPush.sync(to: base)
+            let again = try body(try #require(puts().first))
+            #expect(again.version == first.version && again.basis == 0 && again.takeover == true, "the same operation, not re-decided")
+            #expect(!Stub.requests.contains { $0.url?.path == "/api/status" }, "its generation isn't read again")
+            #expect(!UserDefaults.standard.bool(forKey: Pref.serverTakeover), "refused: it's over, no retry")
+            #expect(ServerPush.conflict != nil && !phoneAnnounces(), "Settings tells; the server sends this account's notifications")
+
+            serve { _ in .init(status: 204, body: "") }
+            await ServerPush.sync(to: base)
+            #expect(try body(try #require(puts().first)).takeover == nil, "an ordinary save after it, no takeover")
+
+            ServerPush.toggled(on: true)  // the user takes it back deliberately: decided on what the server says now
+            serve { p in p.basis == 2 ? .init(status: 204, body: "") : .init(status: 412, body: "") }
+            await ServerPush.sync(to: base)
+            #expect(try body(try #require(puts().first)).basis == 2 && ServerPush.conflict == nil)
+            #expect(!UserDefaults.standard.bool(forKey: Pref.serverTakeover))
+        }
+
+        @Test("a takeover held before it ever reached the server, released after another took over: refused, nothing taken back")
+        func heldTakeover() async throws {
+            let saved = Token.load(), wasOn = UserDefaults.standard.object(forKey: Pref.serverPush)
+            defer {
+                Token.delete(); saved?.save()
+                for k in [Pref.serverAccount, Pref.serverTakeover, Pref.serverTakeoverBasis, Pref.serverTakeoverVersion, Pref.serverConflict] {
+                    UserDefaults.standard.removeObject(forKey: k)
+                }
+                UserDefaults.standard.set(wasOn, forKey: Pref.serverPush)
+            }
+            testToken(user: "X").save()
+            UserDefaults.standard.set(true, forKey: Pref.serverPush)
+            ServerPush.toggled(on: true)
+            let gate = Gate(), takenOver = Gate()
+            Stub.start { r in
+                if r.url?.path == "/api/status" { return .init(body: #"{"loggedIn":true,"generation":0}"#) }
+                // held on the way; by the time it lands Y has taken over generation 0
+                return .init(status: 412, body: "", until: { gate.isOpen && takenOver.isOpen })
+            }
+            let x = Task { await ServerPush.sync(to: base) }
+            try await Stub.waitForRequest { $0.httpMethod == "PUT" }
+            takenOver.release(); gate.release()
+            await x.value
+            #expect(!UserDefaults.standard.bool(forKey: Pref.serverTakeover) && ServerPush.conflict != nil)
+            #expect(Stub.requests.filter { $0.httpMethod == "PUT" }.count == 1, "not sent again on its own")
         }
 
         @Test("off and on again while an old save waits: its 204 (of the earlier on-period) never quiets the phone, before or after the new 409")

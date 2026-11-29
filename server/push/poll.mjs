@@ -326,7 +326,9 @@ export function api(dir, owner, status, send) {
     if (!owner || req.headers['tailscale-user-login'] !== owner) return reply(403)
     if (req.method === 'GET' && req.url === '/api/status') {
       const t = readJSON(join(dir, 'token.json'), null)   // which account it polls: the phone tells when it's another
-      return reply(200, { ...status, loggedIn: t != null, account: t && { iss: t.iss, user: t.user } })
+      const p = readJSON(join(dir, 'prefs.json'), null)   // the takeover generation a phone binds its takeover to
+      return reply(200, { ...status, loggedIn: t != null, account: t && { iss: t.iss, user: t.user },
+        generation: t && p && sameAccount(p.account, t) ? p.generation ?? 0 : 0 })
     }
     if (req.method === 'POST' && req.url === '/api/test') {
       send({ id: 'test', title: 'Firka teszt', lines: ['A szerver értesítései működnek.'] }).then(() => reply(204), (e) => { console.error(String(e)); reply(502) })
@@ -348,17 +350,23 @@ export function api(dir, owner, status, send) {
           const t = readJSON(join(dir, 'token.json'), null)
           // not for the account logged in now, or not saying whose (an older app's): never someone else's
           if (!t || !sameAccount(p.account, t)) return 409
-          // One installation writes an account's settings: the stored save's. Another one only by taking over (its
-          // switch turned on), and the one before it is out from then on, even with a save the server never saw.
+          // One installation writes an account's settings: the stored save's. Another takes over only with a takeover
+          // decided on the takeover generation it read when its switch was turned on (`basis`); a generation moved on
+          // since (someone took over meanwhile) refuses it, so an old takeover sent again can't win the write back.
           // With no active one (none stored, or another account's file) the first save claims it.
           const was = readJSON(join(dir, 'prefs.json'), null)
-          const active = was && sameAccount(was.account, t) ? was.client : undefined
-          if (active !== undefined && active !== p.client && !p.takeover) return 412
-          // the active one's older save landing late (it timed out, or restarted, before this got through), or a
-          // repeat: the newer one stays. Its answer is still 204: the account and the installation are the right ones.
-          if (active === p.client && !p.takeover && was.version >= p.version) return 204
-          const { takeover, ...kept } = p
-          writeJSON(join(dir, 'prefs.json'), kept)
+          const mine = was && sameAccount(was.account, t) ? was : null
+          const generation = mine?.generation ?? 0
+          // the active one's older save, or a repeat (a takeover sent again too): never back, nothing changes
+          if (mine && mine.client === p.client && mine.version >= p.version) return 204
+          const { takeover, basis, ...kept } = p
+          if (takeover) {
+            if (basis !== generation) return 412
+            writeJSON(join(dir, 'prefs.json'), { ...kept, generation: generation + 1 })
+            return 204
+          }
+          if (mine && mine.client !== undefined && mine.client !== p.client) return 412
+          writeJSON(join(dir, 'prefs.json'), { ...kept, generation })
           return 204
         })
         reply(code)
@@ -371,8 +379,11 @@ export function api(dir, owner, status, send) {
 function validPrefs(p) {
   const obj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x)
   const mapOf = (x, type) => obj(x) && Object.values(x).every((v) => typeof v === type)
-  if (!obj(p) || !Object.keys(p).every((k) => ['kinds', 'surprise', 'subjects', 'teachers', 'hidden', 'account', 'client', 'version', 'takeover'].includes(k))) return false
+  if (!obj(p) || !Object.keys(p).every((k) => ['kinds', 'surprise', 'subjects', 'teachers', 'hidden', 'account', 'client', 'version', 'takeover', 'basis'].includes(k))) return false
   if (p.takeover !== undefined && typeof p.takeover !== 'boolean') return false
+  // a takeover says which takeover generation it was decided on (/api/status says the current one)
+  if (p.takeover && !(Number.isSafeInteger(p.basis) && p.basis >= 0)) return false
+  if (p.basis !== undefined && !p.takeover) return false
   if (p.account !== undefined && !(obj(p.account) && typeof p.account.iss === 'string' && ['string', 'undefined'].includes(typeof p.account.user))) return false
   // which app sent it and its save's number: what orders two saves (the app keeps counting across restarts)
   if (typeof p.client !== 'string' || !Number.isSafeInteger(p.version) || p.version < 0) return false
