@@ -22,7 +22,8 @@ enum LessonLive {
         await task.value
     }
 
-    @MainActor private static func syncNow(_ all: [WidgetLesson], now: Date, canStart: Bool) async {
+    /// Off the main actor (the queue keeps one at a time): an Activity isn't Sendable, so it stays where it's used.
+    private static func syncNow(_ all: [WidgetLesson], now: Date, canStart: Bool) async {
         var lessons = all.filter { Calendar.hu.isDate($0.start, inSameDayAs: now) }
         #if DEBUG
         if ProcessInfo.processInfo.environment["FIRKA_ACTIVITY_DEMO"] != nil { lessons = demoDay(now) }
