@@ -61,21 +61,36 @@ enum ServerPush {
 
     /// Sends the settings when the server is switched on for a KRÉTA account; its answer confirms (or not) that it
     /// polls this account. Other failures only log and leave the last word (next time the app opens it goes again).
-    static func sync() async {
-        guard let base, UserDefaults.standard.bool(forKey: Pref.serverPush), currentAccount != nil else { return }
+    @MainActor static func sync() async {
+        guard UserDefaults.standard.bool(forKey: Pref.serverPush) else { confirmedAccount = nil; return }  // switched off
+        guard let base, currentAccount != nil else { return }
         await sync(to: base)
     }
 
-    static func sync(to base: URL) async {
-        let prefs = current()
+    @MainActor private static var started = 0, answered = 0
+
+    /// Numbered when it starts; its answer counts only if no later one has, and the same account is still in with the
+    /// server switched on (checked and written in one step on the main actor, no await between).
+    @MainActor static func sync(to base: URL) async {
+        started += 1
+        let order = started, prefs = current()
+        let confirmed: Prefs.Account??
         do {
             try await upload(prefs, to: base)
-            confirmedAccount = prefs.account
+            confirmed = .some(prefs.account)
         } catch KretaError.http(409) {
-            confirmedAccount = nil  // it polls another account: this phone sends its own notifications again
+            confirmed = .some(nil)  // it polls another account: this phone sends its own notifications again
         } catch {
             log.error("server prefs: \(String(describing: error), privacy: .public)")
+            confirmed = nil  // no answer: the last word stands
         }
+        guard let confirmed, order > answered else { return }
+        answered = order
+        guard UserDefaults.standard.bool(forKey: Pref.serverPush), prefs.account == currentAccount else {
+            confirmedAccount = nil  // logged out, another account or switched off meanwhile: nothing confirmed now
+            return
+        }
+        confirmedAccount = confirmed
     }
 
     /// Settings' test button: the server sends one notification through ntfy.

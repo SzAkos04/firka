@@ -55,8 +55,12 @@ extension Global {
 
         @Test("phone on B, server on A: the refused save brings B's own notifications back (B's new grade is announced); the server confirming B quiets them again, so none comes twice")
         func otherAccountOnTheServer() async throws {
-            let saved = Token.load()
-            defer { Token.delete(); saved?.save(); UserDefaults.standard.removeObject(forKey: Pref.serverAccount) }
+            let saved = Token.load(), wasOn = UserDefaults.standard.object(forKey: Pref.serverPush)
+            defer {
+                Token.delete(); saved?.save(); UserDefaults.standard.removeObject(forKey: Pref.serverAccount)
+                UserDefaults.standard.set(wasOn, forKey: Pref.serverPush)
+            }
+            UserDefaults.standard.set(true, forKey: Pref.serverPush)  // the switch on: only then is anything confirmed
             testToken(user: "B").save()
             var old = Snapshot(), new = Snapshot()
             old.studentName = "B"; new.studentName = "B"; old.updated = budapest(2026, 11, 26)
@@ -77,6 +81,74 @@ extension Global {
             Stub.start { _ in .init(status: 500, body: "") }  // the server down for a while: the last word stands
             await ServerPush.sync(to: base)
             #expect(alerts().isEmpty)
+        }
+
+        @Test("a late answer never undoes a newer one: A's old 409 after B's 204, an old 204 after a newer 409, after logout, after the switch went off")
+        func lateAnswers() async throws {
+            let saved = Token.load(), wasOn = UserDefaults.standard.object(forKey: Pref.serverPush)
+            defer {
+                Token.delete(); saved?.save(); UserDefaults.standard.removeObject(forKey: Pref.serverAccount)
+                UserDefaults.standard.set(wasOn, forKey: Pref.serverPush)
+            }
+            UserDefaults.standard.set(true, forKey: Pref.serverPush)
+            let account = { (u: String) in ServerPush.Prefs.Account(iss: "klik000000001", user: u) }
+            var old = Snapshot(), new = Snapshot()
+            old.studentName = "x"; new.studentName = "x"; old.updated = budapest(2026, 11, 26)
+            new.grades = try grades(gradeJSON("n1", 4, 100))
+            let phoneAnnounces = {
+                !Notifier.toPost(old: old, new: new, server: ServerPush.isActive(configured: true, switchedOn: UserDefaults.standard.bool(forKey: Pref.serverPush)),
+                                 enabled: { _ in true }, surprise: true, isHidden: { _ in false }).isEmpty
+            }
+            /// The first request waits for `gate` and answers `first`; later ones answer `then` at once.
+            func serve(first: Int, then: Int, gate: Gate) {
+                let seen = Gate()
+                Stub.start { _ in
+                    if !seen.isOpen { seen.release(); return .init(status: first, body: "", until: { gate.isOpen }) }
+                    return .init(status: then, body: "")
+                }
+            }
+
+            // A's old 409 lands after B's 204
+            testToken(user: "A").save()
+            var gate = Gate()
+            serve(first: 409, then: 204, gate: gate)
+            var late = Task { await ServerPush.sync(to: base) }
+            try await Stub.waitForRequest()
+            testToken(user: "B").save()
+            await ServerPush.sync(to: base)
+            #expect(ServerPush.confirmedAccount == account("B"))
+            gate.release(); await late.value
+            #expect(ServerPush.confirmedAccount == account("B") && !phoneAnnounces(), "B's confirmation stands: no double")
+
+            // the same account: an old 204 lands after a newer 409
+            gate = Gate()
+            serve(first: 204, then: 409, gate: gate)
+            late = Task { await ServerPush.sync(to: base) }
+            try await Stub.waitForRequest()
+            await ServerPush.sync(to: base)
+            gate.release(); await late.value
+            #expect(ServerPush.confirmedAccount == nil && phoneAnnounces(), "the newer refusal stands: the phone announces")
+
+            // logged out while waiting
+            gate = Gate()
+            serve(first: 204, then: 204, gate: gate)
+            late = Task { await ServerPush.sync(to: base) }
+            try await Stub.waitForRequest()
+            Token.delete()
+            gate.release(); await late.value
+            #expect(ServerPush.confirmedAccount == nil)
+
+            // the switch went off while waiting, then on again
+            testToken(user: "B").save()
+            gate = Gate()
+            serve(first: 204, then: 409, gate: gate)
+            late = Task { await ServerPush.sync(to: base) }
+            try await Stub.waitForRequest()
+            UserDefaults.standard.set(false, forKey: Pref.serverPush)
+            gate.release(); await late.value
+            #expect(ServerPush.confirmedAccount == nil, "switched off: no confirmation kept for later")
+            UserDefaults.standard.set(true, forKey: Pref.serverPush)
+            #expect(phoneAnnounces(), "on again, not confirmed yet: the phone announces")
         }
 
         @Test("the settings say which KRÉTA account they're for, so the server applies them only to it")
