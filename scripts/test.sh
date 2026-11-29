@@ -1,19 +1,23 @@
 #!/bin/zsh
-# Everything that should pass before a release: the unit and UI tests in the simulator,
-# then a Release build for a real iPhone (unsigned, so it needs no phone or account).
+# Everything that should pass before a release: the unit and UI tests in the simulator, the push server's and
+# the scripts' own tests, then a Release build for a real iPhone (unsigned, so it needs no phone or account).
 #   scripts/test.sh                      # first available iPhone simulator
 #   SIM="iPhone 17" scripts/test.sh
 #   FAST=1 scripts/test.sh               # unit tests only (seconds instead of minutes; no UI tests)
 # Build products stay in build/ (gitignored) between runs, so only what changed is recompiled.
 set -euo pipefail
 cd ${0:A:h:h}
-SIM=${SIM:-$(xcrun simctl list devices available | grep -m1 -oE 'iPhone[^()]*' | sed 's/ *$//')}
+SIM_ID=$(scripts/simulator.sh)   # by id: one name can be in several runtimes
 OUT=build
 
-echo "== tests on $SIM"
-xcrun simctl boot "$SIM" 2>/dev/null || true   # an already-booted simulator is fine
+echo "== push server and scripts"
+node --test server/push || { echo "SERVER TESTS FAILED"; exit 1; }
+scripts/renew-on-iphone.test.sh >/dev/null && scripts/simulator.test.sh >/dev/null || { echo "SCRIPT TESTS FAILED"; exit 1; }
+
+echo "== tests on ${SIM:-the first iPhone} ($SIM_ID)"
+xcrun simctl boot "$SIM_ID" 2>/dev/null || true   # an already-booted simulator is fine
 ONLY=(); [[ -n ${FAST:-} ]] && ONLY=(-only-testing:FirkaTests)
-xcodebuild test -scheme Firka -destination "platform=iOS Simulator,name=$SIM" -derivedDataPath "$OUT/test" "${ONLY[@]}" -quiet \
+xcodebuild test -scheme Firka -destination "platform=iOS Simulator,id=$SIM_ID" -derivedDataPath "$OUT/test" "${ONLY[@]}" -quiet \
   || { echo "TESTS FAILED"; exit 1; }
 
 echo "== Release build for iPhone"
