@@ -236,8 +236,10 @@ struct MonthTimetable: View {
             }
         }
         .toolbar {
-            Button("Ma") { month = Date().startOfMonth; selected = Date().startOfDay }
-                .disabled(month == Date().startOfMonth && selected == Date().startOfDay)
+            // where the week view's "Ma" leads too: on a free weekend, the next school day
+            let opening = TimetableNav.openingDay(today: Date().startOfDay, lessonDays: TimetableNav.lessonDays(store.data.lessons + lessons))
+            Button("Ma") { month = opening.startOfMonth; selected = opening }
+                .disabled(month == opening.startOfMonth && selected == opening)
         }
         .refreshable { await store.refresh(); await load() }
         .task(id: month) { await load() }
