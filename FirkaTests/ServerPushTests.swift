@@ -108,8 +108,13 @@ extension Global {
             #expect(Stub.requests.count == 1, "nothing else sent while one is open")
             gate.release()
             await old.value; await newer.value; await newest.value
-            let sent = try Stub.requests.map { try JSONDecoder().decode(ServerPush.Prefs.self, from: try #require($0.httpBody)).surprise }
-            #expect(sent == [false, true], "the open one, then only the latest: the server's last write is the latest choice")
+            let bodies = try Stub.requests.map { try JSONDecoder().decode(ServerPush.Prefs.self, from: try #require($0.httpBody)) }
+            #expect(bodies.map(\.surprise) == [false, true], "the open one, then only the latest: the server's last write is the latest choice")
+            // numbered for the server too, which keeps the newer one if an older save lands late (a slow hop, a restart)
+            let client = try #require(UserDefaults.standard.string(forKey: Pref.serverClient))
+            #expect(bodies.map(\.client) == [client, client])
+            let v = bodies.compactMap(\.version)
+            #expect(v.count == 2 && v[1] > v[0] && UserDefaults.standard.integer(forKey: Pref.serverVersion) == v[1], "kept on the phone: a restart counts on")
             #expect(ServerPush.confirmedAccount == ServerPush.Prefs.Account(iss: "klik000000001", user: "B"))
         }
 

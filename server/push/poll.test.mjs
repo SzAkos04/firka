@@ -19,6 +19,9 @@ const lesson = (uid, start, extra = {}) => ({
 })
 const data = (o = {}) => ({ grades: [], lessons: [], absences: [], homework: [], tests: [], messages: { n: [], f: [], p: [] }, ...o })
 const lines = (alerts) => alerts.flatMap((a) => [a.title, ...a.lines])
+/** A save as the app sends it: its client id and a newer number each time (ServerPush.send). */
+let saveNumber = 0
+const numbered = (p) => ({ client: 'phone1', version: ++saveNumber, ...p })
 
 test('the first poll sets the baseline and sends nothing', () => {
   const { alerts, state } = changes(null, data({ grades: [grade('g1')] }), now)
@@ -248,7 +251,7 @@ test('the phone sends its settings; only the owner, as Tailscale names them', as
   const who = (login) => (login ? { 'tailscale-user-login': login } : {})
   const put = (body, login = 'owner@example.com') => fetch(url('/api/prefs'), { method: 'PUT', headers: who(login), body })
   const prefs = { kinds: { notifyGrades: false }, surprise: false, subjects: { Irodalom: 'Iroda' }, teachers: {}, hidden: [{ kind: 'subject', subject: 'Fizika' }],
-    account: { iss: 'klik1', user: 'diak' } }
+    account: { iss: 'klik1', user: 'diak' }, client: 'phone1', version: 1 }
 
   assert.equal((await put(JSON.stringify(prefs), null)).status, 403)
   assert.equal((await put(JSON.stringify(prefs), 'someone@else.com')).status, 403)
@@ -358,15 +361,15 @@ test('settings: an accented name split across chunks stays whole, the limit is i
     r.end()
   })
   const account = { iss: 'klik1', user: 'diak' }
-  const body = Buffer.from(JSON.stringify({ subjects: { Irodalom: 'Ágnes' }, account }))
+  const body = Buffer.from(JSON.stringify(numbered({ subjects: { Irodalom: 'Ágnes' }, account })))
   const cut = body.indexOf(0xc3) + 1                                  // in the middle of Á's two bytes
   assert.equal(await send([body.subarray(0, cut), body.subarray(cut)]), 204)
   assert.equal(JSON.parse(readFileSync(join(d, 'prefs.json'), 'utf8')).subjects.Irodalom, 'Ágnes')
-  assert.equal(await send([JSON.stringify({ subjects: { a: 'ő'.repeat(6e5) }, account })]), 413, '600 000 letters, 1.2 MB')
+  assert.equal(await send([JSON.stringify(numbered({ subjects: { a: 'ő'.repeat(6e5) }, account }))]), 413, '600 000 letters, 1.2 MB')
   chmodSync(d, 0o500)
   t.after(() => chmodSync(d, 0o700))
   t.mock.method(console, 'error', () => {})
-  assert.equal(await send([JSON.stringify({ surprise: true, account })]), 500)
+  assert.equal(await send([JSON.stringify(numbered({ surprise: true, account }))]), 500)
   assert.equal((await fetch(`http://127.0.0.1:${srv.address().port}/health`)).status, 200, 'still answering (signed in)')
 })
 
@@ -456,7 +459,7 @@ test("push settings belong to the account they were sent for: B starts on the de
   const srv = createServer(api(d, 'owner@example.com', {}))
   await new Promise((ok) => srv.listen(0, '127.0.0.1', ok)); t.after(() => srv.close())
   const put = (p) => fetch(`http://127.0.0.1:${srv.address().port}/api/prefs`,
-    { method: 'PUT', headers: { 'tailscale-user-login': 'owner@example.com' }, body: JSON.stringify(p) })
+    { method: 'PUT', headers: { 'tailscale-user-login': 'owner@example.com' }, body: JSON.stringify(numbered(p)) })
   const aPrefs = { account: { iss: 'klik1', user: 'A' }, surprise: false, subjects: { Fizika: 'A saját neve' },
     hidden: [{ kind: 'subject', subject: 'Matematika' }] }
   const notify = (prefs) => {
@@ -490,7 +493,7 @@ test("a settings save that doesn't say its account (an older app's) is tied to n
   const srv = createServer(api(d, 'owner@example.com', {}))
   await new Promise((ok) => srv.listen(0, '127.0.0.1', ok)); t.after(() => srv.close())
   const put = (p) => fetch(`http://127.0.0.1:${srv.address().port}/api/prefs`,
-    { method: 'PUT', headers: { 'tailscale-user-login': 'owner@example.com' }, body: JSON.stringify(p) })
+    { method: 'PUT', headers: { 'tailscale-user-login': 'owner@example.com' }, body: JSON.stringify(numbered(p)) })
   const notify = () => {
     const prefs = prefsFor(d)
     const base = changes(null, data({ grades: [] }), now, prefs).state
@@ -518,10 +521,74 @@ test('two saves of one account arriving in order: the later one is what the next
   const srv = createServer(api(d, 'owner@example.com', {}))
   await new Promise((ok) => srv.listen(0, '127.0.0.1', ok)); t.after(() => srv.close())
   const put = (p) => fetch(`http://127.0.0.1:${srv.address().port}/api/prefs`,
-    { method: 'PUT', headers: { 'tailscale-user-login': 'owner@example.com' }, body: JSON.stringify({ ...p, account: { iss: 'klik1', user: 'B' } }) })
+    { method: 'PUT', headers: { 'tailscale-user-login': 'owner@example.com' }, body: JSON.stringify(numbered({ ...p, account: { iss: 'klik1', user: 'B' } })) })
   assert.equal((await put({ surprise: false })).status, 204)   // the app sends one at a time (ServerPush.sync), the latest last
   assert.equal((await put({ surprise: true })).status, 204)
   assert.equal(JSON.parse(readFileSync(join(d, 'prefs.json'))).surprise, true)
   const base = changes(null, data({ grades: [] }), now, prefsFor(d)).state
   assert.deepEqual(lines(changes(base, data({ grades: [grade('g9', 'fizika', 4)] }), now, prefsFor(d)).alerts), ['Új jegy érkezett', 'Fizika: új jegy'])
+})
+
+// --- the real api() behind a proxy that has a save's whole body and forwards it only when told (a slow hop) ---
+
+async function holdingProxy(t, target) {
+  const held = [], reached = []
+  const proxy = createServer((req, res) => {
+    const chunks = []
+    req.on('data', (c) => chunks.push(c))
+    req.on('end', () => held.push(async () => {
+      const body = Buffer.concat(chunks)
+      reached.push(JSON.parse(body))
+      const r = await fetch(target + req.url, { method: req.method, headers: { 'tailscale-user-login': 'owner@example.com' }, body })
+      if (!res.destroyed) { res.writeHead(r.status); res.end() }
+      return r.status
+    }))
+  })
+  await new Promise((ok) => proxy.listen(0, '127.0.0.1', ok)); t.after(() => proxy.close())
+  return { url: `http://127.0.0.1:${proxy.address().port}`, held, reached }
+}
+
+test("an older save landing late (the app timed out, or restarted, before it got through) can't undo a newer one: the user's latest choice stays", async (t) => {
+  const d = mkdtempSync(join(tmpdir(), 'firka-push-'))
+  saveLogin(d, { access_token: 'a', refresh_token: 'r', expires_in: 1800 }, { 'kreta:institute_code': 'klik1', 'kreta:user_name': 'B' })
+  const srv = createServer(api(d, 'owner@example.com', {}))
+  await new Promise((ok) => srv.listen(0, '127.0.0.1', ok)); t.after(() => srv.close())
+  const proxy = await holdingProxy(t, `http://127.0.0.1:${srv.address().port}`)
+  const B = { iss: 'klik1', user: 'B' }
+  const put = (p, timeout) => fetch(`${proxy.url}/api/prefs`, { method: 'PUT', body: JSON.stringify({ account: B, ...p }),
+    signal: timeout ? AbortSignal.timeout(timeout) : undefined }).then((r) => r.status, (e) => e.name)
+  const until = async (f) => { while (!f()) await new Promise((ok) => setTimeout(ok, 5)) }
+  const notify = () => {
+    const base = changes(null, data({ grades: [] }), now, prefsFor(d)).state
+    return lines(changes(base, data({ grades: [grade('g9', 'fizika', 4)] }), now, prefsFor(d)).alerts)
+  }
+
+  // the app times out on save 1; save 2 (the same app, or after a restart: the version is kept on the phone) gets through first
+  const old = put({ client: 'phone1', version: 1, surprise: false }, 100)
+  await until(() => proxy.held.length === 1)
+  assert.equal(await old, 'TimeoutError', 'the app gave up on it')
+  const newer = put({ client: 'phone1', version: 2, surprise: true })
+  await until(() => proxy.held.length === 2)
+  assert.equal(await proxy.held[1](), 204)
+  assert.equal(await newer, 204)
+  assert.equal(await proxy.held[0](), 204, 'the old one still reaches the server, late')
+  assert.deepEqual(proxy.reached.map((p) => p.version), [2, 1])
+  assert.equal(JSON.parse(readFileSync(join(d, 'prefs.json'))).surprise, true, 'the latest choice stays')
+  assert.deepEqual(notify(), ['Új jegy érkezett', 'Fizika: új jegy'], 'the value stays hidden')
+
+  const direct = (p) => fetch(`http://127.0.0.1:${srv.address().port}/api/prefs`, { method: 'PUT',
+    headers: { 'tailscale-user-login': 'owner@example.com' }, body: JSON.stringify({ account: B, ...p }) }).then((r) => r.status)
+  // a repeat of an older version (a retry) changes nothing; a newer one lands
+  assert.equal(await direct({ client: 'phone1', version: 1, surprise: false }), 204)
+  assert.equal(JSON.parse(readFileSync(join(d, 'prefs.json'))).surprise, true)
+  assert.equal(await direct({ client: 'phone1', version: 3, subjects: { Fizika: 'Fizi' }, surprise: true }), 204)
+  assert.deepEqual(notify(), ['Új jegy érkezett', 'Fizi: új jegy'])
+  // a reinstalled app starts its versions again under a new client id: taken
+  assert.equal(await direct({ client: 'phone2', version: 1, surprise: true }), 204)
+  assert.deepEqual(notify(), ['Új jegy érkezett', 'Fizika: új jegy'])
+  // another account's save is still refused, whatever its version
+  assert.equal(await direct({ client: 'phone2', version: 9, account: { iss: 'klik1', user: 'A' }, surprise: false }), 409)
+  assert.equal(JSON.parse(readFileSync(join(d, 'prefs.json'))).surprise, true)
+  // a save without a version can't be ordered: refused
+  assert.equal(await direct({ surprise: false }), 400)
 })

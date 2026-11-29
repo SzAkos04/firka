@@ -14,6 +14,9 @@ enum Pref {
     static let serverPush = "serverPush"
     /// The KRÉTA account the push server last confirmed it polls (a settings save it took): see ServerPush.active.
     static let serverAccount = "serverAccount"
+    /// This app's id and its last settings save's number, for the server to keep the newer of two saves.
+    static let serverClient = "serverClient"
+    static let serverVersion = "serverVersion"
     /// Changes whenever the app's data starts over (a new account's login, logout): see AppStore.account.
     static let account = "account"
     static func rounding(_ n: Int) -> String { "rounding\(n)" }

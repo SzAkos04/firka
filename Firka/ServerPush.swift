@@ -41,6 +41,10 @@ enum ServerPush {
         /// The KRÉTA account they're for: the server applies them only while it's that one (and refuses them after
         /// another login), so one account's names and hidden lessons never shape another's notifications.
         var account: Account?
+        /// This app (a reinstall is another) and the save's number, counting on across restarts: the server keeps
+        /// the newer of two saves even if an older one lands late (it timed out here, or the app restarted).
+        var client: String?
+        var version: Int?
 
         struct Account: Codable, Equatable { var iss: String; var user: String }
     }
@@ -71,6 +75,13 @@ enum ServerPush {
         await sync(to: base)
     }
 
+    @MainActor private static var clientID: String {
+        if let id = UserDefaults.standard.string(forKey: Pref.serverClient) { return id }
+        let id = UUID().uuidString
+        UserDefaults.standard.set(id, forKey: Pref.serverClient)
+        return id
+    }
+
     @MainActor private static var queue: Task<Void, Never>?
     @MainActor private static var wanted = 0, period = 0
 
@@ -91,7 +102,11 @@ enum ServerPush {
     /// Its answer counts only while the same account is in with the server still on since it went out
     /// (checked and written in one step on the main actor, no await between).
     @MainActor private static func send(to base: URL) async {
-        let since = period, prefs = current()
+        let since = period
+        var prefs = current()
+        prefs.client = clientID
+        prefs.version = UserDefaults.standard.integer(forKey: Pref.serverVersion) + 1
+        UserDefaults.standard.set(prefs.version, forKey: Pref.serverVersion)  // kept before it goes: a restart counts on
         let confirmed: Prefs.Account??
         do {
             try await upload(prefs, to: base)

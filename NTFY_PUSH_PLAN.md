@@ -63,7 +63,13 @@ phone and the server shared one login, whichever refreshed second would be signe
   polling until the next `login.mjs`.
 - Prefs from the phone: the enabled kinds (`Notifier.kinds`), surprise grades (no value in the text),
   hidden lessons, renamed subjects and teachers. The app sends them `PUT /api/prefs` after each change
-  when it is in the foreground.
+  when it is in the foreground, one save at a time, each with:
+  - `account` (`iss`, `user`): the server keeps a save only for the account it polls (another: 409, and the
+    phone then sends its own notifications); `prefs.json` applies to nobody else, and another login deletes it;
+  - `client` (the app's id) and `version` (a number the app keeps counting across restarts): under the login's
+    lock the server writes a save only if it's newer than the stored one of the same app, so an older save that
+    lands late (the app timed out on it, or restarted, while a proxy still had it) can't undo the latest choice.
+  The phone stays quiet only while the server confirmed its account (a 204), not on a refusal or another account.
 
 ### 3. ntfy
 
