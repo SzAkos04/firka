@@ -28,7 +28,11 @@ export function saveLogin(dir, g, claims) {
   const iss = claims['kreta:institute_code'], user = claims['kreta:user_name']
   withSessionLock(dir, () => {
     const before = readJSON(join(dir, 'token.json'), null) ?? readJSON(join(dir, 'token.dead.json'), null)
-    if (!before || before.iss !== iss || !user || before.user !== user) rmSync(join(dir, 'state.json'), { force: true })
+    if (!before || before.iss !== iss || !user || before.user !== user) {
+      // another account (or one we can't tell): the previous one's baseline and push settings aren't theirs
+      rmSync(join(dir, 'state.json'), { force: true })
+      rmSync(join(dir, 'prefs.json'), { force: true })
+    }
     writeJSON(join(dir, 'token.json'), { iss, user, loginId: randomUUID(), accessToken: g.access_token, refreshToken: g.refresh_token, expiry: Date.now() + (g.expires_in - 60) * 1000 })
     if (existsSync(join(dir, 'token.dead.json'))) rmSync(join(dir, 'token.dead.json'))
   })

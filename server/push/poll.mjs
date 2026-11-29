@@ -149,6 +149,14 @@ const when = (iso) => { const d = new Date(iso); return `${weekday.format(d)} ${
  * Same rules as the app: no alerts on the first poll, an empty list followed by a full one is a new baseline,
  * a kind that failed to load (null) keeps what was known.
  */
+/** The phone's settings for the account logged in now. Another account's are the defaults until its own arrive. */
+export function prefsFor(dir) {
+  const p = readJSON(join(dir, 'prefs.json'), {}), t = readJSON(join(dir, 'token.json'), null)
+  // no account in them: an older app's, written while this account was in (another login deletes the file)
+  return t && (p.account === undefined || sameAccount(p.account, t)) ? p : {}
+}
+const sameAccount = (a, t) => a != null && a.iss === t.iss && a.user === t.user
+
 export function changes(old, d, now, prefs = {}) {
   const on = (key) => prefs.kinds?.[key] ?? true
   const surprise = prefs.surprise ?? true
@@ -273,7 +281,7 @@ export async function pollOnce(dir, { k = KRETA, ntfy, now = new Date(), timeout
   const old = readJSON(stateFile, null)
   try {
     const d = await fetchAll(s, now, k)
-    const { alerts, state } = changes(old, d, now, readJSON(join(dir, 'prefs.json'), {}))
+    const { alerts, state } = changes(old, d, now, prefsFor(dir))
     for (const g of d.grades) {
       if (old?.grades && !old.grades.includes(g.Uid)) console.log(`new grade, ${Math.round((now - new Date(g.RogzitesDatuma)) / 60e3)} min after KRÉTA recorded it`)
     }
@@ -331,8 +339,16 @@ export function api(dir, owner, status, send) {
       let p
       try { p = JSON.parse(Buffer.concat(chunks).toString('utf8')) } catch { return reply(400) }
       if (!validPrefs(p)) return reply(400)
-      try { writeJSON(join(dir, 'prefs.json'), p) } catch (e) { console.error(`prefs.json: ${e.code ?? e}`); return reply(500) }
-      reply(204)
+      try {
+        // checked and written under the login's lock: a save meant for an account no longer logged in is refused
+        const code = withSessionLock(dir, () => {
+          const t = readJSON(join(dir, 'token.json'), null)
+          if (!t || (p.account && !sameAccount(p.account, t))) return 409
+          writeJSON(join(dir, 'prefs.json'), { ...p, account: p.account ?? { iss: t.iss, user: t.user } })
+          return 204
+        })
+        reply(code)
+      } catch (e) { console.error(`prefs.json: ${e.code ?? e}`); reply(500) }
     })
   }
 }
@@ -341,7 +357,8 @@ export function api(dir, owner, status, send) {
 function validPrefs(p) {
   const obj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x)
   const mapOf = (x, type) => obj(x) && Object.values(x).every((v) => typeof v === type)
-  if (!obj(p) || !Object.keys(p).every((k) => ['kinds', 'surprise', 'subjects', 'teachers', 'hidden'].includes(k))) return false
+  if (!obj(p) || !Object.keys(p).every((k) => ['kinds', 'surprise', 'subjects', 'teachers', 'hidden', 'account'].includes(k))) return false
+  if (p.account !== undefined && !(obj(p.account) && typeof p.account.iss === 'string' && ['string', 'undefined'].includes(typeof p.account.user))) return false
   return (p.kinds === undefined || mapOf(p.kinds, 'boolean')) && (p.surprise === undefined || typeof p.surprise === 'boolean')
     && (p.subjects === undefined || mapOf(p.subjects, 'string')) && (p.teachers === undefined || mapOf(p.teachers, 'string'))
     && (p.hidden === undefined || (Array.isArray(p.hidden) && p.hidden.every((r) => obj(r) && typeof r.kind === 'string')))

@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, writeFileSync, existsSync, chmodSync } from 
 import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { changes, pollOnce, interval, api, link, healthy, readJSON } from './poll.mjs'
+import { changes, pollOnce, interval, api, link, healthy, readJSON, prefsFor } from './poll.mjs'
 import { codeFrom, saveLogin, REDIRECT } from './login.mjs'
 
 const now = new Date('2026-11-26T10:00:00+01:00')   // a Thursday; the week starts on Monday the 23rd
@@ -240,6 +240,7 @@ test('the logout alert survives ntfy being down: the session stays until the ale
 
 test('the phone sends its settings; only the owner, as Tailscale names them', async (t) => {
   const d = mkdtempSync(join(tmpdir(), 'firka-push-'))
+  saveLogin(d, { access_token: 'a', refresh_token: 'r', expires_in: 1800 }, { 'kreta:institute_code': 'klik1', 'kreta:user_name': 'diak' })
   const status = { lastPoll: '2026-11-26T21:39:32.027Z', result: 'ok' }
   const srv = createServer(api(d, 'owner@example.com', status))
   await new Promise((ok) => srv.listen(0, '127.0.0.1', ok)); t.after(() => srv.close())
@@ -259,10 +260,10 @@ test('the phone sends its settings; only the owner, as Tailscale names them', as
   assert.equal((await put('{"subjects":{"a":"' + 'x'.repeat(1.1e6) + '"}}')).status, 413)
   assert.equal(existsSync(join(d, 'prefs.json')), false)
   assert.equal((await put(JSON.stringify(prefs))).status, 204)
-  assert.deepEqual(JSON.parse(readFileSync(join(d, 'prefs.json'))), prefs)
+  assert.deepEqual(JSON.parse(readFileSync(join(d, 'prefs.json'))), { ...prefs, account: { iss: 'klik1', user: 'diak' } }, "kept for the account logged in")
 
   const st = await fetch(url('/api/status'), { headers: who('owner@example.com') })
-  assert.deepEqual(await st.json(), { ...status, loggedIn: false })
+  assert.deepEqual(await st.json(), { ...status, loggedIn: true })
   assert.equal((await fetch(url('/api/status'))).status, 403)
   assert.equal((await fetch(url('/nope'), { headers: who('owner@example.com') })).status, 404)
 })
@@ -345,6 +346,7 @@ test('a missing file is the default quietly; a broken one is the default too, bu
 
 test('settings: an accented name split across chunks stays whole, the limit is in bytes, a failed write is a 500 and the server goes on', async (t) => {
   const d = mkdtempSync(join(tmpdir(), 'firka-push-'))
+  saveLogin(d, { access_token: 'a', refresh_token: 'r', expires_in: 1800 }, { 'kreta:institute_code': 'klik1', 'kreta:user_name': 'diak' })
   const srv = createServer(api(d, 'owner@example.com', {}))
   await new Promise((ok) => srv.listen(0, '127.0.0.1', ok)); t.after(() => srv.close())
   const send = (chunks) => new Promise((ok, fail) => {
@@ -363,7 +365,7 @@ test('settings: an accented name split across chunks stays whole, the limit is i
   t.after(() => chmodSync(d, 0o700))
   t.mock.method(console, 'error', () => {})
   assert.equal(await send([JSON.stringify({ surprise: true })]), 500)
-  assert.equal((await fetch(`http://127.0.0.1:${srv.address().port}/health`)).status, 503, 'still answering')
+  assert.equal((await fetch(`http://127.0.0.1:${srv.address().port}/health`)).status, 200, 'still answering (signed in)')
 })
 
 test("login: only the redirect address with this login's state gives a code; anything else says what is wrong", () => {
@@ -443,4 +445,38 @@ test('reauth finishing after a separate login process preserves the new token', 
   assert.equal(await pollOnce(d, { k, ntfy, now }), 'replaced')
   assert.equal(readJSON(join(d, 'token.json'), {}).refreshToken, 'new-r')
   assert.equal(existsSync(join(d, 'token.dead.json')), false)
+})
+
+test("push settings belong to the account they were sent for: B starts on the defaults, A's late save can't land on B, B's own stay over a re-login", async (t) => {
+  const d = mkdtempSync(join(tmpdir(), 'firka-push-'))
+  const grant = { access_token: 'a', refresh_token: 'r', expires_in: 1800 }
+  const who = (user) => ({ 'kreta:institute_code': 'klik1', 'kreta:user_name': user })
+  const srv = createServer(api(d, 'owner@example.com', {}))
+  await new Promise((ok) => srv.listen(0, '127.0.0.1', ok)); t.after(() => srv.close())
+  const put = (p) => fetch(`http://127.0.0.1:${srv.address().port}/api/prefs`,
+    { method: 'PUT', headers: { 'tailscale-user-login': 'owner@example.com' }, body: JSON.stringify(p) })
+  const aPrefs = { account: { iss: 'klik1', user: 'A' }, surprise: false, subjects: { Fizika: 'A saját neve' },
+    hidden: [{ kind: 'subject', subject: 'Matematika' }] }
+  const notify = (prefs) => {
+    const base = changes(null, data({ grades: [], lessons: [lesson('l1', '2026-11-27T08:00:00+01:00')] }), now, prefs).state
+    return lines(changes(base, data({ grades: [grade('g9', 'fizika', 4)],
+      lessons: [lesson('l1', '2026-11-27T08:00:00+01:00', { Allapot: { Nev: 'Elmaradt' } })] }), now, prefs).alerts)
+  }
+
+  saveLogin(d, grant, who('A'))
+  assert.equal((await put(aPrefs)).status, 204)
+  assert.ok(notify(prefsFor(d)).includes('A saját neve: 4'), "A's own settings apply to A")
+  assert.ok(!notify(prefsFor(d)).some((l) => l.startsWith('Matematika')), "A's hidden lesson")
+
+  saveLogin(d, grant, who('B'))
+  const b = notify(prefsFor(d))
+  assert.ok(b.includes('Fizika: új jegy'), `B on the defaults, got ${b}`)
+  assert.ok(b.some((l) => l.startsWith('Matematika –')), "A's hidden lesson isn't hidden for B")
+
+  assert.equal((await put(aPrefs)).status, 409, "A's save arriving after B's login")
+  assert.ok(notify(prefsFor(d)).includes('Fizika: új jegy'))
+
+  assert.equal((await put({ account: { iss: 'klik1', user: 'B' }, subjects: { Fizika: 'B fizikája' } })).status, 204)
+  saveLogin(d, grant, who('B'))  // the same account again
+  assert.ok(notify(prefsFor(d)).includes('B fizikája: új jegy'), "B's own settings stay over B's re-login")
 })

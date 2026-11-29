@@ -26,12 +26,17 @@ enum ServerPush {
         var subjects: [String: String]
         var teachers: [String: String]
         var hidden: [HideRule]
+        /// The KRÉTA account they're for: the server applies them only while it's that one (and refuses them after
+        /// another login), so one account's names and hidden lessons never shape another's notifications.
+        var account: Account?
+
+        struct Account: Codable, Equatable { var iss: String; var user: String }
     }
 
     static func current() -> Prefs {
         Prefs(kinds: Dictionary(uniqueKeysWithValues: Notifier.kinds.map { ($0.key, Notifier.enabled($0.key)) }),
               surprise: Pref.on(Pref.surpriseGrades), subjects: Renames.shared.subjects, teachers: Renames.shared.teachers,
-              hidden: HiddenLessons.shared.rules)
+              hidden: HiddenLessons.shared.rules, account: Token.load().map { Prefs.Account(iss: $0.iss, user: $0.username) })
     }
 
     static func upload(_ p: Prefs, to base: URL) async throws {

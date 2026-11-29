@@ -42,6 +42,17 @@ extension Global {
         let base = URL(string: "https://push.test:8446")!
         deinit { Stub.stop() }
 
+        @Test("the settings say which KRÉTA account they're for, so the server applies them only to it")
+        func settingsCarryTheAccount() throws {
+            let saved = Token.load()
+            defer { Token.delete(); saved?.save() }
+            testToken(institute: "klik000000001", user: "diakA").save()
+            let p = ServerPush.current()
+            #expect(p.account == ServerPush.Prefs.Account(iss: "klik000000001", user: "diakA"))
+            let json = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(p)) as? [String: Any])
+            #expect((json["account"] as? [String: String]) == ["iss": "klik000000001", "user": "diakA"], "the shape poll.mjs checks")
+        }
+
         @Test("the settings are a PUT of JSON to /api/prefs; a refusal is an error")
         func upload() async throws {
             Stub.start { _ in .init(status: 204, body: "") }
