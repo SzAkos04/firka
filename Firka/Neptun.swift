@@ -263,8 +263,18 @@ final class NeptunProvider: SchoolProvider {
             .init(name: "sortAndPage.lastRow", value: "1000"),
         ])
         // a row that names another term isn't this term's (rows without a term id, the known shape, are)
-        let rows = answer.items.filter { $0.termId == nil || $0.termId == term.value }
-        guard !rows.isEmpty || answer.items.isEmpty else { throw KretaError.badAnswer }  // all of another term: not a verified empty one
+        let ofTerm = answer.items.filter { $0.termId == nil || $0.termId == term.value }
+        guard !ofTerm.isEmpty || answer.items.isEmpty else { throw KretaError.badAnswer }  // all of another term: not a verified empty one
+        // the same subject listed twice is one subject (one request, its credits once); differing credits: unknown
+        var rows: [NeptunTakenSubject] = [], index: [String: Int] = [:]
+        for r in ofTerm {
+            if let i = index[r.subjectId] {
+                if rows[i].subjectCredit != r.subjectCredit { rows[i].subjectCredit = nil }
+            } else {
+                index[r.subjectId] = rows.count
+                rows.append(r)
+            }
+        }
         // Neptun gives no date for a result: the day it first shows up here (a course without one yet doesn't count)
         let seen = Dictionary(((old?.courses ?? []) + (old?.grades ?? [])).filter { $0.number != nil || $0.text != nil }
             .map { ($0.id, $0.date) }) { a, _ in a }
@@ -395,7 +405,21 @@ struct NeptunTakenSubject: Decodable {
 }
 
 struct NeptunSubjectDetails: Decodable {
-    struct Result: Decodable { var resultValue: Int?; var resultName: String?; var passed: Bool? }
+    struct Result: Decodable {
+        var resultValue: Int?; var resultName: String?; var passed: Bool?
+
+        private enum CodingKeys: String, CodingKey { case resultValue, resultName, passed }
+
+        /// Something to read: a grade, a pass/fail, or a text (Aláírva). An object with none of them is an unknown
+        /// answer, an error, so the last result is kept rather than overwritten with nothing.
+        init(from d: Decoder) throws {
+            let c = try d.container(keyedBy: CodingKeys.self)
+            resultValue = try c.decodeIfPresent(Int.self, forKey: .resultValue)
+            resultName = try c.decodeIfPresent(String.self, forKey: .resultName)
+            passed = try c.decodeIfPresent(Bool.self, forKey: .passed)
+            guard resultValue != nil || passed != nil || resultName?.isEmpty == false else { throw KretaError.badAnswer }
+        }
+    }
     /// nil: an explicit `"subjectResult": null`, no result yet (the shape the references show, UNVERIFIED at BME).
     var subjectResult: Result?
 

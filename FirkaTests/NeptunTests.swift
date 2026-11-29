@@ -501,6 +501,26 @@ extension Global {
             await #expect(throws: (any Error).self) { _ = try await courses([other]) }
         }
 
+        @Test("the same subject listed twice is one subject: one details request, its credits counted once; conflicting credits are unknown, in either order")
+        func duplicateRows() async throws {
+            let row = { (credit: String) in #"{"subjectId":"s1","subjectName":"Analízis","subjectCredit":\#(credit),"termId":"t2"}"# }
+            func courses(_ rows: [String]) async throws -> [Grade] {
+                var fake = FakeNeptun()
+                fake.subjects = "[" + rows.joined(separator: ",") + "]"
+                fake.results = ["s1": #"{"resultValue":4,"resultName":"Jó","passed":true}"#]
+                return try await provider(fake).courses(term: NeptunTerm(value: "t2", text: "2026/27/1"), old: nil)
+            }
+            let twice = try await courses([row("2.5"), row("2.5")])
+            #expect(Stub.paths().filter { $0.hasSuffix("GetSubjectDetails") }.count == 1)
+            let avg = CreditAverages(twice)
+            #expect(twice.map(\.id) == ["t2/s1"] && avg.taken == 2.5 && avg.completed == 2.5 && avg.average == 4)
+            for order in [[row("2.5"), row("3")], [row("3"), row("2.5")]] {
+                let c = try await courses(order)
+                #expect(c.count == 1 && c[0].number == 4 && c[0].credit == nil, "which credit is right isn't known")
+                #expect(CreditAverages(c).incomplete)
+            }
+        }
+
         @Test("a course list of unreadable rows only keeps the last good list of this term, marked as not downloaded")
         func unreadableRowsKeepTheLastGoodTerm() async throws {
             var fake = FakeNeptun()
@@ -658,6 +678,28 @@ struct NeptunMessagePage {
         #expect(NeptunProvider.onlyNewest(messages(50, "m")))
         #expect(!NeptunProvider.onlyNewest(messages(49, "m")))
         #expect(!NeptunProvider.onlyNewest(messages(60, "p")))
+    }
+}
+
+@Suite("Neptun: a subject's result")
+struct NeptunResultDecoding {
+    func result(_ json: String) throws -> NeptunSubjectDetails.Result? {
+        try JSONDecoder().decode(NeptunSubjectDetails.self, from: Data(json.utf8)).subjectResult
+    }
+
+    @Test("a result with something to read is valid: a grade, a failed one, a text only")
+    func valid() throws {
+        #expect(try result(#"{"subjectResult":{"resultValue":4}}"#)?.resultValue == 4)
+        #expect(try result(#"{"subjectResult":{"passed":false}}"#)?.passed == false)
+        #expect(try result(#"{"subjectResult":{"resultName":"Aláírva"}}"#)?.resultName == "Aláírva")
+        #expect(try result(#"{"subjectResult":null}"#) == nil, "explicit null: no result yet")
+    }
+
+    @Test("a result object with nothing to read is an unknown answer, not an empty result", arguments: [
+        #"{"subjectResult":{}}"#, #"{"subjectResult":{"other":true}}"#, #"{"subjectResult":{"resultName":""}}"#,
+    ])
+    func empty(json: String) {
+        #expect(throws: (any Error).self) { try result(json) }
     }
 }
 

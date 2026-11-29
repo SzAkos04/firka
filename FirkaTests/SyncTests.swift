@@ -684,7 +684,8 @@ extension Global {
         }
 
         @Test("a details answer of an unknown shape keeps the last result (grade, date, passed) through sync, save and reload; an explicit null is no result",
-              arguments: [(#"{"other":true}"#, true), (#"{"subjectResult":{"resultValue":"x"}}"#, true), (#"{"subjectResult":null}"#, false)])
+              arguments: [(#"{"other":true}"#, true), (#"{"subjectResult":{"resultValue":"x"}}"#, true), (#"{"subjectResult":{}}"#, true),
+                          (#"{"subjectResult":{"other":true}}"#, true), (#"{"subjectResult":null}"#, false)])
         func unknownDetailsKeepTheGrade(details: String, kept: Bool) async throws {
             defer { NeptunSession.delete() }
             Token.delete()
