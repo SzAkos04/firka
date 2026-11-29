@@ -98,7 +98,7 @@ struct InstitutionListTests {
 
 @Suite("University averages: credit-weighted, credit index, corrected credit index")
 struct CreditMathTests {
-    func g(_ id: String, _ grade: Int?, credit: Int) -> Grade {
+    func g(_ id: String, _ grade: Int?, credit: Double) -> Grade {
         Grade(id: id, date: .now, recorded: .now, subject: Subject(id: id, raw: id), kind: .other, value: .grade, number: grade, credit: credit)
     }
 
@@ -112,7 +112,7 @@ struct CreditMathTests {
         #expect(abs(c.correctedCreditIndex - 1.4 * 10 / 18) < 1e-9, "credit index × completed / taken credits")
     }
 
-    func t(_ id: String, _ text: String, passed: Bool?, credit: Int?) -> Grade {
+    func t(_ id: String, _ text: String, passed: Bool?, credit: Double?) -> Grade {
         Grade(id: id, date: .now, recorded: .now, subject: Subject(id: id, raw: id), kind: .other, value: .grade, text: text, credit: credit, passed: passed)
     }
 
@@ -374,7 +374,9 @@ struct FakeNeptun {
         if fail.contains(path) { return .init(status: 500, body: "") }
         switch path {
         case "TakenSubjects/Terms": return wrap(terms)
-        case "TakenSubjects": return wrap(subjects)
+        case "TakenSubjects":  // the rows of the term asked for, like the real server
+            let asked = URLComponents(url: r.url!, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "request.termId" }?.value ?? "t2"
+            return wrap(subjects.replacingOccurrences(of: #""termId":"t2""#, with: #""termId":"\#(asked)""#))
         case "SubjectCourse/GetSubjectDetails":
             let id = URLComponents(url: r.url!, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "subjectId" }?.value ?? ""
             return wrap(#"{"subjectResult":\#(results[id] ?? "null")}"#)
@@ -478,6 +480,22 @@ extension Global {
             sync.cancel()
             gate.release()
             await #expect(throws: CancellationError.self) { try await sync.value }
+        }
+
+        @Test("a row of another term never joins the current one; rows all of another term aren't a verified empty term")
+        func rowsOfAnotherTerm() async throws {
+            func courses(_ rows: [String]) async throws -> [String] {
+                var fake = FakeNeptun()
+                fake.subjects = "[" + rows.joined(separator: ",") + "]"
+                return try await provider(fake).courses(term: NeptunTerm(value: "t2", text: "2026/27/1"), old: nil).map(\.id)
+            }
+            let own = #"{"subjectId":"s1","subjectName":"Analízis","subjectCredit":6,"termId":"t2"}"#
+            let bare = #"{"subjectId":"s2","subjectName":"Prog","subjectCredit":5}"#  // the shape without termId stays readable
+            let other = #"{"subjectId":"s3","subjectName":"Régi","subjectCredit":4,"termId":"t1"}"#
+            #expect(try await courses([own]) == ["t2/s1"])
+            #expect(try await courses([bare]) == ["t2/s2"])
+            #expect(try await courses([own, bare, other]) == ["t2/s1", "t2/s2"], "mixed: only this term's")
+            await #expect(throws: (any Error).self) { _ = try await courses([other]) }
         }
 
         @Test("one timetable week failing keeps the other's new lessons and its own old ones, and stays to be downloaded again")
@@ -625,6 +643,53 @@ struct NeptunMessagePage {
         #expect(NeptunProvider.onlyNewest(messages(50, "m")))
         #expect(!NeptunProvider.onlyNewest(messages(49, "m")))
         #expect(!NeptunProvider.onlyNewest(messages(60, "p")))
+    }
+}
+
+@Suite("Neptun: a taken subject's credits")
+struct NeptunCreditDecoding {
+    func subjects(_ credit: String?) throws -> [NeptunTakenSubject] {
+        let field = credit.map { #","subjectCredit":\#($0)"# } ?? ""
+        let json = #"[{"subjectId":"s1","subjectName":"Analízis","subjectCredit":6},{"subjectId":"s2","subjectName":"Fizika"\#(field)}]"#
+        return try JSONDecoder().decode(NeptunList<NeptunTakenSubject>.self, from: Data(json.utf8)).items
+    }
+
+    @Test("an odd credit value doesn't drop the subject (and its grade)", arguments: ["0", "3", "2.5", "null", nil, #""abc""#, "{}"])
+    func subjectStays(credit: String?) throws {
+        #expect(try subjects(credit).map(\.subjectId) == ["s1", "s2"])
+    }
+
+    @Test("the credit read as it is: whole, half, none; a value that isn't a number is unknown", arguments: [
+        ("0", 0.0), ("3", 3), ("2.5", 2.5), ("null", nil), (nil, nil), (#""abc""#, nil), ("{}", nil),
+    ] as [(String?, Double?)])
+    func creditValue(credit: String?, value: Double?) throws {
+        #expect(try subjects(credit)[1].subjectCredit == value)
+    }
+
+    @Test("a term id sent as a number is read too")
+    func numericTermId() throws {
+        let json = #"[{"subjectId":"s1","subjectName":"A","termId":7}]"#
+        #expect(try JSONDecoder().decode(NeptunList<NeptunTakenSubject>.self, from: Data(json.utf8)).items.first?.termId == "7")
+    }
+
+    @Test("2.5 credits count as 2.5 in the sum and the base; an unknown credit makes the summary incomplete")
+    func halfCredits() {
+        let g = { (n: Int, c: Double?) in
+            Grade(id: "\(n)", date: .now, recorded: .now, subject: Subject(id: "\(n)", raw: "x"), kind: .other, value: .grade, number: n, credit: c)
+        }
+        let c = CreditAverages([g(4, 2.5), g(5, 3)])
+        #expect(c.gradedCredits == 5.5 && c.completed == 5.5 && c.taken == 5.5)
+        #expect(abs(c.average! - 25 / 5.5) < 1e-9, "(4·2.5 + 5·3) / 5.5")
+        #expect(abs(c.creditIndex - 25 / 30) < 1e-9 && !c.incomplete)
+        #expect(CreditAverages([g(4, 2.5), g(5, nil)]).incomplete)
+        #expect(2.5.creditText == "2,5" && 3.0.creditText == "3" && 0.0.creditText == "0")
+    }
+
+    @Test("a cache saved with whole-number credits still loads")
+    func oldCacheCredits() throws {
+        let json = #"{"id":"t2/s1","date":"2026-11-01T00:00:00Z","recorded":"2026-11-01T00:00:00Z","subject":{"id":"s1","raw":"A"},"kind":"other","value":"grade","number":4,"credit":5}"#
+        let d = JSONDecoder(); d.dateDecodingStrategy = .iso8601
+        #expect(try d.decode(Grade.self, from: Data(json.utf8)).credit == 5)
     }
 }
 

@@ -208,7 +208,7 @@ extension Array where Element == Grade {
 /// A term's averages as Hungarian universities count them (51/2007. Korm. rendelet):
 /// súlyozott tanulmányi átlag, kreditindex, korrigált kreditindex.
 struct CreditAverages: Equatable {
-    var taken = 0, completed = 0, gradedCredits = 0
+    var taken = 0.0, completed = 0.0, gradedCredits = 0.0
     var average: Double?
     var creditIndex = 0.0
     var correctedCreditIndex = 0.0
@@ -219,16 +219,21 @@ struct CreditAverages: Equatable {
     /// result (Aláírva) completes its credits without being in the numeric average. A course without credits is
     /// left out and makes the summary `incomplete`. (BME's rules UNVERIFIED; the usual Hungarian TVSZ formulas.)
     init(_ grades: [Grade]) {
-        var points = 0
+        var points = 0.0
         for g in grades {
             guard let credit = g.credit else { incomplete = true; continue }
             taken += credit
             guard g.passed ?? ((g.number ?? 0) >= 2) else { continue }
             completed += credit
-            if let n = g.number, n >= 2 { points += credit * n; gradedCredits += credit }
+            if let n = g.number, n >= 2 { points += credit * Double(n); gradedCredits += credit }
         }
-        average = gradedCredits > 0 ? Double(points) / Double(gradedCredits) : nil
-        creditIndex = Double(points) / 30
-        correctedCreditIndex = taken > 0 ? creditIndex * Double(completed) / Double(taken) : 0
+        average = gradedCredits > 0 ? points / gradedCredits : nil
+        creditIndex = points / 30
+        correctedCreditIndex = taken > 0 ? creditIndex * completed / taken : 0
     }
+}
+
+extension Double {
+    /// Credits as Hungarian text: "3", "2,5".
+    var creditText: String { formatted(.number.precision(.fractionLength(0...2)).locale(Locale(identifier: "hu_HU"))) }
 }

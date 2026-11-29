@@ -56,8 +56,8 @@ struct Grade: Codable, Identifiable, Hashable {
     var shortText: String?
     /// Weight in percent (KRÉTA); nil for a grade outside the average.
     var weight: Int?
-    /// Credits of the subject (Neptun); nil in KRÉTA.
-    var credit: Int?
+    /// Credits of the subject (Neptun), 2.5 included; nil in KRÉTA, or when Neptun's value isn't a number.
+    var credit: Double?
     var topic: String?
     var mode: String?
     var teacher: String?

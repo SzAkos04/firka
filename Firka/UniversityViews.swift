@@ -31,13 +31,13 @@ struct UniversityGradesView: View {
                             }
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Súlyozott átlag").font(.headline)
-                                Text("\(avg.gradedCredits) kredit alapján").font(.subheadline).foregroundStyle(.secondary)
+                                Text("\(avg.gradedCredits.creditText) kredit alapján").font(.subheadline).foregroundStyle(.secondary)
                             }
                         }
                         // a course without its credits: no confident numbers from what's left
                         LabeledContent("Kreditindex", value: avg.incomplete ? "–" : avg.creditIndex.hu2)
                         LabeledContent("Korrigált kreditindex", value: avg.incomplete ? "–" : avg.correctedCreditIndex.hu2)
-                        LabeledContent("Teljesített kredit", value: avg.incomplete ? "–" : "\(avg.completed) / \(avg.taken)")
+                        LabeledContent("Teljesített kredit", value: avg.incomplete ? "–" : "\(avg.completed.creditText) / \(avg.taken.creditText)")
                     }
                 } header: {
                     if data.semesters.count > 1, let picked {
@@ -76,7 +76,7 @@ struct UniversityGradesView: View {
                         HStack(spacing: 12) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(c.subject.name)
-                                Text([c.credit.map { "\($0) kredit" }, c.mode].compactMap { $0 }.joined(separator: " · "))
+                                Text([c.credit.map { "\($0.creditText) kredit" }, c.mode].compactMap { $0 }.joined(separator: " · "))
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()

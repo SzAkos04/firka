@@ -74,7 +74,7 @@ extension Snapshot {
         let grades = courses.enumerated().map { i, c in
             Grade(id: "t2/s\(i)", date: now.adding(days: -10 + i), recorded: now.adding(days: -10 + i), subject: Subject(id: "s\(i)", raw: c.0),
                   kind: .other, value: .grade, number: c.3, text: c.3.map { ["", "Elégtelen", "Elégséges", "Közepes", "Jó", "Jeles"][$0] },
-                  credit: c.2, mode: c.1, kindText: "2026/27/1")
+                  credit: Double(c.2), mode: c.1, kindText: "2026/27/1")
         }
         var lessons: [Lesson] = []
         for d in 0..<14 where d % 7 < 5 {

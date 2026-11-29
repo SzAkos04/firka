@@ -258,10 +258,13 @@ final class NeptunProvider: SchoolProvider {
 
     /// The term's courses, each with its result (one request per subject, as Neptun's own pages do).
     func courses(term: NeptunTerm, old: Snapshot?) async throws -> [Grade] {
-        let list: NeptunList<NeptunTakenSubject> = try await client.get("TakenSubjects", query: [
+        let answer: NeptunList<NeptunTakenSubject> = try await client.get("TakenSubjects", query: [
             .init(name: "request.termId", value: term.value), .init(name: "sortAndPage.firstRow", value: "0"),
             .init(name: "sortAndPage.lastRow", value: "1000"),
         ])
+        // a row that names another term isn't this term's (rows without a term id, the known shape, are)
+        let rows = answer.items.filter { $0.termId == nil || $0.termId == term.value }
+        guard !rows.isEmpty || answer.items.isEmpty else { throw KretaError.badAnswer }  // all of another term: not a verified empty one
         // Neptun gives no date for a result: the day it first shows up here (a course without one yet doesn't count)
         let seen = Dictionary(((old?.courses ?? []) + (old?.grades ?? [])).filter { $0.number != nil || $0.text != nil }
             .map { ($0.id, $0.date) }) { a, _ in a }
@@ -283,7 +286,7 @@ final class NeptunProvider: SchoolProvider {
             }
         }
         let results = try await withThrowingTaskGroup(of: (Int, Detail).self) { group in
-            var pending = list.items.enumerated().makeIterator()
+            var pending = rows.enumerated().makeIterator()
             for _ in 0..<4 { if let (i, s) = pending.next() { group.addTask { try await detail(i, s) } } }  // 4 at a time
             var out = [Int: Detail]()
             while let (i, d) = try await group.next() {
@@ -292,7 +295,7 @@ final class NeptunProvider: SchoolProvider {
             }
             return out
         }
-        return list.items.enumerated().map { i, s in
+        return rows.enumerated().map { i, s in
             let id = "\(term.value)/\(s.subjectId)"
             let date = seen[id] ?? now
             var number = previous[id]?.number, text = previous[id]?.text, passed = previous[id]?.passed
@@ -362,7 +365,23 @@ struct NeptunTakenSubject: Decodable {
     var subjectId: String
     var subjectCode: String?
     var subjectName: String
-    var subjectCredit: Int?
+    /// As sent, 2.5 included; nil when missing, null or not a number (the term's summary then says it's incomplete).
+    var subjectCredit: Double?
+    /// The term the row says it belongs to, when it says (a string or a number).
+    var termId: String?
+
+    private enum CodingKeys: String, CodingKey { case subjectId, subjectCode, subjectName, subjectCredit, termId }
+
+    /// Identified by its id and name; an odd credit or code doesn't drop the subject (nor its grade).
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        subjectId = try c.decode(String.self, forKey: .subjectId)
+        subjectName = try c.decode(String.self, forKey: .subjectName)
+        subjectCode = (try? c.decodeIfPresent(String.self, forKey: .subjectCode)) ?? nil
+        subjectCredit = (try? c.decodeIfPresent(Double.self, forKey: .subjectCredit)) ?? nil
+        termId = ((try? c.decodeIfPresent(String.self, forKey: .termId)) ?? nil)
+            ?? ((try? c.decodeIfPresent(Int.self, forKey: .termId)) ?? nil).map(String.init)
+    }
 }
 
 struct NeptunSubjectDetails: Decodable {
