@@ -13,7 +13,11 @@ enum ServerPush {
     }
 
     /// The server sends the notifications: the phone's own ones stay off.
-    static var active: Bool { base != nil && UserDefaults.standard.bool(forKey: Pref.serverPush) }
+    static var active: Bool {
+        isActive(configured: base != nil, switchedOn: UserDefaults.standard.bool(forKey: Pref.serverPush), kreta: Token.load() != nil)
+    }
+    /// Only for a KRÉTA account: the server polls nothing else, so a university's notifications stay the phone's own.
+    static func isActive(configured: Bool, switchedOn: Bool, kreta: Bool) -> Bool { configured && switchedOn && kreta }
 
     /// The settings that shape the notifications, as server/push/poll.mjs reads them.
     struct Prefs: Codable, Equatable {

@@ -17,6 +17,14 @@ struct ServerPushTests {
         #expect(rules[1] == ["kind": "subject", "subject": "Matematika"])
     }
 
+    @Test("the server is in charge only when there is one, it's switched on, and the account is KRÉTA's (it polls nothing else)")
+    func inCharge() {
+        #expect(ServerPush.isActive(configured: true, switchedOn: true, kreta: true))
+        #expect(!ServerPush.isActive(configured: true, switchedOn: true, kreta: false), "a university account: the phone's own notifications")
+        #expect(!ServerPush.isActive(configured: false, switchedOn: true, kreta: true), "a build without a server")
+        #expect(!ServerPush.isActive(configured: true, switchedOn: false, kreta: true))
+    }
+
     @Test("when the server sends the notifications, the phone sends none")
     func quietWhenTheServerSends() throws {
         var old = Snapshot(), new = Snapshot()
