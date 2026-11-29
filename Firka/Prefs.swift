@@ -17,6 +17,10 @@ enum Pref {
     /// This app's id and its last settings save's number, for the server to keep the newer of two saves.
     static let serverClient = "serverClient"
     static let serverVersion = "serverVersion"
+    /// This phone is to take over writing the server's settings (its switch was turned on), until a save is taken.
+    static let serverTakeover = "serverTakeover"
+    /// The server kept another installation's settings (412): Settings says so.
+    static let serverConflict = "serverConflict"
     /// Changes whenever the app's data starts over (a new account's login, logout): see AppStore.account.
     static let account = "account"
     static func rounding(_ n: Int) -> String { "rounding\(n)" }

@@ -583,12 +583,75 @@ test("an older save landing late (the app timed out, or restarted, before it got
   assert.equal(JSON.parse(readFileSync(join(d, 'prefs.json'))).surprise, true)
   assert.equal(await direct({ client: 'phone1', version: 3, subjects: { Fizika: 'Fizi' }, surprise: true }), 204)
   assert.deepEqual(notify(), ['Új jegy érkezett', 'Fizi: új jegy'])
-  // a reinstalled app starts its versions again under a new client id: taken
-  assert.equal(await direct({ client: 'phone2', version: 1, surprise: true }), 204)
+  // a reinstalled app (a new client id) writes only by taking over (its switch turned on); then its versions start again
+  assert.equal(await direct({ client: 'phone2', version: 1, surprise: true }), 412)
+  assert.equal(await direct({ client: 'phone2', version: 1, surprise: true, takeover: true }), 204)
   assert.deepEqual(notify(), ['Új jegy érkezett', 'Fizika: új jegy'])
   // another account's save is still refused, whatever its version
   assert.equal(await direct({ client: 'phone2', version: 9, account: { iss: 'klik1', user: 'A' }, surprise: false }), 409)
   assert.equal(JSON.parse(readFileSync(join(d, 'prefs.json'))).surprise, true)
   // a save without a version can't be ordered: refused
   assert.equal(await direct({ surprise: false }), 400)
+})
+
+// --- one active installation per account; another one writes only after an explicit takeover ---
+
+async function settingsServer(t) {
+  const d = mkdtempSync(join(tmpdir(), 'firka-push-'))
+  saveLogin(d, { access_token: 'a', refresh_token: 'r', expires_in: 1800 }, { 'kreta:institute_code': 'klik1', 'kreta:user_name': 'B' })
+  const srv = createServer(api(d, 'owner@example.com', {}))
+  await new Promise((ok) => srv.listen(0, '127.0.0.1', ok)); t.after(() => srv.close())
+  const put = (p) => fetch(`http://127.0.0.1:${srv.address().port}/api/prefs`, { method: 'PUT',
+    headers: { 'tailscale-user-login': 'owner@example.com' }, body: JSON.stringify({ account: { iss: 'klik1', user: 'B' }, ...p }) }).then((r) => r.status)
+  const surprise = () => JSON.parse(readFileSync(join(d, 'prefs.json'))).surprise
+  const notify = () => {
+    const base = changes(null, data({ grades: [] }), now, prefsFor(d)).state
+    return lines(changes(base, data({ grades: [grade('g9', 'fizika', 4)] }), now, prefsFor(d)).alerts)
+  }
+  return { d, put, surprise, notify }
+}
+
+test("a save the server already set aside can't come back after another installation took over: hidden stays hidden", async (t) => {
+  const { put, surprise, notify } = await settingsServer(t)
+  assert.equal(await put({ client: 'X', version: 2, surprise: true }), 204)
+  assert.equal(await put({ client: 'X', version: 1, surprise: false }), 204, 'older: set aside')
+  assert.equal(surprise(), true)
+  assert.equal(await put({ client: 'Y', version: 1, surprise: true }), 412, 'another installation, without taking over')
+  assert.equal(await put({ client: 'Y', version: 1, surprise: true, takeover: true }), 204, 'Y takes over (its switch turned on)')
+  assert.equal(await put({ client: 'X', version: 1, surprise: false }), 412, "X's old save again: X isn't the active one any more")
+  assert.equal(surprise(), true)
+  assert.deepEqual(notify(), ['Új jegy érkezett', 'Fizika: új jegy'])
+})
+
+test("an installation's save the server has never seen, sent before another one took over, lands after it: refused", async (t) => {
+  const { put, surprise, notify } = await settingsServer(t)
+  assert.equal(await put({ client: 'X', version: 2, surprise: true }), 204)
+  const proxyHeld = { client: 'X', version: 3, surprise: false }              // X's, held on the way
+  assert.equal(await put({ client: 'Y', version: 1, surprise: true, takeover: true }), 204)
+  assert.equal(await put(proxyHeld), 412, 'X lost the write when Y took over')
+  assert.equal(surprise(), true)
+  assert.deepEqual(notify(), ['Új jegy érkezett', 'Fizika: új jegy'])
+})
+
+test('a deliberate change from the other installation still works: it takes over again, and the one before it is out', async (t) => {
+  const { put, surprise, notify } = await settingsServer(t)
+  assert.equal(await put({ client: 'X', version: 2, surprise: true }), 204)
+  assert.equal(await put({ client: 'Y', version: 1, surprise: true, takeover: true }), 204)
+  assert.equal(await put({ client: 'X', version: 3, surprise: false, takeover: true }), 204, 'X takes over to change it')
+  assert.equal(surprise(), false)
+  assert.deepEqual(notify(), ['Új jegy érkezett', 'Fizika: 4'], 'what X chose now')
+  assert.equal(await put({ client: 'Y', version: 2, surprise: true }), 412, "Y's ordinary save after that is out")
+  assert.equal(surprise(), false)
+})
+
+test("a prefs.json from before takeovers: its installation stays the active one; another needs to take over; none stored: the first one's", async (t) => {
+  const { d, put, surprise } = await settingsServer(t)
+  writeFileSync(join(d, 'prefs.json'), JSON.stringify({ account: { iss: 'klik1', user: 'B' }, client: 'X', version: 5, surprise: true }))
+  assert.equal(await put({ client: 'X', version: 6, surprise: true, subjects: { Fizika: 'F' } }), 204, 'the stored installation goes on')
+  assert.equal(await put({ client: 'Y', version: 1, surprise: false }), 412)
+  assert.equal(surprise(), true)
+  writeFileSync(join(d, 'prefs.json'), JSON.stringify({ surprise: false }))   // an even older file: no account, nobody's
+  assert.equal(await put({ client: 'Y', version: 1, surprise: true }), 204, 'no active installation: the first save claims it')
+  assert.equal(await put({ client: 'X', version: 7, surprise: false }), 412)
+  assert.equal(surprise(), true)
 })

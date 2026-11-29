@@ -19,11 +19,16 @@ struct SettingsView: View {
                 if server != nil {
                     Toggle("Értesítések a szerverről", isOn: $serverPush)
                         .accessibilityIdentifier("serverPushToggle")
-                        .onChange(of: serverPush) { Task { await ServerPush.sync() } }
+                        .onChange(of: serverPush) {
+                            ServerPush.toggled(on: serverPush)  // on: this phone takes over the server's settings
+                            Task { await ServerPush.sync() }
+                        }
                 }
                 ForEach(Notifier.kinds, id: \.key) { k in NotifToggle(key: k.key, label: k.label) }
                 if serverPush, server != nil {
                     switch serverStatus {
+                    case .success where ServerPush.conflict != nil:
+                        Label(ServerPush.conflict ?? "", systemImage: "exclamationmark.triangle.fill")
                     case .success(let st) where st.note(current: ServerPush.currentAccount) != nil:
                         Label(st.note(current: ServerPush.currentAccount) ?? "", systemImage: "exclamationmark.triangle.fill")
                     case .success(let st) where !st.loggedIn:

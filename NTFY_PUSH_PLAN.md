@@ -66,10 +66,30 @@ phone and the server shared one login, whichever refreshed second would be signe
   when it is in the foreground, one save at a time, each with:
   - `account` (`iss`, `user`): the server keeps a save only for the account it polls (another: 409, and the
     phone then sends its own notifications); `prefs.json` applies to nobody else, and another login deletes it;
-  - `client` (the app's id) and `version` (a number the app keeps counting across restarts): under the login's
-    lock the server writes a save only if it's newer than the stored one of the same app, so an older save that
-    lands late (the app timed out on it, or restarted, while a proxy still had it) can't undo the latest choice.
-  The phone stays quiet only while the server confirmed its account (a 204), not on a refusal or another account.
+  - `client` (the app's id) and `version` (a number the app keeps counting across restarts);
+  - `takeover: true` once, when the switch is turned on in that app.
+
+  **One active installation per account.** The stored save's `client` is the one that writes; under the login's
+  lock the server takes its saves only when newer than the stored one (an older one landing late, after a
+  timeout or a restart while a proxy still had it, or a repeat: 204, nothing changes). Another installation
+  (another phone, a reinstall: a new client id) gets 412 until it takes over; from then on the one before it
+  gets 412, even with a save the server has never seen. With no active installation (no `prefs.json`, or one
+  without an account, or another account's) the first save claims it.
+
+  The app: 204 confirms the account and ends a pending takeover; 409 (another account) brings the phone's own
+  notifications back; 412 keeps the account confirmed (the server polls it and sends the notifications, with
+  the other installation's settings), isn't sent again on its own, and Settings says so; turning the switch
+  off and on there takes over. No answer, or a 400, leaves everything as it was and a takeover still to do.
+  The phone stays quiet only while the server confirmed its account.
+
+  **Upgrading.** The server first, then the app:
+  - new server, the app before it (`client`, `version`, no `takeover`): goes on while it's the active
+    installation (a `prefs.json` it wrote stays its own); it can't take over, so after another installation
+    did, its saves are refused and that one's settings apply;
+  - new server, an app from before `client` (no version): its saves are refused (400); the stored settings
+    keep applying as they are (an ownerless `prefs.json` from that time applies to nobody: the defaults);
+  - new app, the server before it: ordinary saves work; a takeover is refused (400, unknown field) and stays
+    to do until the server is updated; nothing stored changes meanwhile.
 
 ### 3. ntfy
 

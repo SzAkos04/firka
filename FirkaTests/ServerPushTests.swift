@@ -118,6 +118,46 @@ extension Global {
             #expect(ServerPush.confirmedAccount == ServerPush.Prefs.Account(iss: "klik000000001", user: "B"))
         }
 
+        @Test("another installation is the active one (412): no automatic resend, the server still sends this account's notifications, Settings tells; turning the switch on takes over once")
+        func otherInstallation() async throws {
+            let saved = Token.load(), wasOn = UserDefaults.standard.object(forKey: Pref.serverPush)
+            defer {
+                Token.delete(); saved?.save()
+                for k in [Pref.serverAccount, Pref.serverTakeover, Pref.serverConflict] { UserDefaults.standard.removeObject(forKey: k) }
+                UserDefaults.standard.set(wasOn, forKey: Pref.serverPush)
+            }
+            testToken(user: "B").save()
+            UserDefaults.standard.set(true, forKey: Pref.serverPush)
+            ServerPush.toggled(on: false); ServerPush.toggled(on: true); UserDefaults.standard.removeObject(forKey: Pref.serverTakeover)  // on, no takeover pending
+            var old = Snapshot(), new = Snapshot()
+            old.studentName = "x"; new.studentName = "x"; old.updated = budapest(2026, 11, 26)
+            new.grades = try grades(gradeJSON("n1", 4, 100))
+            let phoneAnnounces = {
+                !Notifier.toPost(old: old, new: new, server: ServerPush.isActive(configured: true, switchedOn: true),
+                                 enabled: { _ in true }, surprise: true, isHidden: { _ in false }).isEmpty
+            }
+            let body = { (r: URLRequest) in try JSONDecoder().decode(ServerPush.Prefs.self, from: try #require(r.httpBody)) }
+
+            Stub.start { _ in .init(status: 412, body: "") }
+            await ServerPush.sync(to: base)
+            #expect(Stub.requests.count == 1, "not sent again on its own, with or without taking over")
+            #expect(try body(Stub.requests[0]).takeover == nil)
+            #expect(ServerPush.confirmedAccount == ServerPush.Prefs.Account(iss: "klik000000001", user: "B") && !phoneAnnounces(),
+                    "the server polls this account: it sends the notification, the phone doesn't (no double)")
+            #expect(ServerPush.conflict != nil, "Settings says another installation's settings apply")
+
+            ServerPush.toggled(on: true)  // the user turns the switch on here: this phone takes over
+            Stub.start { _ in .init(status: 400, body: "") }  // a server from before takeovers
+            await ServerPush.sync(to: base)
+            #expect(UserDefaults.standard.bool(forKey: Pref.serverTakeover), "still to do: kept for the next save")
+            Stub.start { _ in .init(status: 204, body: "") }
+            await ServerPush.sync(to: base)
+            #expect(try body(Stub.requests[0]).takeover == true && ServerPush.conflict == nil)
+            Stub.start { _ in .init(status: 204, body: "") }
+            await ServerPush.sync(to: base)
+            #expect(try body(Stub.requests[0]).takeover == nil, "taken over once; ordinary saves after it")
+        }
+
         @Test("off and on again while an old save waits: its 204 (of the earlier on-period) never quiets the phone, before or after the new 409")
         func offOnWithAnOldAnswer() async throws {
             let saved = Token.load(), wasOn = UserDefaults.standard.object(forKey: Pref.serverPush)

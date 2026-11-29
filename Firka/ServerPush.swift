@@ -45,6 +45,8 @@ enum ServerPush {
         /// the newer of two saves even if an older one lands late (it timed out here, or the app restarted).
         var client: String?
         var version: Int?
+        /// One installation writes an account's settings; another one takes over only when asked (its switch turned on).
+        var takeover: Bool?
 
         struct Account: Codable, Equatable { var iss: String; var user: String }
     }
@@ -65,6 +67,20 @@ enum ServerPush {
 
     /// Sends the settings when the server is switched on for a KRÉTA account; its answer confirms (or not) that it
     /// polls this account. Other failures only log and leave the last word (next time the app opens it goes again).
+    /// The Settings switch: on, this phone takes over writing the settings (one save, kept until it's taken); off,
+    /// nothing is pending and nothing is confirmed.
+    static func toggled(on: Bool) {
+        UserDefaults.standard.set(on, forKey: Pref.serverTakeover)
+        if !on { UserDefaults.standard.removeObject(forKey: Pref.serverConflict) }
+    }
+
+    /// Another installation's settings are the ones the server uses (it refused this phone's, 412).
+    static var conflict: String? {
+        UserDefaults.standard.bool(forKey: Pref.serverConflict)
+            ? "A szerver egy másik telepítés beállításaival küldi az értesítéseket. Kapcsold ki, majd be a szerveres értesítéseket, hogy ez a telefon vegye át."
+            : nil
+    }
+
     @MainActor static func sync() async {
         guard UserDefaults.standard.bool(forKey: Pref.serverPush) else {  // switched off
             period += 1  // answers to saves of the on-period that just ended don't count any more
@@ -107,22 +123,35 @@ enum ServerPush {
         prefs.client = clientID
         prefs.version = UserDefaults.standard.integer(forKey: Pref.serverVersion) + 1
         UserDefaults.standard.set(prefs.version, forKey: Pref.serverVersion)  // kept before it goes: a restart counts on
+        let takingOver = UserDefaults.standard.bool(forKey: Pref.serverTakeover)
+        prefs.takeover = takingOver ? true : nil
         let confirmed: Prefs.Account??
+        var conflict: Bool?
         do {
             try await upload(prefs, to: base)
             confirmed = .some(prefs.account)
+            conflict = false
+        } catch KretaError.http(412) {
+            // another installation writes this account's settings: the server still polls this account (it sends the
+            // notifications), so it's confirmed; not sent again on its own: taking over is the user's switch
+            confirmed = .some(prefs.account)
+            conflict = true
         } catch KretaError.http(409) {
             confirmed = .some(nil)  // it polls another account: this phone sends its own notifications again
         } catch {
             log.error("server prefs: \(String(describing: error), privacy: .public)")
             confirmed = nil  // no answer: the last word stands
         }
-        guard let confirmed else { return }
+        guard let confirmed else { return }  // no answer (or a server from before takeovers): a takeover stays to do
         guard since == period, UserDefaults.standard.bool(forKey: Pref.serverPush), prefs.account == currentAccount else {
             confirmedAccount = nil  // switched off (and maybe on again), logged out or another account meanwhile
             return
         }
         confirmedAccount = confirmed
+        if let conflict {
+            UserDefaults.standard.set(conflict, forKey: Pref.serverConflict)
+            if !conflict && takingOver { UserDefaults.standard.set(false, forKey: Pref.serverTakeover) }  // taken over
+        }
     }
 
     /// Settings' test button: the server sends one notification through ntfy.
