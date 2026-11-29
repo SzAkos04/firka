@@ -20,7 +20,13 @@ export const KRETA = {
 export class Reauth extends Error {}
 class Http extends Error {}
 
-export const readJSON = (f, fallback) => { try { return JSON.parse(readFileSync(f, 'utf8')) } catch { return fallback } }
+/** A missing file is `fallback` quietly; a broken or unreadable one is `fallback` too, but logged with its name and why. */
+export const readJSON = (f, fallback) => {
+  try { return JSON.parse(readFileSync(f, 'utf8')) } catch (e) {
+    if (e.code !== 'ENOENT') console.error(`${f}: ${e.code ?? e.name}, using the default`)
+    return fallback
+  }
+}
 export const writeJSON = (f, v) => { writeFileSync(f + '.tmp', JSON.stringify(v), { mode: 0o600 }); renameSync(f + '.tmp', f) }
 
 // --- session ---
@@ -274,14 +280,16 @@ export function api(dir, owner, status, send) {
       return
     }
     if (req.method !== 'PUT' || req.url !== '/api/prefs') return reply(404)
-    let body = '', tooBig = false
-    req.on('data', (c) => { if (!tooBig) { body += c; tooBig = body.length > 1e6 } })
+    // bytes, joined at the end: a letter split between two chunks stays whole
+    const chunks = []
+    let size = 0
+    req.on('data', (c) => { size += c.length; if (size <= 1e6) chunks.push(c) })
     req.on('end', () => {
-      if (tooBig) return reply(413)
+      if (size > 1e6) return reply(413)
       let p
-      try { p = JSON.parse(body) } catch { return reply(400) }
+      try { p = JSON.parse(Buffer.concat(chunks).toString('utf8')) } catch { return reply(400) }
       if (!validPrefs(p)) return reply(400)
-      writeJSON(join(dir, 'prefs.json'), p)
+      try { writeJSON(join(dir, 'prefs.json'), p) } catch (e) { console.error(`prefs.json: ${e.code ?? e}`); return reply(500) }
       reply(204)
     })
   }

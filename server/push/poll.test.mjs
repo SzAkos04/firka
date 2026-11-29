@@ -1,11 +1,11 @@
 // Run: node --test server/push   (the server's whole test suite; no dependencies)
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createServer } from 'node:http'
-import { mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
+import { createServer, request } from 'node:http'
+import { mkdtempSync, readFileSync, writeFileSync, existsSync, chmodSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { changes, pollOnce, interval, api, link, healthy } from './poll.mjs'
+import { changes, pollOnce, interval, api, link, healthy, readJSON } from './poll.mjs'
 
 const now = new Date('2026-11-26T10:00:00+01:00')   // a Thursday; the week starts on Monday the 23rd
 const subj = (nev) => ({ Uid: nev, Nev: nev })
@@ -326,4 +326,38 @@ test("a row without a subject name or with a broken date doesn't stop the valid 
   const all = lines(alerts)
   assert.ok(all.includes('Irodalom: új jegy'))
   assert.ok(all.some((l) => l.startsWith('Matematika –')), 'the cancelled lesson is still announced')
+})
+
+test('a missing file is the default quietly; a broken one is the default too, but reported', (t) => {
+  const d = mkdtempSync(join(tmpdir(), 'firka-push-'))
+  const err = t.mock.method(console, 'error', () => {})
+  assert.deepEqual(readJSON(join(d, 'none.json'), { a: 1 }), { a: 1 })
+  assert.equal(err.mock.callCount(), 0)
+  writeFileSync(join(d, 'bad.json'), '{oops')
+  assert.deepEqual(readJSON(join(d, 'bad.json'), {}), {})
+  assert.equal(err.mock.callCount(), 1)
+  assert.match(String(err.mock.calls[0].arguments.join(' ')), /bad\.json/)
+})
+
+test('settings: an accented name split across chunks stays whole, the limit is in bytes, a failed write is a 500 and the server goes on', async (t) => {
+  const d = mkdtempSync(join(tmpdir(), 'firka-push-'))
+  const srv = createServer(api(d, 'owner@example.com', {}))
+  await new Promise((ok) => srv.listen(0, '127.0.0.1', ok)); t.after(() => srv.close())
+  const send = (chunks) => new Promise((ok, fail) => {
+    const r = request({ host: '127.0.0.1', port: srv.address().port, path: '/api/prefs', method: 'PUT', headers: { 'tailscale-user-login': 'owner@example.com' } },
+      (res) => { res.resume(); ok(res.statusCode) })
+    r.on('error', fail)
+    for (const c of chunks) r.write(c)
+    r.end()
+  })
+  const body = Buffer.from(JSON.stringify({ subjects: { Irodalom: 'Ágnes' } }))
+  const cut = body.indexOf(0xc3) + 1                                  // in the middle of Á's two bytes
+  assert.equal(await send([body.subarray(0, cut), body.subarray(cut)]), 204)
+  assert.equal(JSON.parse(readFileSync(join(d, 'prefs.json'), 'utf8')).subjects.Irodalom, 'Ágnes')
+  assert.equal(await send([JSON.stringify({ subjects: { a: 'ő'.repeat(6e5) } })]), 413, '600 000 letters, 1.2 MB')
+  chmodSync(d, 0o500)
+  t.after(() => chmodSync(d, 0o700))
+  t.mock.method(console, 'error', () => {})
+  assert.equal(await send([JSON.stringify({ surprise: true })]), 500)
+  assert.equal((await fetch(`http://127.0.0.1:${srv.address().port}/health`)).status, 503, 'still answering')
 })
