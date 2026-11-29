@@ -13,7 +13,23 @@ enum ServerPush {
     }
 
     /// The server sends the notifications: the phone's own ones stay off.
-    static var active: Bool { base != nil && UserDefaults.standard.bool(forKey: Pref.serverPush) }
+    static var active: Bool { isActive(configured: base != nil, switchedOn: UserDefaults.standard.bool(forKey: Pref.serverPush)) }
+    static func isActive(configured: Bool, switchedOn: Bool) -> Bool {
+        isActive(configured: configured, switchedOn: switchedOn, current: currentAccount, confirmed: confirmedAccount)
+    }
+    /// Only while the server confirmed it polls this phone's KRÉTA account: polling another (or a university account
+    /// here, which it never polls) would leave this one with no notifications at all.
+    static func isActive(configured: Bool, switchedOn: Bool, current: Prefs.Account?, confirmed: Prefs.Account?) -> Bool {
+        configured && switchedOn && current != nil && current == confirmed
+    }
+
+    static var currentAccount: Prefs.Account? { Token.load().map { Prefs.Account(iss: $0.iss, user: $0.username) } }
+
+    /// Set by a settings save the server took (it checks the account), cleared by one it refused as another account's.
+    static var confirmedAccount: Prefs.Account? {
+        get { UserDefaults.standard.data(forKey: Pref.serverAccount).flatMap { try? JSONDecoder().decode(Prefs.Account.self, from: $0) } }
+        set { UserDefaults.standard.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: Pref.serverAccount) }
+    }
 
     /// The settings that shape the notifications, as server/push/poll.mjs reads them.
     struct Prefs: Codable, Equatable {
@@ -22,12 +38,25 @@ enum ServerPush {
         var subjects: [String: String]
         var teachers: [String: String]
         var hidden: [HideRule]
+        /// The KRÉTA account they're for: the server applies them only while it's that one (and refuses them after
+        /// another login), so one account's names and hidden lessons never shape another's notifications.
+        var account: Account?
+        /// This app (a reinstall is another) and the save's number, counting on across restarts: the server keeps
+        /// the newer of two saves even if an older one lands late (it timed out here, or the app restarted).
+        var client: String?
+        var version: Int?
+        /// One installation writes an account's settings; another one takes over only when asked (its switch turned on),
+        /// decided on the takeover generation the server had then (`basis`): one moved on since refuses it.
+        var takeover: Bool?
+        var basis: Int?
+
+        struct Account: Codable, Equatable { var iss: String; var user: String }
     }
 
     static func current() -> Prefs {
         Prefs(kinds: Dictionary(uniqueKeysWithValues: Notifier.kinds.map { ($0.key, Notifier.enabled($0.key)) }),
               surprise: Pref.on(Pref.surpriseGrades), subjects: Renames.shared.subjects, teachers: Renames.shared.teachers,
-              hidden: HiddenLessons.shared.rules)
+              hidden: HiddenLessons.shared.rules, account: Token.load().map { Prefs.Account(iss: $0.iss, user: $0.username) })
     }
 
     static func upload(_ p: Prefs, to base: URL) async throws {
@@ -38,10 +67,117 @@ enum ServerPush {
         _ = try await send(req)
     }
 
-    /// Sends the settings if the server is in charge; a failure only logs (next time the app opens it goes again).
-    static func sync() async {
-        guard active, let base else { return }
-        do { try await upload(current(), to: base) } catch { log.error("server prefs: \(String(describing: error), privacy: .public)") }
+    /// Sends the settings when the server is switched on for a KRÉTA account; its answer confirms (or not) that it
+    /// polls this account. Other failures only log and leave the last word (next time the app opens it goes again).
+    /// The Settings switch: on, this phone takes over writing the settings (one save, kept until it's taken); off,
+    /// nothing is pending and nothing is confirmed.
+    static func toggled(on: Bool) {
+        UserDefaults.standard.set(on, forKey: Pref.serverTakeover)  // a new intent: decided again on what the server says now
+        UserDefaults.standard.removeObject(forKey: Pref.serverTakeoverBasis)
+        UserDefaults.standard.removeObject(forKey: Pref.serverTakeoverVersion)
+        if !on { UserDefaults.standard.removeObject(forKey: Pref.serverConflict) }
+    }
+
+    /// Another installation's settings are the ones the server uses (it refused this phone's, 412).
+    static var conflict: String? {
+        UserDefaults.standard.bool(forKey: Pref.serverConflict)
+            ? "A szerver egy másik telepítés beállításaival küldi az értesítéseket. Kapcsold ki, majd be a szerveres értesítéseket, hogy ez a telefon vegye át."
+            : nil
+    }
+
+    @MainActor static func sync() async {
+        guard UserDefaults.standard.bool(forKey: Pref.serverPush) else {  // switched off
+            period += 1  // answers to saves of the on-period that just ended don't count any more
+            confirmedAccount = nil
+            return
+        }
+        guard let base, currentAccount != nil else { return }
+        await sync(to: base)
+    }
+
+    @MainActor private static var clientID: String {
+        if let id = UserDefaults.standard.string(forKey: Pref.serverClient) { return id }
+        let id = UUID().uuidString
+        UserDefaults.standard.set(id, forKey: Pref.serverClient)
+        return id
+    }
+
+    @MainActor private static var queue: Task<Void, Never>?
+    @MainActor private static var wanted = 0, period = 0
+
+    /// One save at a time, so the server takes them in order (its last write is the latest choice); while one is
+    /// out, only the newest waiting one goes next, with the settings as they are then.
+    @MainActor static func sync(to base: URL) async {
+        wanted += 1
+        let mine = wanted, previous = queue
+        let task = Task { @MainActor in
+            await previous?.value
+            guard mine == wanted else { return }  // a newer save waits behind this one: it sends the latest
+            await send(to: base)
+        }
+        queue = task
+        await task.value
+    }
+
+    /// Its answer counts only while the same account is in with the server still on since it went out
+    /// (checked and written in one step on the main actor, no await between).
+    @MainActor private static func send(to base: URL) async {
+        let since = period
+        var prefs = current()
+        prefs.client = clientID
+        let nextVersion = {
+            let v = UserDefaults.standard.integer(forKey: Pref.serverVersion) + 1
+            UserDefaults.standard.set(v, forKey: Pref.serverVersion)  // kept before it goes: a restart counts on
+            return v
+        }
+        // A pending takeover is one operation: decided once on the generation the server says then, and sent again
+        // as itself (same number, same basis) after a lost answer or a restart, never re-decided on its own.
+        var takeover: (basis: Int, version: Int)?
+        if UserDefaults.standard.bool(forKey: Pref.serverTakeover) {
+            if let basis = UserDefaults.standard.object(forKey: Pref.serverTakeoverBasis) as? Int,
+               let version = UserDefaults.standard.object(forKey: Pref.serverTakeoverVersion) as? Int {
+                takeover = (basis, version)
+            } else {
+                guard let st = try? await status(from: base) else { return }  // can't decide it yet: next time
+                takeover = (st.generation ?? 0, nextVersion())
+                UserDefaults.standard.set(takeover!.basis, forKey: Pref.serverTakeoverBasis)
+                UserDefaults.standard.set(takeover!.version, forKey: Pref.serverTakeoverVersion)
+            }
+        }
+        prefs.version = takeover?.version ?? nextVersion()
+        prefs.takeover = takeover.map { _ in true }
+        prefs.basis = takeover?.basis
+        let confirmed: Prefs.Account??
+        var conflict: Bool?
+        do {
+            try await upload(prefs, to: base)
+            confirmed = .some(prefs.account)
+            conflict = false
+        } catch KretaError.http(412) {
+            // another installation writes this account's settings: the server still polls this account (it sends the
+            // notifications), so it's confirmed; not sent again on its own: taking over is the user's switch
+            confirmed = .some(prefs.account)
+            conflict = true
+        } catch KretaError.http(409) {
+            confirmed = .some(nil)  // it polls another account: this phone sends its own notifications again
+        } catch {
+            log.error("server prefs: \(String(describing: error), privacy: .public)")
+            confirmed = nil  // no answer: the last word stands
+        }
+        guard let confirmed else { return }  // no answer (or a server from before takeovers): a takeover stays to do
+        guard since == period, UserDefaults.standard.bool(forKey: Pref.serverPush), prefs.account == currentAccount else {
+            confirmedAccount = nil  // switched off (and maybe on again), logged out or another account meanwhile
+            return
+        }
+        confirmedAccount = confirmed
+        if let conflict {
+            UserDefaults.standard.set(conflict, forKey: Pref.serverConflict)
+            // this takeover is answered: taken (204), or over because another one happened since (412); a newer
+            // switch-on (another operation) is left as it is
+            if let takeover, UserDefaults.standard.object(forKey: Pref.serverTakeoverVersion) as? Int == takeover.version {
+                UserDefaults.standard.set(false, forKey: Pref.serverTakeover)
+            }
+        }
     }
 
     /// Settings' test button: the server sends one notification through ntfy.
@@ -63,13 +199,24 @@ enum ServerPush {
         var lastPoll: Date?
         var result: String?
         var loggedIn: Bool
+        /// The KRÉTA account it polls, and its takeover generation (what a switch-on decides a takeover on).
+        var account: Prefs.Account?
+        var generation: Int?
 
-        enum CodingKeys: CodingKey { case lastPoll, result, loggedIn }
+        enum CodingKeys: CodingKey { case lastPoll, result, loggedIn, account, generation }
         init(from d: Decoder) throws {
             let c = try d.container(keyedBy: CodingKeys.self)
             lastPoll = try c.decodeIfPresent(String.self, forKey: .lastPoll).flatMap(Kreta.parseDate)
             result = try c.decodeIfPresent(String.self, forKey: .result)
             loggedIn = try c.decode(Bool.self, forKey: .loggedIn)
+            account = try? c.decodeIfPresent(Prefs.Account.self, forKey: .account)
+            generation = try? c.decodeIfPresent(Int.self, forKey: .generation)
+        }
+
+        /// It polls another account than the phone's: told in Settings.
+        func note(current: Prefs.Account?) -> String? {
+            guard loggedIn, let account, account != current else { return nil }
+            return "A szerver egy másik KRÉTA-fiókot figyel, ezért ezen a telefonon a Firka küldi az értesítéseket. Jelentkeztesd be a szervert ugyanabba a fiókba."
         }
     }
 

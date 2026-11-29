@@ -4,6 +4,20 @@ import { readFileSync, writeFileSync, renameSync, existsSync, realpathSync } fro
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { DatabaseSync } from 'node:sqlite'
+
+// SQLite supplies an OS-backed, process-wide lock shared with the standalone login command.
+// Keep network waits outside this short critical section. A crashed process releases the lock.
+export function withSessionLock(dir, change) {
+  const db = new DatabaseSync(join(dir, 'session-lock.sqlite'))
+  try {
+    db.exec('PRAGMA busy_timeout=5000')
+    db.exec('BEGIN IMMEDIATE')
+    const result = change()
+    db.exec('COMMIT')
+    return result
+  } finally { db.close() }
+}
 
 // School days, lesson times and the day/night polling are Budapest's, whatever the host's zone (Node reads TZ on the fly)
 process.env.TZ = 'Europe/Budapest'
@@ -18,9 +32,17 @@ export const KRETA = {
 }
 
 export class Reauth extends Error {}
+/** login.mjs wrote a new session while this poll renewed the old one: this poll stops, the next one uses the new. */
+export class Replaced extends Error {}
 class Http extends Error {}
 
-export const readJSON = (f, fallback) => { try { return JSON.parse(readFileSync(f, 'utf8')) } catch { return fallback } }
+/** A missing file is `fallback` quietly; a broken or unreadable one is `fallback` too, but logged with its name and why. */
+export const readJSON = (f, fallback) => {
+  try { return JSON.parse(readFileSync(f, 'utf8')) } catch (e) {
+    if (e.code !== 'ENOENT') console.error(`${f}: ${e.code ?? e.name}, using the default`)
+    return fallback
+  }
+}
 export const writeJSON = (f, v) => { writeFileSync(f + '.tmp', JSON.stringify(v), { mode: 0o600 }); renameSync(f + '.tmp', f) }
 
 // --- session ---
@@ -29,22 +51,34 @@ export async function tokenRequest(form, k = KRETA) {
   const r = await fetch(`${k.idp}/connect/token`, {
     method: 'POST', body: new URLSearchParams(form),
     headers: { 'content-type': 'application/x-www-form-urlencoded; charset=UTF-8', 'user-agent': k.userAgent },
+    signal: AbortSignal.timeout(30_000),
   })
   if (r.status === 400 || r.status === 401) throw new Reauth('KRÉTA refused the session')
   if (!r.ok) throw new Http(`token: HTTP ${r.status}`)
   return r.json()
 }
 
-function session(file, k) {
+function session(dir, k) {
+  const file = join(dir, 'token.json')
   let t = readJSON(file, null), renewing = null
+  function whileCurrent(change) {
+    return withSessionLock(dir, () => {
+      const current = readJSON(file, null)
+      if (!current || current.loginId !== t.loginId || current.refreshToken !== t.refreshToken) throw new Replaced()
+      return change()
+    })
+  }
   // Refresh tokens are single-use: one renewal at a time, and a request that failed with a token someone else
   // already replaced just retries with the new one.
   const renew = (used) => {
     if (t.accessToken !== used) return Promise.resolve()
     return (renewing ??= (async () => {
       const g = await tokenRequest({ institute_code: t.iss, refresh_token: t.refreshToken, grant_type: 'refresh_token', client_id: k.clientId }, k)
-      t = { ...t, accessToken: g.access_token, refreshToken: g.refresh_token ?? t.refreshToken, expiry: Date.now() + (g.expires_in - 60) * 1000 }
-      writeJSON(file, t)   // on disk before anything uses it: a crash must not lose the session
+      whileCurrent(() => {
+        const next = { ...t, accessToken: g.access_token, refreshToken: g.refresh_token ?? t.refreshToken, expiry: Date.now() + (g.expires_in - 60) * 1000 }
+        writeJSON(file, next)
+        t = next
+      })
     })().finally(() => (renewing = null)))
   }
   async function get(url) {
@@ -60,7 +94,7 @@ function session(file, k) {
       return r.json()
     }
   }
-  return t && { get, iss: t.iss }
+  return t && { get, iss: t.iss, whileCurrent }
 }
 
 // --- fetching ---
@@ -73,6 +107,13 @@ const monday = (now) => { const d = new Date(now); d.setHours(0, 0, 0, 0); retur
 /** What the diff needs, from KRÉTA. Grades and the timetable must succeed; the rest are null when they fail. */
 async function fetchAll(s, now, k) {
   const list = (path, q) => s.get(`${k.api(s.iss)}/ellenorzo/v3/sajat/${path}${q ? '?' + new URLSearchParams(q) : ''}`)
+  const rows = (list, key) => {
+    if (!Array.isArray(list) || !list.every(row => row && ['number', 'string'].includes(typeof row[key]))) {
+      throw new Error('Unexpected KRÉTA list; preserving its baseline')
+    }
+    return list
+  }
+  const optional = (p, key = 'Uid') => soft(p.then(items => rows(items, key)))
   const soft = (p) => p.catch((e) => { if (e instanceof Reauth) throw e; console.error(String(e)); return null })
   // KRÉTA filters by the UTC date: ask from the day before and keep the week's own days (KretaClient.week).
   const week = async (start) => (await list('OrarendElemek', { datumTol: day(addDays(start, -1)), datumIg: day(addDays(start, 6)) }))
@@ -81,9 +122,9 @@ async function fetchAll(s, now, k) {
   const sept1 = new Date(now.getFullYear(), 8, 1), schoolStart = sept1 > now ? new Date(now.getFullYear() - 1, 8, 1) : sept1
   const [grades, w1, w2, absences, homework, tests, notices, notes, inbox] = await Promise.all([
     list('Ertekelesek'), week(m), week(addDays(m, 7)),
-    soft(list('Mulasztasok')), soft(list('HaziFeladatok', { datumTol: day(schoolStart) })), soft(list('BejelentettSzamonkeresek')),
-    soft(list('FaliujsagElemek')), soft(list('Feljegyzesek')),
-    soft(s.get(`${k.inbox}/api/v1/kommunikacio/postaladaelemek/sajat`)),
+    optional(list('Mulasztasok')), optional(list('HaziFeladatok', { datumTol: day(schoolStart) })), optional(list('BejelentettSzamonkeresek')),
+    optional(list('FaliujsagElemek')), optional(list('Feljegyzesek')),
+    optional(s.get(`${k.inbox}/api/v1/kommunikacio/postaladaelemek/sajat`), 'azonosito'),
   ])
   // three sources, each on its own: a failed one is null (the inbox lives on another host and fails apart)
   const messages = {
@@ -108,6 +149,14 @@ const when = (iso) => { const d = new Date(iso); return `${weekday.format(d)} ${
  * Same rules as the app: no alerts on the first poll, an empty list followed by a full one is a new baseline,
  * a kind that failed to load (null) keeps what was known.
  */
+/** The phone's settings for the account logged in now. Another account's are the defaults until its own arrive. */
+export function prefsFor(dir) {
+  const p = readJSON(join(dir, 'prefs.json'), {}), t = readJSON(join(dir, 'token.json'), null)
+  // without an account (an older app's or server's) their owner isn't known: nobody's
+  return t && sameAccount(p.account, t) ? p : {}
+}
+const sameAccount = (a, t) => a != null && a.iss === t.iss && a.user === t.user
+
 export function changes(old, d, now, prefs = {}) {
   const on = (key) => prefs.kinds?.[key] ?? true
   const surprise = prefs.surprise ?? true
@@ -132,14 +181,15 @@ export function changes(old, d, now, prefs = {}) {
   }
   const cancelled = (o) => (o.Allapot?.Nev ?? '').toLowerCase().includes('elmarad') || o.Tipus?.Nev === 'UresOra'
   const title = (o) => subject(o.Tantargy?.Nev ?? o.Nev ?? 'Óra')
+  const of = (x) => subject(x.Tantargy?.Nev ?? 'Tantárgy')   // a row without its subject still says something
 
   if (on('notifyGrades')) {
     add('grades', 'Új jegy érkezett', (n) => `${n} új jegy érkezett`,
-      fresh('grades', d.grades).map((g) => `${subject(g.Tantargy.Nev)}: ${surprise ? 'új jegy' : display(g)}`))
+      fresh('grades', d.grades).map((g) => `${of(g)}: ${surprise ? 'új jegy' : display(g)}`))
     // the same grade with another value: the teacher corrected it (no values kept before this: nothing to compare)
     add('edited', 'Módosult egy jegy', (n) => `${n} jegy módosult`, old?.values ? d.grades.flatMap((g) => {
       const before = old.values[g.Uid]
-      return before === undefined || before === display(g) ? [] : [`${subject(g.Tantargy.Nev)}: ${surprise ? 'módosult' : `${before} → ${display(g)}`}`]
+      return before === undefined || before === display(g) ? [] : [`${of(g)}: ${surprise ? 'módosult' : `${before} → ${display(g)}`}`]
     }) : [])
   }
   if (on('notifyLessons') && old?.lessons) {
@@ -153,17 +203,17 @@ export function changes(old, d, now, prefs = {}) {
         .map((o) => `${title(o)}: ${teacher(o.HelyettesTanarNeve)} (${when(o.KezdetIdopont)})`))
   }
   if (on('notifyHomework')) {
-    add('homework', 'Új házi feladat', (n) => `${n} új házi feladat`, fresh('homework', d.homework).map((h) => subject(h.Tantargy.Nev)))
+    add('homework', 'Új házi feladat', (n) => `${n} új házi feladat`, fresh('homework', d.homework).map((h) => of(h)))
     add('tests', 'Új számonkérés', (n) => `${n} új számonkérés`,
-      fresh('tests', d.tests).map((t) => `${subject(t.Tantargy.Nev)}: ${t.Temaja ?? t.Modja?.Leiras ?? ''}`))
+      fresh('tests', d.tests).map((t) => `${of(t)}: ${t.Temaja ?? t.Modja?.Leiras ?? ''}`))
   }
   if (on('notifyAbsences')) {
     add('absences', 'Új hiányzás/késés', (n) => `${n} új hiányzás/késés`,
-      fresh('absences', d.absences).map((a) => `${subject(a.Tantargy.Nev)}: ${absence(a)}`))
+      fresh('absences', d.absences).map((a) => `${of(a)}: ${absence(a)}`))
     // KRÉTA keeps the absence and changes its state; unexcused is the one that matters
     add('unexcused', 'Igazolatlan lett', (n) => `${n} mulasztás igazolatlan lett`, d.absences && old?.unexcused && old.absences ? d.absences
       .filter((a) => a.IgazolasAllapota === 'Igazolatlan' && old.absences.includes(a.Uid) && !old.unexcused.includes(a.Uid))
-      .map((a) => `${subject(a.Tantargy.Nev)}: ${absence(a)}`) : [])
+      .map((a) => `${of(a)}: ${absence(a)}`) : [])
   }
   // Messages by source (the id's first letter): a source that failed keeps its ids; one never loaded before is a baseline.
   const loaded = Object.keys(d.messages).filter((src) => d.messages[src])
@@ -204,36 +254,58 @@ function hidden(o, rules = []) {
 // --- one poll, and the loop ---
 
 /** Where a tap on the notification opens Firka (its URL scheme, AppTab in the app). */
-const tabs = { test: 'home', grades: 'grades', edited: 'grades', unexcused: 'absences', cancelled: 'timetable', substituted: 'timetable', absences: 'absences', homework: 'more', tests: 'more', messages: 'more' }
+const tabs = { test: 'home', grades: 'grades', edited: 'grades', unexcused: 'absences', cancelled: 'timetable', substituted: 'timetable', absences: 'absences', homework: 'more/homework', tests: 'more/tests', messages: 'more/messages' }
 export const link = (id) => tabs[id] && `firka://${tabs[id]}`
 
-async function publish(ntfy, a) {
+async function publish(ntfy, a, timeout = 15_000) {
   const r = await fetch(ntfy.url, {
     method: 'POST', headers: { authorization: `Bearer ${ntfy.token}` },
     body: JSON.stringify({ topic: ntfy.topic, title: a.title, message: a.lines.join('\n'), click: link(a.id) }),
+    signal: AbortSignal.timeout(timeout),
   })
   if (!r.ok) throw new Http(`ntfy: HTTP ${r.status}`)
 }
 
-export async function pollOnce(dir, { k = KRETA, ntfy, now = new Date() }) {
+/** The parts of the state each alert announces: saved as soon as it is out, so a later failure doesn't send it again. */
+const covers = { grades: ['grades'], edited: ['values'], cancelled: ['cancelled'], substituted: ['subst'], homework: ['homework'],
+  tests: ['tests'], absences: ['absences'], unexcused: ['unexcused'], messages: ['messages', 'sources'] }
+
+/**
+ * Delivery: each alert at least once. A publish that ntfy took but whose answer was lost (a timeout) is sent again
+ * next poll; one that succeeded is saved at once, so a later one failing doesn't repeat it.
+ */
+export async function pollOnce(dir, { k = KRETA, ntfy, now = new Date(), timeout = 15_000 }) {
   const tokenFile = join(dir, 'token.json'), stateFile = join(dir, 'state.json')
-  const s = session(tokenFile, k)
+  const s = session(dir, k)
   if (!s) return 'no-login'
   const old = readJSON(stateFile, null)
   try {
     const d = await fetchAll(s, now, k)
-    const { alerts, state } = changes(old, d, now, readJSON(join(dir, 'prefs.json'), {}))
+    const { alerts, state } = changes(old, d, now, prefsFor(dir))
     for (const g of d.grades) {
       if (old?.grades && !old.grades.includes(g.Uid)) console.log(`new grade, ${Math.round((now - new Date(g.RogzitesDatuma)) / 60e3)} min after KRÉTA recorded it`)
     }
-    for (const a of alerts) await publish(ntfy, a)   // state saved after: a failed publish is retried next poll
-    writeJSON(stateFile, state)
+    let saved = { ...(old ?? {}) }
+    for (const a of alerts) {
+      s.whileCurrent(() => {})
+      await publish(ntfy, a, timeout)   // a failure throws: what's not out yet is retried next poll
+      saved = { ...saved, ...Object.fromEntries((covers[a.id] ?? []).map((key) => [key, state[key]])) }
+      s.whileCurrent(() => writeJSON(stateFile, saved))
+    }
+    s.whileCurrent(() => writeJSON(stateFile, state))
     return alerts.length ? `${alerts.length} sent` : 'ok'
   } catch (e) {
+    if (e instanceof Replaced) return 'replaced'
     if (!(e instanceof Reauth)) throw e
     // tell first: if ntfy is down this throws, the session stays, and the next poll tries again
-    await publish(ntfy, { title: 'A Firka szerver kijelentkezett', lines: ['Jelentkeztesd be újra: node login.mjs a szerveren.'] })
-    renameSync(tokenFile, join(dir, 'token.dead.json'))   // stops polling until login.mjs writes a new one
+    try {
+      s.whileCurrent(() => {})
+      await publish(ntfy, { title: 'A Firka szerver kijelentkezett', lines: ['Jelentkeztesd be újra: node login.mjs a szerveren.'] })
+      s.whileCurrent(() => renameSync(tokenFile, join(dir, 'token.dead.json')))
+    } catch (error) {
+      if (error instanceof Replaced) return 'replaced'
+      throw error
+    }
     return 'reauth'
   }
 }
@@ -252,21 +324,53 @@ export function api(dir, owner, status, send) {
       res.writeHead(why ? 503 : 200, { 'content-type': 'text/plain' }); return res.end(why ?? 'ok')
     }
     if (!owner || req.headers['tailscale-user-login'] !== owner) return reply(403)
-    if (req.method === 'GET' && req.url === '/api/status') return reply(200, { ...status, loggedIn: existsSync(join(dir, 'token.json')) })
+    if (req.method === 'GET' && req.url === '/api/status') {
+      const t = readJSON(join(dir, 'token.json'), null)   // which account it polls: the phone tells when it's another
+      const p = readJSON(join(dir, 'prefs.json'), null)   // the takeover generation a phone binds its takeover to
+      return reply(200, { ...status, loggedIn: t != null, account: t && { iss: t.iss, user: t.user },
+        generation: t && p && sameAccount(p.account, t) ? p.generation ?? 0 : 0 })
+    }
     if (req.method === 'POST' && req.url === '/api/test') {
       send({ id: 'test', title: 'Firka teszt', lines: ['A szerver értesítései működnek.'] }).then(() => reply(204), (e) => { console.error(String(e)); reply(502) })
       return
     }
     if (req.method !== 'PUT' || req.url !== '/api/prefs') return reply(404)
-    let body = '', tooBig = false
-    req.on('data', (c) => { if (!tooBig) { body += c; tooBig = body.length > 1e6 } })
+    // bytes, joined at the end: a letter split between two chunks stays whole
+    const chunks = []
+    let size = 0
+    req.on('data', (c) => { size += c.length; if (size <= 1e6) chunks.push(c) })
     req.on('end', () => {
-      if (tooBig) return reply(413)
+      if (size > 1e6) return reply(413)
       let p
-      try { p = JSON.parse(body) } catch { return reply(400) }
+      try { p = JSON.parse(Buffer.concat(chunks).toString('utf8')) } catch { return reply(400) }
       if (!validPrefs(p)) return reply(400)
-      writeJSON(join(dir, 'prefs.json'), p)
-      reply(204)
+      try {
+        // checked and written under the login's lock: a save meant for an account no longer logged in is refused
+        const code = withSessionLock(dir, () => {
+          const t = readJSON(join(dir, 'token.json'), null)
+          // not for the account logged in now, or not saying whose (an older app's): never someone else's
+          if (!t || !sameAccount(p.account, t)) return 409
+          // One installation writes an account's settings: the stored save's. Another takes over only with a takeover
+          // decided on the takeover generation it read when its switch was turned on (`basis`); a generation moved on
+          // since (someone took over meanwhile) refuses it, so an old takeover sent again can't win the write back.
+          // With no active one (none stored, or another account's file) the first save claims it.
+          const was = readJSON(join(dir, 'prefs.json'), null)
+          const mine = was && sameAccount(was.account, t) ? was : null
+          const generation = mine?.generation ?? 0
+          // the active one's older save, or a repeat (a takeover sent again too): never back, nothing changes
+          if (mine && mine.client === p.client && mine.version >= p.version) return 204
+          const { takeover, basis, ...kept } = p
+          if (takeover) {
+            if (basis !== generation) return 412
+            writeJSON(join(dir, 'prefs.json'), { ...kept, generation: generation + 1 })
+            return 204
+          }
+          if (mine && mine.client !== undefined && mine.client !== p.client) return 412
+          writeJSON(join(dir, 'prefs.json'), { ...kept, generation })
+          return 204
+        })
+        reply(code)
+      } catch (e) { console.error(`prefs.json: ${e.code ?? e}`); reply(500) }
     })
   }
 }
@@ -275,7 +379,14 @@ export function api(dir, owner, status, send) {
 function validPrefs(p) {
   const obj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x)
   const mapOf = (x, type) => obj(x) && Object.values(x).every((v) => typeof v === type)
-  if (!obj(p) || !Object.keys(p).every((k) => ['kinds', 'surprise', 'subjects', 'teachers', 'hidden'].includes(k))) return false
+  if (!obj(p) || !Object.keys(p).every((k) => ['kinds', 'surprise', 'subjects', 'teachers', 'hidden', 'account', 'client', 'version', 'takeover', 'basis'].includes(k))) return false
+  if (p.takeover !== undefined && typeof p.takeover !== 'boolean') return false
+  // a takeover says which takeover generation it was decided on (/api/status says the current one)
+  if (p.takeover && !(Number.isSafeInteger(p.basis) && p.basis >= 0)) return false
+  if (p.basis !== undefined && !p.takeover) return false
+  if (p.account !== undefined && !(obj(p.account) && typeof p.account.iss === 'string' && ['string', 'undefined'].includes(typeof p.account.user))) return false
+  // which app sent it and its save's number: what orders two saves (the app keeps counting across restarts)
+  if (typeof p.client !== 'string' || !Number.isSafeInteger(p.version) || p.version < 0) return false
   return (p.kinds === undefined || mapOf(p.kinds, 'boolean')) && (p.surprise === undefined || typeof p.surprise === 'boolean')
     && (p.subjects === undefined || mapOf(p.subjects, 'string')) && (p.teachers === undefined || mapOf(p.teachers, 'string'))
     && (p.hidden === undefined || (Array.isArray(p.hidden) && p.hidden.every((r) => obj(r) && typeof r.kind === 'string')))

@@ -25,6 +25,20 @@ Demó adatokkal (debug buildben: Demó mód a bejelentkező képernyőn, vagy `F
   <img src="docs/screenshots/home-dark.png" width="200" alt="Kezdőlap sötét módban">
 </p>
 
+### Egyetem (Neptun)
+
+Valódi adaton még nem kipróbálva (lásd `NEPTUN_PLAN.md`). Demó adatok: `FIRKA_DEMO=neptun`. A vizsgák és az üzenetek teljes szövege még nem jön át a Neptunból (a válaszuk formája nincs ellenőrizve): a Vizsgák fül ezt meg is mondja, a lenti kép a demó adatait mutatja.
+
+<p>
+  <img src="docs/screenshots/neptun-login.png" width="200" alt="Bejelentkezés: KRÉTA (középiskola) vagy Egyetem (Neptun)">
+  <img src="docs/screenshots/neptun-picker.png" width="200" alt="Egyetem választása: ellenőrzött lista kereséssel, vagy a Neptun címének megadása">
+  <img src="docs/screenshots/neptun-grades.png" width="200" alt="Jegyek: súlyozott átlag, kreditindex, korrigált kreditindex, kreditek, félévválasztó, tárgyak">
+</p>
+<p>
+  <img src="docs/screenshots/neptun-exams.png" width="200" alt="Vizsgák: közelgő és korábbi vizsgák eredménnyel">
+  <img src="docs/screenshots/neptun-timetable.png" width="200" alt="Órarend: egy egyetemi nap órái">
+</p>
+
 ## Mit tud?
 
 - KRÉTA-bejelentkezés (a hivatalos OAuth-oldalon, automatikus tokenmegújítással)
@@ -98,7 +112,7 @@ Amire szüksége van: a Mac legyen ébren és bejelentkezve, az iPhone ugyanazon
   ```bash
   SIMCTL_CHILD_FIRKA_HIDE_NEWEST=3 xcrun simctl launch booted <APP_ID>
   ```
-  `FIRKA_ACTIVITY_DEMO=1` (vagy `=break`): a Live Activity egy kitalált nappal, épp óra (vagy szünet) közben. `FIRKA_FORCE_REFRESH`: lejártnak veszi a tokent, így a következő szinkronnak meg kell újítania. `FIRKA_HIDE_NEWEST=N`: a legújabb N jegyet újra meglepetésnek rejti. `FIRKA_DEMO=1`: tiszta lappal indul demó módban (a UI-tesztek ezt használják). `FIRKA_PROBE=1`: a nyers KRÉTA-válaszokat az app Documents/probe mappájába menti (a valódi adatok tanulmányozásához). Release buildben egyik sem létezik.
+  `FIRKA_ACTIVITY_DEMO=1` (vagy `=break`): a Live Activity egy kitalált nappal, épp óra (vagy szünet) közben. `FIRKA_FORCE_REFRESH`: lejártnak veszi a tokent, így a következő szinkronnak meg kell újítania. `FIRKA_HIDE_NEWEST=N`: a legújabb N jegyet újra meglepetésnek rejti. `FIRKA_DEMO=1`: tiszta lappal indul demó módban (a UI-tesztek ezt használják). Release buildben egyik sem létezik.
 - A `Firka/`, `FirkaWidget/`, `Shared/`, `FirkaTests/` és `FirkaUITests/` mappák fájljait az Xcode magától felveszi. A `Shared/` az appba és a widgetbe is belefordul.
 - Az összes beállítás kulcsa a `Firka/Prefs.swift`-ben van.
 

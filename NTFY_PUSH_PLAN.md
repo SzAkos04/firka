@@ -63,7 +63,38 @@ phone and the server shared one login, whichever refreshed second would be signe
   polling until the next `login.mjs`.
 - Prefs from the phone: the enabled kinds (`Notifier.kinds`), surprise grades (no value in the text),
   hidden lessons, renamed subjects and teachers. The app sends them `PUT /api/prefs` after each change
-  when it is in the foreground.
+  when it is in the foreground, one save at a time, each with:
+  - `account` (`iss`, `user`): the server keeps a save only for the account it polls (another: 409, and the
+    phone then sends its own notifications); `prefs.json` applies to nobody else, and another login deletes it;
+  - `client` (the app's id) and `version` (a number the app keeps counting across restarts);
+  - `takeover: true` and `basis`, once, when the switch is turned on in that app: `basis` is the account's
+    takeover generation the app read then (`GET /api/status` → `generation`).
+
+  **One active installation per account.** The stored save's `client` is the one that writes. Under the login's
+  lock: a save of the active installation that isn't newer than the stored one (an older one landing late after
+  a timeout or a restart while a proxy still had it, or a repeat, a takeover sent again too) changes nothing
+  (204), so its number never goes back. A takeover is taken only if its `basis` is still the generation; it then
+  moves the generation on, so any takeover decided before it (one sent again, one held on the way, one whose
+  answer was lost) is refused (412) from then on. Another installation's ordinary save is refused (412). With
+  no active installation (no `prefs.json`, one without an account, or another account's) the first save
+  claims it. Taking the write back later is a new switch-on, decided on the generation read then.
+
+  The app: a pending takeover is one operation kept on the phone (its basis and its number), sent again as
+  itself after a lost answer or a restart, never re-decided on its own; a 204 ends it (and confirms the
+  account), a 412 ends it too (another took over since: Settings tells; the server still polls this account,
+  so its notifications still come from the server). 409 (another account) brings the phone's own notifications
+  back. No answer, or a 400, leaves everything as it was. The phone stays quiet only while the server
+  confirmed its account.
+
+  **Upgrading.** The server first, then the app:
+  - new server, the app before it (takeover without `basis`): its ordinary saves go on while it's the active
+    installation; its takeover is refused (400) and stays pending in it, so the active installation and the
+    stored settings stay as they are;
+  - new server, an app from before `client` (no version): its saves are refused (400); the stored settings
+    keep applying (an ownerless `prefs.json` from that time applies to nobody: the defaults);
+  - a `prefs.json` from before the generation: its installation stays the active one, at generation 0;
+  - new app, the server before it: ordinary saves work; a takeover is refused (400, an unknown field) and
+    stays pending until the server is updated; nothing stored changes meanwhile.
 
 ### 3. ntfy
 

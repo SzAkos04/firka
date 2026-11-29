@@ -21,14 +21,13 @@ struct Provider: TimelineProvider {
     }
 
     func placeholder(in context: Context) -> Entry {
-        let s = Date()
-        return Entry(date: s, current: WidgetLesson(subject: "Matematika", room: "112", start: s, end: s.addingTimeInterval(2700), number: 2, cancelled: false, substituted: false),
-                     upcoming: [WidgetLesson(subject: "Történelem", room: "204", start: s.addingTimeInterval(3300), end: s.addingTimeInterval(6000), number: 3, cancelled: false, substituted: false)])
+        let s = WidgetLesson.snapshot([], isPreview: true, now: Date())  // iOS shows it redacted while loading
+        return Entry(date: Date(), current: s.current, upcoming: s.upcoming)
     }
 
     func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) {
-        let all = lessons()
-        completion(all.isEmpty ? placeholder(in: context) : entry(at: Date(), all))
+        let now = Date(), s = WidgetLesson.snapshot(lessons(), isPreview: context.isPreview, now: now)
+        completion(Entry(date: now, current: s.current, upcoming: s.upcoming))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {

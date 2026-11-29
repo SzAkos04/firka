@@ -1,11 +1,13 @@
 // Run: node --test server/push   (the server's whole test suite; no dependencies)
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createServer } from 'node:http'
-import { mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
+import { createServer, request } from 'node:http'
+import { mkdtempSync, readFileSync, writeFileSync, existsSync, chmodSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { changes, pollOnce, interval, api, link, healthy } from './poll.mjs'
+import { changes, pollOnce, interval, api, link, healthy, readJSON, prefsFor } from './poll.mjs'
+import { codeFrom, saveLogin, REDIRECT } from './login.mjs'
 
 const now = new Date('2026-11-26T10:00:00+01:00')   // a Thursday; the week starts on Monday the 23rd
 const subj = (nev) => ({ Uid: nev, Nev: nev })
@@ -17,6 +19,9 @@ const lesson = (uid, start, extra = {}) => ({
 })
 const data = (o = {}) => ({ grades: [], lessons: [], absences: [], homework: [], tests: [], messages: { n: [], f: [], p: [] }, ...o })
 const lines = (alerts) => alerts.flatMap((a) => [a.title, ...a.lines])
+/** A save as the app sends it: its client id and a newer number each time (ServerPush.send). */
+let saveNumber = 0
+const numbered = (p) => ({ client: 'phone1', version: ++saveNumber, ...p })
 
 test('the first poll sets the baseline and sends nothing', () => {
   const { alerts, state } = changes(null, data({ grades: [grade('g1')] }), now)
@@ -75,6 +80,9 @@ test('changes to known items: an absence turned unexcused, another substitute, a
   assert.deepEqual(lines(changes(state, after, now, { surprise: false }).alerts).slice(0, 2), ['Módosult egy jegy', 'Irodalom: 3 → 4'])
   assert.deepEqual(changes(r.state, after, now).alerts, [])
   assert.equal(link('unexcused'), 'firka://absences')
+  assert.equal(link('messages'), 'firka://more/messages')
+  assert.equal(link('homework'), 'firka://more/homework')
+  assert.equal(link('tests'), 'firka://more/tests')
   assert.equal(link('edited'), 'firka://grades')
 })
 
@@ -132,7 +140,6 @@ test('a tap on a notification opens Firka on the tab it is about', () => {
   assert.equal(link('cancelled'), 'firka://timetable')
   assert.equal(link('substituted'), 'firka://timetable')
   assert.equal(link('absences'), 'firka://absences')
-  for (const id of ['homework', 'tests', 'messages']) assert.equal(link(id), 'firka://more')
   assert.equal(link(undefined), undefined)
 })
 
@@ -145,7 +152,7 @@ test('it polls every 5 minutes in the day and every 30 at night', () => {
 
 // --- one poll against a fake KRÉTA and a fake ntfy ---
 
-async function fakes({ idp = 200, first401 = false } = {}) {
+async function fakes({ idp = 200, first401 = false, homework = [], ntfyFails = () => false, ntfySilent = false } = {}) {
   const log = [], sent = []
   let refreshed = 0, denied = false
   const kreta = createServer((req, res) => {
@@ -165,13 +172,19 @@ async function fakes({ idp = 200, first401 = false } = {}) {
       if (req.headers.authorization !== `Bearer a${refreshed}`) return json(401, {})
       if (url.pathname.endsWith('/Ertekelesek')) return json(200, [grade('g1'), grade('g2', 'történelem')])
       if (url.pathname.endsWith('/postaladaelemek/sajat')) return json(200, [])
+      if (url.pathname.endsWith('/HaziFeladatok')) return json(200, homework)
       return json(200, [])
     })
   })
   const ntfy = createServer((req, res) => {
     let body = ''
     req.on('data', (c) => (body += c))
-    req.on('end', () => { sent.push({ auth: req.headers.authorization, ...JSON.parse(body) }); res.end('{}') })
+    req.on('end', () => {
+      if (ntfySilent) return                                   // never answers
+      const msg = { auth: req.headers.authorization, ...JSON.parse(body) }
+      if (ntfyFails(msg)) { res.writeHead(500); return res.end() }
+      sent.push(msg); res.end('{}')
+    })
   })
   await Promise.all([kreta, ntfy].map((s) => new Promise((ok) => s.listen(0, '127.0.0.1', ok))))
   const base = `http://127.0.0.1:${kreta.address().port}`
@@ -230,13 +243,15 @@ test('the logout alert survives ntfy being down: the session stays until the ale
 
 test('the phone sends its settings; only the owner, as Tailscale names them', async (t) => {
   const d = mkdtempSync(join(tmpdir(), 'firka-push-'))
+  saveLogin(d, { access_token: 'a', refresh_token: 'r', expires_in: 1800 }, { 'kreta:institute_code': 'klik1', 'kreta:user_name': 'diak' })
   const status = { lastPoll: '2026-11-26T21:39:32.027Z', result: 'ok' }
   const srv = createServer(api(d, 'owner@example.com', status))
   await new Promise((ok) => srv.listen(0, '127.0.0.1', ok)); t.after(() => srv.close())
   const url = (p) => `http://127.0.0.1:${srv.address().port}${p}`
   const who = (login) => (login ? { 'tailscale-user-login': login } : {})
   const put = (body, login = 'owner@example.com') => fetch(url('/api/prefs'), { method: 'PUT', headers: who(login), body })
-  const prefs = { kinds: { notifyGrades: false }, surprise: false, subjects: { Irodalom: 'Iroda' }, teachers: {}, hidden: [{ kind: 'subject', subject: 'Fizika' }] }
+  const prefs = { kinds: { notifyGrades: false }, surprise: false, subjects: { Irodalom: 'Iroda' }, teachers: {}, hidden: [{ kind: 'subject', subject: 'Fizika' }],
+    account: { iss: 'klik1', user: 'diak' }, client: 'phone1', version: 1 }
 
   assert.equal((await put(JSON.stringify(prefs), null)).status, 403)
   assert.equal((await put(JSON.stringify(prefs), 'someone@else.com')).status, 403)
@@ -249,10 +264,10 @@ test('the phone sends its settings; only the owner, as Tailscale names them', as
   assert.equal((await put('{"subjects":{"a":"' + 'x'.repeat(1.1e6) + '"}}')).status, 413)
   assert.equal(existsSync(join(d, 'prefs.json')), false)
   assert.equal((await put(JSON.stringify(prefs))).status, 204)
-  assert.deepEqual(JSON.parse(readFileSync(join(d, 'prefs.json'))), prefs)
+  assert.deepEqual(JSON.parse(readFileSync(join(d, 'prefs.json'))), { ...prefs, generation: 0 }, "kept with its account")
 
   const st = await fetch(url('/api/status'), { headers: who('owner@example.com') })
-  assert.deepEqual(await st.json(), { ...status, loggedIn: false })
+  assert.deepEqual(await st.json(), { ...status, loggedIn: true, account: { iss: 'klik1', user: 'diak' }, generation: 0 }, 'and which account it polls')
   assert.equal((await fetch(url('/api/status'))).status, 403)
   assert.equal((await fetch(url('/nope'), { headers: who('owner@example.com') })).status, 404)
 })
@@ -290,4 +305,407 @@ test('Uptime Kuma asks /health, no login needed: down when signed out or no good
   const r = await health()
   assert.equal(r.status, 200)
   assert.equal(await r.text(), 'ok')
+})
+
+test('two alerts, the second one failing: the next poll sends only the second, not the first again', async (t) => {
+  let down = true
+  const f = await fakes({ homework: [{ Uid: 'h1', Tantargy: subj('fizika') }], ntfyFails: (m) => down && m.title === 'Új házi feladat' })
+  t.after(f.close)
+  const d = dir()
+  await assert.rejects(pollOnce(d, { k: f.k, ntfy: f.ntfy, now }))
+  assert.deepEqual(f.sent.map((m) => m.title), ['Új jegy érkezett'])
+  down = false
+  assert.equal(await pollOnce(d, { k: f.k, ntfy: f.ntfy, now }), '1 sent')
+  assert.deepEqual(f.sent.map((m) => m.title), ['Új jegy érkezett', 'Új házi feladat'])
+  // and after a restart (state read back from the file) nothing is sent again
+  assert.equal(await pollOnce(d, { k: f.k, ntfy: f.ntfy, now }), 'ok')
+})
+
+test('a publish that never answers times out instead of hanging the poll loop', async (t) => {
+  const f = await fakes({ ntfySilent: true }); t.after(f.close)
+  await assert.rejects(pollOnce(dir(), { k: f.k, ntfy: f.ntfy, now, timeout: 300 }), /timeout|abort/i)
+})
+
+test("a row without a subject name or with a broken date doesn't stop the valid rows", () => {
+  const old = changes(null, data({ grades: [], lessons: [lesson('l0', '2026-11-27T08:00:00+01:00')] }), now).state
+  const { alerts } = changes(old, data({
+    grades: [grade('g1'), { Uid: 'bad', ErtekFajta: { Nev: 'Osztalyzat' }, SzamErtek: 4 }],
+    lessons: [lesson('l0', '2026-11-27T08:00:00+01:00', { Allapot: { Nev: 'Elmaradt' } }), { Uid: 'x', KezdetIdopont: 'nonsense', VegIdopont: 'nonsense' }],
+  }), now)
+  const all = lines(alerts)
+  assert.ok(all.includes('Irodalom: új jegy'))
+  assert.ok(all.some((l) => l.startsWith('Matematika –')), 'the cancelled lesson is still announced')
+})
+
+test('a missing file is the default quietly; a broken one is the default too, but reported', (t) => {
+  const d = mkdtempSync(join(tmpdir(), 'firka-push-'))
+  const err = t.mock.method(console, 'error', () => {})
+  assert.deepEqual(readJSON(join(d, 'none.json'), { a: 1 }), { a: 1 })
+  assert.equal(err.mock.callCount(), 0)
+  writeFileSync(join(d, 'bad.json'), '{oops')
+  assert.deepEqual(readJSON(join(d, 'bad.json'), {}), {})
+  assert.equal(err.mock.callCount(), 1)
+  assert.match(String(err.mock.calls[0].arguments.join(' ')), /bad\.json/)
+})
+
+test('settings: an accented name split across chunks stays whole, the limit is in bytes, a failed write is a 500 and the server goes on', async (t) => {
+  const d = mkdtempSync(join(tmpdir(), 'firka-push-'))
+  saveLogin(d, { access_token: 'a', refresh_token: 'r', expires_in: 1800 }, { 'kreta:institute_code': 'klik1', 'kreta:user_name': 'diak' })
+  const srv = createServer(api(d, 'owner@example.com', {}))
+  await new Promise((ok) => srv.listen(0, '127.0.0.1', ok)); t.after(() => srv.close())
+  const send = (chunks) => new Promise((ok, fail) => {
+    const r = request({ host: '127.0.0.1', port: srv.address().port, path: '/api/prefs', method: 'PUT', headers: { 'tailscale-user-login': 'owner@example.com' } },
+      (res) => { res.resume(); ok(res.statusCode) })
+    r.on('error', fail)
+    for (const c of chunks) r.write(c)
+    r.end()
+  })
+  const account = { iss: 'klik1', user: 'diak' }
+  const body = Buffer.from(JSON.stringify(numbered({ subjects: { Irodalom: 'Ágnes' }, account })))
+  const cut = body.indexOf(0xc3) + 1                                  // in the middle of Á's two bytes
+  assert.equal(await send([body.subarray(0, cut), body.subarray(cut)]), 204)
+  assert.equal(JSON.parse(readFileSync(join(d, 'prefs.json'), 'utf8')).subjects.Irodalom, 'Ágnes')
+  assert.equal(await send([JSON.stringify(numbered({ subjects: { a: 'ő'.repeat(6e5) }, account }))]), 413, '600 000 letters, 1.2 MB')
+  chmodSync(d, 0o500)
+  t.after(() => chmodSync(d, 0o700))
+  t.mock.method(console, 'error', () => {})
+  assert.equal(await send([JSON.stringify(numbered({ surprise: true, account }))]), 500)
+  assert.equal((await fetch(`http://127.0.0.1:${srv.address().port}/health`)).status, 200, 'still answering (signed in)')
+})
+
+test("login: only the redirect address with this login's state gives a code; anything else says what is wrong", () => {
+  const ok = `${REDIRECT}?code=c1&state=s1`
+  assert.equal(codeFrom(ok, 's1'), 'c1')
+  for (const [pasted, why] of [
+    ['nem cím', /cím/], [`https://evil.example/oauthredirect?code=c1&state=s1`, /cím/], [`${REDIRECT}?code=c1&state=other`, /state|másik/i],
+    [`${REDIRECT}?state=s1`, /code/], [`${REDIRECT}?error=access_denied&state=s1`, /access_denied/],
+  ]) assert.throws(() => codeFrom(pasted, 's1'), why, pasted)
+})
+
+test("login: another user's login starts a new baseline (the old state.json isn't theirs); the same user's keeps it", () => {
+  const d = mkdtempSync(join(tmpdir(), 'firka-push-'))
+  const claims = (user) => ({ 'kreta:institute_code': 'klik1', 'kreta:user_name': user })
+  const grant = { access_token: 'a', refresh_token: 'r', expires_in: 1800 }
+  saveLogin(d, grant, claims('diak'))
+  writeFileSync(join(d, 'state.json'), '{"grades":["g1"]}')
+  saveLogin(d, grant, claims('diak'))
+  assert.ok(existsSync(join(d, 'state.json')), 'same user')
+  saveLogin(d, grant, claims('masik'))
+  assert.equal(existsSync(join(d, 'state.json')), false)
+  assert.equal(JSON.parse(readFileSync(join(d, 'token.json'))).user, 'masik')
+})
+
+test('a renewal finishing after a new login (login.mjs) does not write the old session over it', async (t) => {
+  const f = await fakes(); t.after(f.close)
+  const d = dir()
+  const poll = pollOnce(d, { k: f.k, ntfy: f.ntfy, now })   // reads the old session, then renews it over the network
+  writeFileSync(join(d, 'token.json'), JSON.stringify({ iss: 'klik1', user: 'masik', accessToken: 'new', refreshToken: 'newR', expiry: Date.now() + 60e3 }))
+  await poll.catch(() => {})
+  assert.equal(JSON.parse(readFileSync(join(d, 'token.json'))).refreshToken, 'newR')
+})
+
+test('an unreadable optional mailbox keeps its baseline while the poll completes', async (t) => {
+  const d = dir({ expired: false })
+  const state = readJSON(join(d, 'state.json'), {})
+  state.messages = ['n1']
+  state.sources = ['n']
+  writeFileSync(join(d, 'state.json'), JSON.stringify(state))
+  t.mock.method(globalThis, 'fetch', async (url) => Response.json(
+    String(url).includes('FaliujsagElemek') ? [null] : []))
+  const k = { api: () => 'https://fixture.test', inbox: 'https://fixture.test' }
+  assert.equal(await pollOnce(d, { k, now }), 'ok')
+  assert.deepEqual(readJSON(join(d, 'state.json'), {}).messages, ['n1'])
+})
+
+test('a login during a poll keeps the new baseline untouched', async (t) => {
+  const d = dir({ expired: false })
+  let replaced = false
+  t.mock.method(globalThis, 'fetch', async () => {
+    if (!replaced) {
+      replaced = true
+      saveLogin(d, { access_token: 'other', refresh_token: 'other-r', expires_in: 3600 },
+        { 'kreta:institute_code': 'other-school', 'kreta:user_name': 'other-user' })
+    }
+    return Response.json([])
+  })
+  const k = { api: () => 'https://fixture.test', inbox: 'https://fixture.test' }
+  assert.equal(await pollOnce(d, { k, now }), 'replaced')
+  assert.equal(existsSync(join(d, 'state.json')), false)
+})
+
+test('reauth finishing after a separate login process preserves the new token', async (t) => {
+  const d = dir()
+  const k = { api: () => 'https://fixture.test', inbox: 'https://fixture.test', idp: 'https://fixture.test' }
+  const ntfy = { url: 'https://notify.test', topic: 'test', token: 'test' }
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    if (url !== ntfy.url) return new Response(null, { status: 401 })
+    const moduleURL = new URL('./login.mjs', import.meta.url).href
+    execFileSync(process.execPath, ['--input-type=module', '-e', `
+      import { saveLogin } from ${JSON.stringify(moduleURL)}
+      saveLogin(process.argv[1], {access_token:'new', refresh_token:'new-r', expires_in:3600},
+        {'kreta:institute_code':'other', 'kreta:user_name':'other'})
+    `, d])
+    return new Response(null, { status: 204 })
+  })
+  assert.equal(await pollOnce(d, { k, ntfy, now }), 'replaced')
+  assert.equal(readJSON(join(d, 'token.json'), {}).refreshToken, 'new-r')
+  assert.equal(existsSync(join(d, 'token.dead.json')), false)
+})
+
+test("push settings belong to the account they were sent for: B starts on the defaults, A's late save can't land on B, B's own stay over a re-login", async (t) => {
+  const d = mkdtempSync(join(tmpdir(), 'firka-push-'))
+  const grant = { access_token: 'a', refresh_token: 'r', expires_in: 1800 }
+  const who = (user) => ({ 'kreta:institute_code': 'klik1', 'kreta:user_name': user })
+  const srv = createServer(api(d, 'owner@example.com', {}))
+  await new Promise((ok) => srv.listen(0, '127.0.0.1', ok)); t.after(() => srv.close())
+  const put = (p) => fetch(`http://127.0.0.1:${srv.address().port}/api/prefs`,
+    { method: 'PUT', headers: { 'tailscale-user-login': 'owner@example.com' }, body: JSON.stringify(numbered(p)) })
+  const aPrefs = { account: { iss: 'klik1', user: 'A' }, surprise: false, subjects: { Fizika: 'A saját neve' },
+    hidden: [{ kind: 'subject', subject: 'Matematika' }] }
+  const notify = (prefs) => {
+    const base = changes(null, data({ grades: [], lessons: [lesson('l1', '2026-11-27T08:00:00+01:00')] }), now, prefs).state
+    return lines(changes(base, data({ grades: [grade('g9', 'fizika', 4)],
+      lessons: [lesson('l1', '2026-11-27T08:00:00+01:00', { Allapot: { Nev: 'Elmaradt' } })] }), now, prefs).alerts)
+  }
+
+  saveLogin(d, grant, who('A'))
+  assert.equal((await put(aPrefs)).status, 204)
+  assert.ok(notify(prefsFor(d)).includes('A saját neve: 4'), "A's own settings apply to A")
+  assert.ok(!notify(prefsFor(d)).some((l) => l.startsWith('Matematika')), "A's hidden lesson")
+
+  saveLogin(d, grant, who('B'))
+  const b = notify(prefsFor(d))
+  assert.ok(b.includes('Fizika: új jegy'), `B on the defaults, got ${b}`)
+  assert.ok(b.some((l) => l.startsWith('Matematika –')), "A's hidden lesson isn't hidden for B")
+
+  assert.equal((await put(aPrefs)).status, 409, "A's save arriving after B's login")
+  assert.ok(notify(prefsFor(d)).includes('Fizika: új jegy'))
+
+  assert.equal((await put({ account: { iss: 'klik1', user: 'B' }, subjects: { Fizika: 'B fizikája' } })).status, 204)
+  saveLogin(d, grant, who('B'))  // the same account again
+  assert.ok(notify(prefsFor(d)).includes('B fizikája: új jegy'), "B's own settings stay over B's re-login")
+})
+
+test("a settings save that doesn't say its account (an older app's) is tied to no account: refused, and never given to whoever is logged in when it lands", async (t) => {
+  const d = mkdtempSync(join(tmpdir(), 'firka-push-'))
+  const grant = { access_token: 'a', refresh_token: 'r', expires_in: 1800 }
+  const who = (user) => ({ 'kreta:institute_code': 'klik1', 'kreta:user_name': user })
+  const srv = createServer(api(d, 'owner@example.com', {}))
+  await new Promise((ok) => srv.listen(0, '127.0.0.1', ok)); t.after(() => srv.close())
+  const put = (p) => fetch(`http://127.0.0.1:${srv.address().port}/api/prefs`,
+    { method: 'PUT', headers: { 'tailscale-user-login': 'owner@example.com' }, body: JSON.stringify(numbered(p)) })
+  const notify = () => {
+    const prefs = prefsFor(d)
+    const base = changes(null, data({ grades: [] }), now, prefs).state
+    return lines(changes(base, data({ grades: [grade('g9', 'fizika', 4)] }), now, prefs).alerts)
+  }
+  const legacy = { surprise: false, subjects: { Fizika: 'A saját neve' } }  // A's, no account in it
+
+  saveLogin(d, grant, who('A'))
+  assert.equal((await put(legacy)).status, 409, 'whose? not known: refused')
+  saveLogin(d, grant, who('B'))
+  assert.equal((await put(legacy)).status, 409, "A's save started before B's login, landing after it")
+  assert.deepEqual(notify(), ['Új jegy érkezett', 'Fizika: új jegy'], 'B on the defaults')
+  assert.equal((await put({ ...legacy, account: { iss: 'klik1', user: 'A' } })).status, 409)
+  assert.equal((await put({ subjects: { Fizika: 'B fizikája' }, account: { iss: 'klik1', user: 'B' } })).status, 204)
+  saveLogin(d, grant, who('B'))
+  assert.deepEqual(notify(), ['Új jegy érkezett', 'B fizikája: új jegy'], "B's own over a re-login")
+
+  writeFileSync(join(d, 'prefs.json'), JSON.stringify(legacy))  // a file an older server wrote
+  assert.deepEqual(notify(), ['Új jegy érkezett', 'Fizika: új jegy'], 'an ownerless file applies to nobody')
+})
+
+test('two saves of one account arriving in order: the later one is what the next notification follows', async (t) => {
+  const d = mkdtempSync(join(tmpdir(), 'firka-push-'))
+  saveLogin(d, { access_token: 'a', refresh_token: 'r', expires_in: 1800 }, { 'kreta:institute_code': 'klik1', 'kreta:user_name': 'B' })
+  const srv = createServer(api(d, 'owner@example.com', {}))
+  await new Promise((ok) => srv.listen(0, '127.0.0.1', ok)); t.after(() => srv.close())
+  const put = (p) => fetch(`http://127.0.0.1:${srv.address().port}/api/prefs`,
+    { method: 'PUT', headers: { 'tailscale-user-login': 'owner@example.com' }, body: JSON.stringify(numbered({ ...p, account: { iss: 'klik1', user: 'B' } })) })
+  assert.equal((await put({ surprise: false })).status, 204)   // the app sends one at a time (ServerPush.sync), the latest last
+  assert.equal((await put({ surprise: true })).status, 204)
+  assert.equal(JSON.parse(readFileSync(join(d, 'prefs.json'))).surprise, true)
+  const base = changes(null, data({ grades: [] }), now, prefsFor(d)).state
+  assert.deepEqual(lines(changes(base, data({ grades: [grade('g9', 'fizika', 4)] }), now, prefsFor(d)).alerts), ['Új jegy érkezett', 'Fizika: új jegy'])
+})
+
+// --- the real api() behind a proxy that has a save's whole body and forwards it only when told (a slow hop) ---
+
+async function holdingProxy(t, target) {
+  const held = [], reached = []
+  const proxy = createServer((req, res) => {
+    const chunks = []
+    req.on('data', (c) => chunks.push(c))
+    req.on('end', () => held.push(async () => {
+      const body = Buffer.concat(chunks)
+      reached.push(JSON.parse(body))
+      const r = await fetch(target + req.url, { method: req.method, headers: { 'tailscale-user-login': 'owner@example.com' }, body })
+      if (!res.destroyed) { res.writeHead(r.status); res.end() }
+      return r.status
+    }))
+  })
+  await new Promise((ok) => proxy.listen(0, '127.0.0.1', ok)); t.after(() => proxy.close())
+  return { url: `http://127.0.0.1:${proxy.address().port}`, held, reached }
+}
+
+test("an older save landing late (the app timed out, or restarted, before it got through) can't undo a newer one: the user's latest choice stays", async (t) => {
+  const d = mkdtempSync(join(tmpdir(), 'firka-push-'))
+  saveLogin(d, { access_token: 'a', refresh_token: 'r', expires_in: 1800 }, { 'kreta:institute_code': 'klik1', 'kreta:user_name': 'B' })
+  const srv = createServer(api(d, 'owner@example.com', {}))
+  await new Promise((ok) => srv.listen(0, '127.0.0.1', ok)); t.after(() => srv.close())
+  const proxy = await holdingProxy(t, `http://127.0.0.1:${srv.address().port}`)
+  const B = { iss: 'klik1', user: 'B' }
+  const put = (p, timeout) => fetch(`${proxy.url}/api/prefs`, { method: 'PUT', body: JSON.stringify({ account: B, ...p }),
+    signal: timeout ? AbortSignal.timeout(timeout) : undefined }).then((r) => r.status, (e) => e.name)
+  const until = async (f) => { while (!f()) await new Promise((ok) => setTimeout(ok, 5)) }
+  const notify = () => {
+    const base = changes(null, data({ grades: [] }), now, prefsFor(d)).state
+    return lines(changes(base, data({ grades: [grade('g9', 'fizika', 4)] }), now, prefsFor(d)).alerts)
+  }
+
+  // the app times out on save 1; save 2 (the same app, or after a restart: the version is kept on the phone) gets through first
+  const old = put({ client: 'phone1', version: 1, surprise: false }, 100)
+  await until(() => proxy.held.length === 1)
+  assert.equal(await old, 'TimeoutError', 'the app gave up on it')
+  const newer = put({ client: 'phone1', version: 2, surprise: true })
+  await until(() => proxy.held.length === 2)
+  assert.equal(await proxy.held[1](), 204)
+  assert.equal(await newer, 204)
+  assert.equal(await proxy.held[0](), 204, 'the old one still reaches the server, late')
+  assert.deepEqual(proxy.reached.map((p) => p.version), [2, 1])
+  assert.equal(JSON.parse(readFileSync(join(d, 'prefs.json'))).surprise, true, 'the latest choice stays')
+  assert.deepEqual(notify(), ['Új jegy érkezett', 'Fizika: új jegy'], 'the value stays hidden')
+
+  const direct = (p) => fetch(`http://127.0.0.1:${srv.address().port}/api/prefs`, { method: 'PUT',
+    headers: { 'tailscale-user-login': 'owner@example.com' }, body: JSON.stringify({ account: B, ...p }) }).then((r) => r.status)
+  // a repeat of an older version (a retry) changes nothing; a newer one lands
+  assert.equal(await direct({ client: 'phone1', version: 1, surprise: false }), 204)
+  assert.equal(JSON.parse(readFileSync(join(d, 'prefs.json'))).surprise, true)
+  assert.equal(await direct({ client: 'phone1', version: 3, subjects: { Fizika: 'Fizi' }, surprise: true }), 204)
+  assert.deepEqual(notify(), ['Új jegy érkezett', 'Fizi: új jegy'])
+  // a reinstalled app (a new client id) writes only by taking over (its switch turned on); then its versions start again
+  assert.equal(await direct({ client: 'phone2', version: 1, surprise: true }), 412)
+  assert.equal(await direct({ client: 'phone2', version: 1, surprise: true, takeover: true, basis: 0 }), 204)
+  assert.deepEqual(notify(), ['Új jegy érkezett', 'Fizika: új jegy'])
+  // another account's save is still refused, whatever its version
+  assert.equal(await direct({ client: 'phone2', version: 9, account: { iss: 'klik1', user: 'A' }, surprise: false }), 409)
+  assert.equal(JSON.parse(readFileSync(join(d, 'prefs.json'))).surprise, true)
+  // a save without a version can't be ordered: refused
+  assert.equal(await direct({ surprise: false }), 400)
+})
+
+// --- one active installation per account; another one writes only after an explicit takeover ---
+
+async function settingsServer(t) {
+  const d = mkdtempSync(join(tmpdir(), 'firka-push-'))
+  saveLogin(d, { access_token: 'a', refresh_token: 'r', expires_in: 1800 }, { 'kreta:institute_code': 'klik1', 'kreta:user_name': 'B' })
+  const srv = createServer(api(d, 'owner@example.com', {}))
+  await new Promise((ok) => srv.listen(0, '127.0.0.1', ok)); t.after(() => srv.close())
+  const put = (p) => fetch(`http://127.0.0.1:${srv.address().port}/api/prefs`, { method: 'PUT',
+    headers: { 'tailscale-user-login': 'owner@example.com' }, body: JSON.stringify({ account: { iss: 'klik1', user: 'B' }, ...p }) }).then((r) => r.status)
+  const surprise = () => JSON.parse(readFileSync(join(d, 'prefs.json'))).surprise
+  const notify = () => {
+    const base = changes(null, data({ grades: [] }), now, prefsFor(d)).state
+    return lines(changes(base, data({ grades: [grade('g9', 'fizika', 4)] }), now, prefsFor(d)).alerts)
+  }
+  const gen = () => fetch(`http://127.0.0.1:${srv.address().port}/api/status`, { headers: { 'tailscale-user-login': 'owner@example.com' } })
+    .then((r) => r.json()).then((st) => st.generation)
+  return { d, put, surprise, notify, gen }
+}
+
+test("a save the server already set aside can't come back after another installation took over: hidden stays hidden", async (t) => {
+  const { put, surprise, notify } = await settingsServer(t)
+  assert.equal(await put({ client: 'X', version: 2, surprise: true }), 204)
+  assert.equal(await put({ client: 'X', version: 1, surprise: false }), 204, 'older: set aside')
+  assert.equal(surprise(), true)
+  assert.equal(await put({ client: 'Y', version: 1, surprise: true }), 412, 'another installation, without taking over')
+  assert.equal(await put({ client: 'Y', version: 1, surprise: true, takeover: true, basis: 0 }), 204, 'Y takes over (its switch turned on)')
+  assert.equal(await put({ client: 'X', version: 1, surprise: false }), 412, "X's old save again: X isn't the active one any more")
+  assert.equal(surprise(), true)
+  assert.deepEqual(notify(), ['Új jegy érkezett', 'Fizika: új jegy'])
+})
+
+test("an installation's save the server has never seen, sent before another one took over, lands after it: refused", async (t) => {
+  const { put, surprise, notify } = await settingsServer(t)
+  assert.equal(await put({ client: 'X', version: 2, surprise: true }), 204)
+  const proxyHeld = { client: 'X', version: 3, surprise: false }              // X's, held on the way
+  assert.equal(await put({ client: 'Y', version: 1, surprise: true, takeover: true, basis: 0 }), 204)
+  assert.equal(await put(proxyHeld), 412, 'X lost the write when Y took over')
+  assert.equal(surprise(), true)
+  assert.deepEqual(notify(), ['Új jegy érkezett', 'Fizika: új jegy'])
+})
+
+test('a deliberate change from the other installation still works: it takes over again, and the one before it is out', async (t) => {
+  const { put, surprise, notify } = await settingsServer(t)
+  assert.equal(await put({ client: 'X', version: 2, surprise: true }), 204)
+  assert.equal(await put({ client: 'Y', version: 1, surprise: true, takeover: true, basis: 0 }), 204)
+  assert.equal(await put({ client: 'X', version: 3, surprise: false, takeover: true, basis: 1 }), 204, 'X takes over to change it')
+  assert.equal(surprise(), false)
+  assert.deepEqual(notify(), ['Új jegy érkezett', 'Fizika: 4'], 'what X chose now')
+  assert.equal(await put({ client: 'Y', version: 2, surprise: true }), 412, "Y's ordinary save after that is out")
+  assert.equal(surprise(), false)
+})
+
+test("a prefs.json from before takeovers: its installation stays the active one; another needs to take over; none stored: the first one's", async (t) => {
+  const { d, put, surprise } = await settingsServer(t)
+  writeFileSync(join(d, 'prefs.json'), JSON.stringify({ account: { iss: 'klik1', user: 'B' }, client: 'X', version: 5, surprise: true }))
+  assert.equal(await put({ client: 'X', version: 6, surprise: true, subjects: { Fizika: 'F' } }), 204, 'the stored installation goes on')
+  assert.equal(await put({ client: 'Y', version: 1, surprise: false }), 412)
+  assert.equal(surprise(), true)
+  writeFileSync(join(d, 'prefs.json'), JSON.stringify({ surprise: false }))   // an even older file: no account, nobody's
+  assert.equal(await put({ client: 'Y', version: 1, surprise: true }), 204, 'no active installation: the first save claims it')
+  assert.equal(await put({ client: 'X', version: 7, surprise: false }), 412)
+  assert.equal(surprise(), true)
+})
+
+// --- a takeover is bound to the takeover generation the phone saw when the switch was turned on ---
+
+const stored = (d) => { const p = JSON.parse(readFileSync(join(d, 'prefs.json'))); return { client: p.client, version: p.version, surprise: p.surprise } }
+
+test('A: one phone: its own old takeover sent again can\'t take the version back; hidden stays hidden', async (t) => {
+  const { d, put, notify } = await settingsServer(t)
+  const first = { client: 'X', version: 1, takeover: true, basis: 0, surprise: false }
+  assert.equal(await put(first), 204)
+  assert.equal(await put({ client: 'X', version: 2, surprise: true }), 204)
+  assert.equal(await put(first), 204, 'a repeat of what was taken: nothing changes')
+  assert.deepEqual(stored(d), { client: 'X', version: 2, surprise: true })
+  assert.deepEqual(notify(), ['Új jegy érkezett', 'Fizika: új jegy'])
+})
+
+test("B: the earlier phone's old takeover sent again after another took over: refused, the new one stays and saves on", async (t) => {
+  const { d, put, notify } = await settingsServer(t)
+  const xFirst = { client: 'X', version: 1, takeover: true, basis: 0, surprise: false }
+  assert.equal(await put(xFirst), 204)
+  assert.equal(await put({ client: 'Y', version: 1, takeover: true, basis: 1, surprise: true }), 204, 'Y took over generation 1')
+  assert.equal(await put(xFirst), 412, "X's takeover was of generation 0: another one happened since")
+  assert.deepEqual(stored(d), { client: 'Y', version: 1, surprise: true })
+  assert.deepEqual(notify(), ['Új jegy érkezett', 'Fizika: új jegy'])
+  assert.equal(await put({ client: 'Y', version: 2, surprise: true, subjects: { Fizika: 'F' } }), 204, "Y's next save")
+  assert.deepEqual(notify(), ['Új jegy érkezett', 'F: új jegy'])
+})
+
+test("X's takeover accepted but its answer lost, Y takes over, X tries again (restarted or not): Y stays; a takeover held before it ever arrived: refused too", async (t) => {
+  const { d, put } = await settingsServer(t)
+  const xTakeover = { client: 'X', version: 5, takeover: true, basis: 0, surprise: false }
+  assert.equal(await put(xTakeover), 204)                       // the answer never reached X
+  assert.equal(await put({ client: 'Y', version: 1, takeover: true, basis: 1, surprise: true }), 204)
+  assert.equal(await put(xTakeover), 412, 'the same operation again, as X keeps it across a restart')
+  assert.deepEqual(stored(d), { client: 'Y', version: 1, surprise: true })
+
+  const held = { client: 'X', version: 6, takeover: true, basis: 2, surprise: false }   // X's, decided on generation 2
+  assert.equal(await put({ client: 'Y', version: 2, takeover: true, basis: 2, surprise: true }), 204)  // Y retakes first
+  assert.equal(await put(held), 412)
+  assert.equal(stored(d).client, 'Y')
+})
+
+test('X deliberately takes it back: a new switch-on, decided on the generation it reads now', async (t) => {
+  const { d, put, gen } = await settingsServer(t)
+  assert.equal(await put({ client: 'X', version: 1, takeover: true, basis: 0, surprise: false }), 204)
+  assert.equal(await put({ client: 'Y', version: 1, takeover: true, basis: 1, surprise: true }), 204)
+  assert.equal(await gen(), 2, 'what /api/status says now')
+  assert.equal(await put({ client: 'X', version: 2, takeover: true, basis: await gen(), surprise: false }), 204)
+  assert.deepEqual(stored(d), { client: 'X', version: 2, surprise: false })
+  assert.equal(await put({ client: 'Y', version: 2, surprise: true }), 412, "Y's ordinary save after that")
+  assert.equal(await put({ client: 'X', version: 1, takeover: true, basis: 0, surprise: true }), 204, "X's own oldest takeover again: nothing")
+  assert.deepEqual(stored(d), { client: 'X', version: 2, surprise: false })
 })

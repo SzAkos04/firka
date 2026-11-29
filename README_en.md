@@ -25,6 +25,20 @@ Demo data (debug builds: Demó mód on the login screen, or `FIRKA_DEMO=1`), iPh
   <img src="docs/screenshots/home-dark.png" width="200" alt="Kezdőlap in dark mode">
 </p>
 
+### University (Neptun)
+
+Not yet tested on real data (see `NEPTUN_PLAN.md`). Demo data: `FIRKA_DEMO=neptun`. Exams and messages' full text don't come from Neptun yet (their answers' shape is unverified): the Vizsgák tab says so, and the picture below shows the demo's data.
+
+<p>
+  <img src="docs/screenshots/neptun-login.png" width="200" alt="Login: KRÉTA (középiskola) or Egyetem (Neptun)">
+  <img src="docs/screenshots/neptun-picker.png" width="200" alt="Choosing a university: a checked list with search, or a typed Neptun address">
+  <img src="docs/screenshots/neptun-grades.png" width="200" alt="Jegyek: súlyozott átlag, kreditindex, korrigált kreditindex, credits, term picker, courses">
+</p>
+<p>
+  <img src="docs/screenshots/neptun-exams.png" width="200" alt="Vizsgák: upcoming and earlier exams with results">
+  <img src="docs/screenshots/neptun-timetable.png" width="200" alt="Órarend: a university day's classes">
+</p>
+
 ## What's in it
 
 - KRÉTA login (official OAuth page, with automatic token refresh)
@@ -98,7 +112,7 @@ What it needs: the Mac awake and logged in, the iPhone on the same Wi-Fi (or on 
   ```bash
   SIMCTL_CHILD_FIRKA_HIDE_NEWEST=3 xcrun simctl launch booted <APP_ID>
   ```
-  `FIRKA_ACTIVITY_DEMO=1` (or `=break`) shows the Live Activity with a made-up day around now, during a lesson (or a break). `FIRKA_FORCE_REFRESH` treats the access token as expired, so the next sync has to renew it. `FIRKA_HIDE_NEWEST=N` hides the N newest grades again as surprise grades. `FIRKA_DEMO=1` starts over in demo mode (the UI tests use it). `FIRKA_PROBE=1` saves raw KRÉTA responses into the app's Documents/probe folder (for looking at real payloads). None of these exist in Release builds.
+  `FIRKA_ACTIVITY_DEMO=1` (or `=break`) shows the Live Activity with a made-up day around now, during a lesson (or a break). `FIRKA_FORCE_REFRESH` treats the access token as expired, so the next sync has to renew it. `FIRKA_HIDE_NEWEST=N` hides the N newest grades again as surprise grades. `FIRKA_DEMO=1` starts over in demo mode (the UI tests use it). None of these exist in Release builds.
 - Files in `Firka/`, `FirkaWidget/`, `Shared/`, `FirkaTests/` and `FirkaUITests/` are picked up by Xcode automatically. `Shared/` is compiled into both the app and the widget.
 - Settings keys are all in `Firka/Prefs.swift`.
 

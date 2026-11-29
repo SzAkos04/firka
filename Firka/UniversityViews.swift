@@ -1,0 +1,157 @@
+import SwiftUI
+
+// The screens that differ for a university (Neptun): grades by credits and terms, exams instead of absences.
+
+struct UniversityGradesView: View {
+    @Environment(AppStore.self) private var store
+    @State private var semester: String?
+    /// Other terms' courses by id; nil inside: the download failed (TermState).
+    @State private var loaded: [String: [Grade]?] = [:]
+    @State private var attempt = 0
+
+    var body: some View {
+        let data = store.data
+        let current = data.semesters.first { $0.current } ?? data.semesters.first
+        let picked = semester.flatMap { id in data.semesters.first { $0.id == id } } ?? current
+        let state: TermState = picked == current && data.courseListUnavailable == true && data.courses.isEmpty ? .failed : TermState.of(picked: picked?.id, current: current?.id, currentCourses: data.courses, loaded: loaded)
+        let courses = if case .courses(let c) = state { c } else { [Grade]() }
+        let avg = CreditAverages(store.forSummary(courses))
+
+        NavigationStack {
+            List {
+                NewGradesSection()
+                Section {
+                    if case .courses = state {
+                        // like the KRÉTA grades screen: the average as a badge, the rest as rows
+                        HStack(spacing: 12) {
+                            if avg.average == nil, courses.contains(where: store.isHidden) {
+                                GradeBadge(text: "?", grade: nil, size: 56)  // there is one, behind the hidden grades
+                            } else {
+                                AverageBadge(value: avg.average, size: 56)
+                            }
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Súlyozott átlag").font(.headline)
+                                Text("\(avg.gradedCredits.creditText) kredit alapján").font(.subheadline).foregroundStyle(.secondary)
+                            }
+                        }
+                        // a course without its credits: no confident numbers from what's left
+                        LabeledContent("Kreditindex", value: avg.incomplete ? "–" : avg.creditIndex.hu2)
+                        LabeledContent("Korrigált kreditindex", value: avg.incomplete ? "–" : avg.correctedCreditIndex.hu2)
+                        LabeledContent("Teljesített kredit", value: avg.incomplete ? "–" : "\(avg.completed.creditText) / \(avg.taken.creditText)")
+                    }
+                } header: {
+                    if data.semesters.count > 1, let picked {
+                        Picker("Félév", selection: Binding(get: { picked.id }, set: { semester = $0 })) {
+                            ForEach(data.semesters) { Text($0.name).tag($0.id) }
+                        }
+                        .pickerStyle(.menu)
+                        .textCase(nil)
+                        .accessibilityIdentifier("semesterPicker")
+                    } else if let picked {
+                        Text(picked.name)
+                    }
+                } footer: {
+                    if picked == current, data.courseListUnavailable == true, !courses.isEmpty { Text("A korábban letöltött tárgyak látszanak.") }
+                    if avg.incomplete { Text("Egy vagy több tárgy kreditszáma hiányzik, ezért az összesítés nem teljes.") }
+                    else if courses.contains(where: store.isHidden) { Text("A rejtett jegyek a felfedésük után számítanak bele.") }
+                }
+                Section("Tárgyak") {
+                    // in the list, not over it: the term picker stays usable
+                    switch state {
+                    case .loading: ProgressView().frame(maxWidth: .infinity)
+                    case .failed:
+                        VStack(spacing: 8) {
+                            Text("Nem sikerült betölteni ezt a félévet.").foregroundStyle(.secondary)
+                            Button("Újrapróbálás") {
+                                if picked == current { Task { await store.refresh() } }
+                                else if let id = picked?.id { loaded[id] = nil; attempt += 1 }
+                            }
+                                .accessibilityIdentifier("termRetry")
+                        }
+                        .frame(maxWidth: .infinity)
+                    case .courses([]): Text("Nincs tárgy ebben a félévben.").foregroundStyle(.secondary)
+                    case .courses: EmptyView()
+                    }
+                    ForEach(courses) { c in
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(c.subject.name)
+                                Text([c.credit.map { "\($0.creditText) kredit" }, c.mode].compactMap { $0 }.joined(separator: " · "))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if c.number != nil, store.isHidden(c) {  // no result yet is no surprise: "–"
+                                GradeBadge(text: "?", grade: nil)
+                            } else if c.number == nil, let text = c.text {  // a text result (Aláírva, Megfelelt)
+                                Text(text).font(.subheadline).foregroundStyle(.secondary)
+                            } else {
+                                GradeBadge(text: c.number.map(String.init) ?? "–", grade: c.number)
+                            }
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            }
+            .navigationTitle("Jegyek")
+            .refreshable {
+                await store.refresh()
+                if let picked, picked != current {
+                    let answer = await store.courses(semester: picked, refresh: true)
+                    loaded[picked.id] = .some(answer)
+                }
+                attempt += 1
+            }
+            .task(id: "\(picked?.id ?? "")#\(attempt)") {
+                guard let picked, picked != current, loaded[picked.id] == nil else { return }
+                let answer = await store.courses(semester: picked)
+                guard !Task.isCancelled else { return }
+                loaded[picked.id] = .some(answer)  // under its own term: a late one doesn't show under another
+            }
+        }
+    }
+}
+
+struct ExamsView: View {
+    @Environment(AppStore.self) private var store
+
+    var body: some View {
+        let (upcoming, past) = HomeLogic.split(store.data.exams, today: Date().startOfDay, date: \.start)
+        NavigationStack {
+            List {
+                if !upcoming.isEmpty { Section("Közelgő") { ForEach(upcoming) { ExamRow(exam: $0) } } }
+                if !past.isEmpty { Section("Korábbi") { ForEach(past) { ExamRow(exam: $0) } } }
+            }
+            .overlay {
+                if store.data.exams.isEmpty {
+                    if store.isDemo {
+                        ContentUnavailableView(NeptunProvider.examsEmptyText(demo: true), systemImage: "checkmark.seal")
+                    } else {
+                        ContentUnavailableView(NeptunProvider.examsEmptyText(demo: false), systemImage: "hourglass",
+                                               description: Text("A vizsgáidat egyelőre a Neptun saját felületén látod."))
+                    }
+                }
+            }
+            .navigationTitle("Vizsgák")
+            .refreshable { await store.refresh() }
+        }
+    }
+}
+
+private struct ExamRow: View {
+    let exam: Exam
+
+    var body: some View {
+        // not a button: there is nothing to open yet
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(exam.subject.name)
+                Text([exam.start.hu("MMMMd EEEE HH:mm"), exam.room, exam.kind].compactMap { $0 }.joined(separator: " · "))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if let r = exam.result { GradeBadge(text: "\(r)", grade: r) }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("examRow")
+    }
+}

@@ -5,38 +5,59 @@ import WidgetKit
 
 /// Everything shown in the app; cached to disk so the app opens instantly and works offline.
 struct Snapshot: Codable {
+    var ownerID: UUID?
+    var courseListUnavailable: Bool?
     var studentName = ""
     var schoolName: String?
-    var grades: [Ertekeles] = []
-    var lessons: [Ora] = []          // this week + next week
-    var absences: [Mulasztas] = []
-    var homework: [HaziFeladat] = []
-    var tests: [Szamonkeres] = []
-    var notices: [FaliujsagElem] = []
-    var notes: [Feljegyzes] = []
-    var classAverages: [String: Double]?  // subject uid -> class average; optional so older caches still decode
-    var inbox: [PostaladaElem]?  // teacher messages; nil in caches from before it existed
-    var inboxBodies: [String: String]?  // full message texts (the list only has the first 100 characters)
+    var grades: [Grade] = []
+    var lessons: [Lesson] = []       // this week + next week
+    var absences: [Absence] = []
+    var homework: [Homework] = []
+    var tests: [AnnouncedTest] = []
+    /// As the lists give them (teacher messages shortened); `messages` adds the full texts downloaded since.
+    var messageList: [Message] = []
+    /// From a university's Neptun: Grades shows credits and averages, the absences tab shows exams.
+    var university = false
+    /// University only: the current term's courses (a grade where there is a result) and the terms.
+    var courses: [Grade] = []
+    var semesters: [Semester] = []
+    var exams: [Exam] = []
+    /// Message sources (id prefixes) that have loaded at least once: a source's first list is a baseline, not news.
+    var messageSources: Set<String> = []
+    var classAverages: [String: Double]?  // subject id -> class average
+    var messageBodies: [String: String]?  // full message texts by message id
+    /// The timetable weeks (Mondays) the last sync downloaded; the others are downloaded when shown.
+    var syncedWeeks: Set<Date> = []
     var updated: Date?
 
-    static var file: URL { Shared.containerURL.appendingPathComponent("snapshot.json") }
+    /// v2: the app's own models (Domain.swift). The KRÉTA-shaped cache of earlier builds is dropped, one sync refills it.
+    static var file: URL { Shared.containerURL.appendingPathComponent("snapshot-v2.json") }
+    private static var oldFile: URL { Shared.containerURL.appendingPathComponent("snapshot.json") }
 
     static func load() -> Snapshot? {
+        try? FileManager.default.removeItem(at: oldFile)
         guard let data = try? Data(contentsOf: file) else { return nil }
         let d = JSONDecoder()
         d.dateDecodingStrategy = .iso8601
-        return try? d.decode(Snapshot.self, from: data)
+        guard let snapshot = try? d.decode(Snapshot.self, from: data) else { return nil }
+        let owner: UUID?
+        if let token = Token.load() { owner = token.loginID } else { owner = NeptunSession.load()?.loginID }
+        return snapshot.ownerID == owner ? snapshot : nil
     }
 
-    func save(widget: Bool = true) {
+    /// false: not written (the last good file stays, atomic writes leave no half file); the widget isn't updated then.
+    @discardableResult func save(widget: Bool = true) -> Bool {
         let e = JSONEncoder()
         e.dateEncodingStrategy = .iso8601
         do {
+            if TestFault.cacheWrites { throw CocoaError(.fileWriteOutOfSpace) }
             try e.encode(self).write(to: Snapshot.file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         } catch {
             log.error("saving the cache failed: \(String(describing: error), privacy: .public)")
+            return false
         }
         if widget { writeWidgetData() }
+        return true
     }
 
     static func delete() {
@@ -47,86 +68,54 @@ struct Snapshot: Codable {
 
     /// Lessons in the form the widget and the Live Activity use.
     var widgetLessons: [WidgetLesson] {
-        lessons.filter { !$0.isEvent && !HiddenLessons.shared.isHidden($0) }.sorted { $0.kezdetIdopont < $1.kezdetIdopont }.map {
-            WidgetLesson(subject: $0.title, room: $0.teremNeve, start: $0.kezdetIdopont, end: $0.vegIdopont,
-                         number: $0.oraszam, cancelled: $0.isCancelled, substituted: $0.helyettesTanarNeve != nil)
+        lessons.filter { $0.start < $0.end && !$0.isEvent && !HiddenLessons.shared.isHidden($0) }.sorted { $0.start < $1.start }.map {
+            WidgetLesson(subject: $0.title, room: $0.room, start: $0.start, end: $0.end,
+                         number: $0.number, cancelled: $0.cancelled, substituted: $0.substitute != nil)
         }
     }
 
-    private func writeWidgetData() {
+    fileprivate func writeWidgetData() {
         let items = widgetLessons
         let e = JSONEncoder()
         e.dateEncodingStrategy = .iso8601
         try? e.encode(items).write(to: Shared.widgetFile, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         WidgetCenter.shared.reloadAllTimelines()
     }
+}
 
-    /// Downloads everything from KRÉTA in parallel. Student, grades and timetable must succeed;
-    /// the rest fall back to `old` so one flaky endpoint doesn't block the whole refresh.
-    static func fetch(_ c: KretaClient, old: Snapshot?) async throws -> Snapshot {
-        let now = Date()
-        let week = now.startOfWeek
-        let sept1 = Calendar.hu.date(from: DateComponents(year: Calendar.hu.component(.year, from: now), month: 9, day: 1))!
-        let schoolStart = sept1 > now ? Calendar.hu.date(byAdding: .year, value: -1, to: sept1)! : sept1
-
-        async let student: TanuloAdatlap = c.get("TanuloAdatlap")
-        async let grades: [Ertekeles] = c.list("Ertekelesek")
-        async let w1 = c.week(week)
-        async let w2 = c.week(week.adding(days: 7))
-        async let absences = soft("Mulasztasok", old?.absences ?? []) { try await c.list("Mulasztasok") }
-        async let homework = soft("HaziFeladatok", old?.homework ?? []) { try await c.list("HaziFeladatok", from: schoolStart) }
-        async let tests = soft("BejelentettSzamonkeresek", old?.tests ?? []) { try await c.list("BejelentettSzamonkeresek") }
-        async let notices = soft("FaliujsagElemek", old?.notices ?? []) { try await c.list("FaliujsagElemek") }
-        async let notes = soft("Feljegyzesek", old?.notes ?? []) { try await c.list("Feljegyzesek") }
-        async let classAvg = classAverages(c)
-        // nil until it first loads, so the first good list is a baseline for the notifications (Notifier.changes)
-        async let inbox: [PostaladaElem]? = soft("postaladaelemek", old?.inbox) {
-            let all: [PostaladaElem] = try await c.list(fullURL: "https://eugyintezes.e-kreta.hu/api/v1/kommunikacio/postaladaelemek/sajat")
-            return all.filter { $0.tipus?.kod == "BEERKEZETT" && $0.isToroltElem != true }
-        }
-
-        let s = try await student
-        return try await Snapshot(studentName: s.nev, schoolName: s.intezmenyNev, grades: grades,
-                                  lessons: w1 + w2, absences: absences, homework: homework, tests: tests,
-                                  notices: notices, notes: notes,
-                                  classAverages: classAvg ?? old?.classAverages,  // keep the last known ones on failure
-                                  inbox: inbox, inboxBodies: old?.inboxBodies,
-                                  updated: now)
+extension Snapshot {
+    /// Only the fields the first v2 builds (f87d6f8) didn't write may be missing; any other missing key is a broken file.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        ownerID = try c.decodeIfPresent(UUID.self, forKey: .ownerID)
+        courseListUnavailable = try c.decodeIfPresent(Bool.self, forKey: .courseListUnavailable)
+        studentName = try c.decode(String.self, forKey: .studentName)
+        schoolName = try c.decodeIfPresent(String.self, forKey: .schoolName)
+        grades = try c.decode([Grade].self, forKey: .grades)
+        lessons = try c.decode([Lesson].self, forKey: .lessons).filter { $0.isEvent || $0.start < $0.end }
+        absences = try c.decode([Absence].self, forKey: .absences)
+        homework = try c.decode([Homework].self, forKey: .homework)
+        tests = try c.decode([AnnouncedTest].self, forKey: .tests)
+        messageList = try c.decode([Message].self, forKey: .messageList)
+        university = try c.decodeIfPresent(Bool.self, forKey: .university) ?? false
+        courses = try c.decodeIfPresent([Grade].self, forKey: .courses) ?? []
+        semesters = try c.decodeIfPresent([Semester].self, forKey: .semesters) ?? []
+        exams = try c.decodeIfPresent([Exam].self, forKey: .exams) ?? []
+        messageSources = try c.decode(Set<String>.self, forKey: .messageSources)
+        classAverages = try c.decodeIfPresent([String: Double].self, forKey: .classAverages)
+        messageBodies = try c.decodeIfPresent([String: String].self, forKey: .messageBodies)
+        updated = try c.decodeIfPresent(Date.self, forKey: .updated)
+        syncedWeeks = try c.decodeIfPresent(Set<Date>.self, forKey: .syncedWeeks) ?? []  // newer than any old file: download
     }
+}
 
-    static func soft<T>(_ name: String, _ fallback: T, _ op: () async throws -> T) async throws -> T {
-        do {
-            return try await op()
-        } catch KretaError.reauth {
-            throw KretaError.reauth
-        } catch where isCancellation(error) {
-            throw CancellationError()
-        } catch {
-            log.error("\(name, privacy: .public) failed, keeping cached: \(String(describing: error), privacy: .public)")
-            return fallback
-        }
-    }
-
-    /// Optional extra: a failure here (or a school that hides class averages) must not fail the sync.
-    static func classAverages(_ c: KretaClient) async -> [String: Double]? {
-        do {
-            let groups: [OsztalyCsoport] = try await c.get("OsztalyCsoportok")
-            let tasks = Set(groups.filter { $0.isAktiv != false }
-                .compactMap { $0.oktatasNevelesiFeladat?.uid?.split(separator: ",").first.map(String.init) })
-            var result: [String: Double] = [:]
-            for t in tasks {
-                // the parameter is sent twice, like firka (and the official app) do
-                let q = [URLQueryItem(name: "oktatasiNevelesiFeladatUid", value: t), URLQueryItem(name: "oktatasiNevelesiFeladatUid", value: t)]
-                let avgs: [OsztalyAtlag] = try await c.list("Ertekelesek/Atlagok/OsztalyAtlagok", query: q)
-                for a in avgs { if let v = a.osztalyCsoportAtlag, v > 0 { result[a.tantargy.uid] = v } }
-            }
-            log.info("class averages: \(result.count, privacy: .public) subjects from \(tasks.count, privacy: .public) groups")
-            return result
-        } catch {
-            log.error("class averages failed: \(String(describing: error), privacy: .public)")
-            return nil
-        }
-    }
+/// Foreground and background downloads can finish out of order in the same app process.
+@MainActor private enum SyncOrder {
+    static var next = 0
+    static var committed = 0
+    static func begin() -> Int { next += 1; return next }
+    static func accepts(_ order: Int) -> Bool { order > committed }
+    static func commit(_ order: Int) { committed = order }
 }
 
 @MainActor @Observable
@@ -136,24 +125,28 @@ final class AppStore {
     var needsReauth = false
     var loading = false
     var error: String?
-    private var weeks: [Date: [Ora]] = [:]
-    private var client: KretaClient?
-    var kretaClient: KretaClient? { client }
+    private var weeks: [Date: [Lesson]] = [:]
+    private var appliedOrder = SyncOrder.committed
+    private var refreshing: SchoolProvider?
+    /// The logged-in school system; internal so tests can plug in their own.
+    var provider: SchoolProvider?
 
     /// Full text of a teacher message: downloaded once, then kept with the cached data.
     /// nil: nothing to download (not a teacher message, or the demo). A failed download throws.
     func fullMessage(_ id: String) async throws -> String? {
-        guard id.hasPrefix("p"), let n = Int(id.dropFirst()) else { return nil }
-        if let body = data.inboxBodies?[String(n)] { return body }
-        guard let client, let url = URL(string: "https://eugyintezes.e-kreta.hu/api/v1/kommunikacio/postaladaelemek/\(n)") else { return nil }
+        if let body = data.messageBodies?[id] { return body }
+        guard let provider else { return nil }
+        let account = Self.account
         do {
-            let full = try Kreta.apiDecoder.decode(PostaladaElem.self, from: try await client.raw(url))
-            let body = full.uzenet.szoveg ?? ""
-            data.inboxBodies = (data.inboxBodies ?? [:]).merging([String(n): body]) { $1 }
-            data.save(widget: false)
+            guard let body = try await provider.fullMessage(id) else { return nil }
+            guard Self.account == account else { throw CancellationError() }  // logged out or switched meanwhile
+            data.messageBodies = (data.messageBodies ?? [:]).merging([id: body]) { $1 }
+            var disk = Snapshot.load() ?? data
+            disk.keepBodies(from: data)
+            disk.save(widget: false)
             return body
         } catch {
-            log.error("message \(n, privacy: .public) failed: \(String(describing: error), privacy: .public)")
+            log.error("message \(id, privacy: .public) failed: \(String(describing: error), privacy: .public)")
             throw error
         }
     }
@@ -167,7 +160,7 @@ final class AppStore {
     var surpriseGrades = Pref.on(Pref.surpriseGrades) {
         didSet {
             UserDefaults.standard.set(surpriseGrades, forKey: Pref.surpriseGrades)
-            if surpriseGrades { seenGrades = Set(data.grades.map(\.uid)) }  // only grades from now on are surprises
+            if surpriseGrades { seenGrades = Set(data.grades.map(\.id)) }  // only grades from now on are surprises
         }
     }
 
@@ -176,42 +169,53 @@ final class AppStore {
         didSet { UserDefaults.standard.set(seenGrades.map(Array.init), forKey: Pref.seenGrades) }
     }
 
-    var hiddenGrades: [Ertekeles] { Self.surprises(data.grades, seen: seenGrades, on: surpriseGrades) }
+    var hiddenGrades: [Grade] { Self.surprises(data.grades, seen: seenGrades, on: surpriseGrades) }
 
     /// The grades still to flip, oldest first. `seen` is nil before the first sync: nothing is a surprise then.
-    nonisolated static func surprises(_ grades: [Ertekeles], seen: Set<String>?, on: Bool) -> [Ertekeles] {
+    nonisolated static func surprises(_ grades: [Grade], seen: Set<String>?, on: Bool) -> [Grade] {
         guard on, let seen else { return [] }
-        return grades.filter { !seen.contains($0.uid) }.sorted { $0.keszitesDatuma < $1.keszitesDatuma }
+        return grades.filter { !seen.contains($0.id) }.sorted { $0.date < $1.date }
     }
 
-    var visibleGrades: [Ertekeles] {
-        let hidden = Set(hiddenGrades.map(\.uid))
-        return data.grades.filter { !hidden.contains($0.uid) }
+    var visibleGrades: [Grade] {
+        let hidden = Set(hiddenGrades.map(\.id))
+        return data.grades.filter { !hidden.contains($0.id) }
     }
 
-    func isHidden(_ g: Ertekeles) -> Bool {
+    /// University summaries: a hidden grade counts as no result yet, so the averages don't give it away.
+    func forSummary(_ courses: [Grade]) -> [Grade] {
+        courses.map { c in
+            guard isHidden(c) else { return c }
+            var c = c
+            (c.number, c.text, c.passed) = (nil, nil, nil)
+            return c
+        }
+    }
+
+    /// Only the grades to flip (this sync's, not seen yet): anything else, like another term's, can't be flipped, so isn't hidden.
+    func isHidden(_ g: Grade) -> Bool {
         guard surpriseGrades, let seen = seenGrades else { return false }
-        return !seen.contains(g.uid)
+        return !seen.contains(g.id) && data.grades.contains { $0.id == g.id }
     }
 
     /// Revealed this session; they stay in the "új jegyek" section with their note until the next launch.
-    private(set) var revealed: [Ertekeles] = []
+    private(set) var revealed: [Grade] = []
     private(set) var revealNotes: [String: RevealNote] = [:]
 
-    var newGradeRows: [Ertekeles] {
-        (revealed + hiddenGrades).sorted { $0.keszitesDatuma < $1.keszitesDatuma }
+    var newGradeRows: [Grade] {
+        (revealed + hiddenGrades).sorted { $0.date < $1.date }
     }
 
-    func reveal(_ g: Ertekeles) {
+    func reveal(_ g: Grade) {
         guard isHidden(g) else { return }
-        let previous = visibleGrades.filter { $0.tantargy.uid == g.tantargy.uid }
-        revealNotes[g.uid] = g.revealNote(previous: previous, rounding: rounding)
+        let previous = visibleGrades.filter { $0.subject.id == g.subject.id }
+        revealNotes[g.id] = g.revealNote(previous: previous, rounding: rounding)
         revealed.append(g)
-        seenGrades?.insert(g.uid)
+        seenGrades?.insert(g.id)
     }
 
     private func seedSeenGrades() {
-        if seenGrades == nil, data.updated != nil { seenGrades = Set(data.grades.map(\.uid)) }
+        if seenGrades == nil, data.updated != nil { seenGrades = Set(data.grades.map(\.id)) }
     }
 
     init() {
@@ -223,12 +227,16 @@ final class AppStore {
         //   FIRKA_DEMO=1           start over in demo mode (UI tests)
         //   FIRKA_DEMO=noClassAverages  the same without class averages (a school that hides them)
         //   FIRKA_DEMO=reportCard       the same with half-year grades (the report card)
+        //   FIRKA_DEMO=neptun           a university's data instead (credits, exams)
+        //   FIRKA_DEMO=loggedOut        no demo: the login screen, everything cleared
         let env = ProcessInfo.processInfo.environment
         if env["FIRKA_FORCE_REFRESH"] != nil { token?.expiry = .distantPast }
         if env["FIRKA_DEMO"] != nil {
             UIView.setAnimationsEnabled(false)  // UI tests: no waiting for every push and tab switch to finish animating
             Token.delete()
+            NeptunSession.delete()
             token = nil
+            if env["FIRKA_DEMO"] == "loggedOut" { UserDefaults.standard.set(false, forKey: Pref.demo); Snapshot.delete() }
             HiddenLessons.shared.rules = []
             Renames.shared.subjects = [:]
             Renames.shared.teachers = [:]
@@ -236,74 +244,162 @@ final class AppStore {
             UserDefaults.standard.removeObject(forKey: Pref.timetableMonth)
         }
         #endif
-        client = token.map(KretaClient.init)
-        loggedIn = token != nil || UserDefaults.standard.bool(forKey: Pref.demo)
+        let saved: SchoolProvider? = token.map(KretaProvider.init(token:)) ?? NeptunSession.load().map(NeptunProvider.init(session:))
+        provider = saved
+        loggedIn = saved != nil || UserDefaults.standard.bool(forKey: Pref.demo)
+        if saved is NeptunProvider { data.university = true }
+        if let token { data.ownerID = token.loginID }
+        else if let session = NeptunSession.load() { data.ownerID = session.loginID }
         seedSeenGrades()
+        // raw KRÉTA answers an earlier debug build saved (FIRKA_PROBE, removed): personal data, not kept
+        try? FileManager.default.removeItem(at: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("probe"))
         #if DEBUG
-        if env["FIRKA_PROBE"] != nil, let client { Task { await DebugProbe.run(client) } }
-        if env["FIRKA_DEMO"] != nil { startDemo() }
+        if let demo = env["FIRKA_DEMO"], demo != "loggedOut" { startDemo(university: demo == "neptun") }
         if env["FIRKA_DEMO"] == "noClassAverages" { data.classAverages = nil; data.save() }
         if env["FIRKA_DEMO"] == "reportCard" {
             let half = data.grades.prefix(3).map { g in
                 var h = g
-                h.uid += "-half"
-                h.tipus = NUD(uid: nil, nev: "felevi_jegy_ertekeles", leiras: "Félévi jegy")
-                h.sulySzazalekErteke = nil
+                h.id += "-half"
+                h.kind = .halfYear
+                h.kindText = "Félévi jegy"
+                h.weight = nil
                 return h
             }
             data.grades += half
-            seenGrades?.formUnion(half.map(\.uid))
+            seenGrades?.formUnion(half.map(\.id))
             data.save()
         }
         if let n = env["FIRKA_HIDE_NEWEST"].flatMap(Int.init) {
-            seenGrades = Set(data.grades.sorted { $0.keszitesDatuma < $1.keszitesDatuma }.dropLast(n).map(\.uid))
+            seenGrades = Set(data.grades.sorted { $0.date < $1.date }.dropLast(n).map(\.id))
         }
         #endif
     }
 
     func login(code: String, pkce: PKCE) async throws {
-        await signedIn(try await Kreta.exchange(code: code, verifier: pkce.verifier))
+        let token = try await Kreta.exchange(code: code, verifier: pkce.verifier)
+        try Task.checkCancellation()
+        guard await signedIn(token) else { throw KretaError.storage }
+        await afterLogin()
+    }
+
+    /// Either school system's login: notifications and the background refresh (a university's too).
+    func afterLogin() async {
         _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
         Background.schedule()
     }
 
     /// After a successful login: keep the token and sync.
-    func signedIn(_ token: Token) async {
+    @discardableResult func signedIn(_ incoming: Token) async -> Bool {
         let previous = Token.load()
-        if previous?.iss != token.iss || previous?.username != token.username {
+        var token = incoming
+        let same = previous?.iss == token.iss && previous?.username == token.username && !token.username.isEmpty
+        token.loginID = same ? previous?.loginID : UUID()
+        guard token.save() else { error = Self.notSaved; return false }
+        if !same {
             clearAccountData()  // another account (or none before): don't mix data or "seen" grades
         }
-        token.save()
+        data.ownerID = token.loginID
+        NeptunSession.delete()  // one account at a time
         UserDefaults.standard.set(false, forKey: Pref.demo)
-        client = KretaClient(token: token)
+        provider = KretaProvider(token: token)
         needsReauth = false
         loggedIn = true
         await refresh()
+        return true
     }
+
+    static let cacheNotSaved = "Az adatokat nem sikerült elmenteni (megtelt a tárhely?): offline a korábbiak látszanak."
+    /// What went wrong, in words: the server's own error isn't called a missing internet.
+    nonisolated static func message(for error: Error) -> String {
+        if let k = error as? KretaError { return k.errorDescription ?? "Nem sikerült frissíteni." }
+        if error is URLError { return "Nem sikerült frissíteni (nincs internet?)." }
+        return "Nem sikerült frissíteni."
+    }
+
+    static let notSaved = "A bejelentkezést nem sikerült elmenteni. Próbáld újra."
 
     /// After hiding/renaming lessons: the widget and the Live Activity read the saved data.
     func lessonsChanged() {
-        data.save()
+        guard loggedIn else { return }
+        adoptBackgroundSnapshot()
+        data.writeWidgetData()
         Task { await LessonLive.sync(data.widgetLessons, canStart: false) }
         Task { await ServerPush.sync() }  // the server applies the hidden lessons and names from its next poll
     }
 
-    func logout() {
-        Token.delete()
-        BGTaskScheduler.shared.cancelAllTaskRequests()
-        UserDefaults.standard.set(false, forKey: Pref.demo)
-        client = nil
+    /// After logging in on a university's Neptun page (NeptunLoginSheet): keep the session and sync.
+    @discardableResult func signedIn(neptun incoming: NeptunSession) async -> Bool {
+        var session = incoming
+        session.loginID = UUID()
+        guard session.save() else { error = Self.notSaved; return false }
+        // ponytail: Neptun gives no verified user id, so every login starts clean (two students of one university
+        // share the institution); keep the offline data on a re-login once the session proves the same student
         clearAccountData()
-        loggedIn = false
-        Task { await LessonLive.endAll() }
+        data.university = true  // known from the login: the university tabs even before the first sync lands
+        Token.delete()  // one account at a time
+        data.ownerID = session.loginID
+        UserDefaults.standard.set(false, forKey: Pref.demo)
+        provider = NeptunProvider(session: session)
+        needsReauth = false
+        loggedIn = true
+        await refresh()
+        return true
     }
 
+    /// A university term's courses that isn't the current one (downloaded once per launch); nil: it failed.
+    func courses(semester: Semester, refresh: Bool = false) async -> [Grade]? {
+        if !refresh, let c = otherTerms[semester.id] { return c }
+        guard let neptun = provider as? NeptunProvider else { return [] }
+        do {
+            let account = Self.account
+            let c = try await neptun.courses(term: NeptunTerm(value: semester.id, text: semester.name), old: data)
+            guard Self.account == account else { return nil }  // another account's by now
+            otherTerms[semester.id] = c
+            return c
+        } catch {
+            log.error("term \(semester.id, privacy: .public) failed: \(String(describing: error), privacy: .public)")
+            return nil
+        }
+    }
+    private var otherTerms: [String: [Grade]] = [:]
+
+    /// The school system logged in on this phone (KRÉTA token or Neptun session in the Keychain).
+    nonisolated static func savedProvider() -> SchoolProvider? {
+        Token.load().map(KretaProvider.init(token:)) ?? NeptunSession.load().map(NeptunProvider.init(session:))
+    }
+
+    func logout() {
+        Token.delete()
+        NeptunSession.delete()
+        BGTaskScheduler.shared.cancelAllTaskRequests()
+        UserDefaults.standard.set(false, forKey: Pref.demo)
+        provider = nil
+        clearAccountData()
+        loggedIn = false
+    }
+
+    /// Which account the saved data belongs to: work started for one (the background refresh) writes only while it's the same.
+    nonisolated static var account: String? { UserDefaults.standard.string(forKey: Pref.account) }
+    private static func newAccount() { UserDefaults.standard.set(UUID().uuidString, forKey: Pref.account) }
+
     private func clearAccountData() {
+        LessonLive.enqueueEndAll()
         Snapshot.delete()
         try? FileManager.default.removeItem(at: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("attachments"))
         data = Snapshot()
         weeks = [:]
+        otherTerms = [:]
+        Self.newAccount()
+        // the account's own content goes with it; the device's settings (rounding, notification kinds,
+        // surprise grades, Live Activity, timetable view) stay
+        HiddenLessons.shared.rules = []
+        Renames.shared.subjects = [:]
+        Renames.shared.teachers = [:]
+        UserDefaults.standard.set(false, forKey: Pref.serverPush)  // the server polls the previous account
+        UserDefaults.standard.removeObject(forKey: Pref.serverAccount)
+        UNUserNotificationCenter.current().removeAllDeliveredNotifications()  // the previous account's grades and messages
         seenGrades = nil
         revealed = []
         revealNotes = [:]
@@ -311,33 +407,52 @@ final class AppStore {
     }
 
     func refresh() async {
-        guard let client, !loading else { return }
+        // one sync per provider: a new account's first sync runs even while the old one's is still downloading
+        guard let provider, refreshing !== provider else { return }
+        let order = SyncOrder.begin()
+        refreshing = provider
         loading = true
-        defer { loading = false }
+        defer { if refreshing === provider { refreshing = nil; loading = false } }
         do {
-            var new = try await Snapshot.fetch(client, old: data)
-            guard self.client === client else { return }  // logged out (or switched) while downloading
+            var new = try await provider.fetch(old: data)
+            guard self.provider === provider else { return }  // logged out (or switched) while downloading
+            guard !Task.isCancelled else { return }
+            guard SyncOrder.accepts(order) else {
+                adoptBackgroundSnapshot()
+                return
+            }
+            appliedOrder = order
+            SyncOrder.commit(order)
             log.info("refresh ok: \(new.grades.count, privacy: .public) grades, \(new.lessons.count, privacy: .public) lessons, \(new.absences.count, privacy: .public) absences")
+            new.ownerID = data.ownerID
+            new.keepBodies(from: Snapshot.load())
             new.keepBodies(from: data)  // a message opened while it downloaded
             data = new
-            data.save()
+            let saved = data.save()
             seedSeenGrades()
-            await LessonLive.sync(data.widgetLessons, canStart: true)
             weeks = [:]
-            error = nil
+            error = saved ? nil : Self.cacheNotSaved
+            await LessonLive.sync(data.widgetLessons, canStart: true)
         } catch KretaError.reauth {
-            if self.client === client { needsReauth = true }
+            if self.provider === provider { needsReauth = true }
         } catch where isCancellation(error) {
         } catch {
-            guard self.client === client else { return }
+            guard self.provider === provider else { return }
             log.error("refresh failed: \(String(describing: error), privacy: .public)")
-            self.error = (error as? LocalizedError)?.errorDescription ?? "Nem sikerült frissíteni (nincs internet?)."
+            self.error = Self.message(for: error)
         }
     }
 
+    private func adoptBackgroundSnapshot() {
+        guard let disk = Snapshot.load(), let updated = disk.updated,
+              SyncOrder.committed > appliedOrder || updated > (data.updated ?? .distantPast) else { return }
+        data = disk
+        appliedOrder = SyncOrder.committed
+        weeks = [:]
+    }
+
     func refreshIfStale() async {
-        // A background refresh may have written newer data while we were suspended.
-        if let disk = Snapshot.load(), let d = disk.updated, d > (data.updated ?? .distantPast) { data = disk }
+        adoptBackgroundSnapshot()
         await LessonLive.sync(data.widgetLessons, canStart: true)
         if let u = data.updated, Date().timeIntervalSince(u) < 300 { return }
         await refresh()
@@ -346,18 +461,21 @@ final class AppStore {
     /// Lessons for any week (cached in memory; the current two weeks come from the snapshot).
     private static let timetableError = "Nem sikerült betölteni az órarendet."
 
-    func lessons(week: Date) async -> [Ora] {
+    func lessons(week: Date) async -> [Lesson] {
         if let w = weeks[week] { return w }
         let end = week.adding(days: 7)
-        let cached = data.lessons.filter { $0.kezdetIdopont >= week && $0.kezdetIdopont < end }
-        // the snapshot holds its own sync's week and the next: those come from it, whatever today is
-        let synced = data.updated?.startOfWeek
-        guard let client, week != synced, week != synced?.adding(days: 7) else { return cached }
+        let cached = data.lessons.filter { $0.start >= week && $0.start < end }
+        // the weeks the last sync downloaded come from it, whatever today is; a week it failed is tried again
+        guard let provider, !data.syncedWeeks.contains(week) else { return cached }
+        let account = Self.account
         do {
-            let w = try await client.week(week)
+            let w = try await provider.week(week)
+            guard Self.account == account else { return [] }  // logged out or switched meanwhile
             weeks[week] = w
             if error == Self.timetableError { error = nil }
             return w
+        } catch _ where Self.account != account {
+            return []  // the previous account's failure, expired login included, isn't this one's
         } catch KretaError.reauth {
             needsReauth = true
         } catch where isCancellation(error) {
@@ -369,12 +487,14 @@ final class AppStore {
     }
 
     #if DEBUG
-    func startDemo() {
+    func startDemo(university: Bool = false) {
         UserDefaults.standard.set(true, forKey: Pref.demo)
-        data = .demo
+        data = university ? .universityDemo : .demo
+        let monday = Date().startOfWeek
+        data.syncedWeeks = [monday, monday.adding(days: 7)]
         data.save()
         // leave the 3 newest grades as surprises
-        seenGrades = Set(data.grades.sorted { $0.keszitesDatuma < $1.keszitesDatuma }.dropLast(3).map(\.uid))
+        seenGrades = Set(data.grades.sorted { $0.date < $1.date }.dropLast(3).map(\.id))
         loggedIn = true
     }
     #endif
@@ -418,13 +538,13 @@ enum Notifier {
 
     /// What the phone itself announces: nothing while the owner's server sends the notifications (ServerPush).
     static func toPost(old: Snapshot, new: Snapshot, server: Bool, enabled: (String) -> Bool, surprise: Bool,
-                       isHidden: (Ora) -> Bool) -> [Alert] {
+                       isHidden: (Lesson) -> Bool) -> [Alert] {
         server ? [] : changes(old: old, new: new, now: Date(), enabled: enabled, surprise: surprise, isHidden: isHidden)
     }
 
     /// What's new between two syncs, as notifications. Pure, so the rules are testable.
     static func changes(old: Snapshot, new: Snapshot, now: Date, enabled: (String) -> Bool, surprise: Bool,
-                        isHidden: (Ora) -> Bool) -> [Alert] {
+                        isHidden: (Lesson) -> Bool) -> [Alert] {
         // First sync after login: nothing to compare against, don't spam the whole year.
         guard old.updated != nil, old.studentName == new.studentName else { return [] }
         var out: [Alert] = []
@@ -443,42 +563,42 @@ enum Notifier {
         if enabled("notifyGrades") {
             // with surprise grades on, don't spoil the value in the notification
             add("grades", "Új jegy érkezett", { "\($0) új jegy érkezett" },
-                diff(old.grades, new.grades).map { "\($0.tantargy.name): \(surprise ? "új jegy" : $0.display)" })
+                diff(old.grades, new.grades).map { "\($0.subject.name): \(surprise ? "új jegy" : $0.display)" })
             // the same grade with another value: the teacher corrected it
-            let was = Dictionary(old.grades.map { ($0.uid, $0.display) }, uniquingKeysWith: { a, _ in a })
+            let was = Dictionary(old.grades.map { ($0.id, $0.display) }, uniquingKeysWith: { a, _ in a })
             add("edited", "Módosult egy jegy", { "\($0) jegy módosult" }, new.grades.compactMap { g in
-                guard let before = was[g.uid], before != g.display else { return nil }
-                return "\(g.tantargy.name): \(surprise ? "módosult" : "\(before) → \(g.display)")"
+                guard let before = was[g.id], before != g.display else { return nil }
+                return "\(g.subject.name): \(surprise ? "módosult" : "\(before) → \(g.display)")"
             })
         }
         if enabled("notifyLessons"), !old.lessons.isEmpty {
-            let wasCancelled = Set(old.lessons.filter(\.isCancelled).map(\.id))
-            let wasSubst = Dictionary(old.lessons.map { ($0.id, $0.helyettesTanarNeve) }, uniquingKeysWith: { a, _ in a })
-            let future = new.lessons.filter { !$0.isEvent && $0.vegIdopont > now && !isHidden($0) }
+            let wasCancelled = Set(old.lessons.filter(\.cancelled).map(\.id))
+            let wasSubst = Dictionary(old.lessons.map { ($0.id, $0.substitute) }, uniquingKeysWith: { a, _ in a })
+            let future = new.lessons.filter { !$0.isEvent && $0.end > now && !isHidden($0) }
             add("cancelled", "Elmaradt óra", { "\($0) elmaradt óra" },
-                future.filter { $0.isCancelled && !wasCancelled.contains($0.id) }
-                    .map { "\($0.title) – \($0.kezdetIdopont.hu("EEEE HH:mm"))" })
+                future.filter { $0.cancelled && !wasCancelled.contains($0.id) }
+                    .map { "\($0.title) – \($0.start.hu("EEEE HH:mm"))" })
             add("substituted", "Helyettesítés", { "\($0) helyettesítés" },
-                future.filter { !$0.isCancelled && $0.helyettesTanarNeve != nil && wasSubst[$0.id] != $0.helyettesTanarNeve }
-                    .map { "\($0.title): \($0.helyettesTanarNeve?.renamedTeacher ?? "") (\($0.kezdetIdopont.hu("EEEE HH:mm")))" })
+                future.filter { !$0.cancelled && $0.substitute != nil && wasSubst[$0.id] != $0.substitute }
+                    .map { "\($0.title): \($0.substitute?.renamedTeacher ?? "") (\($0.start.hu("EEEE HH:mm")))" })
         }
         if enabled("notifyHomework") {
-            add("homework", "Új házi feladat", { "\($0) új házi feladat" }, diff(old.homework, new.homework).map { $0.tantargy.name })
+            add("homework", "Új házi feladat", { "\($0) új házi feladat" }, diff(old.homework, new.homework).map { $0.subject.name })
             add("tests", "Új számonkérés", { "\($0) új számonkérés" },
-                diff(old.tests, new.tests).map { "\($0.tantargy.name): \($0.temaja ?? $0.modja?.leiras ?? "")" })
+                diff(old.tests, new.tests).map { "\($0.subject.name): \($0.topic ?? $0.mode ?? "")" })
         }
         if enabled("notifyAbsences") {
             add("absences", "Új hiányzás/késés", { "\($0) új hiányzás/késés" },
-                diff(old.absences, new.absences).map { "\($0.tantargy.name): \($0.stateLabel)" })
+                diff(old.absences, new.absences).map { "\($0.subject.name): \($0.stateLabel)" })
             // KRÉTA keeps the absence and changes its state; unexcused is the one that matters
-            let wasUnexcused = Dictionary(old.absences.map { ($0.uid, $0.igazolasAllapota == "Igazolatlan") }, uniquingKeysWith: { a, _ in a })
+            let wasUnexcused = Dictionary(old.absences.map { ($0.id, $0.state == .unexcused) }, uniquingKeysWith: { a, _ in a })
             add("unexcused", "Igazolatlan lett", { "\($0) mulasztás igazolatlan lett" },
-                new.absences.filter { $0.igazolasAllapota == "Igazolatlan" && wasUnexcused[$0.uid] == false }
-                    .map { "\($0.tantargy.name): \($0.stateLabel)" })
+                new.absences.filter { $0.state == .unexcused && wasUnexcused[$0.id] == false }
+                    .map { "\($0.subject.name): \($0.stateLabel)" })
         }
         if enabled("notifyMessages") {
-            // The first sync with teacher messages would otherwise announce years of them.
-            let baseline = old.inbox == nil ? old.messages + new.messages.filter { $0.id.hasPrefix("p") } : old.messages
+            // A source's first list (e.g. the first sync with teacher messages) would otherwise announce years of them.
+            let baseline = old.messages + new.messages.filter { !old.messageSources.contains($0.source) }
             add("messages", "Új üzenet", { "\($0) új üzenet" }, diff(baseline, new.messages).map(\.title))
         }
         return out
@@ -520,14 +640,19 @@ enum Background {
     }
 
     /// One background refresh (internal for the tests): download, alert, save for the app and the widget.
-    static func run() async -> Bool {
-        UserDefaults.standard.set(Date(), forKey: Pref.lastBackgroundRun)  // shown in Settings: does iOS run us at all?
-        guard let token = Token.load(), let old = Snapshot.load() else { return false }
+    @MainActor static func run() async -> Bool {
+        UserDefaults.standard.set(Date(), forKey: Pref.lastBackgroundRun)
+        let account = AppStore.account, order = SyncOrder.begin()
+        guard let provider = AppStore.savedProvider(), let old = Snapshot.load() else { return false }
         do {
-            var new = try await Snapshot.fetch(KretaClient(token: token), old: old)
-            Notifier.post(old: old, new: new)
-            new.keepBodies(from: Snapshot.load())  // the app may have saved a message text meanwhile
-            new.save()
+            var new = try await provider.fetch(old: old)
+            guard !Task.isCancelled, account == AppStore.account, SyncOrder.accepts(order) else { return false }
+            let disk = Snapshot.load()
+            new.ownerID = old.ownerID
+            new.keepBodies(from: disk)
+            guard new.save() else { return false }
+            SyncOrder.commit(order)
+            Notifier.post(old: disk ?? old, new: new)
             await LessonLive.sync(new.widgetLessons, canStart: false)
             return true
         } catch {

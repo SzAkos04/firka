@@ -95,7 +95,7 @@ struct HaziFeladat: Codable, Identifiable, Hashable {
 extension Ora {
     /// The lessons starting in [from, to): drops the extra day asked for around a week.
     static func keep(_ items: [Ora], from: Date, to: Date) -> [Ora] {
-        items.filter { $0.kezdetIdopont >= from && $0.kezdetIdopont < to }
+        items.filter { $0.kezdetIdopont >= from && $0.kezdetIdopont < to && ($0.tipus.nev == "TanevRendjeEsemeny" || $0.kezdetIdopont < $0.vegIdopont) }
     }
 }
 
@@ -183,6 +183,7 @@ struct TanuloAdatlap: Codable {
 // MARK: - Token + keychain
 
 struct Token: Codable {
+    var loginID: UUID?
     var iss: String          // institute code, e.g. "klik012345001"
     var username: String
     var accessToken: String
@@ -203,7 +204,9 @@ struct Token: Codable {
 
     /// Replaces the token in place (update, else add): deleting first would leave a moment without one,
     /// which the app and its background task, reading at the same time, would take as logged out.
-    func save() {
+    /// false: the Keychain didn't take it; callers keep the previous session.
+    @discardableResult func save() -> Bool {
+        if TestFault.keychainWrites { return false }
         let find: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrAccount as String: Token.account]
         let value: [String: Any] = [// background refresh runs while the phone is locked
                                     kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
@@ -211,6 +214,7 @@ struct Token: Codable {
         var status = SecItemUpdate(find as CFDictionary, value as CFDictionary)
         if status == errSecItemNotFound { status = SecItemAdd(find.merging(value) { $1 } as CFDictionary, nil) }
         if status != errSecSuccess { log.error("keychain save failed: \(status, privacy: .public)") }
+        return status == errSecSuccess
     }
 
     static func delete() {
@@ -256,14 +260,19 @@ func isCancellation(_ error: Error) -> Bool {
     error is CancellationError || (error as? URLError)?.code == .cancelled
 }
 
-enum KretaError: LocalizedError {
+enum KretaError: LocalizedError, Equatable {
     case reauth
     case http(Int)
+    /// An answer of a shape we don't know.
+    case badAnswer
+    case storage
 
     var errorDescription: String? {
         switch self {
         case .reauth: "Lejárt a bejelentkezés, jelentkezz be újra."
-        case .http(let code): "A KRÉTA szerver hibát adott (\(code))."
+        case .http(let code): "A szerver hibát adott (\(code))."
+        case .storage: "A munkamenetet nem sikerült elmenteni. Próbáld újra a bejelentkezést."
+        case .badAnswer: "A szerver váratlan választ adott."
         }
     }
 }
@@ -359,10 +368,11 @@ enum Kreta {
             var expires_in: Double
         }
         let g = try JSONDecoder().decode(Grant.self, from: data)
+        guard !g.access_token.isEmpty else { throw KretaError.badAnswer }  // not a new login: keep the old token
         let idToken = g.id_token ?? old?.idToken ?? ""
         let claims = jwtPayload(idToken)
         return Token(
-            iss: claims["kreta:institute_code"] as? String ?? old?.iss ?? "",
+            loginID: old?.loginID, iss: claims["kreta:institute_code"] as? String ?? old?.iss ?? "",
             username: claims["kreta:user_name"] as? String ?? old?.username ?? "",
             accessToken: g.access_token,
             refreshToken: g.refresh_token ?? old?.refreshToken ?? "",
@@ -387,21 +397,27 @@ enum Kreta {
 /// KRÉTA's refresh tokens are single-use: two parallel renewals with the same one would log the user out.
 actor TokenRefresher {
     static let shared = TokenRefresher()
-    private var running: Task<Token, Error>?
+    /// By account (institute and user): two accounts' renewals are never shared.
+    private struct Key: Hashable { let login: UUID?; let institution: String; let user: String; let refresh: String }
+    private var running: [Key: Task<Token, Error>] = [:]
 
     func fresh(_ token: Token, force: Bool) async throws -> Token {
-        if let running { return try await running.value }
+        let key = Key(login: token.loginID, institution: token.iss, user: token.username, refresh: token.refreshToken)
+        if let running = running[key] { return try await running.value }
         // The keychain is the source of truth: another client (e.g. the background task) may have renewed it already.
-        let current = Token.load() ?? token
+        let current = Token.load().flatMap { $0.loginID == token.loginID && $0.iss == token.iss && $0.username == token.username ? $0 : nil } ?? token
         if current.accessToken != token.accessToken, current.expiry > Date() { return current }
         if !force, current.expiry > Date() { return current }
-        let task = Task { try await Kreta.refresh(current) }
-        running = task
-        defer { running = nil }
-        let new = try await task.value
-        guard Token.load() != nil else { throw KretaError.reauth }  // logged out meanwhile: don't resurrect the token
-        new.save()
-        return new
+        let task = Task { @MainActor in
+            let renewed = try await Kreta.refresh(current)
+            guard let stored = Token.load(), stored.loginID == current.loginID,
+                  stored.iss == current.iss, stored.username == current.username, stored.refreshToken == current.refreshToken else { throw KretaError.reauth }
+            guard renewed.save() else { throw KretaError.storage }
+            return renewed
+        }
+        running[key] = task
+        defer { running[key] = nil }
+        return try await task.value
     }
 }
 
@@ -409,6 +425,12 @@ actor TokenRefresher {
 struct Lossy<T: Decodable>: Decodable {
     let value: T?
     init(from decoder: Decoder) throws { value = try? T(from: decoder) }
+
+    static func values(in rows: [Self]) throws -> [T] {
+        let valid = rows.compactMap(\.value)
+        guard rows.isEmpty || !valid.isEmpty else { throw KretaError.badAnswer }
+        return valid
+    }
 }
 
 actor KretaClient {
@@ -429,7 +451,7 @@ actor KretaClient {
     func list<T: Decodable>(fullURL: String) async throws -> [T] {
         guard let url = URL(string: fullURL) else { return [] }
         let items = try Kreta.apiDecoder.decode([Lossy<T>].self, from: try await raw(url, timeout: 30))
-        return items.compactMap(\.value)
+        return try Lossy.values(in: items)
     }
 
     /// One Monday–Sunday week of the timetable. KRÉTA filters `datumTol` by the UTC date, so an all-day
@@ -446,7 +468,7 @@ actor KretaClient {
     /// A list endpoint; malformed items are skipped (and logged) instead of failing the request.
     func list<T: Decodable>(_ path: String, from: Date? = nil, to: Date? = nil, query: [URLQueryItem] = []) async throws -> [T] {
         let items: [Lossy<T>] = try await get(path, from: from, to: to, query: query)
-        let ok = items.compactMap(\.value)
+        let ok = try Lossy.values(in: items)
         if ok.count < items.count { log.error("\(path, privacy: .public): skipped \(items.count - ok.count, privacy: .public) malformed items") }
         return ok
     }
@@ -502,4 +524,15 @@ actor KretaClient {
         f.dateFormat = "yyyy-MM-dd"
         return f
     }()
+}
+
+/// Tests only: makes writes fail, as a full or locked Keychain or a full disk would.
+enum TestFault {
+    #if DEBUG
+    nonisolated(unsafe) static var keychainWrites = false
+    nonisolated(unsafe) static var cacheWrites = false
+    #else
+    static let keychainWrites = false
+    static let cacheWrites = false
+    #endif
 }

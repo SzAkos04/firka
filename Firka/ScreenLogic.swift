@@ -1,29 +1,29 @@
 import Foundation
 
 /// What the screens show, computed without SwiftUI so it's testable. The views only lay it out.
-extension Ora {
+extension Lesson {
     /// In progress at `now` (a cancelled one never is).
-    func isOn(at now: Date) -> Bool { kezdetIdopont <= now && vegIdopont > now && !isCancelled }
+    func isOn(at now: Date) -> Bool { start <= now && end > now && !cancelled }
 
     /// The test announced for this lesson: KRÉTA's link, or (when it's missing) one on the same day in the same
     /// subject, for this lesson number if the test has one.
-    func announcedTest(in tests: [Szamonkeres]) -> Szamonkeres? {
-        if let uid = bejelentettSzamonkeresUid, let t = tests.first(where: { $0.uid == uid }) { return t }
-        guard let subject = tantargy?.uid else { return nil }
+    func announcedTest(in tests: [AnnouncedTest]) -> AnnouncedTest? {
+        if let uid = testID, let t = tests.first(where: { $0.id == uid }) { return t }
+        guard let subject = subject?.id else { return nil }
         return tests.first {
-            $0.tantargy.uid == subject && $0.datum.startOfDay == kezdetIdopont.startOfDay
-                && ($0.orarendiOraOraszama == nil || $0.orarendiOraOraszama == oraszam)
+            $0.subject.id == subject && $0.date.startOfDay == start.startOfDay
+                && ($0.lessonNumber == nil || $0.lessonNumber == number)
         }
     }
 }
 
 enum HomeLogic {
     /// A day's tests: in the row of the shown lesson they belong to, the rest (no such lesson shown) listed apart.
-    static func dayTests(_ tests: [Szamonkeres], lessons: [Ora], day: Date) -> (inLesson: [String: Szamonkeres], rest: [Szamonkeres]) {
-        let today = tests.filter { $0.datum.startOfDay == day }
-        let inLesson = Dictionary(lessons.compactMap { l in l.announcedTest(in: today).map { (l.uid, $0) } }) { a, _ in a }
-        let used = Set(inLesson.values.map(\.uid))
-        return (inLesson, today.filter { !used.contains($0.uid) })
+    static func dayTests(_ tests: [AnnouncedTest], lessons: [Lesson], day: Date) -> (inLesson: [String: AnnouncedTest], rest: [AnnouncedTest]) {
+        let today = tests.filter { $0.date.startOfDay == day }
+        let inLesson = Dictionary(lessons.compactMap { l in l.announcedTest(in: today).map { (l.id, $0) } }) { a, _ in a }
+        let used = Set(inLesson.values.map(\.id))
+        return (inLesson, today.filter { !used.contains($0.id) })
     }
 
     /// Hungarian order: family name first, so the first given name is the 2nd word.
@@ -35,19 +35,32 @@ enum HomeLogic {
     }
 
     /// The lesson in progress, the next one, and today's lessons if any are left, otherwise the next school day's.
-    static func today(_ all: [Ora], now: Date, isHidden: (Ora) -> Bool) -> (current: Ora?, next: Ora?, day: Date, lessons: [Ora]) {
-        let lessons = all.filter { !$0.isEvent && !isHidden($0) }.sorted { $0.kezdetIdopont < $1.kezdetIdopont }
+    static func today(_ all: [Lesson], now: Date, isHidden: (Lesson) -> Bool) -> (current: Lesson?, next: Lesson?, day: Date, lessons: [Lesson]) {
+        let lessons = all.filter { !$0.isEvent && !isHidden($0) }.sorted { $0.start < $1.start }
         let current = lessons.first { $0.isOn(at: now) }
-        let next = lessons.first { $0.kezdetIdopont > now && !$0.isCancelled }
-        let day = (lessons.first { $0.vegIdopont > now }?.kezdetIdopont ?? now).startOfDay
-        return (current, next, day, lessons.filter { $0.kezdetIdopont.startOfDay == day })
+        let next = lessons.first { $0.start > now && !$0.cancelled }
+        let day = (lessons.first { $0.end > now }?.start ?? now).startOfDay
+        return (current, next, day, lessons.filter { $0.start.startOfDay == day })
+    }
+
+    /// A home section's preview: five, and whether a link to the whole list is needed (only with a sixth).
+    static func preview<T>(_ items: [T], limit: Int = 5) -> ([T], Bool) { (Array(items.prefix(limit)), items.count > limit) }
+
+    enum Freshness: Equatable { case fresh, neverLoaded, incomplete, stale(Date) }
+
+    /// Whether the home screen's lessons can be trusted: a free day is only celebrated when the timetable is today's.
+    static func freshness(updated: Date?, syncedWeeks: Set<Date>, error: String?, now: Date) -> Freshness {
+        guard let updated else { return .neverLoaded }
+        let week = now.startOfWeek
+        guard syncedWeeks.contains(week), syncedWeeks.contains(week.adding(days: 7)) else { return .incomplete }
+        return updated < now.startOfDay ? .stale(updated) : .fresh
     }
 
     /// "Még N perc" on the lesson card.
     static func minutesLeft(until end: Date, now: Date) -> Int { Int((end.timeIntervalSince(now) / 60).rounded(.up)) }
 
     /// The home screen's homework: upcoming, without the ones marked solved.
-    static func openHomework(_ items: [HaziFeladat], today: Date) -> [HaziFeladat] { split(items, today: today, date: \.hataridoDatuma).upcoming.filter { $0.isMegoldva != true } }
+    static func openHomework(_ items: [Homework], today: Date) -> [Homework] { split(items, today: today, date: \.due).upcoming.filter { $0.done != true } }
 
     /// Homework/tests: from today on soonest first, before today latest first.
     static func split<T>(_ items: [T], today: Date, date: (T) -> Date) -> (upcoming: [T], past: [T]) {
@@ -68,18 +81,18 @@ enum AbsenceFilter: String, CaseIterable {
         }
     }
 
-    func apply(_ all: [Mulasztas]) -> [Mulasztas] {
+    func apply(_ all: [Absence]) -> [Absence] {
         switch self {
-        case .unexcused: all.filter { $0.igazolasAllapota == "Igazolatlan" }
-        case .pending: all.filter { $0.igazolasAllapota != "Igazolt" && $0.igazolasAllapota != "Igazolatlan" }
+        case .unexcused: all.filter { $0.state == .unexcused }
+        case .pending: all.filter { $0.state == .pending }
         case .all, .subjects: all
         }
     }
 
     /// Per subject: absences (lateness apart, in minutes), the most missed first, to keep an eye on the limits.
-    static func bySubject(_ all: [Mulasztas]) -> [(subject: Tantargy, absences: Int, lateMinutes: Int)] {
-        Dictionary(grouping: all, by: \.tantargy.uid).values.map { items in
-            (items[0].tantargy, items.filter { !$0.isLate }.count, items.filter(\.isLate).reduce(0) { $0 + ($1.kesesPercben ?? 0) })
+    static func bySubject(_ all: [Absence]) -> [(subject: Subject, absences: Int, lateMinutes: Int)] {
+        Dictionary(grouping: all, by: \.subject.id).values.map { items in
+            (items[0].subject, items.filter { !$0.late }.count, items.filter(\.late).reduce(0) { $0 + ($1.lateMinutes ?? 0) })
         }
         .sorted { ($0.absences, $1.subject.name) > ($1.absences, $0.subject.name) }
     }
@@ -89,13 +102,13 @@ enum AbsenceFilter: String, CaseIterable {
 struct AbsenceStats: Equatable {
     var justified = 0, unjustified = 0, pending = 0, lateMinutes = 0
 
-    init(_ all: [Mulasztas]) {
+    init(_ all: [Absence]) {
         for a in all {
-            if a.isLate { lateMinutes += a.kesesPercben ?? 0; continue }
-            switch a.igazolasAllapota {
-            case "Igazolt": justified += 1
-            case "Igazolatlan": unjustified += 1
-            default: pending += 1
+            if a.late { lateMinutes += a.lateMinutes ?? 0; continue }
+            switch a.state {
+            case .excused: justified += 1
+            case .unexcused: unjustified += 1
+            case .pending: pending += 1
             }
         }
     }
@@ -103,23 +116,23 @@ struct AbsenceStats: Equatable {
 
 enum GradesLogic {
     struct SubjectGrades: Identifiable {
-        var subject: Tantargy
-        var grades: [Ertekeles]
-        var id: String { subject.uid }
+        var subject: Subject
+        var grades: [Grade]
+        var id: String { subject.id }
     }
 
     /// Mean class average over the subjects you have grades in (KRÉTA also sends subjects you don't).
-    static func classOverall(_ grades: [Ertekeles], averages: [String: Double]?) -> Double? {
-        let mine = Set(grades.map(\.tantargy.uid))
+    static func classOverall(_ grades: [Grade], averages: [String: Double]?) -> Double? {
+        let mine = Set(grades.map(\.subject.id))
         let all = (averages ?? [:]).filter { mine.contains($0.key) }.values
         return all.isEmpty ? nil : all.reduce(0, +) / Double(all.count)
     }
 
     /// Grades by subject, in KRÉTA's subject order, then by name.
-    static func subjects(_ grades: [Ertekeles]) -> [SubjectGrades] {
-        Dictionary(grouping: grades, by: \.tantargy.uid).values
-            .map { SubjectGrades(subject: $0[0].tantargy, grades: $0) }
-            .sorted { ($0.subject.sortIndex ?? 0, $0.subject.nev) < ($1.subject.sortIndex ?? 0, $1.subject.nev) }
+    static func subjects(_ grades: [Grade]) -> [SubjectGrades] {
+        Dictionary(grouping: grades, by: \.subject.id).values
+            .map { SubjectGrades(subject: $0[0].subject, grades: $0) }
+            .sorted { ($0.subject.order ?? 0, $0.subject.raw) < ($1.subject.order ?? 0, $1.subject.raw) }
     }
 
     static func columnAverage(_ values: [Int?]) -> String {
@@ -128,12 +141,11 @@ enum GradesLogic {
     }
 }
 
-extension Ertekeles {
+extension Grade {
     /// "Törtek · Írásbeli röpdolgozat · 200%"; the weight only when it isn't 100% and isn't in the mode already.
     var details: String {
-        let mode = mod?.leiras
-        let weight = sulySzazalekErteke.flatMap { $0 == 100 || mode?.contains("\($0)%") == true ? nil : "\($0)%" }
-        return [tema, mode, weight].compactMap { $0 }.joined(separator: " · ")
+        let weight = self.weight.flatMap { $0 == 100 || mode?.contains("\($0)%") == true ? nil : "\($0)%" }
+        return [topic, mode, weight].compactMap { $0 }.joined(separator: " · ")
     }
 }
 
@@ -168,11 +180,11 @@ extension Kreta {
 extension Renames {
     /// Every subject and teacher in the data, once each, in Hungarian alphabetical order.
     static func names(in d: Snapshot) -> (subjects: [String], teachers: [String]) {
-        let subjects = Set(d.grades.map(\.tantargy.nev) + d.lessons.compactMap { $0.tantargy?.nev } + d.tests.map(\.tantargy.nev)
-                           + d.homework.map(\.tantargy.nev) + d.absences.map(\.tantargy.nev)).map(\.capitalizedFirst)
-        let teachers = Set(d.lessons.flatMap { [$0.tanarNeve, $0.helyettesTanarNeve] }
-                           + d.grades.map(\.ertekeloTanarNeve) + d.tests.map(\.rogzitoTanarNeve)
-                           + d.homework.map(\.rogzitoTanarNeve) + d.notes.map(\.keszitoTanarNeve)).compactMap { $0 }
+        let subjects = Set(d.grades.map(\.subject.raw) + d.lessons.compactMap { $0.subject?.raw } + d.tests.map(\.subject.raw)
+                           + d.homework.map(\.subject.raw) + d.absences.map(\.subject.raw)).map(\.capitalizedFirst)
+        let teachers = Set(d.lessons.flatMap { [$0.teacher, $0.substitute] }
+                           + d.grades.map(\.teacher) + d.tests.map(\.teacher) + d.homework.map(\.teacher)
+                           + d.messageList.filter { $0.source == "f" }.map(\.author)).compactMap { $0 }
         let hu = Locale(identifier: "hu_HU")
         let sort = { (a: [String]) in a.sorted { $0.compare($1, locale: hu) == .orderedAscending } }
         return (sort(Array(subjects)), sort(teachers))
@@ -191,5 +203,33 @@ enum AppTab: String {
     init?(url: URL) {
         guard url.scheme == "firka", let host = url.host() else { return nil }
         self.init(rawValue: host)
+    }
+
+    /// firka://more/<list>: the list a notification is about (messages, homework, tests); nil leaves the tab as it is.
+    static func page(_ url: URL) -> MoreView.Page? {
+        guard AppTab(url: url) == .more, url.pathComponents.count == 2 else { return nil }
+        return switch url.pathComponents[1] { case "messages": .messages; case "homework": .homework; case "tests": .tests; default: nil }
+    }
+}
+
+/// What the university grades screen shows for the picked term.
+enum TermState: Equatable {
+    case loading, failed, courses([Grade])
+
+    /// `loaded`: the other terms' answers by id (nil inside: the download failed). Only the picked term's own answer
+    /// counts, so a slow earlier pick never shows under a newer one.
+    static func of(picked: String?, current: String?, currentCourses: [Grade], loaded: [String: [Grade]?]) -> TermState {
+        guard let picked, picked != current else { return .courses(currentCourses) }
+        guard let answer = loaded[picked] else { return .loading }
+        return answer.map(TermState.courses) ?? .failed
+    }
+}
+
+extension Lesson {
+    /// Cancelled or substituted, in words (not only by strikethrough and colour).
+    var status: String? { cancelled ? "Elmarad" : substitute != nil ? "Helyettesítés" : nil }
+    /// What VoiceOver reads for a lesson row: subject, state, time, room.
+    var spoken: String {
+        [title, status, "\(start.time)–\(end.time)", room.map { "terem: \($0)" }].compactMap { $0 }.joined(separator: ", ")
     }
 }

@@ -32,7 +32,7 @@ extension LessonActivityAttributes.ContentState {
     }
 
     /// The held lesson after the headline one ("Utána"), nil if it's the last today.
-    var next: WidgetLesson? { lessons[(focus + 1)...].first { !$0.cancelled } }
+    var next: WidgetLesson? { lessons[(focus + 1)...].first { !$0.cancelled && $0.end > since && $0.start > since } }
     /// Between two lessons (not before the first held one): the room to go to is what matters.
     var inBreak: Bool { !inLesson && lessons[..<focus].contains { !$0.cancelled } }
 

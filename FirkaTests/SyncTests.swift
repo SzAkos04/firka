@@ -41,11 +41,33 @@ struct FakeKreta {
     }
 }
 
+/// A school system of the tests' own: the store must work with any provider, not only KRÉTA.
+final class FakeProvider: SchoolProvider, @unchecked Sendable {
+    var snapshot = Snapshot()
+    var weeks: [Date: [Lesson]] = [:]
+    var bodies: [String: String] = [:]
+    var fetches = 0
+    var weekError: Error?
+    /// With a gate, every answer waits for it; `reached` opens when the first call is waiting.
+    var gate: Gate?
+    let reached = Gate()
+
+    private func hold() async { reached.release(); await gate?.wait() }
+    func fetch(old: Snapshot?) async throws -> Snapshot { fetches += 1; await hold(); return snapshot }
+    func week(_ start: Date) async throws -> [Lesson] {
+        await hold()
+        if let weekError { throw weekError }
+        return weeks[start] ?? []
+    }
+    func fullMessage(_ id: String) async throws -> String? { await hold(); return bodies[id] }
+    func download(_ a: Firka.Attachment) async throws -> Data { await hold(); return Data(a.name.utf8) }
+}
+
 extension Global {
     /// Syncing, logging in and out, and the app state around it, against the fake KRÉTA.
     @MainActor @Suite("Sync and app state", .serialized)
     final class Sync {
-        private let keys = [Pref.demo, Pref.seenGrades, Pref.surpriseGrades, Pref.liveActivity, Pref.lastBackgroundRun]
+        private let keys = [Pref.demo, Pref.seenGrades, Pref.surpriseGrades, Pref.liveActivity, Pref.lastBackgroundRun, Pref.account]
         nonisolated(unsafe) private let savedPrefs: [String: Any]  // read back in deinit
         private let savedToken = Token.load()
         private let savedCache = try? Data(contentsOf: Snapshot.file)
@@ -87,9 +109,9 @@ extension Global {
             await s.refresh()
             #expect(s.error == nil)
             #expect(s.data.studentName == "Teszt Elek" && s.data.schoolName == "Teszt Gimnázium")
-            #expect(s.data.grades.map(\.uid) == ["g1", "g2"])
-            #expect(s.data.lessons.map(\.uid) == ["l1", "l2"], "this week and next week, once each")
-            #expect(s.data.inbox?.map(\.azonosito) == [1], "received and not deleted only")
+            #expect(s.data.grades.map(\.id) == ["g1", "g2"])
+            #expect(s.data.lessons.map(\.id) == ["l1", "l2"], "this week and next week, once each")
+            #expect(s.data.messageList.filter { $0.source == "p" }.map(\.id) == ["p1"], "received and not deleted only")
             #expect(s.data.classAverages == ["1,MAT": 3.87], "active groups only, no zero averages")
             #expect(Snapshot.load()?.grades.count == 2)
             #expect(FileManager.default.fileExists(atPath: Shared.widgetFile.path))
@@ -108,12 +130,12 @@ extension Global {
             fake.grades.append(gradeJSON("g3", 4, 100, date: "2026-11-20T08:00:00Z"))
             Stub.start(fake.reply)
             await s.refresh()
-            #expect(s.hiddenGrades.map(\.uid) == ["g3"])
-            #expect(!s.visibleGrades.contains { $0.uid == "g3" }, "hidden also from the averages")
+            #expect(s.hiddenGrades.map(\.id) == ["g3"])
+            #expect(!s.visibleGrades.contains { $0.id == "g3" }, "hidden also from the averages")
             let g3 = s.hiddenGrades[0]
             s.reveal(g3)
-            #expect(s.hiddenGrades.isEmpty && s.visibleGrades.contains { $0.uid == "g3" })
-            #expect(s.newGradeRows.map(\.uid) == ["g3"] && s.revealNotes["g3"] != nil, "stays in the list with its note")
+            #expect(s.hiddenGrades.isEmpty && s.visibleGrades.contains { $0.id == "g3" })
+            #expect(s.newGradeRows.map(\.id) == ["g3"] && s.revealNotes["g3"] != nil, "stays in the list with its note")
             s.surpriseGrades = false
             s.surpriseGrades = true
             #expect(s.hiddenGrades.isEmpty, "switching it on only hides grades that come later")
@@ -123,7 +145,7 @@ extension Global {
         func softFailure() async throws {
             var old = Snapshot()
             old.studentName = "Teszt Elek"
-            old.absences = try decode(#"[{"Uid":"77","Tantargy":\#(subjectJSON),"Datum":"2025-11-09T23:00:00Z","IgazolasAllapota":"Igazolt"}]"#)
+            old.absences = try absences(#"[{"Uid":"77","Tantargy":\#(subjectJSON),"Datum":"2025-11-09T23:00:00Z","IgazolasAllapota":"Igazolt"}]"#)
             old.classAverages = ["1,MAT": 4.1]
             old.updated = Date().addingTimeInterval(-3600)
             var fake = FakeKreta()
@@ -131,7 +153,7 @@ extension Global {
             let s = store(cache: old, fake)
             await s.refresh()
             #expect(s.error == nil)
-            #expect(s.data.absences.map(\.uid) == ["77"] && s.data.classAverages == ["1,MAT": 4.1])
+            #expect(s.data.absences.map(\.id) == ["77"] && s.data.classAverages == ["1,MAT": 4.1])
             #expect(s.data.grades.count == 2)
         }
 
@@ -140,16 +162,555 @@ extension Global {
             var old = Snapshot()
             old.studentName = "Teszt Elek"
             old.updated = Date().addingTimeInterval(-3600)
-            old.inboxBodies = ["9": "megnyitva közben"]
+            old.messageBodies = ["9": "megnyitva közben"]
             _ = store(cache: old)
             #expect(await Background.run())
             let saved = try #require(Snapshot.load())
             #expect(saved.grades.count == 2 && saved.updated! > old.updated!)
-            #expect(saved.inboxBodies?["9"] == "megnyitva közben")
+            #expect(saved.messageBodies?["9"] == "megnyitva közben")
             #expect(UserDefaults.standard.object(forKey: Pref.lastBackgroundRun) != nil)
 
             Token.delete()
             #expect(await Background.run() == false, "logged out: nothing to do")
+        }
+
+        // MARK: Account switch: nothing of the previous account's survives or comes back
+
+        private static let uni = Institution(name: "Teszt", web: URL(string: "https://uni.neptun.test/hallgatoi/")!,
+                                             api: URL(string: "https://uni.neptun.test/hallgatoi/api/")!)
+        private func neptun(_ who: String) -> NeptunSession {
+            NeptunSession(institution: Self.uni, accessToken: neptunJWT(who, expires: Date().addingTimeInterval(600)), cookies: ["rt": who])
+        }
+        private func student(grade: Int) -> FakeNeptun {
+            var f = FakeNeptun()
+            f.results = ["s1": #"{"resultValue":\#(grade),"resultName":"x","passed":true}"#]
+            return f
+        }
+        private let earlier = Semester(id: "t1", name: "2025/26/2", current: false)
+
+        @Test("two students of one university, B logging in over A: B starts clean, A's earlier term isn't B's")
+        func sameUniversityDirectLogin() async {
+            defer { NeptunSession.delete() }
+            Stub.start(student(grade: 5).reply)
+            let s = AppStore()
+            await s.signedIn(neptun: neptun("a"))
+            #expect(s.data.grades.compactMap(\.number) == [5])
+            #expect((await s.courses(semester: earlier) ?? []).compactMap(\.number) == [5])
+            Stub.start { _ in .init(status: 500, body: "") }  // B's first sync fails: what's left is what was kept
+            await s.signedIn(neptun: neptun("b"))
+            #expect(s.data.grades.isEmpty && s.data.courses.isEmpty, "no Neptun user id to prove it's A again: a new login starts clean")
+            Stub.start(student(grade: 2).reply)
+            #expect((await s.courses(semester: earlier) ?? []).compactMap(\.number) == [2])
+        }
+
+        @Test("two students of one university, B after A's logout: A's earlier term isn't B's")
+        func sameUniversityAfterLogout() async {
+            defer { NeptunSession.delete() }
+            Stub.start(student(grade: 5).reply)
+            let s = AppStore()
+            await s.signedIn(neptun: neptun("a"))
+            #expect((await s.courses(semester: earlier) ?? []).compactMap(\.number) == [5])
+            s.logout()
+            Stub.start(student(grade: 2).reply)
+            await s.signedIn(neptun: neptun("b"))
+            #expect(s.data.grades.compactMap(\.number) == [2])
+            #expect((await s.courses(semester: earlier) ?? []).compactMap(\.number) == [2])
+        }
+
+        /// The background task's requests (KRÉTA token acc1) held until `gate` opens; the rest answered by `others`.
+        private func holdBackground(_ gate: Gate, _ background: FakeKreta = FakeKreta(), others: FakeKreta = FakeKreta(),
+                                    held: @escaping (URLRequest) -> Bool) {
+            Stub.start { r in
+                guard held(r) else { return others.reply(r) }
+                var reply = background.reply(r)
+                reply.until = { gate.isOpen }
+                return reply
+            }
+        }
+
+        @Test("a background refresh ending after logout writes nothing back: no cache, no widget file")
+        func backgroundAfterLogout() async throws {
+            var old = Snapshot()
+            old.studentName = "Teszt Elek"
+            old.updated = Date().addingTimeInterval(-3600)
+            let s = store(cache: old)
+            let gate = Gate()
+            holdBackground(gate) { _ in true }
+            let run = Task.detached { await Background.run() }
+            try await Stub.waitForRequest()
+            s.logout()
+            gate.release()
+            #expect(await run.value == false)
+            #expect(Snapshot.load() == nil)
+            #expect(!FileManager.default.fileExists(atPath: Shared.widgetFile.path))
+        }
+
+        @Test("A's background refresh ending after B's login doesn't overwrite B's data")
+        func backgroundAfterOtherLogin() async throws {
+            var old = Snapshot()
+            old.studentName = "Teszt Elek"
+            old.updated = Date().addingTimeInterval(-3600)
+            let s = store(cache: old)
+            let gate = Gate()
+            var b = FakeKreta()
+            b.grades = [gradeJSON("b1", 2, 100)]
+            holdBackground(gate, others: b) { $0.value(forHTTPHeaderField: "authorization") == "Bearer acc1" }
+            let run = Task.detached { await Background.run() }
+            try await Stub.waitForRequest()
+            await s.signedIn(testToken(access: "accB", user: "masik"))
+            #expect(Snapshot.load()?.grades.map(\.id) == ["b1"])
+            gate.release()
+            #expect(await run.value == false)
+            #expect(Snapshot.load()?.grades.map(\.id) == ["b1"], "still B's")
+        }
+
+        @Test("the same account: a background refresh started earlier and ending later doesn't overwrite the newer sync")
+        func backgroundOlderThanSaved() async throws {
+            var old = Snapshot()
+            old.studentName = "Teszt Elek"
+            old.updated = Date().addingTimeInterval(-3600)
+            let s = store(cache: old)
+            let gate = Gate(), foreground = Gate()
+            var newer = FakeKreta()
+            newer.grades.append(gradeJSON("g3", 4, 100))
+            holdBackground(gate, others: newer) { _ in !foreground.isOpen }
+            let run = Task.detached { await Background.run() }
+            try await Stub.waitForRequest()
+            foreground.release()  // from here on, requests are the app's own sync
+            await s.refresh()
+            #expect(Snapshot.load()?.grades.map(\.id) == ["g1", "g2", "g3"])
+            gate.release()
+            _ = await run.value
+            #expect(Snapshot.load()?.grades.map(\.id) == ["g1", "g2", "g3"], "the older download doesn't win")
+        }
+
+        @Test("an older foreground download finishing last adopts the newer background data")
+        func foregroundOlderThanBackground() async throws {
+            let s = store(cache: Snapshot())
+            let foreground = FakeProvider(), gate = Gate()
+            foreground.gate = gate
+            foreground.snapshot.studentName = "Old"
+            s.provider = foreground
+            let run = Task { await s.refresh() }
+            await foreground.reached.wait()
+            #expect(await Background.run())
+            gate.release()
+            await run.value
+            #expect(s.data.grades.count == 2 && Snapshot.load()?.grades.count == 2)
+        }
+
+        /// A store on account A whose answers wait for `gate`.
+        private func heldStore(_ gate: Gate) -> (AppStore, FakeProvider) {
+            let a = FakeProvider()
+            a.gate = gate
+            a.snapshot.studentName = "A"
+            a.snapshot.messageList = [Message(id: "m1", title: "A üzenete", date: .now, html: "eleje")]
+            a.bodies["m1"] = "A titka"
+            Token.delete()
+            Stub.start { _ in .init(status: 500, body: "") }
+            let s = AppStore()
+            s.provider = a
+            s.data = a.snapshot
+            return (s, a)
+        }
+
+        @Test("a message text arriving after logout isn't kept or saved")
+        func lateMessageAfterLogout() async throws {
+            let gate = Gate()
+            let (s, a) = heldStore(gate)
+            let open = Task { try? await s.fullMessage("m1") }
+            await a.reached.wait()
+            s.logout()
+            gate.release()
+            #expect(await open.value == nil)
+            #expect(s.data.messageBodies == nil && Snapshot.load() == nil)
+        }
+
+        @Test("another week arriving after the switch isn't cached for the next account, nor sends it to log in again")
+        func lateWeekAfterSwitch() async throws {
+            let gate = Gate()
+            let (s, a) = heldStore(gate)
+            let far = Date().startOfWeek.adding(days: 21)
+            a.weeks[far] = [lesson("a-far", day: far, from: 600)]
+            let first = Task { await s.lessons(week: far) }
+            await a.reached.wait()
+            s.logout()
+            let b = FakeProvider()
+            b.weeks[far] = [lesson("b-far", day: far, from: 600)]
+            s.provider = b
+            s.loggedIn = true
+            gate.release()
+            _ = await first.value
+            #expect(await s.lessons(week: far).map(\.id) == ["b-far"])
+
+            let gate2 = Gate()
+            let (s2, a2) = heldStore(gate2)
+            a2.weekError = KretaError.reauth
+            let late = Task { await s2.lessons(week: far) }
+            await a2.reached.wait()
+            s2.logout()
+            s2.provider = FakeProvider()
+            gate2.release()
+            _ = await late.value
+            #expect(!s2.needsReauth && s2.error == nil, "A's expired login isn't the new account's")
+        }
+
+        @Test("an attachment downloaded for the previous account isn't written into the cache")
+        func lateAttachmentAfterLogout() async throws {
+            let gate = Gate()
+            let (s, a) = heldStore(gate)
+            let file = Firka.Attachment(id: "late1", name: "a.pdf", url: URL(string: "https://x.test/a.pdf")!)
+            let got = Task { try? await s.download(file) }
+            await a.reached.wait()
+            s.logout()
+            gate.release()
+            #expect(await got.value == nil)
+            let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("attachments/late1")
+            #expect(!FileManager.default.fileExists(atPath: dir.path))
+        }
+
+        @Test("B's first sync runs even while A's is still downloading; A's late answer is dropped")
+        func firstSyncDuringOldOne() async throws {
+            let gate = Gate()
+            let (s, a) = heldStore(gate)
+            let old = Task { await s.refresh() }
+            await a.reached.wait()
+            var b = FakeKreta()
+            b.grades = [gradeJSON("b1", 2, 100)]
+            Stub.start(b.reply)
+            await s.signedIn(testToken(access: "accB", user: "masik"))
+            #expect(s.data.grades.map(\.id) == ["b1"], "B's own sync, not skipped because A's was loading")
+            gate.release()
+            await old.value
+            #expect(s.data.grades.map(\.id) == ["b1"] && s.data.studentName != "A")
+            #expect(!s.loading)
+        }
+
+        @Test("an earlier term arriving after the switch isn't B's")
+        func lateTermAfterSwitch() async throws {
+            defer { NeptunSession.delete() }
+            let sa = neptun("a")
+            Stub.start(student(grade: 5).reply)
+            let s = AppStore()
+            await s.signedIn(neptun: sa)
+            let gate = Gate()
+            let a = student(grade: 5), b = student(grade: 2)
+            Stub.start { r in  // A's requests (its token) wait for the gate, B's are answered
+                guard r.value(forHTTPHeaderField: "Authorization") == "Bearer \(sa.accessToken)" else { return b.reply(r) }
+                var reply = a.reply(r)
+                reply.until = { gate.isOpen }
+                return reply
+            }
+            let late = Task { await s.courses(semester: earlier) }
+            try await Stub.waitForRequest()
+            await s.signedIn(neptun: neptun("b"))
+            gate.release()
+            _ = await late.value
+            #expect((await s.courses(semester: earlier) ?? []).compactMap(\.number) == [2])
+        }
+
+        @Test("another account doesn't get the previous one's renames, hidden lessons or push server; the device's own settings stay")
+        func accountContentVsDeviceSettings() async {
+            let saved = (HiddenLessons.shared.rules, Renames.shared.subjects, Renames.shared.teachers,
+                         UserDefaults.standard.object(forKey: Pref.serverPush), UserDefaults.standard.object(forKey: Pref.rounding(2)))
+            defer {
+                (HiddenLessons.shared.rules, Renames.shared.subjects, Renames.shared.teachers) = (saved.0, saved.1, saved.2)
+                UserDefaults.standard.set(saved.3, forKey: Pref.serverPush)
+                UserDefaults.standard.set(saved.4, forKey: Pref.rounding(2))
+            }
+            let s = store()
+            await s.refresh()
+            func setUp() {
+                HiddenLessons.shared.rules = [HideRule(.subject, for: lesson("x", day: Date(), from: 600))]
+                Renames.shared.subjects = ["matematika": "Matek"]
+                Renames.shared.teachers = ["Kovács Anna": "Anna néni"]
+                UserDefaults.standard.set(true, forKey: Pref.serverPush)
+            }
+            setUp()
+            s.surpriseGrades = false
+            UserDefaults.standard.set(0.6, forKey: Pref.rounding(2))
+            await s.signedIn(testToken(access: "again", user: "diak"))
+            #expect(HiddenLessons.shared.rules.count == 1 && Renames.shared.subjects.count == 1, "the same account keeps them")
+            #expect(UserDefaults.standard.bool(forKey: Pref.serverPush))
+
+            await s.signedIn(testToken(access: "other", user: "masik"))
+            #expect(HiddenLessons.shared.rules.isEmpty && Renames.shared.subjects.isEmpty && Renames.shared.teachers.isEmpty)
+            #expect(!UserDefaults.standard.bool(forKey: Pref.serverPush), "the server polls the previous account")
+            #expect(!s.surpriseGrades && UserDefaults.standard.double(forKey: Pref.rounding(2)) == 0.6, "the device's own settings")
+
+            setUp()
+            s.logout()
+            #expect(HiddenLessons.shared.rules.isEmpty && Renames.shared.subjects.isEmpty && !UserDefaults.standard.bool(forKey: Pref.serverPush))
+        }
+
+        @Test("raw answers an earlier debug build saved (Documents/probe) are removed at launch")
+        func probeLeftovers() throws {
+            let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("probe")
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try Data("{}".utf8).write(to: dir.appendingPathComponent("postalada.json"))
+            _ = AppStore()
+            #expect(!FileManager.default.fileExists(atPath: dir.path))
+        }
+
+        @Test("a login the Keychain couldn't keep says so instead of looking saved for good")
+        func keychainWriteFails() async {
+            let previous = testToken(access: "original", user: "first")
+            previous.save()
+            var old = Snapshot()
+            old.studentName = "Original"
+            old.save()
+            TestFault.keychainWrites = true
+            defer { TestFault.keychainWrites = false; NeptunSession.delete() }
+            Stub.start(FakeKreta().reply)
+            let s = AppStore()
+            await s.signedIn(testToken(access: "new", user: "masik"))
+            #expect(Token.load()?.username == previous.username && s.provider is KretaProvider, "keep the last durable account")
+            #expect(s.error == AppStore.notSaved)
+            Stub.start(FakeNeptun().reply)
+            await s.signedIn(neptun: neptun("a"))
+            #expect(NeptunSession.load() == nil && s.error == AppStore.notSaved)
+            let restarted = AppStore()
+            #expect(restarted.provider is KretaProvider && restarted.data.studentName == "Original")
+        }
+
+        @Test("a restored cache rejects a foreign owner and drops invalid lesson durations")
+        func cacheOwnerAndDurations() {
+            var token = testToken()
+            token.loginID = UUID()
+            token.save()
+            var snapshot = Snapshot()
+            snapshot.ownerID = UUID()
+            let start = Date()
+            snapshot.lessons = [Lesson(id: "bad", start: start, end: start), Lesson(id: "ok", start: start, end: start.addingTimeInterval(60))]
+            snapshot.save(widget: false)
+            #expect(Snapshot.load() == nil)
+            snapshot.ownerID = token.loginID
+            snapshot.save(widget: false)
+            #expect(Snapshot.load()?.lessons.map(\.id) == ["ok"])
+        }
+
+        @Test("a cache from the first v2 builds (no university fields yet) still opens offline; a broken file doesn't")
+        func oldV2Cache() throws {
+            var s = Snapshot()
+            s.studentName = "Teszt Elek"
+            s.grades = try grades(gradeJSON("g1", 5, 100))
+            s.messageList = [Message(id: "p1", title: "Régi üzenet", date: .now, html: "szia")]
+            s.updated = Date()
+            s.save(widget: false)
+            var json = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: Snapshot.file)) as? [String: Any])
+            for key in ["university", "courses", "semesters", "exams"] { json[key] = nil }  // f87d6f8 wrote none of these
+            try JSONSerialization.data(withJSONObject: json).write(to: Snapshot.file)
+            let old = try #require(Snapshot.load(), "the first v2 shape")
+            #expect(old.grades.map(\.id) == ["g1"] && old.messageList.map(\.id) == ["p1"] && !old.university && old.courses.isEmpty)
+
+            s.university = true
+            s.save(widget: false)
+            #expect(Snapshot.load()?.university == true, "today's file round-trips")
+
+            try Data(#"{"studentName": 5}"#.utf8).write(to: Snapshot.file)
+            #expect(Snapshot.load() == nil, "a broken file isn't read as an empty one")
+        }
+
+        @Test("a cache that couldn't be written: the last good one stays readable, the app says so, the background task reports failure")
+        func cacheWriteFails() async throws {
+            var old = Snapshot()
+            old.studentName = "Teszt Elek"
+            old.updated = Date().addingTimeInterval(-3600)
+            let s = store(cache: old)
+            TestFault.cacheWrites = true
+            defer { TestFault.cacheWrites = false }
+            #expect(await Background.run() == false)
+            await s.refresh()
+            #expect(s.data.grades.count == 2, "shown now")
+            #expect(s.error == AppStore.cacheNotSaved)
+            #expect(Snapshot.load()?.grades.isEmpty == true && Snapshot.load()?.studentName == "Teszt Elek", "the last good file")
+        }
+
+        @Test("timetable weeks: the ones the last sync downloaded come from it (Sunday's sync on Monday too); the others are downloaded")
+        func syncedWeeksDecide() async {
+            let w0 = Date().startOfWeek.adding(days: -7), w1 = w0.adding(days: 7), w2 = w1.adding(days: 7)
+            let p = FakeProvider()
+            p.weeks = [w0: [lesson("net0", day: w0, from: 600)], w1: [lesson("net1", day: w1, from: 600)], w2: [lesson("net2", day: w2, from: 600)]]
+            Token.delete()
+            let s = AppStore()
+            s.provider = p
+            s.data.lessons = [lesson("c0", day: w0, from: 600), lesson("c1", day: w1, from: 600)]
+            s.data.updated = w0.adding(days: 6)  // Sunday of the week before
+            s.data.syncedWeeks = [w0, w1]
+            #expect(await s.lessons(week: w1).map(\.id) == ["c1"], "Monday: this week came with Sunday's sync")
+            #expect(await s.lessons(week: w2).map(\.id) == ["net2"])
+            s.data.syncedWeeks = [w0]  // w1 failed in the last sync
+            #expect(await s.lessons(week: w1).map(\.id) == ["net1"], "tried again")
+        }
+
+        @Test("university: a hidden new grade isn't given away by the averages; an earlier term's grades aren't hidden for good")
+        func hiddenInSummary() {
+            Token.delete()
+            let s = AppStore()
+            func course(_ id: String, _ n: Int) -> Grade {
+                Grade(id: id, date: .now, recorded: .now, subject: Subject(id: id, raw: id), kind: .other, value: .grade, number: n, credit: 5)
+            }
+            s.data.university = true
+            s.data.courses = [course("t2/a", 5)]
+            s.data.grades = s.data.courses
+            s.data.updated = Date()
+            s.surpriseGrades = true  // only grades from now on are surprises
+            s.data.courses.append(course("t2/b", 2))
+            s.data.grades = s.data.courses
+            #expect(s.hiddenGrades.map(\.id) == ["t2/b"])
+            #expect(CreditAverages(s.forSummary(s.data.courses)).average == 5, "the hidden 2 would show as 3.5")
+            #expect(!s.isHidden(course("t1/old", 4)), "another term's grade: not in the ones to flip, so never hidden")
+            s.reveal(s.hiddenGrades[0])
+            #expect(CreditAverages(s.forSummary(s.data.courses)).average == 3.5)
+        }
+
+        @Test("a university login whose first sync fails still shows the university tabs, not KRÉTA's")
+        func universityTabsBeforeFirstSync() async {
+            defer { NeptunSession.delete() }
+            Token.delete()
+            Stub.start { _ in .init(status: 503, body: "") }
+            let s = AppStore()
+            await s.signedIn(neptun: neptun("a"))
+            #expect(s.data.updated == nil && s.data.university)
+        }
+
+        // MARK: Release check: a failed save on B's login keeps A whole, for both school systems
+
+        enum Kind: String, CaseIterable { case kreta, neptun }
+
+        /// A logged in on `kind`, with a grade, a message and a lesson saved for the app and the widget.
+        private func accountA(_ kind: Kind) -> AppStore {
+            Token.delete(); NeptunSession.delete()
+            let login = UUID()
+            switch kind {
+            case .kreta: var t = testToken(access: "accA", user: "diakA"); t.loginID = login; t.save()
+            case .neptun: var n = neptun("a"); n.loginID = login; n.save()
+            }
+            var a = Snapshot()
+            a.ownerID = login
+            a.university = kind == .neptun
+            a.studentName = "A diák"
+            a.grades = [Grade(id: "gA", date: .now, recorded: .now, subject: Subject(id: "s", raw: "matematika"), kind: .midYear, value: .grade, number: 5)]
+            a.messageList = [Message(id: "pA", title: "A üzenete", date: .now, html: "x")]
+            a.lessons = [lesson("lA", day: Date().startOfDay, from: 23 * 60 + 58)]
+            a.updated = Date().addingTimeInterval(-3600)
+            a.save()
+            return AppStore()
+        }
+
+        private func widgetSubjects() -> [String] {
+            let d = JSONDecoder(); d.dateDecodingStrategy = .iso8601
+            return (try? d.decode([WidgetLesson].self, from: Data(contentsOf: Shared.widgetFile)))?.map(\.subject) ?? []
+        }
+
+        @Test("B's login whose save fails keeps A everywhere: screen, Keychain, a restarted store, widget, background",
+              arguments: [(Kind.kreta, Kind.kreta), (.kreta, .neptun), (.neptun, .neptun), (.neptun, .kreta)])
+        func failedSaveKeepsA(from: Kind, to: Kind) async {
+            defer { TestFault.keychainWrites = false; NeptunSession.delete() }
+            let s = accountA(from)
+            #expect(s.data.studentName == "A diák")
+            Stub.start { _ in .init(status: 503, body: "") }  // nothing B could download either
+            TestFault.keychainWrites = true
+            let ok = switch to {
+            case .kreta: await s.signedIn(testToken(access: "accB", user: "diakB"))
+            case .neptun: await s.signedIn(neptun: neptun("b"))
+            }
+            TestFault.keychainWrites = false
+            #expect(!ok && s.error == AppStore.notSaved)
+            #expect(s.data.studentName == "A diák" && s.data.grades.map(\.id) == ["gA"] && s.data.messageList.map(\.id) == ["pA"])
+            #expect((from == .kreta ? s.provider is KretaProvider : s.provider is NeptunProvider), "A's session in use")
+            switch from {
+            case .kreta: #expect(Token.load()?.accessToken == "accA" && NeptunSession.load() == nil)
+            case .neptun: #expect(Token.load() == nil && NeptunSession.load()?.cookies["rt"] == "a")
+            }
+            let restarted = AppStore()
+            #expect(restarted.data.studentName == "A diák" && restarted.data.grades.map(\.id) == ["gA"])
+            #expect(widgetSubjects() == ["Matematika"], "A's lesson in the widget")
+            #expect(Snapshot.load()?.studentName == "A diák", "what the background task starts from")
+        }
+
+        @Test("a saved login and cache from before loginID still open together; another account then starts clean")
+        func legacyLoginWithoutID() async {
+            Token.delete(); NeptunSession.delete()
+            testToken(access: "old", user: "regi").save()  // no loginID
+            var a = Snapshot()
+            a.studentName = "Régi"
+            a.updated = Date()
+            a.save()  // no ownerID
+            let s = AppStore()
+            #expect(s.data.studentName == "Régi" && s.provider is KretaProvider)
+            Stub.start { _ in .init(status: 503, body: "") }
+            #expect(await s.signedIn(testToken(access: "new", user: "uj")))
+            #expect(s.data.studentName.isEmpty && Token.load()?.loginID != nil && Snapshot.load() == nil)
+        }
+
+        @Test("a KRÉTA code exchange that finishes after Mégse logs nobody in")
+        func cancelledCodeExchange() async throws {
+            Token.delete(); NeptunSession.delete()
+            let gate = Gate()
+            Stub.start { r in r.url?.path == "/connect/token" ? .init(body: grantJSON(access: "late", idToken: jwt(user: "kesei")), until: { gate.isOpen }) : .init() }
+            let s = AppStore()
+            let login = Task { try await s.login(code: "c", pkce: PKCE()) }
+            try await Stub.waitForRequest { $0.url?.path == "/connect/token" }
+            login.cancel()  // Mégse
+            gate.release()
+            _ = try? await login.value
+            #expect(Token.load() == nil && !s.loggedIn)
+        }
+
+        @Test("a university login whose first sync failed opens after a restart with the university tabs and its session")
+        func neptunRestartAfterFailedFirstSync() async {
+            defer { NeptunSession.delete() }
+            Token.delete()
+            Stub.start { _ in .init(status: 503, body: "") }
+            let s = AppStore()
+            #expect(await s.signedIn(neptun: neptun("a")))
+            #expect(s.data.updated == nil)
+            let restarted = AppStore()
+            #expect(restarted.provider is NeptunProvider && restarted.data.university && restarted.loggedIn)
+        }
+
+        @Test("an earlier term is kept for the launch, and a pull to refresh downloads it again")
+        func earlierTermManualRefresh() async {
+            defer { NeptunSession.delete() }
+            Token.delete()
+            Stub.start(student(grade: 3).reply)
+            let s = AppStore()
+            await s.signedIn(neptun: neptun("a"))
+            #expect((await s.courses(semester: earlier) ?? []).compactMap(\.number) == [3])
+            Stub.start(student(grade: 5).reply)  // a result entered later
+            #expect((await s.courses(semester: earlier) ?? []).compactMap(\.number) == [3], "kept for the launch")
+            #expect((await s.courses(semester: earlier, refresh: true) ?? []).compactMap(\.number) == [5])
+        }
+
+        @Test("a details answer of an unknown shape keeps the last result (grade, date, passed) through sync, save and reload; an explicit null is no result",
+              arguments: [(#"{"other":true}"#, true), (#"{"subjectResult":{"resultValue":"x"}}"#, true), (#"{"subjectResult":{}}"#, true),
+                          (#"{"subjectResult":{"other":true}}"#, true), (#"{"subjectResult":{"resultName":"   "}}"#, true),
+                          (#"{"subjectResult":{"resultName":"\t"}}"#, true), (#"{"subjectResult":{"resultName":"\n"}}"#, true),
+                          (#"{"subjectResult":null}"#, false)])
+        func unknownDetailsKeepTheGrade(details: String, kept: Bool) async throws {
+            defer { NeptunSession.delete() }
+            Token.delete()
+            var fake = FakeNeptun()
+            fake.results = ["s1": #"{"resultValue":5,"resultName":"Jeles","passed":true}"#]
+            Stub.start(fake.reply)
+            let s = AppStore()
+            await s.signedIn(neptun: neptun("a"))
+            let before = try #require(s.data.grades.first { $0.subject.id == "s1" })
+            #expect(before.number == 5)
+            fake.details = details
+            Stub.start(fake.reply)
+            await s.refresh()
+            let saved = try #require(Snapshot.load())
+            for data in [s.data, saved, AppStore().data] {
+                let g = data.courses.first { $0.subject.id == "s1" }
+                if kept {
+                    #expect(g?.number == 5 && g?.passed == true && abs((g?.date ?? .distantPast).timeIntervalSince(before.date)) < 1  // the cache keeps whole seconds
+                            && data.grades.contains { $0.id == before.id })
+                } else {
+                    #expect(g != nil && g?.number == nil && !data.grades.contains { $0.id == before.id }, "the contract's null: no result now")
+                }
+            }
         }
 
         @Test("an inbox that never loaded stays unknown when it fails, so its first good list is a baseline, not 50 alerts")
@@ -162,7 +723,7 @@ extension Global {
             let s = store(cache: old, fake)
             await s.refresh()
             #expect(s.error == nil)
-            #expect(s.data.inbox == nil)
+            #expect(!s.data.messageSources.contains("p"))
         }
 
         @Test("grades or the timetable failing fails the sync and keeps everything as it was", arguments: ["Ertekelesek", "OrarendElemek", "TanuloAdatlap"])
@@ -174,7 +735,7 @@ extension Global {
             fake.fail = [endpoint]
             let s = store(cache: old, fake)
             await s.refresh()
-            #expect(s.error == "A KRÉTA szerver hibát adott (500).")
+            #expect(s.error == "A szerver hibát adott (500).")
             #expect(s.data.studentName == "Régi" && Snapshot.load()?.studentName == "Régi")
         }
 
@@ -226,20 +787,54 @@ extension Global {
             #expect(Token.load()?.username == "masik" && s.loggedIn && !s.needsReauth)
         }
 
+        @Test("a university login keeps the Neptun session (not a KRÉTA token) and syncs through Neptun; logout forgets both")
+        func universityLogin() async throws {
+            let uni = Institution(name: "Teszt", web: URL(string: "https://uni.neptun.test/hallgatoi/")!, api: URL(string: "https://uni.neptun.test/hallgatoi/api/")!)
+            let session = NeptunSession(institution: uni, accessToken: neptunJWT("a", expires: Date().addingTimeInterval(600)), cookies: ["rt": "x"])
+            defer { NeptunSession.delete() }
+            let s = store()
+            Stub.start(FakeNeptun().reply)
+            await s.signedIn(neptun: session)
+            #expect(s.provider is NeptunProvider && Token.load() == nil && NeptunSession.load()?.accessToken == session.accessToken)
+            #expect(s.data.university && s.data.schoolName == "Teszt" && s.data.courses.count == 3)
+            #expect(AppStore.savedProvider() is NeptunProvider, "the next launch and the background task find it")
+            s.logout()
+            #expect(NeptunSession.load() == nil && AppStore.savedProvider() == nil)
+        }
+
+        @Test("the store works with any school system's provider: sync, other weeks, message texts")
+        func anyProvider() async throws {
+            let p = FakeProvider()
+            p.snapshot.studentName = "Egyetemista Elek"
+            p.snapshot.lessons = [lesson("x", day: Date().startOfWeek, from: 600)]
+            p.snapshot.messageList = [Message(id: "m1", title: "Vizsga", date: .now, html: "eleje")]
+            p.bodies["m1"] = "teljes szöveg"
+            let far = Date().startOfWeek.adding(days: 21)
+            p.weeks[far] = [lesson("far", day: far, from: 600)]
+            let s = store()
+            s.provider = p
+            await s.refresh()
+            #expect(p.fetches == 1 && s.data.studentName == "Egyetemista Elek" && s.data.lessons.map(\.id) == ["x"])
+            #expect(await s.lessons(week: far).map(\.id) == ["far"])
+            #expect(try await s.fullMessage("m1") == "teljes szöveg")
+            #expect(s.data.messages.first?.html == "teljes szöveg")
+        }
+
         @Test("timetable weeks: this and next week from the cache, others downloaded once")
         func weeks() async throws {
             let monday = Date().startOfWeek
             var c = Snapshot()
             c.lessons = [lesson("cached", day: monday, from: 480)]
             c.updated = Date()
+            c.syncedWeeks = [monday, monday.adding(days: 7)]
             var fake = FakeKreta()
             fake.lessons = [lessonJSON("far", start: monday.adding(days: 21).addingTimeInterval(8 * 3600))]
             let s = store(cache: c, fake)
-            #expect(await s.lessons(week: monday).map(\.uid) == ["cached"])
+            #expect(await s.lessons(week: monday).map(\.id) == ["cached"])
             #expect(await s.lessons(week: monday.adding(days: 7)).isEmpty)
             #expect(Stub.requests.isEmpty)
-            #expect(await s.lessons(week: monday.adding(days: 21)).map(\.uid) == ["far"])
-            #expect(await s.lessons(week: monday.adding(days: 21)).map(\.uid) == ["far"])
+            #expect(await s.lessons(week: monday.adding(days: 21)).map(\.id) == ["far"])
+            #expect(await s.lessons(week: monday.adding(days: 21)).map(\.id) == ["far"])
             #expect(Stub.requests.count == 1)
         }
 
@@ -249,12 +844,13 @@ extension Global {
             var c = Snapshot()
             c.lessons = [lesson("old", day: monday.adding(days: -7), from: 480)]
             c.updated = monday.adding(days: -5)
+            c.syncedWeeks = [monday.adding(days: -7), monday]
             var fake = FakeKreta()
             fake.lessons = [lessonJSON("next", start: monday.adding(days: 7).addingTimeInterval(8 * 3600))]
             let s = store(cache: c, fake)
-            #expect(await s.lessons(week: monday.adding(days: -7)).map(\.uid) == ["old"])
+            #expect(await s.lessons(week: monday.adding(days: -7)).map(\.id) == ["old"])
             #expect(Stub.requests.isEmpty)
-            #expect(await s.lessons(week: monday.adding(days: 7)).map(\.uid) == ["next"])
+            #expect(await s.lessons(week: monday.adding(days: 7)).map(\.id) == ["next"])
         }
 
         @Test("hiding or renaming a lesson tells the server at once, when it sends the notifications")
@@ -287,12 +883,12 @@ extension Global {
         func attachment() async throws {
             let s = store()
             Stub.start { r in r.url?.path.hasSuffix("/77") == true ? .init(body: "%PDF-1.4") : .init(status: 404, body: "") }
-            let a = Csatolmany(azonosito: 77, fajlNev: "../Hírlevél.pdf")
+            let a = Attachment(kreta: Csatolmany(azonosito: 77, fajlNev: "../Hírlevél.pdf"))
             let file = try await s.download(a)
             #expect(file.lastPathComponent == ".._Hírlevél.pdf" && file.deletingLastPathComponent().lastPathComponent == "77")
             #expect(try String(contentsOf: file, encoding: .utf8) == "%PDF-1.4")
             #expect(try await s.download(a) == file && Stub.requests.count == 1, "the second open comes from the cache")
-            await #expect(throws: KretaError.self) { try await s.download(Csatolmany(azonosito: 78, fajlNev: "x.pdf")) }
+            await #expect(throws: KretaError.self) { try await s.download(Attachment(kreta: Csatolmany(azonosito: 78, fajlNev: "x.pdf"))) }
             s.logout()
             #expect(!FileManager.default.fileExists(atPath: file.path), "logout clears downloaded files")
         }
@@ -305,7 +901,7 @@ extension Global {
             #expect(try await s.fullMessage("p1") == "Teljes szöveg")
             #expect(try await s.fullMessage("p1") == "Teljes szöveg")
             #expect(Stub.paths() == ["/api/v1/kommunikacio/postaladaelemek/1"])
-            #expect(Snapshot.load()?.inboxBodies?["1"] == "Teljes szöveg")
+            #expect(Snapshot.load()?.messageBodies?["p1"] == "Teljes szöveg")
             #expect(try await s.fullMessage("n5") == nil, "notice-board items have their full text already")
         }
 

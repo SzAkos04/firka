@@ -4,25 +4,35 @@ struct TimetableView: View {
     @Environment(AppStore.self) private var store
     @State private var week = TimetableNav.openingDay(today: Date().startOfDay, lessonDays: []).startOfWeek
     @State private var day = TimetableNav.openingDay(today: Date().startOfDay, lessonDays: [])
-    @State private var lessons: [Ora] = []
+    @State private var lessons: [Lesson] = []
     @State private var loading = false
     @AppStorage(Pref.timetableMonth) private var monthMode = false
     @State private var showHidden = false
+    @State private var monthLessonDays = Set<Date>()
+    @State private var opened = false
     @ScaledMetric(relativeTo: .headline) private var titleWidth = 140.0  // fixed, so the arrows don't move from week to week
 
     /// Days with real lessons: the cached this/next week plus the loaded one.
-    private var lessonDays: Set<Date> { TimetableNav.lessonDays(store.data.lessons + lessons) }
+    private var lessonDays: Set<Date> { TimetableNav.lessonDays(store.data.lessons + lessons).union(monthLessonDays) }
     private var days: [Date] { TimetableNav.days(week: week, lessonDays: lessonDays) }
 
     private func show(_ d: Date) {
-        week = TimetableNav.week(showing: d, lessonDays: lessonDays)
-        day = d
+        day = TimetableNav.openingDay(today: d, lessonDays: lessonDays)
+        week = day.startOfWeek
     }
 
     var body: some View {
         NavigationStack {
             Group {
-                if monthMode { MonthTimetable() } else { weekView }
+                // one picked day for both views: the month opens on the week's day, the week on the month's
+                if monthMode { MonthTimetable(selected: $day, lessonDays: $monthLessonDays) } else { weekView }
+            }
+            .onChange(of: monthMode) { if !monthMode { show(day) } }
+            .onAppear {
+                // the first time with the cached lessons known, so a school Saturday isn't taken for a free weekend
+                guard !opened else { return }
+                opened = true
+                show(TimetableNav.openingDay(today: Date().startOfDay, lessonDays: lessonDays))
             }
             .navigationTitle("Órarend")
             .navigationBarTitleDisplayMode(.inline)
@@ -36,8 +46,9 @@ struct TimetableView: View {
                     .frame(width: 170)
                 }
             }
-            .navigationDestination(for: Ora.self) { LessonDetail(lesson: $0) }
-            .navigationDestination(for: Szamonkeres.self) { TestDetail(test: $0) }
+            .navigationDestination(for: Lesson.self) { LessonDetail(lesson: $0) }
+            .navigationDestination(for: AnnouncedTest.self) { TestDetail(test: $0) }
+            .safeAreaInset(edge: .bottom) { UndoHideBanner() }
         }
     }
 
@@ -57,7 +68,11 @@ struct TimetableView: View {
                 .font(.title3.weight(.semibold))
                 .padding(.bottom, 4)
 
-                let testDays = Set(store.data.tests.map { $0.datum.startOfDay })
+                if let note = TimetableNav.weekendNote(today: Date().startOfDay, shown: day, lessonDays: lessonDays) {
+                    Text(note).font(.footnote).foregroundStyle(.secondary).padding(.bottom, 4)
+                }
+
+                let testDays = Set(store.data.tests.map { $0.date.startOfDay })
                 let today = Date().startOfDay
                 HStack(spacing: 0) {
                     ForEach(days, id: \.self) { d in
@@ -86,7 +101,7 @@ struct TimetableView: View {
     }
 
     private var dayList: some View {
-        let items = lessons.filter { $0.kezdetIdopont.startOfDay == day }.sorted { $0.kezdetIdopont < $1.kezdetIdopont }
+        let items = lessons.filter { $0.start.startOfDay == day }.sorted { $0.start < $1.start }
         let events = items.filter(\.isEvent)
         let real = items.filter { !$0.isEvent }
         let hidden = real.filter(HiddenLessons.shared.isHidden)
@@ -94,11 +109,11 @@ struct TimetableView: View {
         let tests = HomeLogic.dayTests(store.data.tests, lessons: shown, day: day)
         return List {
             ForEach(events) { e in
-                Label(e.nev ?? e.tipus.leiras ?? "Esemény", systemImage: "flag.fill").foregroundStyle(.purple)
+                Label(e.name ?? "Esemény", systemImage: "flag.fill").foregroundStyle(.purple)
             }
             ForEach(shown) { l in
                 NavigationLink(value: l) {
-                    TimelineView(.everyMinute) { ctx in LessonRow(lesson: l, active: l.isOn(at: ctx.date), test: tests.inLesson[l.uid]) }
+                    TimelineView(.everyMinute) { ctx in LessonRow(lesson: l, active: l.isOn(at: ctx.date), test: tests.inLesson[l.id]) }
                 }
                     .accessibilityIdentifier("lessonRow")
                     .opacity(hidden.contains(l) ? 0.45 : 1)
@@ -127,9 +142,11 @@ struct TimetableView: View {
     }
 
     private func load() async {
+        let asked = week
         loading = true
-        let w = await store.lessons(week: week)
-        guard !Task.isCancelled else { return }  // moved on to another week: its own load sets the list
+        let w = await store.lessons(week: asked)
+        // moved on to another week (the .task is cancelled, a reload after a sync isn't): its own load sets the list
+        guard !Task.isCancelled, asked == week else { return }
         lessons = w
         loading = false
     }
@@ -138,9 +155,17 @@ struct TimetableView: View {
 /// Calendar month: dots for lessons, tests, changes and school-calendar events; the chosen day's lessons below.
 struct MonthTimetable: View {
     @Environment(AppStore.self) private var store
-    @State private var month = Date().startOfMonth
-    @State private var selected = Date().startOfDay
-    @State private var lessons: [Ora] = []
+    @Binding var selected: Date
+    @State private var month: Date
+
+    @Binding var lessonDays: Set<Date>
+
+    init(selected: Binding<Date>, lessonDays: Binding<Set<Date>>) {
+        _lessonDays = lessonDays
+        _selected = selected
+        _month = State(initialValue: selected.wrappedValue.startOfMonth)
+    }
+    @State private var lessons: [Lesson] = []
     @State private var loading = false
     @State private var showHidden = false
 
@@ -148,8 +173,8 @@ struct MonthTimetable: View {
     private var leadingBlanks: Int { TimetableNav.leadingBlanks(month: month) }
 
     var body: some View {
-        let byDay = Dictionary(grouping: lessons) { $0.kezdetIdopont.startOfDay }
-        let tests = Dictionary(grouping: store.data.tests) { $0.datum.startOfDay }
+        let byDay = Dictionary(grouping: lessons) { $0.start.startOfDay }
+        let tests = Dictionary(grouping: store.data.tests) { $0.date.startOfDay }
         let cols = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
 
         List {
@@ -187,16 +212,16 @@ struct MonthTimetable: View {
             }
 
             Section(selected.hu("MMMMd EEEE").capitalizedFirst) {
-                let items = (byDay[selected] ?? []).sorted { $0.kezdetIdopont < $1.kezdetIdopont }
+                let items = (byDay[selected] ?? []).sorted { $0.start < $1.start }
                 ForEach(items.filter(\.isEvent)) { e in
-                    Label(e.nev ?? e.tipus.leiras ?? "Esemény", systemImage: "flag.fill").foregroundStyle(.purple)
+                    Label(e.name ?? "Esemény", systemImage: "flag.fill").foregroundStyle(.purple)
                 }
                 let real = items.filter { !$0.isEvent }
                 let hidden = real.filter(HiddenLessons.shared.isHidden)
                 let shown = showHidden ? real : real.filter { !hidden.contains($0) }
                 let dayTests = HomeLogic.dayTests(tests[selected] ?? [], lessons: shown, day: selected)
                 ForEach(shown) { l in
-                    NavigationLink(value: l) { LessonRow(lesson: l, test: dayTests.inLesson[l.uid]) }
+                    NavigationLink(value: l) { LessonRow(lesson: l, test: dayTests.inLesson[l.id]) }
                         .opacity(hidden.contains(l) ? 0.45 : 1)
                         .hideLessonActions(l)
                 }
@@ -220,8 +245,10 @@ struct MonthTimetable: View {
             }
         }
         .toolbar {
-            Button("Ma") { month = Date().startOfMonth; selected = Date().startOfDay }
-                .disabled(month == Date().startOfMonth && selected == Date().startOfDay)
+            // where the week view's "Ma" leads too: on a free weekend, the next school day
+            let opening = TimetableNav.openingDay(today: Date().startOfDay, lessonDays: TimetableNav.lessonDays(store.data.lessons + lessons))
+            Button("Ma") { month = opening.startOfMonth; selected = opening }
+                .disabled(month == opening.startOfMonth && selected == opening)
         }
         .refreshable { await store.refresh(); await load() }
         .task(id: month) { await load() }
@@ -236,38 +263,41 @@ struct MonthTimetable: View {
 
     /// The month's weeks at once, through the same per-week cache the week view uses.
     private func load() async {
+        let month = self.month  // the one asked for: a reload after a sync isn't cancelled when paging on
         loading = true
-        defer { loading = false }
+        defer { if month == self.month { loading = false } }
         let end = Calendar.hu.date(byAdding: .month, value: 1, to: month)!
         let weeks = stride(from: 0, to: 6, by: 1).map { month.startOfWeek.adding(days: 7 * $0) }.filter { $0 < end }
-        let all = await withTaskGroup(of: [Ora].self) { g in
+        let all = await withTaskGroup(of: [Lesson].self) { g in
             for w in weeks { g.addTask { await store.lessons(week: w) } }
-            var all: [Ora] = []
+            var all: [Lesson] = []
             for await w in g { all += w }
             return all
         }
-        guard !Task.isCancelled else { return }  // paged on to another month
-        lessons = all.filter { $0.kezdetIdopont >= month && $0.kezdetIdopont < end }
+        guard !Task.isCancelled, month == self.month else { return }  // paged on to another month
+        lessons = all.filter { $0.start >= month && $0.start < end }
+        lessonDays = TimetableNav.lessonDays(lessons)
     }
 }
 
 private struct DayCell: View {
     let date: Date
-    let lessons: [Ora]
+    let lessons: [Lesson]
     let hasTest: Bool
     let selected: Bool
     let today: Bool
 
     var body: some View {
         let real = lessons.filter { !$0.isEvent && !HiddenLessons.shared.isHidden($0) }
-        let changed = real.contains { $0.isCancelled || $0.helyettesTanarNeve != nil }
+        let changed = real.contains { $0.cancelled || $0.substitute != nil }
         let event = lessons.contains { $0.isEvent }
         VStack(spacing: 3) {
             Text(date.hu("d"))
                 .font(.callout.monospacedDigit().weight(today ? .bold : .regular))
                 .frame(width: 32, height: 32)
-                .background(selected ? Color.accentColor : today ? Color.accentColor.opacity(0.15) : .clear, in: Circle())
-                .foregroundStyle(selected ? Color(.systemBackground) : real.isEmpty ? .secondary : .primary)
+                // today like on the week strip: in the accent colour, no tinted circle (that failed the contrast audit)
+                .background(selected ? Color.accentColor : .clear, in: Circle())
+                .foregroundStyle(selected ? Color(.systemBackground) : today ? Color.accentColor : real.isEmpty ? .secondary : .primary)
             HStack(spacing: 3) {
                 if !real.isEmpty { Dot(color: .accentColor) }
                 if hasTest { Dot(color: .red) }
@@ -281,6 +311,7 @@ private struct DayCell: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(date.hu("MMMMd")), \(real.count) óra\(hasTest ? ", dolgozat" : "")\(changed ? ", változás" : "")")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityIdentifier("monthDay")
     }
 }
 

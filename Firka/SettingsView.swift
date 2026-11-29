@@ -10,18 +10,27 @@ struct SettingsView: View {
     @AppStorage(Pref.serverPush) private var serverPush = false
     @State private var serverStatus: Result<ServerPush.Status, Error>?
     @State private var testSent: Bool?  // the test button's outcome
+    /// The push server polls KRÉTA only: a university account doesn't see it.
+    private var server: URL? { store.data.university ? nil : ServerPush.base }
 
     var body: some View {
         Form {
             Section {
-                if ServerPush.base != nil {
+                if server != nil {
                     Toggle("Értesítések a szerverről", isOn: $serverPush)
                         .accessibilityIdentifier("serverPushToggle")
-                        .onChange(of: serverPush) { Task { await ServerPush.sync() } }
+                        .onChange(of: serverPush) {
+                            ServerPush.toggled(on: serverPush)  // on: this phone takes over the server's settings
+                            Task { await ServerPush.sync() }
+                        }
                 }
                 ForEach(Notifier.kinds, id: \.key) { k in NotifToggle(key: k.key, label: k.label) }
-                if serverPush, ServerPush.base != nil {
+                if serverPush, server != nil {
                     switch serverStatus {
+                    case .success where ServerPush.conflict != nil:
+                        Label(ServerPush.conflict ?? "", systemImage: "exclamationmark.triangle.fill")
+                    case .success(let st) where st.note(current: ServerPush.currentAccount) != nil:
+                        Label(st.note(current: ServerPush.currentAccount) ?? "", systemImage: "exclamationmark.triangle.fill")
                     case .success(let st) where !st.loggedIn:
                         Label("A szerver nincs bejelentkezve a KRÉTA-ba", systemImage: "exclamationmark.triangle.fill")
                     case .success(let st):
@@ -32,7 +41,7 @@ struct SettingsView: View {
                         LabeledContent("Szerver utolsó lekérdezése", value: "…")
                     }
                     Button("Teszt értesítés küldése") {
-                        guard let base = ServerPush.base else { return }
+                        guard let base = server else { return }
                         testSent = nil
                         Task { testSent = (try? await ServerPush.sendTest(to: base)) != nil }
                     }
@@ -63,7 +72,7 @@ struct SettingsView: View {
             } header: {
                 Text("Értesítések")
             } footer: {
-                if serverPush, ServerPush.base != nil {
+                if serverPush, server != nil {
                     Text("A saját szervered néhány percenként megnézi a KRÉTÁ-t, és az ntfy appon keresztül értesít. A Firka ilyenkor nem küld saját értesítést, csak a fenti beállításokat, az átnevezéseket és a rejtett órákat küldi el a szervernek.")
                 } else {
                     Text("Értesítés akkor jön, ha az iOS a háttérben frissíti a Firkát. Hogy milyen gyakran, azt az iOS dönti el (ha gyakran használod, néhányszor óránként). Ha az appváltóban felfelé húzva bezárod, addig nem frissül, amíg újra meg nem nyitod.")
@@ -121,7 +130,7 @@ struct SettingsView: View {
         // again on return from the iOS Settings
         .task(id: phase) { notifStatus = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus }
         .task(id: serverPush) {
-            guard serverPush, let base = ServerPush.base else { return }
+            guard serverPush, let base = server else { return }
             do { serverStatus = .success(try await ServerPush.status(from: base)) } catch { serverStatus = .failure(error) }
         }
         .onDisappear { Task { await ServerPush.sync() } }  // renames, toggles: the server should know before the next poll

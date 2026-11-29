@@ -31,7 +31,7 @@ struct AttachmentTests {
         ("../titok", ".._titok"),
     ])
     func safeName(_ name: String, _ expected: String) {
-        #expect(Csatolmany(azonosito: 1, fajlNev: name).safeFileName == expected)
+        #expect(Attachment(id: "1", name: name, url: URL(string: "https://x.test/1")!).safeFileName == expected)
     }
 }
 
@@ -50,6 +50,16 @@ struct WidgetScheduleTests {
         let v = lessons.widgetView(at: day.addingTimeInterval(8 * 3600 + 60))
         #expect(v.current?.subject == "Matek")
         #expect(v.upcoming.map(\.subject) == ["Angol"])
+    }
+
+    @Test("a shorter overlapping class which has already ended is not the next class")
+    func endedOverlap() {
+        var long = widgetLesson("A", day)
+        long.end = day.addingTimeInterval(180 * 60)
+        let short = widgetLesson("B", day.addingTimeInterval(30 * 60))
+        let future = widgetLesson("C", day.addingTimeInterval(240 * 60))
+        let state = LessonActivityAttributes.ContentState(lessons: [long, short, future], now: day.addingTimeInterval(120 * 60))
+        #expect(state?.next?.subject == "C")
     }
 
     @Test("before school nothing is current, the day is upcoming")
@@ -104,7 +114,7 @@ struct SurpriseTests {
         let g = try grades(gradeJSON("a", 5, 100, date: "2025-10-03T08:00:00Z"),
                            gradeJSON("b", 4, 100, date: "2025-10-01T08:00:00Z"),
                            gradeJSON("c", 3, 100, date: "2025-10-02T08:00:00Z"))
-        #expect(AppStore.surprises(g, seen: ["b"], on: true).map(\.uid) == ["c", "a"])
+        #expect(AppStore.surprises(g, seen: ["b"], on: true).map(\.id) == ["c", "a"])
         #expect(AppStore.surprises(g, seen: ["b"], on: false).isEmpty)
         #expect(AppStore.surprises(g, seen: nil, on: true).isEmpty)
     }

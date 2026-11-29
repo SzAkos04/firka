@@ -3,9 +3,10 @@ import SwiftUI
 struct MoreView: View {
     enum Page: Hashable { case homework, tests, messages, settings, rename, hidden }
     @Environment(AppStore.self) private var store
+    @Binding var path: NavigationPath
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
                 Section {
                     VStack(alignment: .leading) {
@@ -14,9 +15,11 @@ struct MoreView: View {
                     }
                 }
                 Section {
-                    NavigationLink(value: Page.homework) { Label("Házi feladatok", systemImage: "house") }
-                    NavigationLink(value: Page.tests) { Label("Számonkérések", systemImage: "exclamationmark.bubble") }
-                    NavigationLink(value: Page.messages) { Label("Üzenetek, feljegyzések", systemImage: "envelope") }
+                    if !store.data.university {  // Neptun has no homework or announced tests
+                        NavigationLink(value: Page.homework) { Label("Házi feladatok", systemImage: "house") }
+                        NavigationLink(value: Page.tests) { Label("Számonkérések", systemImage: "exclamationmark.bubble") }
+                    }
+                    NavigationLink(value: Page.messages) { Label(MessageFilter.menuTitle(university: store.data.university), systemImage: "envelope") }
                 }
                 Section {
                     NavigationLink(value: Page.rename) { Label("Tantárgyak, tanárok átnevezése", systemImage: "pencil") }
@@ -35,8 +38,8 @@ struct MoreView: View {
                 case .hidden: HiddenLessonsView()
                 }
             }
-            .navigationDestination(for: HaziFeladat.self) { HomeworkDetail(hw: $0) }
-            .navigationDestination(for: Szamonkeres.self) { TestDetail(test: $0) }
+            .navigationDestination(for: Homework.self) { HomeworkDetail(hw: $0) }
+            .navigationDestination(for: AnnouncedTest.self) { TestDetail(test: $0) }
             .navigationDestination(for: Message.self) { MessageDetail(message: $0) }
         }
     }
@@ -47,7 +50,7 @@ struct HomeworkList: View {
 
     var body: some View {
         let today = Date().startOfDay
-        let (upcoming, past) = HomeLogic.split(store.data.homework, today: today, date: \.hataridoDatuma)
+        let (upcoming, past) = HomeLogic.split(store.data.homework, today: today, date: \.due)
         List {
             if !upcoming.isEmpty { Section("Közelgő") { ForEach(upcoming) { h in NavigationLink(value: h) { HomeworkRow(hw: h) } } } }
             if !past.isEmpty { Section("Korábbi") { ForEach(past) { h in NavigationLink(value: h) { HomeworkRow(hw: h) } } } }
@@ -63,7 +66,7 @@ struct TestsList: View {
 
     var body: some View {
         let today = Date().startOfDay
-        let (upcoming, past) = HomeLogic.split(store.data.tests, today: today, date: \.datum)
+        let (upcoming, past) = HomeLogic.split(store.data.tests, today: today, date: \.date)
         List {
             if !upcoming.isEmpty { Section("Közelgő") { ForEach(upcoming) { t in NavigationLink(value: t) { TestRow(test: t) } } } }
             if !past.isEmpty { Section("Korábbi") { ForEach(past) { t in NavigationLink(value: t) { TestRow(test: t) } } } }
