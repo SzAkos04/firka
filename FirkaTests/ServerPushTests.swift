@@ -48,7 +48,8 @@ struct ServerPushTests {
 }
 
 extension Global {
-    @Suite("Server notifications: talking to the server", .serialized)
+    // on the main actor like ServerPush.sync: the tasks these tests start run there too, nothing is sent across
+    @MainActor @Suite("Server notifications: talking to the server", .serialized)
     final class ServerPushNetwork {
         let base = URL(string: "https://push.test:8446")!
         deinit { Stub.stop() }

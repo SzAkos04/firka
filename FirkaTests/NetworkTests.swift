@@ -160,8 +160,9 @@ extension Global {
         func renewalAfterSameUserRelogin() async throws {
             let gate = Gate()
             Stub.start { r in r.url?.path == "/connect/token" ? .init(body: grantJSON(access: "oldRenewed"), until: { gate.isOpen }) : .init() }
-            var old = testToken(access: "a1", refresh: "r1", expiresIn: -10); old.loginID = UUID()
-            old.save()
+            var token = testToken(access: "a1", refresh: "r1", expiresIn: -10); token.loginID = UUID()
+            token.save()
+            let old = token  // a constant for the request below: nothing else changes it meanwhile
             async let x: [Ertekeles] = KretaClient(token: old).list("Ertekelesek")
             try await Stub.waitForRequest { $0.url?.path == "/connect/token" }
             var again = testToken(access: "fresh", refresh: "r2"); again.loginID = old.loginID  // same user, new login

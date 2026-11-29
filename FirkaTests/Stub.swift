@@ -134,7 +134,7 @@ final class Gate: @unchecked Sendable {
 
 extension Stub {
     /// Until a request has reached the stub (at most 3 s).
-    static func waitForRequest(where match: (URLRequest) -> Bool = { _ in true }) async throws {
+    static func waitForRequest(where match: @Sendable (URLRequest) -> Bool = { _ in true }) async throws {
         for _ in 0..<300 where !requests.contains(where: match) { try await Task.sleep(for: .milliseconds(10)) }
     }
 }
