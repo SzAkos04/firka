@@ -13,7 +13,7 @@ struct UniversityGradesView: View {
         let data = store.data
         let current = data.semesters.first { $0.current } ?? data.semesters.first
         let picked = semester.flatMap { id in data.semesters.first { $0.id == id } } ?? current
-        let state = TermState.of(picked: picked?.id, current: current?.id, currentCourses: data.courses, loaded: loaded)
+        let state: TermState = picked == current && data.courseListUnavailable == true && data.courses.isEmpty ? .failed : TermState.of(picked: picked?.id, current: current?.id, currentCourses: data.courses, loaded: loaded)
         let courses = if case .courses(let c) = state { c } else { [Grade]() }
         let avg = CreditAverages(store.forSummary(courses))
 
@@ -21,22 +21,24 @@ struct UniversityGradesView: View {
             List {
                 NewGradesSection()
                 Section {
-                    // like the KRÉTA grades screen: the average as a badge, the rest as rows
-                    HStack(spacing: 12) {
-                        if avg.average == nil, courses.contains(where: store.isHidden) {
-                            GradeBadge(text: "?", grade: nil, size: 56)  // there is one, behind the hidden grades
-                        } else {
-                            AverageBadge(value: avg.average, size: 56)
+                    if case .courses = state {
+                        // like the KRÉTA grades screen: the average as a badge, the rest as rows
+                        HStack(spacing: 12) {
+                            if avg.average == nil, courses.contains(where: store.isHidden) {
+                                GradeBadge(text: "?", grade: nil, size: 56)  // there is one, behind the hidden grades
+                            } else {
+                                AverageBadge(value: avg.average, size: 56)
+                            }
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Súlyozott átlag").font(.headline)
+                                Text("\(avg.gradedCredits) kredit alapján").font(.subheadline).foregroundStyle(.secondary)
+                            }
                         }
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Súlyozott átlag").font(.headline)
-                            Text("\(avg.completed) kredit alapján").font(.subheadline).foregroundStyle(.secondary)
-                        }
+                        // a course without its credits: no confident numbers from what's left
+                        LabeledContent("Kreditindex", value: avg.incomplete ? "–" : avg.creditIndex.hu2)
+                        LabeledContent("Korrigált kreditindex", value: avg.incomplete ? "–" : avg.correctedCreditIndex.hu2)
+                        LabeledContent("Teljesített kredit", value: avg.incomplete ? "–" : "\(avg.completed) / \(avg.taken)")
                     }
-                    // a course without its credits: no confident numbers from what's left
-                    LabeledContent("Kreditindex", value: avg.incomplete ? "–" : avg.creditIndex.hu2)
-                    LabeledContent("Korrigált kreditindex", value: avg.incomplete ? "–" : avg.correctedCreditIndex.hu2)
-                    LabeledContent("Teljesített kredit", value: avg.incomplete ? "–" : "\(avg.completed) / \(avg.taken)")
                 } header: {
                     if data.semesters.count > 1, let picked {
                         Picker("Félév", selection: Binding(get: { picked.id }, set: { semester = $0 })) {
@@ -49,6 +51,7 @@ struct UniversityGradesView: View {
                         Text(picked.name)
                     }
                 } footer: {
+                    if picked == current, data.courseListUnavailable == true, !courses.isEmpty { Text("A korábban letöltött tárgyak látszanak.") }
                     if avg.incomplete { Text("Egy vagy több tárgy kreditszáma hiányzik, ezért az összesítés nem teljes.") }
                     else if courses.contains(where: store.isHidden) { Text("A rejtett jegyek a felfedésük után számítanak bele.") }
                 }
@@ -59,7 +62,10 @@ struct UniversityGradesView: View {
                     case .failed:
                         VStack(spacing: 8) {
                             Text("Nem sikerült betölteni ezt a félévet.").foregroundStyle(.secondary)
-                            Button("Újrapróbálás") { if let id = picked?.id { loaded[id] = nil; attempt += 1 } }
+                            Button("Újrapróbálás") {
+                                if picked == current { Task { await store.refresh() } }
+                                else if let id = picked?.id { loaded[id] = nil; attempt += 1 }
+                            }
                                 .accessibilityIdentifier("termRetry")
                         }
                         .frame(maxWidth: .infinity)
@@ -89,12 +95,16 @@ struct UniversityGradesView: View {
             .navigationTitle("Jegyek")
             .refreshable {
                 await store.refresh()
-                loaded = loaded.filter { $0.value != nil }  // a failed term is tried again
+                if let picked, picked != current {
+                    let answer = await store.courses(semester: picked, refresh: true)
+                    loaded[picked.id] = .some(answer)
+                }
                 attempt += 1
             }
             .task(id: "\(picked?.id ?? "")#\(attempt)") {
                 guard let picked, picked != current, loaded[picked.id] == nil else { return }
                 let answer = await store.courses(semester: picked)
+                guard !Task.isCancelled else { return }
                 loaded[picked.id] = .some(answer)  // under its own term: a late one doesn't show under another
             }
         }

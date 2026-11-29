@@ -7,6 +7,7 @@ import Foundation
 
 /// A logged-in Neptun session, kept in the Keychain. No password: the user logs in on Neptun's own page.
 struct NeptunSession: Codable, Equatable {
+    var loginID: UUID?
     var institution: Institution
     var accessToken: String
     /// The cookies of the Neptun host by name (the refresh token travels in one of them).
@@ -57,7 +58,7 @@ actor NeptunClient {
     /// Where the logged-in session lives (the Keychain in the app): shared by the app's and the background task's clients.
     struct Store: Sendable {
         var load: @Sendable () -> NeptunSession?
-        var save: @Sendable (NeptunSession) -> Void
+        var save: @Sendable (NeptunSession) -> Bool
         static let keychain = Store(load: { NeptunSession.load() }, save: { $0.save() })
     }
 
@@ -94,7 +95,7 @@ actor NeptunClient {
             r.setValue("application/json", forHTTPHeaderField: "accept")
             let (data, resp) = try await URLSession.shared.data(for: r)
             let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
-            if sent?.accessToken == session.accessToken { keepCookies(resp) }  // a late answer's cookies are older than the session's
+            if sent?.accessToken == session.accessToken { try await keepCookies(resp) }  // a late answer's cookies are older than the session's
             if status == 401 { if attempt == 0 { continue }; throw KretaError.reauth }
             guard (200..<300).contains(status) else { throw KretaError.http(status) }
             return data
@@ -105,23 +106,7 @@ actor NeptunClient {
     /// `turnedAway`: the session a 401 came back for; renewed meanwhile by another request: nothing to do.
     private func renew(after turnedAway: NeptunSession?) async throws {
         if let turnedAway, turnedAway.accessToken != session.accessToken { return }
-        // renewed by the other client already (the app's or the background task's): use that. (After another login
-        // the stored session may be someone else's; whatever it fetches is dropped by the account check, AppStore.account.)
-        if let stored = store?.load(), stored.institution == session.institution, stored.accessToken != session.accessToken,
-           stored.expiry.addingTimeInterval(-30) > Date() {
-            session = stored
-            return
-        }
-        let current = session
-        session = try await NeptunRenewals.shared.renew(current)
-        persist(session, replacing: current)
-    }
-
-    /// Into the store only while it still holds the session this one came from: not after logout, not over another login.
-    private func persist(_ new: NeptunSession, replacing old: NeptunSession) {
-        guard let store, store.load()?.accessToken == old.accessToken else { return }
-        // ponytail: load-then-save isn't atomic with a logout on the main actor; the window is one Keychain call
-        store.save(new)
+        session = try await NeptunRenewals.shared.renew(session, store: store)
     }
 
     static func newTokens(_ s: NeptunSession) async throws -> NeptunSession {
@@ -148,12 +133,19 @@ actor NeptunClient {
         return new
     }
 
-    private func keepCookies(_ resp: URLResponse) {
+    private func keepCookies(_ resp: URLResponse) async throws {
         let fresh = Self.cookies(resp, institution: session.institution)
         guard !fresh.isEmpty else { return }
-        let before = session
+        let sent = session
         session.cookies.merge(fresh) { $1 }
-        persist(session, replacing: before)
+        if let store {
+            try await MainActor.run {
+                guard var current = store.load(), current.loginID == sent.loginID,
+                      current.accessToken == sent.accessToken else { return }
+                current.cookies.merge(fresh) { $1 }
+                guard store.save(current) else { throw KretaError.storage }
+            }
+        }
     }
 
     private static func cookies(_ resp: URLResponse, institution: Institution) -> [String: String] {
@@ -165,13 +157,28 @@ actor NeptunClient {
 /// One renewal per session at a time, whichever client asks (the app's and the background task's have their own).
 actor NeptunRenewals {
     static let shared = NeptunRenewals()
-    private var running: [String: Task<NeptunSession, Error>] = [:]  // by the access token being renewed
+    private struct Key: Hashable { let login: UUID?; let institution: Institution; let token: String; let persisted: Bool }
+    private var running: [Key: Task<NeptunSession, Error>] = [:]
 
-    func renew(_ s: NeptunSession) async throws -> NeptunSession {
-        if let t = running[s.accessToken] { return try await t.value }
-        let task = Task { try await NeptunClient.newTokens(s) }
-        running[s.accessToken] = task
-        defer { running[s.accessToken] = nil }
+    func renew(_ s: NeptunSession, store: NeptunClient.Store?) async throws -> NeptunSession {
+        if let store {
+            guard let stored = store.load(), stored.loginID == s.loginID,
+                  stored.institution == s.institution else { throw KretaError.reauth }
+            if stored.accessToken != s.accessToken { return stored }
+        }
+        let key = Key(login: s.loginID, institution: s.institution, token: s.accessToken, persisted: store != nil)
+        if let t = running[key] { return try await t.value }
+        let task = Task { @MainActor in
+            let result = try await NeptunClient.newTokens(s)
+            if let store {
+                guard let current = store.load(), current.loginID == s.loginID,
+                      current.institution == s.institution, current.accessToken == s.accessToken else { throw KretaError.reauth }
+                guard store.save(result) else { throw KretaError.storage }
+            }
+            return result
+        }
+        running[key] = task
+        defer { running[key] = nil }
         return try await task.value
     }
 }
@@ -214,9 +221,15 @@ final class NeptunProvider: SchoolProvider {
                 query: [.init(name: "firstRow", value: "0"), .init(name: "lastRow", value: String(Self.messagePage)), .init(name: "filterType", value: "0")])
             return list.items.map(Message.init(neptun:))
         }
-        var courses = old?.courses ?? []
-        if let term = real.first, let c = try await Snapshot.soft("Courses", nil, { try await self.courses(term: term, old: old) }) {
-            courses = c  // a failed course list keeps the old one, and the rest of the sync still lands
+        var courses: [Grade] = []
+        var courseListUnavailable = false
+        if let term = real.first {
+            if let loaded = try await Snapshot.soft("Courses", nil, { try await self.courses(term: term, old: old) }) {
+                courses = loaded
+            } else {
+                courseListUnavailable = true
+                courses = old?.courses.filter { $0.id.hasPrefix(term.value + "/") } ?? []
+            }
         }
         let fetchedMessages: [Message]? = try await messages
         let weeks: [(start: Date, lessons: [Lesson]?)] = [(monday, try await thisWeek), (next, try await nextWeek)]
@@ -227,6 +240,7 @@ final class NeptunProvider: SchoolProvider {
         s.studentName = old?.studentName ?? ""
         s.schoolName = school
         s.grades = courses.filter { $0.number != nil }
+        s.courseListUnavailable = courseListUnavailable
         s.courses = courses
         s.lessons = weeks.flatMap { w in
             w.lessons ?? (old?.lessons ?? []).filter { $0.start >= w.start && $0.start < w.start.adding(days: 7) }
@@ -259,8 +273,8 @@ final class NeptunProvider: SchoolProvider {
             do {
                 let d: NeptunSubjectDetails = try await client.get("SubjectCourse/GetSubjectDetails", query: [.init(name: "subjectId", value: s.subjectId)])
                 return (i, .loaded(d.subjectResult))
-            } catch KretaError.reauth {
-                throw KretaError.reauth
+            } catch let failure as KretaError where failure == .reauth || failure == .storage {
+                throw failure
             } catch where isCancellation(error) {
                 throw CancellationError()
             } catch {
@@ -302,7 +316,9 @@ final class NeptunProvider: SchoolProvider {
             .init(name: "displayOnlineMeetings", value: "false"), .init(name: "displayOtherEvents", value: "false"),
         ])
         // only the week's own days, like KRÉTA's (a server that answers more doesn't double them)
-        return list.items.compactMap(Lesson.init(neptun:)).filter { $0.start >= start && $0.start < start.adding(days: 7) }
+        let lessons = list.items.compactMap(Lesson.init(neptun:))
+        guard list.items.isEmpty || !lessons.isEmpty else { throw KretaError.badAnswer }
+        return lessons.filter { $0.start >= start && $0.start < start.adding(days: 7) }
     }
     func fullMessage(_ id: String) async throws -> String? { nil }
     func download(_ a: Attachment) async throws -> Data { throw KretaError.http(404) }
@@ -312,28 +328,33 @@ final class NeptunProvider: SchoolProvider {
 struct NeptunList<T: Decodable>: Decodable, @unchecked Sendable {  // decoded once, then only read
     var items: [T]
 
-    struct AnyKey: CodingKey {
-        var stringValue: String; var intValue: Int?
+    private struct Field: CodingKey {
+        let stringValue: String
+        var intValue: Int? { nil }
         init(stringValue: String) { self.stringValue = stringValue }
         init?(intValue: Int) { return nil }
     }
 
-    /// An array; or an object whose array of these is the one whose rows decode (a metadata array beside it doesn't
-    /// count, whatever the key order). No array at all, or rows none of which decode (the shape changed), is an error:
-    /// the caller keeps its last good list instead of an empty one.
-    init(from d: Decoder) throws {
-        let candidates: [[Lossy<T>]]
-        if let list = try? d.singleValueContainer().decode([Lossy<T>].self) {
-            candidates = [list]
+    init(from decoder: Decoder) throws {
+        let rows: [Lossy<T>]
+        if let array = try? decoder.singleValueContainer().decode([Lossy<T>].self) {
+            rows = array
         } else {
-            let c = try d.container(keyedBy: AnyKey.self)
-            candidates = c.allKeys.sorted { $0.stringValue < $1.stringValue }.compactMap { try? c.decode([Lossy<T>].self, forKey: $0) }
+            let object = try decoder.container(keyedBy: Field.self)
+            let itemsKey = Field(stringValue: "items")
+            if object.contains(itemsKey) {
+                rows = try object.decode([Lossy<T>].self, forKey: itemsKey)
+            } else {
+                // Older servers may name their list differently. Only accept an unambiguous
+                // nonempty list of recognizable rows. Metadata alone cannot clear the cache.
+                let candidates = object.allKeys.compactMap { key in
+                    try? object.decode([Lossy<T>].self, forKey: key)
+                }.filter { $0.contains { $0.value != nil } }
+                guard candidates.count == 1, let candidate = candidates.first else { throw KretaError.badAnswer }
+                rows = candidate
+            }
         }
-        guard !candidates.isEmpty else { throw KretaError.badAnswer }
-        let best = candidates.max { $0.compactMap(\.value).count < $1.compactMap(\.value).count }!
-        items = best.compactMap(\.value)
-        // rows, but none of them ours: not an empty list
-        if items.isEmpty, candidates.contains(where: { !$0.isEmpty }), !candidates.contains(where: \.isEmpty) { throw KretaError.badAnswer }
+        items = try Lossy.values(in: rows)
     }
 }
 
@@ -376,7 +397,7 @@ extension Message {
 
 extension Lesson {
     init?(neptun e: NeptunCalendarEvent) {
-        guard let start = e.start, let end = e.end else { return nil }
+        guard let start = e.start, let end = e.end, start < end else { return nil }
         let title = e.title ?? e.courseCode ?? "Óra"
         self.init(id: e.classInstanceId ?? "\(start.timeIntervalSince1970)-\(title)", start: start, end: end,
                   subject: Subject(id: e.courseCode ?? title, raw: title), name: title, room: e.location ?? e.rooms)
@@ -390,7 +411,8 @@ enum NeptunLogin {
 
     /// The university's own page over HTTPS: an SSO page on the way (its own storage) is never read.
     static func canRead(_ url: URL?, institution: Institution) -> Bool {
-        url?.scheme == "https" && url?.host == institution.web.host
+        guard let url, let host = url.host else { return false }
+        return url.scheme == "https" && host == institution.web.host && (url.port ?? 443) == (institution.web.port ?? 443)
     }
 
     /// `storage`: the page's sessionStorage (BME's client keeps `access_token` there); `cookies`: the web view's.

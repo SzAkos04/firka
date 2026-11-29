@@ -5,6 +5,8 @@ import WidgetKit
 
 /// Everything shown in the app; cached to disk so the app opens instantly and works offline.
 struct Snapshot: Codable {
+    var ownerID: UUID?
+    var courseListUnavailable: Bool?
     var studentName = ""
     var schoolName: String?
     var grades: [Grade] = []
@@ -37,7 +39,10 @@ struct Snapshot: Codable {
         guard let data = try? Data(contentsOf: file) else { return nil }
         let d = JSONDecoder()
         d.dateDecodingStrategy = .iso8601
-        return try? d.decode(Snapshot.self, from: data)
+        guard let snapshot = try? d.decode(Snapshot.self, from: data) else { return nil }
+        let owner: UUID?
+        if let token = Token.load() { owner = token.loginID } else { owner = NeptunSession.load()?.loginID }
+        return snapshot.ownerID == owner ? snapshot : nil
     }
 
     /// false: not written (the last good file stays, atomic writes leave no half file); the widget isn't updated then.
@@ -63,13 +68,13 @@ struct Snapshot: Codable {
 
     /// Lessons in the form the widget and the Live Activity use.
     var widgetLessons: [WidgetLesson] {
-        lessons.filter { !$0.isEvent && !HiddenLessons.shared.isHidden($0) }.sorted { $0.start < $1.start }.map {
+        lessons.filter { $0.start < $0.end && !$0.isEvent && !HiddenLessons.shared.isHidden($0) }.sorted { $0.start < $1.start }.map {
             WidgetLesson(subject: $0.title, room: $0.room, start: $0.start, end: $0.end,
                          number: $0.number, cancelled: $0.cancelled, substituted: $0.substitute != nil)
         }
     }
 
-    private func writeWidgetData() {
+    fileprivate func writeWidgetData() {
         let items = widgetLessons
         let e = JSONEncoder()
         e.dateEncodingStrategy = .iso8601
@@ -82,10 +87,12 @@ extension Snapshot {
     /// Only the fields the first v2 builds (f87d6f8) didn't write may be missing; any other missing key is a broken file.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        ownerID = try c.decodeIfPresent(UUID.self, forKey: .ownerID)
+        courseListUnavailable = try c.decodeIfPresent(Bool.self, forKey: .courseListUnavailable)
         studentName = try c.decode(String.self, forKey: .studentName)
         schoolName = try c.decodeIfPresent(String.self, forKey: .schoolName)
         grades = try c.decode([Grade].self, forKey: .grades)
-        lessons = try c.decode([Lesson].self, forKey: .lessons)
+        lessons = try c.decode([Lesson].self, forKey: .lessons).filter { $0.isEvent || $0.start < $0.end }
         absences = try c.decode([Absence].self, forKey: .absences)
         homework = try c.decode([Homework].self, forKey: .homework)
         tests = try c.decode([AnnouncedTest].self, forKey: .tests)
@@ -102,6 +109,15 @@ extension Snapshot {
     }
 }
 
+/// Foreground and background downloads can finish out of order in the same app process.
+@MainActor private enum SyncOrder {
+    static var next = 0
+    static var committed = 0
+    static func begin() -> Int { next += 1; return next }
+    static func accepts(_ order: Int) -> Bool { order > committed }
+    static func commit(_ order: Int) { committed = order }
+}
+
 @MainActor @Observable
 final class AppStore {
     var data = Snapshot.load() ?? Snapshot()
@@ -110,6 +126,7 @@ final class AppStore {
     var loading = false
     var error: String?
     private var weeks: [Date: [Lesson]] = [:]
+    private var appliedOrder = SyncOrder.committed
     private var refreshing: SchoolProvider?
     /// The logged-in school system; internal so tests can plug in their own.
     var provider: SchoolProvider?
@@ -124,7 +141,9 @@ final class AppStore {
             guard let body = try await provider.fullMessage(id) else { return nil }
             guard Self.account == account else { throw CancellationError() }  // logged out or switched meanwhile
             data.messageBodies = (data.messageBodies ?? [:]).merging([id: body]) { $1 }
-            data.save(widget: false)
+            var disk = Snapshot.load() ?? data
+            disk.keepBodies(from: data)
+            disk.save(widget: false)
             return body
         } catch {
             log.error("message \(id, privacy: .public) failed: \(String(describing: error), privacy: .public)")
@@ -228,6 +247,9 @@ final class AppStore {
         let saved: SchoolProvider? = token.map(KretaProvider.init(token:)) ?? NeptunSession.load().map(NeptunProvider.init(session:))
         provider = saved
         loggedIn = saved != nil || UserDefaults.standard.bool(forKey: Pref.demo)
+        if saved is NeptunProvider { data.university = true }
+        if let token { data.ownerID = token.loginID }
+        else if let session = NeptunSession.load() { data.ownerID = session.loginID }
         seedSeenGrades()
         // raw KRÉTA answers an earlier debug build saved (FIRKA_PROBE, removed): personal data, not kept
         try? FileManager.default.removeItem(at: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -255,7 +277,9 @@ final class AppStore {
     }
 
     func login(code: String, pkce: PKCE) async throws {
-        await signedIn(try await Kreta.exchange(code: code, verifier: pkce.verifier))
+        let token = try await Kreta.exchange(code: code, verifier: pkce.verifier)
+        try Task.checkCancellation()
+        guard await signedIn(token) else { throw KretaError.storage }
         await afterLogin()
     }
 
@@ -266,19 +290,23 @@ final class AppStore {
     }
 
     /// After a successful login: keep the token and sync.
-    func signedIn(_ token: Token) async {
+    @discardableResult func signedIn(_ incoming: Token) async -> Bool {
         let previous = Token.load()
-        if previous?.iss != token.iss || previous?.username != token.username {
+        var token = incoming
+        let same = previous?.iss == token.iss && previous?.username == token.username && !token.username.isEmpty
+        token.loginID = same ? previous?.loginID : UUID()
+        guard token.save() else { error = Self.notSaved; return false }
+        if !same {
             clearAccountData()  // another account (or none before): don't mix data or "seen" grades
         }
-        let kept = token.save()
+        data.ownerID = token.loginID
         NeptunSession.delete()  // one account at a time
         UserDefaults.standard.set(false, forKey: Pref.demo)
         provider = KretaProvider(token: token)
         needsReauth = false
         loggedIn = true
         await refresh()
-        if !kept { error = Self.notSaved }
+        return true
     }
 
     static let cacheNotSaved = "Az adatokat nem sikerült elmenteni (megtelt a tárhely?): offline a korábbiak látszanak."
@@ -289,34 +317,39 @@ final class AppStore {
         return "Nem sikerült frissíteni."
     }
 
-    static let notSaved = "A bejelentkezést nem sikerült elmenteni: az app következő indításakor újra be kell lépni."
+    static let notSaved = "A bejelentkezést nem sikerült elmenteni. Próbáld újra."
 
     /// After hiding/renaming lessons: the widget and the Live Activity read the saved data.
     func lessonsChanged() {
-        data.save()
+        guard loggedIn else { return }
+        adoptBackgroundSnapshot()
+        data.writeWidgetData()
         Task { await LessonLive.sync(data.widgetLessons, canStart: false) }
         Task { await ServerPush.sync() }  // the server applies the hidden lessons and names from its next poll
     }
 
     /// After logging in on a university's Neptun page (NeptunLoginSheet): keep the session and sync.
-    func signedIn(neptun session: NeptunSession) async {
+    @discardableResult func signedIn(neptun incoming: NeptunSession) async -> Bool {
+        var session = incoming
+        session.loginID = UUID()
+        guard session.save() else { error = Self.notSaved; return false }
         // ponytail: Neptun gives no verified user id, so every login starts clean (two students of one university
         // share the institution); keep the offline data on a re-login once the session proves the same student
         clearAccountData()
         data.university = true  // known from the login: the university tabs even before the first sync lands
         Token.delete()  // one account at a time
-        let kept = session.save()
+        data.ownerID = session.loginID
         UserDefaults.standard.set(false, forKey: Pref.demo)
         provider = NeptunProvider(session: session)
         needsReauth = false
         loggedIn = true
         await refresh()
-        if !kept { error = Self.notSaved }
+        return true
     }
 
     /// A university term's courses that isn't the current one (downloaded once per launch); nil: it failed.
-    func courses(semester: Semester) async -> [Grade]? {
-        if let c = otherTerms[semester.id] { return c }
+    func courses(semester: Semester, refresh: Bool = false) async -> [Grade]? {
+        if !refresh, let c = otherTerms[semester.id] { return c }
         guard let neptun = provider as? NeptunProvider else { return [] }
         do {
             let account = Self.account
@@ -344,7 +377,6 @@ final class AppStore {
         provider = nil
         clearAccountData()
         loggedIn = false
-        Task { await LessonLive.endAll() }
     }
 
     /// Which account the saved data belongs to: work started for one (the background refresh) writes only while it's the same.
@@ -352,6 +384,7 @@ final class AppStore {
     private static func newAccount() { UserDefaults.standard.set(UUID().uuidString, forKey: Pref.account) }
 
     private func clearAccountData() {
+        LessonLive.enqueueEndAll()
         Snapshot.delete()
         try? FileManager.default.removeItem(at: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("attachments"))
@@ -375,20 +408,30 @@ final class AppStore {
     func refresh() async {
         // one sync per provider: a new account's first sync runs even while the old one's is still downloading
         guard let provider, refreshing !== provider else { return }
+        let order = SyncOrder.begin()
         refreshing = provider
         loading = true
         defer { if refreshing === provider { refreshing = nil; loading = false } }
         do {
             var new = try await provider.fetch(old: data)
             guard self.provider === provider else { return }  // logged out (or switched) while downloading
+            guard !Task.isCancelled else { return }
+            guard SyncOrder.accepts(order) else {
+                adoptBackgroundSnapshot()
+                return
+            }
+            appliedOrder = order
+            SyncOrder.commit(order)
             log.info("refresh ok: \(new.grades.count, privacy: .public) grades, \(new.lessons.count, privacy: .public) lessons, \(new.absences.count, privacy: .public) absences")
+            new.ownerID = data.ownerID
+            new.keepBodies(from: Snapshot.load())
             new.keepBodies(from: data)  // a message opened while it downloaded
             data = new
             let saved = data.save()
             seedSeenGrades()
-            await LessonLive.sync(data.widgetLessons, canStart: true)
             weeks = [:]
             error = saved ? nil : Self.cacheNotSaved
+            await LessonLive.sync(data.widgetLessons, canStart: true)
         } catch KretaError.reauth {
             if self.provider === provider { needsReauth = true }
         } catch where isCancellation(error) {
@@ -399,9 +442,16 @@ final class AppStore {
         }
     }
 
+    private func adoptBackgroundSnapshot() {
+        guard let disk = Snapshot.load(), let updated = disk.updated,
+              SyncOrder.committed > appliedOrder || updated > (data.updated ?? .distantPast) else { return }
+        data = disk
+        appliedOrder = SyncOrder.committed
+        weeks = [:]
+    }
+
     func refreshIfStale() async {
-        // A background refresh may have written newer data while we were suspended.
-        if let disk = Snapshot.load(), let d = disk.updated, d > (data.updated ?? .distantPast) { data = disk }
+        adoptBackgroundSnapshot()
         await LessonLive.sync(data.widgetLessons, canStart: true)
         if let u = data.updated, Date().timeIntervalSince(u) < 300 { return }
         await refresh()
@@ -439,6 +489,8 @@ final class AppStore {
     func startDemo(university: Bool = false) {
         UserDefaults.standard.set(true, forKey: Pref.demo)
         data = university ? .universityDemo : .demo
+        let monday = Date().startOfWeek
+        data.syncedWeeks = [monday, monday.adding(days: 7)]
         data.save()
         // leave the 3 newest grades as surprises
         seenGrades = Set(data.grades.sorted { $0.date < $1.date }.dropLast(3).map(\.id))
@@ -587,25 +639,19 @@ enum Background {
     }
 
     /// One background refresh (internal for the tests): download, alert, save for the app and the widget.
-    static func run() async -> Bool {
-        UserDefaults.standard.set(Date(), forKey: Pref.lastBackgroundRun)  // shown in Settings: does iOS run us at all?
-        // whole seconds: the cache keeps `updated` without fractions
-        let account = AppStore.account, started = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down))
+    @MainActor static func run() async -> Bool {
+        UserDefaults.standard.set(Date(), forKey: Pref.lastBackgroundRun)
+        let account = AppStore.account, order = SyncOrder.begin()
         guard let provider = AppStore.savedProvider(), let old = Snapshot.load() else { return false }
         do {
-            let new = try await provider.fetch(old: old)
-            // checked and saved in one go on the main actor, where logout and login change the account
-            let saved = await MainActor.run { () -> Bool in
-                guard AppStore.account == account else { return false }  // logged out, or another account, meanwhile
-                let disk = Snapshot.load()
-                if let u = disk?.updated, u >= started { return false }  // the app synced after this started: that's newer
-                var new = new
-                new.keepBodies(from: disk)  // the app may have saved a message text meanwhile
-                guard new.save() else { return false }  // not kept: the next run compares with the old file and announces again
-                Notifier.post(old: old, new: new)
-                return true
-            }
-            guard saved else { return false }
+            var new = try await provider.fetch(old: old)
+            guard !Task.isCancelled, account == AppStore.account, SyncOrder.accepts(order) else { return false }
+            let disk = Snapshot.load()
+            new.ownerID = old.ownerID
+            new.keepBodies(from: disk)
+            guard new.save() else { return false }
+            SyncOrder.commit(order)
+            Notifier.post(old: disk ?? old, new: new)
             await LessonLive.sync(new.widgetLessons, canStart: false)
             return true
         } catch {

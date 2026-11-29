@@ -2,12 +2,12 @@
 // would sign one of them out). Run on the server:
 //   docker compose run --rm push node login.mjs
 // Open the printed address in a browser, sign in, and paste the address the browser lands on.
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { createInterface } from 'node:readline/promises'
 import { existsSync, rmSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { KRETA, tokenRequest, writeJSON, readJSON } from './poll.mjs'
+import { KRETA, tokenRequest, writeJSON, readJSON, withSessionLock } from './poll.mjs'
 
 export const REDIRECT = 'https://mobil.e-kreta.hu/ellenorzo-student/prod/oauthredirect'
 
@@ -26,10 +26,12 @@ export function codeFrom(pasted, state) {
 /** Keeps the new session; another user's (or one we can't tell) starts a new baseline: the old state.json isn't theirs. */
 export function saveLogin(dir, g, claims) {
   const iss = claims['kreta:institute_code'], user = claims['kreta:user_name']
-  const before = readJSON(join(dir, 'token.json'), null) ?? readJSON(join(dir, 'token.dead.json'), null)
-  if (!before || before.iss !== iss || !user || before.user !== user) rmSync(join(dir, 'state.json'), { force: true })
-  writeJSON(join(dir, 'token.json'), { iss, user, accessToken: g.access_token, refreshToken: g.refresh_token, expiry: Date.now() + (g.expires_in - 60) * 1000 })
-  if (existsSync(join(dir, 'token.dead.json'))) rmSync(join(dir, 'token.dead.json'))
+  withSessionLock(dir, () => {
+    const before = readJSON(join(dir, 'token.json'), null) ?? readJSON(join(dir, 'token.dead.json'), null)
+    if (!before || before.iss !== iss || !user || before.user !== user) rmSync(join(dir, 'state.json'), { force: true })
+    writeJSON(join(dir, 'token.json'), { iss, user, loginId: randomUUID(), accessToken: g.access_token, refreshToken: g.refresh_token, expiry: Date.now() + (g.expires_in - 60) * 1000 })
+    if (existsSync(join(dir, 'token.dead.json'))) rmSync(join(dir, 'token.dead.json'))
+  })
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {   // run, not imported

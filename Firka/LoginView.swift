@@ -64,6 +64,7 @@ struct LoginSheet: View {
     let done: (Result<Void, Error>) -> Void
     @Environment(AppStore.self) private var store
     @State private var pkce = PKCE()
+    @State private var loginTask: Task<Void, Never>?
     @State private var exchanging = false
     @State private var pageLoaded = false
 
@@ -72,21 +73,22 @@ struct LoginSheet: View {
             LoginWebView(url: pkce.loginURL, state: pkce.state, onLoaded: { pageLoaded = true },
                          onFailed: { _ in done(.failure(LoginPageError())) }) { code in
                 exchanging = true
-                Task {
+                loginTask = Task {
                     do {
                         try await store.login(code: code, pkce: pkce)
                         done(.success(()))
                     } catch {
                         log.error("login failed: \(String(describing: error), privacy: .public)")
-                        done(.failure(error))
+                        if !Task.isCancelled { done(.failure(error)) }
                     }
                 }
             }
+            .onDisappear { loginTask?.cancel() }
             .overlay { if !pageLoaded { ProgressView() } }
             .overlay { if exchanging { ProgressView("Bejelentkezés…").padding().background(.regularMaterial, in: .rect(cornerRadius: 12)) } }
             .navigationTitle("idp.e-kreta.hu")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Mégse") { done(.success(())) } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Mégse") { loginTask?.cancel(); done(.success(())) } } }
         }
     }
 }

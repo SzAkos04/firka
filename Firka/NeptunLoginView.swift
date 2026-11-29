@@ -71,18 +71,20 @@ struct NeptunLoginPage: View {
     let done: () -> Void
     @Environment(AppStore.self) private var store
     @State private var signingIn = false
+    @State private var saveFailed = false
 
     var body: some View {
         NeptunLoginWebView(institution: institution) { session in
             guard !signingIn else { return }
             signingIn = true
             Task {
-                await store.signedIn(neptun: session)
+                guard await store.signedIn(neptun: session) else { signingIn = false; saveFailed = true; return }
                 await store.afterLogin()
                 done()
             }
         }
         .overlay { if signingIn { ProgressView("Bejelentkezés…").padding().background(.regularMaterial, in: .rect(cornerRadius: 12)) } }
+        .alert(AppStore.notSaved, isPresented: $saveFailed) { Button("Bezárás", action: done) }
         .navigationTitle(institution.web.host ?? institution.name)
         .navigationBarTitleDisplayMode(.inline)
     }

@@ -8,23 +8,24 @@ struct TimetableView: View {
     @State private var loading = false
     @AppStorage(Pref.timetableMonth) private var monthMode = false
     @State private var showHidden = false
+    @State private var monthLessonDays = Set<Date>()
     @State private var opened = false
     @ScaledMetric(relativeTo: .headline) private var titleWidth = 140.0  // fixed, so the arrows don't move from week to week
 
     /// Days with real lessons: the cached this/next week plus the loaded one.
-    private var lessonDays: Set<Date> { TimetableNav.lessonDays(store.data.lessons + lessons) }
+    private var lessonDays: Set<Date> { TimetableNav.lessonDays(store.data.lessons + lessons).union(monthLessonDays) }
     private var days: [Date] { TimetableNav.days(week: week, lessonDays: lessonDays) }
 
     private func show(_ d: Date) {
-        week = TimetableNav.week(showing: d, lessonDays: lessonDays)
-        day = d
+        day = TimetableNav.openingDay(today: d, lessonDays: lessonDays)
+        week = day.startOfWeek
     }
 
     var body: some View {
         NavigationStack {
             Group {
                 // one picked day for both views: the month opens on the week's day, the week on the month's
-                if monthMode { MonthTimetable(selected: $day) } else { weekView }
+                if monthMode { MonthTimetable(selected: $day, lessonDays: $monthLessonDays) } else { weekView }
             }
             .onChange(of: monthMode) { if !monthMode { show(day) } }
             .onAppear {
@@ -154,7 +155,10 @@ struct MonthTimetable: View {
     @Binding var selected: Date
     @State private var month: Date
 
-    init(selected: Binding<Date>) {
+    @Binding var lessonDays: Set<Date>
+
+    init(selected: Binding<Date>, lessonDays: Binding<Set<Date>>) {
+        _lessonDays = lessonDays
         _selected = selected
         _month = State(initialValue: selected.wrappedValue.startOfMonth)
     }
@@ -267,6 +271,7 @@ struct MonthTimetable: View {
         }
         guard !Task.isCancelled, month == self.month else { return }  // paged on to another month
         lessons = all.filter { $0.start >= month && $0.start < end }
+        lessonDays = TimetableNav.lessonDays(lessons)
     }
 }
 

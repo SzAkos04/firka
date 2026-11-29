@@ -157,7 +157,7 @@ private struct PassiveDay: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("Mai órák").font(.headline)
                 Spacer()
-                if let first = held.first, let last = held.last {
+                if let first = held.first, let last = held.max(by: { $0.end < $1.end }) {
                     Text("\(first.start.time) – \(last.end.time) · \(held.count) óra")
                         .font(.caption).foregroundStyle(.secondary)
                 }
@@ -215,7 +215,8 @@ private struct LessonBar: View {
     let lesson: WidgetLesson
 
     var body: some View {
-        Capsule().fill(Color.liveTrack)
+        if lesson.start < lesson.end {
+            Capsule().fill(Color.liveTrack)
             .overlay {
                 ProgressView(timerInterval: lesson.start...lesson.end, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
                     .progressViewStyle(.linear)
@@ -223,6 +224,7 @@ private struct LessonBar: View {
                     .scaleEffect(x: 1, y: 4)
             }
             .clipShape(Capsule())
+        }
     }
 }
 

@@ -120,12 +120,18 @@ struct CreditMathTests {
     func textAndPassed() {
         let c = CreditAverages([g("a", 5, credit: 6), t("b", "Aláírva", passed: true, credit: 2), t("pe", "Teljesítve", passed: true, credit: 0),
                                 t("c", "Nem teljesítette", passed: false, credit: 3)])
-        #expect(c.taken == 11 && c.completed == 8)
+        #expect(c.taken == 11 && c.completed == 8 && c.gradedCredits == 6)
         #expect(c.average == 5, "only the numeric grade, over its own credits")
         #expect(c.creditIndex == 1, "5·6 / 30")
         var failedTwo = g("d", 2, credit: 4)
         failedTwo.passed = false
         #expect(CreditAverages([failedTwo]).completed == 0)
+    }
+
+    @Test("release check: a 5-credit 4 and a 3-credit text pass: average 4,00 on 5 credits, 8 completed")
+    func releaseCreditExample() {
+        let c = CreditAverages([g("a", 4, credit: 5), t("b", "Aláírva", passed: true, credit: 3)])
+        #expect(c.average == 4 && c.gradedCredits == 5 && c.completed == 8 && c.taken == 8)
     }
 
     @Test("a course without its credits makes the summary incomplete instead of a confident zero")
@@ -238,6 +244,20 @@ extension Global {
             }
         }
 
+        @Test("a failed renewal write keeps the durable Neptun session")
+        func renewalStorageFailure() async throws {
+            let old = session(expiresIn: 10), gate = Gate()
+            old.save()
+            gate.release()
+            renewing(to: neptunJWT("fresh", expires: Date().addingTimeInterval(600)), gate: gate)
+            TestFault.keychainWrites = true
+            defer { TestFault.keychainWrites = false; NeptunSession.delete() }
+            await #expect(throws: KretaError.storage) {
+                let _: [NeptunTerm] = try await NeptunProvider(session: old).client.get("TakenSubjects/Terms")
+            }
+            #expect(NeptunSession.load() == old)
+        }
+
         @Test("the app's and the background task's clients of one session renew it once, and the second uses what the first saved")
         func oneRenewalForTwoClients() async throws {
             defer { NeptunSession.delete() }
@@ -255,6 +275,23 @@ extension Global {
             let _: [NeptunTerm] = try await later.get("TakenSubjects/Terms")
             #expect(Stub.paths().filter { $0.hasSuffix("GetNewTokens") }.count == 1)
             #expect(NeptunSession.load()?.accessToken == fresh)
+        }
+
+        @Test("the same student logging in again while an old renewal runs: the new login stays")
+        func renewalAfterSameStudentRelogin() async throws {
+            defer { NeptunSession.delete() }
+            var old = session(expiresIn: 10); old.loginID = UUID()
+            old.save()
+            let gate = Gate()
+            renewing(to: neptunJWT("a2", expires: Date().addingTimeInterval(600)), gate: gate)
+            let c = NeptunProvider(session: old).client
+            async let x: [NeptunTerm] = c.get("TakenSubjects/Terms")
+            try await Stub.waitForRequest()
+            var again = session("a9", cookie: "again"); again.loginID = UUID()  // a new login of the same student
+            again.save()
+            gate.release()
+            _ = try? await x
+            #expect(NeptunSession.load() == again)
         }
 
         @Test("logged out while a renewal ran: the renewed session isn't saved back; another student's login isn't overwritten")
@@ -368,6 +405,21 @@ extension Global {
             #expect(s.semesters.map(\.id) == ["t2", "t1"] && s.semesters.first?.current == true)
         }
 
+        @Test("an unreadable calendar does not count as a downloaded empty week")
+        func malformedCalendar() async throws {
+            var fake = FakeNeptun()
+            let p = provider(fake)
+            let old = try await p.fetch(old: nil)
+            fake.calendar = #"[{"unknown":true}]"#
+            Stub.start(fake.reply)
+            let stale = try await p.fetch(old: old)
+            #expect(stale.lessons == old.lessons && stale.syncedWeeks.isEmpty)
+            fake.calendar = "[]"
+            Stub.start(fake.reply)
+            let free = try await p.fetch(old: stale)
+            #expect(free.lessons.isEmpty && free.syncedWeeks.count == 2)
+        }
+
         @Test("a result's date is when it first showed up, not when the subject was taken; later syncs keep it")
         func firstSeen() async throws {
             var fake = FakeNeptun()
@@ -460,6 +512,11 @@ extension Global {
             Stub.start(fake.reply)
             let s = try await p.fetch(old: old)
             #expect(s.courses == old.courses && !s.courses.isEmpty)
+            fake.terms = #"[{"value":"t3","text":"2026/27/2"}]"#
+            Stub.start(fake.reply)
+            let rollover = try await p.fetch(old: old)
+            #expect(rollover.courses.isEmpty && rollover.grades.isEmpty && rollover.courseListUnavailable == true)
+            #expect(rollover.semesters.first?.id == "t3")
             #expect(!s.messageList.isEmpty && !s.lessons.isEmpty)
         }
 
@@ -578,8 +635,11 @@ struct NeptunListTests {
 
     @Test("a real empty list is empty; an object without a list, or with nothing but other things, is an error, not an empty list")
     func emptyOrUnknown() throws {
+        #expect(throws: (any Error).self) { try terms(#"{"items":[{"other":3}],"meta":[]}"#) }
         #expect(try terms("[]").isEmpty)
         #expect(try terms(#"{"items":[]}"#).isEmpty)
+        #expect(try terms(#"{"rows":[\#(t1)],"meta":[]}"#) == ["t1"])
+        #expect(throws: (any Error).self) { try terms(#"{"meta":[]}"#) }
         #expect(throws: (any Error).self) { try terms("{}") }
         #expect(throws: (any Error).self) { try terms(#"{"total":3}"#) }
     }
@@ -662,5 +722,14 @@ struct NeptunLoginTests {
         open.deliver(storage: storage, cookies: [])
         open.deliver(storage: storage, cookies: [])
         #expect(got.count == 1)
+    }
+}
+
+@Test("Neptun lessons require a positive duration")
+func neptunLessonDurations() {
+    let start = Date()
+    for seconds in [-1.0, 0, 1] {
+        let event = NeptunCalendarEvent(start: start, end: start.addingTimeInterval(seconds))
+        #expect((Lesson(neptun: event) != nil) == (seconds > 0))
     }
 }

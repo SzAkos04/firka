@@ -56,6 +56,7 @@ profiles() {
 # Earliest expiry of the profiles (0 if there are none, or Firka's widget one is missing)
 expiry() {
   local all=$(profiles)
+  if ! print -r -- "$all" | cut -f3 | grep -Fxq "$TEAM.$APP_ID"; then print 0; return; fi
   if [[ $APP == Firka ]] && ! print -r -- "$all" | grep -q $'\t'"$TEAM.$APP_ID.widget"'$'; then print 0; return; fi
   print -r -- "$all" | cut -f2 | sort -n | head -1 | grep . || print 0
 }

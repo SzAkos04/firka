@@ -52,6 +52,10 @@ check 'a failed install is logged' 'logged "install failed"'
 run
 check 'built but not installed: the next run renews again, not "ok"' '! logged "nothing to do" && [[ $(grep -c renewing "$HOME/Library/Logs/firka-renew.log") == 2 ]]'
 
+setup; profile w app.id.widget 6
+run
+check 'the main app profile missing: renews' 'logged "renewing"'
+
 setup; profile a app.id 6
 run
 check 'the widget profile missing: renews' 'logged "renewing"'

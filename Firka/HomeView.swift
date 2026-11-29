@@ -45,14 +45,17 @@ struct HomeView: View {
                     .accessibilityIdentifier("nowCard")
                 } else if freshness == .fresh {
                     Text("Nincs több óra a következő két hétben 🎉").foregroundStyle(.secondary)
-                } else if freshness == .neverLoaded {
+                } else if freshness == .neverLoaded && !store.loading {
                     Text("Nem sikerült betölteni az órarendet.").foregroundStyle(.secondary)
                 }
                 // the timetable at hand isn't today's: say since when, and offer to try again, by the lessons
                 if case .stale(let since) = freshness {
                     Text("Az órarend legutóbbi sikeres frissítése: \(since.hu("MMMd HH:mm"))").font(.footnote).foregroundStyle(.secondary)
                 }
-                if freshness != .fresh {
+                if freshness == .incomplete {
+                    Text("Az órarend egy részét még nem sikerült letölteni.").font(.footnote).foregroundStyle(.secondary)
+                }
+                if freshness != .fresh && !store.loading {
                     Button("Újrapróbálás") { Task { await store.refresh() } }.accessibilityIdentifier("homeRetry")
                 }
             }

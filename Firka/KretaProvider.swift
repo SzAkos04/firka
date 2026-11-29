@@ -64,8 +64,8 @@ extension Snapshot {
     static func soft<T>(_ name: String, _ fallback: T, _ op: () async throws -> T) async throws -> T {
         do {
             return try await op()
-        } catch KretaError.reauth {
-            throw KretaError.reauth
+        } catch let failure as KretaError where failure == .reauth || failure == .storage {
+            throw failure
         } catch where isCancellation(error) {
             throw CancellationError()
         } catch {

@@ -52,6 +52,16 @@ struct WidgetScheduleTests {
         #expect(v.upcoming.map(\.subject) == ["Angol"])
     }
 
+    @Test("a shorter overlapping class which has already ended is not the next class")
+    func endedOverlap() {
+        var long = widgetLesson("A", day)
+        long.end = day.addingTimeInterval(180 * 60)
+        let short = widgetLesson("B", day.addingTimeInterval(30 * 60))
+        let future = widgetLesson("C", day.addingTimeInterval(240 * 60))
+        let state = LessonActivityAttributes.ContentState(lessons: [long, short, future], now: day.addingTimeInterval(120 * 60))
+        #expect(state?.next?.subject == "C")
+    }
+
     @Test("before school nothing is current, the day is upcoming")
     func beforeSchool() {
         let v = lessons.widgetView(at: day.addingTimeInterval(7 * 3600))

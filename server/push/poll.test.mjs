@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer, request } from 'node:http'
 import { mkdtempSync, readFileSync, writeFileSync, existsSync, chmodSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { changes, pollOnce, interval, api, link, healthy, readJSON } from './poll.mjs'
@@ -394,4 +395,52 @@ test('a renewal finishing after a new login (login.mjs) does not write the old s
   writeFileSync(join(d, 'token.json'), JSON.stringify({ iss: 'klik1', user: 'masik', accessToken: 'new', refreshToken: 'newR', expiry: Date.now() + 60e3 }))
   await poll.catch(() => {})
   assert.equal(JSON.parse(readFileSync(join(d, 'token.json'))).refreshToken, 'newR')
+})
+
+test('an unreadable optional mailbox keeps its baseline while the poll completes', async (t) => {
+  const d = dir({ expired: false })
+  const state = readJSON(join(d, 'state.json'), {})
+  state.messages = ['n1']
+  state.sources = ['n']
+  writeFileSync(join(d, 'state.json'), JSON.stringify(state))
+  t.mock.method(globalThis, 'fetch', async (url) => Response.json(
+    String(url).includes('FaliujsagElemek') ? [null] : []))
+  const k = { api: () => 'https://fixture.test', inbox: 'https://fixture.test' }
+  assert.equal(await pollOnce(d, { k, now }), 'ok')
+  assert.deepEqual(readJSON(join(d, 'state.json'), {}).messages, ['n1'])
+})
+
+test('a login during a poll keeps the new baseline untouched', async (t) => {
+  const d = dir({ expired: false })
+  let replaced = false
+  t.mock.method(globalThis, 'fetch', async () => {
+    if (!replaced) {
+      replaced = true
+      saveLogin(d, { access_token: 'other', refresh_token: 'other-r', expires_in: 3600 },
+        { 'kreta:institute_code': 'other-school', 'kreta:user_name': 'other-user' })
+    }
+    return Response.json([])
+  })
+  const k = { api: () => 'https://fixture.test', inbox: 'https://fixture.test' }
+  assert.equal(await pollOnce(d, { k, now }), 'replaced')
+  assert.equal(existsSync(join(d, 'state.json')), false)
+})
+
+test('reauth finishing after a separate login process preserves the new token', async (t) => {
+  const d = dir()
+  const k = { api: () => 'https://fixture.test', inbox: 'https://fixture.test', idp: 'https://fixture.test' }
+  const ntfy = { url: 'https://notify.test', topic: 'test', token: 'test' }
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    if (url !== ntfy.url) return new Response(null, { status: 401 })
+    const moduleURL = new URL('./login.mjs', import.meta.url).href
+    execFileSync(process.execPath, ['--input-type=module', '-e', `
+      import { saveLogin } from ${JSON.stringify(moduleURL)}
+      saveLogin(process.argv[1], {access_token:'new', refresh_token:'new-r', expires_in:3600},
+        {'kreta:institute_code':'other', 'kreta:user_name':'other'})
+    `, d])
+    return new Response(null, { status: 204 })
+  })
+  assert.equal(await pollOnce(d, { k, ntfy, now }), 'replaced')
+  assert.equal(readJSON(join(d, 'token.json'), {}).refreshToken, 'new-r')
+  assert.equal(existsSync(join(d, 'token.dead.json')), false)
 })

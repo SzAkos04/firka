@@ -148,6 +148,40 @@ extension Global {
             #expect(Stub.requests.first?.value(forHTTPHeaderField: "authorization") == "Bearer fromBackground")
         }
 
+        @Test("a completely unreadable list is not a successful empty result")
+        func unreadableLists() async {
+            Stub.start { _ in .init(body: "[{}]") }
+            let client = KretaClient(token: testToken())
+            await #expect(throws: KretaError.badAnswer) { let _: [Ertekeles] = try await client.list("Ertekelesek") }
+            await #expect(throws: KretaError.badAnswer) { let _: [PostaladaElem] = try await client.list(fullURL: "https://eugyintezes.e-kreta.hu/api/v1/kommunikacio/postaladaelemek/sajat") }
+        }
+
+        @Test("the same user logging in again while an old renewal runs: the new login's token stays")
+        func renewalAfterSameUserRelogin() async throws {
+            let gate = Gate()
+            Stub.start { r in r.url?.path == "/connect/token" ? .init(body: grantJSON(access: "oldRenewed"), until: { gate.isOpen }) : .init() }
+            var old = testToken(access: "a1", refresh: "r1", expiresIn: -10); old.loginID = UUID()
+            old.save()
+            async let x: [Ertekeles] = KretaClient(token: old).list("Ertekelesek")
+            try await Stub.waitForRequest { $0.url?.path == "/connect/token" }
+            var again = testToken(access: "fresh", refresh: "r2"); again.loginID = old.loginID  // same user, new login
+            again.save()
+            gate.release()
+            _ = try? await x
+            #expect(Token.load()?.accessToken == "fresh" && Token.load()?.refreshToken == "r2")
+        }
+
+        @Test("a failed renewal write keeps the durable KRÉTA token")
+        func renewalStorageFailure() async {
+            let old = testToken(expiresIn: -10)
+            old.save()
+            TestFault.keychainWrites = true
+            defer { TestFault.keychainWrites = false }
+            Stub.start { _ in .init(body: grantJSON(access: "fresh")) }
+            await #expect(throws: KretaError.storage) { let _: [Ertekeles] = try await KretaClient(token: old).list("Ertekelesek") }
+            #expect(Token.load()?.accessToken == old.accessToken)
+        }
+
         @Test("a renewal answering an empty token keeps the old one: an odd answer, not a new login")
         func emptyRenewedToken() async {
             Stub.start { r in r.url?.path == "/connect/token" ? .init(body: grantJSON(access: "")) : .init() }

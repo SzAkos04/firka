@@ -284,6 +284,21 @@ extension Global {
             #expect(Snapshot.load()?.grades.map(\.id) == ["g1", "g2", "g3"], "the older download doesn't win")
         }
 
+        @Test("an older foreground download finishing last adopts the newer background data")
+        func foregroundOlderThanBackground() async throws {
+            let s = store(cache: Snapshot())
+            let foreground = FakeProvider(), gate = Gate()
+            foreground.gate = gate
+            foreground.snapshot.studentName = "Old"
+            s.provider = foreground
+            let run = Task { await s.refresh() }
+            await foreground.reached.wait()
+            #expect(await Background.run())
+            gate.release()
+            await run.value
+            #expect(s.data.grades.count == 2 && Snapshot.load()?.grades.count == 2)
+        }
+
         /// A store on account A whose answers wait for `gate`.
         private func heldStore(_ gate: Gate) -> (AppStore, FakeProvider) {
             let a = FakeProvider()
@@ -439,16 +454,39 @@ extension Global {
 
         @Test("a login the Keychain couldn't keep says so instead of looking saved for good")
         func keychainWriteFails() async {
+            let previous = testToken(access: "original", user: "first")
+            previous.save()
+            var old = Snapshot()
+            old.studentName = "Original"
+            old.save()
             TestFault.keychainWrites = true
             defer { TestFault.keychainWrites = false; NeptunSession.delete() }
             Stub.start(FakeKreta().reply)
             let s = AppStore()
             await s.signedIn(testToken(access: "new", user: "masik"))
-            #expect(Token.load() == nil && s.loggedIn, "works now, but nothing was kept")
+            #expect(Token.load()?.username == previous.username && s.provider is KretaProvider, "keep the last durable account")
             #expect(s.error == AppStore.notSaved)
             Stub.start(FakeNeptun().reply)
             await s.signedIn(neptun: neptun("a"))
             #expect(NeptunSession.load() == nil && s.error == AppStore.notSaved)
+            let restarted = AppStore()
+            #expect(restarted.provider is KretaProvider && restarted.data.studentName == "Original")
+        }
+
+        @Test("a restored cache rejects a foreign owner and drops invalid lesson durations")
+        func cacheOwnerAndDurations() {
+            var token = testToken()
+            token.loginID = UUID()
+            token.save()
+            var snapshot = Snapshot()
+            snapshot.ownerID = UUID()
+            let start = Date()
+            snapshot.lessons = [Lesson(id: "bad", start: start, end: start), Lesson(id: "ok", start: start, end: start.addingTimeInterval(60))]
+            snapshot.save(widget: false)
+            #expect(Snapshot.load() == nil)
+            snapshot.ownerID = token.loginID
+            snapshot.save(widget: false)
+            #expect(Snapshot.load()?.lessons.map(\.id) == ["ok"])
         }
 
         @Test("a cache from the first v2 builds (no university fields yet) still opens offline; a broken file doesn't")
@@ -536,6 +574,115 @@ extension Global {
             #expect(s.data.updated == nil && s.data.university)
         }
 
+        // MARK: Release check: a failed save on B's login keeps A whole, for both school systems
+
+        enum Kind: String, CaseIterable { case kreta, neptun }
+
+        /// A logged in on `kind`, with a grade, a message and a lesson saved for the app and the widget.
+        private func accountA(_ kind: Kind) -> AppStore {
+            Token.delete(); NeptunSession.delete()
+            let login = UUID()
+            switch kind {
+            case .kreta: var t = testToken(access: "accA", user: "diakA"); t.loginID = login; t.save()
+            case .neptun: var n = neptun("a"); n.loginID = login; n.save()
+            }
+            var a = Snapshot()
+            a.ownerID = login
+            a.university = kind == .neptun
+            a.studentName = "A diák"
+            a.grades = [Grade(id: "gA", date: .now, recorded: .now, subject: Subject(id: "s", raw: "matematika"), kind: .midYear, value: .grade, number: 5)]
+            a.messageList = [Message(id: "pA", title: "A üzenete", date: .now, html: "x")]
+            a.lessons = [lesson("lA", day: Date().startOfDay, from: 23 * 60 + 58)]
+            a.updated = Date().addingTimeInterval(-3600)
+            a.save()
+            return AppStore()
+        }
+
+        private func widgetSubjects() -> [String] {
+            let d = JSONDecoder(); d.dateDecodingStrategy = .iso8601
+            return (try? d.decode([WidgetLesson].self, from: Data(contentsOf: Shared.widgetFile)))?.map(\.subject) ?? []
+        }
+
+        @Test("B's login whose save fails keeps A everywhere: screen, Keychain, a restarted store, widget, background",
+              arguments: [(Kind.kreta, Kind.kreta), (.kreta, .neptun), (.neptun, .neptun), (.neptun, .kreta)])
+        func failedSaveKeepsA(from: Kind, to: Kind) async {
+            defer { TestFault.keychainWrites = false; NeptunSession.delete() }
+            let s = accountA(from)
+            #expect(s.data.studentName == "A diák")
+            Stub.start { _ in .init(status: 503, body: "") }  // nothing B could download either
+            TestFault.keychainWrites = true
+            let ok = switch to {
+            case .kreta: await s.signedIn(testToken(access: "accB", user: "diakB"))
+            case .neptun: await s.signedIn(neptun: neptun("b"))
+            }
+            TestFault.keychainWrites = false
+            #expect(!ok && s.error == AppStore.notSaved)
+            #expect(s.data.studentName == "A diák" && s.data.grades.map(\.id) == ["gA"] && s.data.messageList.map(\.id) == ["pA"])
+            #expect((from == .kreta ? s.provider is KretaProvider : s.provider is NeptunProvider), "A's session in use")
+            switch from {
+            case .kreta: #expect(Token.load()?.accessToken == "accA" && NeptunSession.load() == nil)
+            case .neptun: #expect(Token.load() == nil && NeptunSession.load()?.cookies["rt"] == "a")
+            }
+            let restarted = AppStore()
+            #expect(restarted.data.studentName == "A diák" && restarted.data.grades.map(\.id) == ["gA"])
+            #expect(widgetSubjects() == ["Matematika"], "A's lesson in the widget")
+            #expect(Snapshot.load()?.studentName == "A diák", "what the background task starts from")
+        }
+
+        @Test("a saved login and cache from before loginID still open together; another account then starts clean")
+        func legacyLoginWithoutID() async {
+            Token.delete(); NeptunSession.delete()
+            testToken(access: "old", user: "regi").save()  // no loginID
+            var a = Snapshot()
+            a.studentName = "Régi"
+            a.updated = Date()
+            a.save()  // no ownerID
+            let s = AppStore()
+            #expect(s.data.studentName == "Régi" && s.provider is KretaProvider)
+            Stub.start { _ in .init(status: 503, body: "") }
+            #expect(await s.signedIn(testToken(access: "new", user: "uj")))
+            #expect(s.data.studentName.isEmpty && Token.load()?.loginID != nil && Snapshot.load() == nil)
+        }
+
+        @Test("a KRÉTA code exchange that finishes after Mégse logs nobody in")
+        func cancelledCodeExchange() async throws {
+            Token.delete(); NeptunSession.delete()
+            let gate = Gate()
+            Stub.start { r in r.url?.path == "/connect/token" ? .init(body: grantJSON(access: "late", idToken: jwt(user: "kesei")), until: { gate.isOpen }) : .init() }
+            let s = AppStore()
+            let login = Task { try await s.login(code: "c", pkce: PKCE()) }
+            try await Stub.waitForRequest { $0.url?.path == "/connect/token" }
+            login.cancel()  // Mégse
+            gate.release()
+            _ = try? await login.value
+            #expect(Token.load() == nil && !s.loggedIn)
+        }
+
+        @Test("a university login whose first sync failed opens after a restart with the university tabs and its session")
+        func neptunRestartAfterFailedFirstSync() async {
+            defer { NeptunSession.delete() }
+            Token.delete()
+            Stub.start { _ in .init(status: 503, body: "") }
+            let s = AppStore()
+            #expect(await s.signedIn(neptun: neptun("a")))
+            #expect(s.data.updated == nil)
+            let restarted = AppStore()
+            #expect(restarted.provider is NeptunProvider && restarted.data.university && restarted.loggedIn)
+        }
+
+        @Test("an earlier term is kept for the launch, and a pull to refresh downloads it again")
+        func earlierTermManualRefresh() async {
+            defer { NeptunSession.delete() }
+            Token.delete()
+            Stub.start(student(grade: 3).reply)
+            let s = AppStore()
+            await s.signedIn(neptun: neptun("a"))
+            #expect((await s.courses(semester: earlier) ?? []).compactMap(\.number) == [3])
+            Stub.start(student(grade: 5).reply)  // a result entered later
+            #expect((await s.courses(semester: earlier) ?? []).compactMap(\.number) == [3], "kept for the launch")
+            #expect((await s.courses(semester: earlier, refresh: true) ?? []).compactMap(\.number) == [5])
+        }
+
         @Test("an inbox that never loaded stays unknown when it fails, so its first good list is a baseline, not 50 alerts")
         func inboxNeverLoaded() async throws {
             var old = Snapshot()
@@ -618,7 +765,7 @@ extension Global {
             let s = store()
             Stub.start(FakeNeptun().reply)
             await s.signedIn(neptun: session)
-            #expect(s.provider is NeptunProvider && Token.load() == nil && NeptunSession.load() == session)
+            #expect(s.provider is NeptunProvider && Token.load() == nil && NeptunSession.load()?.accessToken == session.accessToken)
             #expect(s.data.university && s.data.schoolName == "Teszt" && s.data.courses.count == 3)
             #expect(AppStore.savedProvider() is NeptunProvider, "the next launch and the background task find it")
             s.logout()

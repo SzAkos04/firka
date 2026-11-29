@@ -4,6 +4,20 @@ import { readFileSync, writeFileSync, renameSync, existsSync, realpathSync } fro
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { DatabaseSync } from 'node:sqlite'
+
+// SQLite supplies an OS-backed, process-wide lock shared with the standalone login command.
+// Keep network waits outside this short critical section. A crashed process releases the lock.
+export function withSessionLock(dir, change) {
+  const db = new DatabaseSync(join(dir, 'session-lock.sqlite'))
+  try {
+    db.exec('PRAGMA busy_timeout=5000')
+    db.exec('BEGIN IMMEDIATE')
+    const result = change()
+    db.exec('COMMIT')
+    return result
+  } finally { db.close() }
+}
 
 // School days, lesson times and the day/night polling are Budapest's, whatever the host's zone (Node reads TZ on the fly)
 process.env.TZ = 'Europe/Budapest'
@@ -44,17 +58,27 @@ export async function tokenRequest(form, k = KRETA) {
   return r.json()
 }
 
-function session(file, k) {
+function session(dir, k) {
+  const file = join(dir, 'token.json')
   let t = readJSON(file, null), renewing = null
+  function whileCurrent(change) {
+    return withSessionLock(dir, () => {
+      const current = readJSON(file, null)
+      if (!current || current.loginId !== t.loginId || current.refreshToken !== t.refreshToken) throw new Replaced()
+      return change()
+    })
+  }
   // Refresh tokens are single-use: one renewal at a time, and a request that failed with a token someone else
   // already replaced just retries with the new one.
   const renew = (used) => {
     if (t.accessToken !== used) return Promise.resolve()
     return (renewing ??= (async () => {
       const g = await tokenRequest({ institute_code: t.iss, refresh_token: t.refreshToken, grant_type: 'refresh_token', client_id: k.clientId }, k)
-      if (readJSON(file, null)?.refreshToken !== t.refreshToken) throw new Replaced('a new login meanwhile')   // not over it
-      t = { ...t, accessToken: g.access_token, refreshToken: g.refresh_token ?? t.refreshToken, expiry: Date.now() + (g.expires_in - 60) * 1000 }
-      writeJSON(file, t)   // on disk before anything uses it: a crash must not lose the session
+      whileCurrent(() => {
+        const next = { ...t, accessToken: g.access_token, refreshToken: g.refresh_token ?? t.refreshToken, expiry: Date.now() + (g.expires_in - 60) * 1000 }
+        writeJSON(file, next)
+        t = next
+      })
     })().finally(() => (renewing = null)))
   }
   async function get(url) {
@@ -70,7 +94,7 @@ function session(file, k) {
       return r.json()
     }
   }
-  return t && { get, iss: t.iss }
+  return t && { get, iss: t.iss, whileCurrent }
 }
 
 // --- fetching ---
@@ -83,6 +107,13 @@ const monday = (now) => { const d = new Date(now); d.setHours(0, 0, 0, 0); retur
 /** What the diff needs, from KRÉTA. Grades and the timetable must succeed; the rest are null when they fail. */
 async function fetchAll(s, now, k) {
   const list = (path, q) => s.get(`${k.api(s.iss)}/ellenorzo/v3/sajat/${path}${q ? '?' + new URLSearchParams(q) : ''}`)
+  const rows = (list, key) => {
+    if (!Array.isArray(list) || !list.every(row => row && ['number', 'string'].includes(typeof row[key]))) {
+      throw new Error('Unexpected KRÉTA list; preserving its baseline')
+    }
+    return list
+  }
+  const optional = (p, key = 'Uid') => soft(p.then(items => rows(items, key)))
   const soft = (p) => p.catch((e) => { if (e instanceof Reauth) throw e; console.error(String(e)); return null })
   // KRÉTA filters by the UTC date: ask from the day before and keep the week's own days (KretaClient.week).
   const week = async (start) => (await list('OrarendElemek', { datumTol: day(addDays(start, -1)), datumIg: day(addDays(start, 6)) }))
@@ -91,9 +122,9 @@ async function fetchAll(s, now, k) {
   const sept1 = new Date(now.getFullYear(), 8, 1), schoolStart = sept1 > now ? new Date(now.getFullYear() - 1, 8, 1) : sept1
   const [grades, w1, w2, absences, homework, tests, notices, notes, inbox] = await Promise.all([
     list('Ertekelesek'), week(m), week(addDays(m, 7)),
-    soft(list('Mulasztasok')), soft(list('HaziFeladatok', { datumTol: day(schoolStart) })), soft(list('BejelentettSzamonkeresek')),
-    soft(list('FaliujsagElemek')), soft(list('Feljegyzesek')),
-    soft(s.get(`${k.inbox}/api/v1/kommunikacio/postaladaelemek/sajat`)),
+    optional(list('Mulasztasok')), optional(list('HaziFeladatok', { datumTol: day(schoolStart) })), optional(list('BejelentettSzamonkeresek')),
+    optional(list('FaliujsagElemek')), optional(list('Feljegyzesek')),
+    optional(s.get(`${k.inbox}/api/v1/kommunikacio/postaladaelemek/sajat`), 'azonosito'),
   ])
   // three sources, each on its own: a failed one is null (the inbox lives on another host and fails apart)
   const messages = {
@@ -237,7 +268,7 @@ const covers = { grades: ['grades'], edited: ['values'], cancelled: ['cancelled'
  */
 export async function pollOnce(dir, { k = KRETA, ntfy, now = new Date(), timeout = 15_000 }) {
   const tokenFile = join(dir, 'token.json'), stateFile = join(dir, 'state.json')
-  const s = session(tokenFile, k)
+  const s = session(dir, k)
   if (!s) return 'no-login'
   const old = readJSON(stateFile, null)
   try {
@@ -248,18 +279,25 @@ export async function pollOnce(dir, { k = KRETA, ntfy, now = new Date(), timeout
     }
     let saved = { ...(old ?? {}) }
     for (const a of alerts) {
+      s.whileCurrent(() => {})
       await publish(ntfy, a, timeout)   // a failure throws: what's not out yet is retried next poll
       saved = { ...saved, ...Object.fromEntries((covers[a.id] ?? []).map((key) => [key, state[key]])) }
-      writeJSON(stateFile, saved)
+      s.whileCurrent(() => writeJSON(stateFile, saved))
     }
-    writeJSON(stateFile, state)
+    s.whileCurrent(() => writeJSON(stateFile, state))
     return alerts.length ? `${alerts.length} sent` : 'ok'
   } catch (e) {
     if (e instanceof Replaced) return 'replaced'
     if (!(e instanceof Reauth)) throw e
     // tell first: if ntfy is down this throws, the session stays, and the next poll tries again
-    await publish(ntfy, { title: 'A Firka szerver kijelentkezett', lines: ['Jelentkeztesd be újra: node login.mjs a szerveren.'] })
-    renameSync(tokenFile, join(dir, 'token.dead.json'))   // stops polling until login.mjs writes a new one
+    try {
+      s.whileCurrent(() => {})
+      await publish(ntfy, { title: 'A Firka szerver kijelentkezett', lines: ['Jelentkeztesd be újra: node login.mjs a szerveren.'] })
+      s.whileCurrent(() => renameSync(tokenFile, join(dir, 'token.dead.json')))
+    } catch (error) {
+      if (error instanceof Replaced) return 'replaced'
+      throw error
+    }
     return 'reauth'
   }
 }

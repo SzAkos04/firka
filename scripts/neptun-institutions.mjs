@@ -37,9 +37,13 @@ export function merge(previous, checked) {
     else if (before.has(c.name)) { list.push(before.get(c.name)); unsure.push(c.name) }
   }
   if (!checked.some((c) => c.result.ok)) return { list: null, removed, unsure, duplicates }
+  const reported = new Set(checked.map((i) => i.name))
+  for (const entry of previous) {
+    if (!reported.has(entry.name)) { list.push(entry); unsure.push(entry.name) }
+  }
   const seen = new Set()
   const unique = list.filter((i) => (seen.has(i.web) ? (duplicates.push(i.name), false) : seen.add(i.web)))
-  return { list: unique, removed, unsure, duplicates }
+  return { list: unique.sort((a, b) => a.name.localeCompare(b.name, 'hu')), removed, unsure, duplicates }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {   // run, not imported

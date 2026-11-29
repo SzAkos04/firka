@@ -38,13 +38,14 @@ enum HomeLogic {
     /// A home section's preview: five, and whether a link to the whole list is needed (only with a sixth).
     static func preview<T>(_ items: [T], limit: Int = 5) -> ([T], Bool) { (Array(items.prefix(limit)), items.count > limit) }
 
-    enum Freshness: Equatable { case fresh, neverLoaded, stale(Date) }
+    enum Freshness: Equatable { case fresh, neverLoaded, incomplete, stale(Date) }
 
     /// Whether the home screen's lessons can be trusted: a free day is only celebrated when the timetable is today's.
     static func freshness(updated: Date?, syncedWeeks: Set<Date>, error: String?, now: Date) -> Freshness {
-        guard error != nil else { return .fresh }
         guard let updated else { return .neverLoaded }
-        return updated < now.startOfDay || !syncedWeeks.contains(now.startOfWeek) ? .stale(updated) : .fresh
+        let week = now.startOfWeek
+        guard syncedWeeks.contains(week), syncedWeeks.contains(week.adding(days: 7)) else { return .incomplete }
+        return updated < now.startOfDay ? .stale(updated) : .fresh
     }
 
     /// "Még N perc" on the lesson card.

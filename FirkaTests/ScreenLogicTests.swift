@@ -211,11 +211,13 @@ struct ScreenLogicTests {
     @Test("home: a free day, a first load that failed and yesterday's timetable with today's refresh failing are three things")
     func timetableFreshness() {
         let now = budapest(2026, 11, 26).addingTimeInterval(10 * 3600), week = now.startOfWeek
-        #expect(HomeLogic.freshness(updated: now.addingTimeInterval(-600), syncedWeeks: [week], error: nil, now: now) == .fresh)
+        #expect(HomeLogic.freshness(updated: now.addingTimeInterval(-600), syncedWeeks: [week, week.adding(days: 7)], error: nil, now: now) == .fresh)
+        #expect(HomeLogic.freshness(updated: now, syncedWeeks: [], error: nil, now: now) != .fresh)
+        #expect(HomeLogic.freshness(updated: nil, syncedWeeks: [], error: nil, now: now) == .neverLoaded)
         #expect(HomeLogic.freshness(updated: nil, syncedWeeks: [], error: "x", now: now) == .neverLoaded)
         let yesterday = now.addingTimeInterval(-86400)
-        #expect(HomeLogic.freshness(updated: yesterday, syncedWeeks: [week], error: "x", now: now) == .stale(yesterday))
-        #expect(HomeLogic.freshness(updated: now.addingTimeInterval(-600), syncedWeeks: [week], error: "x", now: now) == .fresh,
+        #expect(HomeLogic.freshness(updated: yesterday, syncedWeeks: [week, week.adding(days: 7)], error: "x", now: now) == .stale(yesterday))
+        #expect(HomeLogic.freshness(updated: now.addingTimeInterval(-600), syncedWeeks: [week, week.adding(days: 7)], error: "x", now: now) == .fresh,
                 "this morning's is today's")
     }
 

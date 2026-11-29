@@ -7,13 +7,13 @@
 # Build products stay in build/ (gitignored) between runs, so only what changed is recompiled.
 set -euo pipefail
 cd ${0:A:h:h}
-SIM_ID=$(scripts/simulator.sh)   # by id: one name can be in several runtimes
 OUT=build
 
 echo "== push server and scripts"
-node --test server/push scripts || { echo "SERVER/SCRIPT TESTS FAILED"; exit 1; }
+node --test 'server/push/*.test.mjs' 'scripts/*.test.mjs' ||   # files, not folders: Node 22 (the server's) takes no folders { echo "SERVER/SCRIPT TESTS FAILED"; exit 1; }
 scripts/renew-on-iphone.test.sh >/dev/null && scripts/simulator.test.sh >/dev/null || { echo "SCRIPT TESTS FAILED"; exit 1; }
 
+SIM_ID=$(scripts/simulator.sh)   # by id: one name can be in several runtimes
 echo "== tests on ${SIM:-the first iPhone} ($SIM_ID)"
 xcrun simctl boot "$SIM_ID" 2>/dev/null || true   # an already-booted simulator is fine
 ONLY=(); [[ -n ${FAST:-} ]] && ONLY=(-only-testing:FirkaTests)

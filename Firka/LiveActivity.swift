@@ -11,9 +11,11 @@ enum LessonLive {
     /// - canStart: iOS only lets an app start an activity while it's in the foreground.
     /// One at a time: two at once (a sync's and the app coming to the front) would both see none running and start two.
     @MainActor static func sync(_ all: [WidgetLesson], now: Date = Date(), canStart: Bool) async {
+        let account = AppStore.account
         let previous = queue
         let task = Task { @MainActor in
             await previous?.value
+            guard AppStore.account == account else { return }
             await syncNow(all, now: now, canStart: canStart)
         }
         queue = task
@@ -44,7 +46,7 @@ enum LessonLive {
         #endif
         let content = ActivityContent(state: state, staleDate: staleDate)
         if let a = running.first(where: { Calendar.hu.isDate($0.attributes.day, inSameDayAs: now) }) {
-            if canStart, needsRestart(started: a.attributes.started, lastEnd: state.held.last?.end ?? now, now: now) {
+            if canStart, needsRestart(started: a.attributes.started, lastEnd: state.held.map(\.end).max() ?? now, now: now) {
                 await a.end(nil, dismissalPolicy: .immediate)
                 start(content, now: now)
             } else if !a.content.state.sameContent(as: state) {
@@ -84,8 +86,12 @@ enum LessonLive {
         return cutoff < lastEnd && now.timeIntervalSince(started) >= 30 * 60
     }
 
-    static func endAll() async {
-        for a in Activity<LessonActivityAttributes>.activities { await a.end(nil, dismissalPolicy: .immediate) }
+    @MainActor static func enqueueEndAll() {
+        let previous = queue
+        queue = Task { @MainActor in
+            await previous?.value
+            for a in Activity<LessonActivityAttributes>.activities { await a.end(nil, dismissalPolicy: .immediate) }
+        }
     }
 
     /// The next moment the headline changes (a lesson starts or ends), for scheduling a background refresh.

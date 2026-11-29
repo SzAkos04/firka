@@ -39,3 +39,9 @@ test('bundle addresses: relative, root-relative and absolute ones all resolve; a
   assert.deepEqual(bundles('<script src="main.js"></script><script type="module" src="/hallgatoi/polyfills.js"></script>'), ['main.js', '/hallgatoi/polyfills.js'])
   assert.throws(() => bundles('<html>maintenance</html>'), /no bundle/i)
 })
+
+test('a partial source preserves the omitted institution and reports it', () => {
+  const r = merge(old, [{ ...old[0], result: { ok: old[0].web } }])
+  assert.deepEqual(r.list, old)
+  assert.deepEqual(r.unsure, [old[1].name])
+})
