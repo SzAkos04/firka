@@ -18,6 +18,8 @@ export const KRETA = {
 }
 
 export class Reauth extends Error {}
+/** login.mjs wrote a new session while this poll renewed the old one: this poll stops, the next one uses the new. */
+export class Replaced extends Error {}
 class Http extends Error {}
 
 /** A missing file is `fallback` quietly; a broken or unreadable one is `fallback` too, but logged with its name and why. */
@@ -50,6 +52,7 @@ function session(file, k) {
     if (t.accessToken !== used) return Promise.resolve()
     return (renewing ??= (async () => {
       const g = await tokenRequest({ institute_code: t.iss, refresh_token: t.refreshToken, grant_type: 'refresh_token', client_id: k.clientId }, k)
+      if (readJSON(file, null)?.refreshToken !== t.refreshToken) throw new Replaced('a new login meanwhile')   // not over it
       t = { ...t, accessToken: g.access_token, refreshToken: g.refresh_token ?? t.refreshToken, expiry: Date.now() + (g.expires_in - 60) * 1000 }
       writeJSON(file, t)   // on disk before anything uses it: a crash must not lose the session
     })().finally(() => (renewing = null)))
@@ -252,6 +255,7 @@ export async function pollOnce(dir, { k = KRETA, ntfy, now = new Date(), timeout
     writeJSON(stateFile, state)
     return alerts.length ? `${alerts.length} sent` : 'ok'
   } catch (e) {
+    if (e instanceof Replaced) return 'replaced'
     if (!(e instanceof Reauth)) throw e
     // tell first: if ntfy is down this throws, the session stays, and the next poll tries again
     await publish(ntfy, { title: 'A Firka szerver kijelentkezett', lines: ['Jelentkeztesd be újra: node login.mjs a szerveren.'] })

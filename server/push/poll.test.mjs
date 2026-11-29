@@ -6,6 +6,7 @@ import { mkdtempSync, readFileSync, writeFileSync, existsSync, chmodSync } from 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { changes, pollOnce, interval, api, link, healthy, readJSON } from './poll.mjs'
+import { codeFrom, saveLogin, REDIRECT } from './login.mjs'
 
 const now = new Date('2026-11-26T10:00:00+01:00')   // a Thursday; the week starts on Monday the 23rd
 const subj = (nev) => ({ Uid: nev, Nev: nev })
@@ -360,4 +361,35 @@ test('settings: an accented name split across chunks stays whole, the limit is i
   t.mock.method(console, 'error', () => {})
   assert.equal(await send([JSON.stringify({ surprise: true })]), 500)
   assert.equal((await fetch(`http://127.0.0.1:${srv.address().port}/health`)).status, 503, 'still answering')
+})
+
+test("login: only the redirect address with this login's state gives a code; anything else says what is wrong", () => {
+  const ok = `${REDIRECT}?code=c1&state=s1`
+  assert.equal(codeFrom(ok, 's1'), 'c1')
+  for (const [pasted, why] of [
+    ['nem cím', /cím/], [`https://evil.example/oauthredirect?code=c1&state=s1`, /cím/], [`${REDIRECT}?code=c1&state=other`, /state|másik/i],
+    [`${REDIRECT}?state=s1`, /code/], [`${REDIRECT}?error=access_denied&state=s1`, /access_denied/],
+  ]) assert.throws(() => codeFrom(pasted, 's1'), why, pasted)
+})
+
+test("login: another user's login starts a new baseline (the old state.json isn't theirs); the same user's keeps it", () => {
+  const d = mkdtempSync(join(tmpdir(), 'firka-push-'))
+  const claims = (user) => ({ 'kreta:institute_code': 'klik1', 'kreta:user_name': user })
+  const grant = { access_token: 'a', refresh_token: 'r', expires_in: 1800 }
+  saveLogin(d, grant, claims('diak'))
+  writeFileSync(join(d, 'state.json'), '{"grades":["g1"]}')
+  saveLogin(d, grant, claims('diak'))
+  assert.ok(existsSync(join(d, 'state.json')), 'same user')
+  saveLogin(d, grant, claims('masik'))
+  assert.equal(existsSync(join(d, 'state.json')), false)
+  assert.equal(JSON.parse(readFileSync(join(d, 'token.json'))).user, 'masik')
+})
+
+test('a renewal finishing after a new login (login.mjs) does not write the old session over it', async (t) => {
+  const f = await fakes(); t.after(f.close)
+  const d = dir()
+  const poll = pollOnce(d, { k: f.k, ntfy: f.ntfy, now })   // reads the old session, then renews it over the network
+  writeFileSync(join(d, 'token.json'), JSON.stringify({ iss: 'klik1', user: 'masik', accessToken: 'new', refreshToken: 'newR', expiry: Date.now() + 60e3 }))
+  await poll.catch(() => {})
+  assert.equal(JSON.parse(readFileSync(join(d, 'token.json'))).refreshToken, 'newR')
 })
