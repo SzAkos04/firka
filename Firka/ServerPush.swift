@@ -62,18 +62,36 @@ enum ServerPush {
     /// Sends the settings when the server is switched on for a KRÉTA account; its answer confirms (or not) that it
     /// polls this account. Other failures only log and leave the last word (next time the app opens it goes again).
     @MainActor static func sync() async {
-        guard UserDefaults.standard.bool(forKey: Pref.serverPush) else { confirmedAccount = nil; return }  // switched off
+        guard UserDefaults.standard.bool(forKey: Pref.serverPush) else {  // switched off
+            period += 1  // answers to saves of the on-period that just ended don't count any more
+            confirmedAccount = nil
+            return
+        }
         guard let base, currentAccount != nil else { return }
         await sync(to: base)
     }
 
-    @MainActor private static var started = 0, answered = 0
+    @MainActor private static var queue: Task<Void, Never>?
+    @MainActor private static var wanted = 0, period = 0
 
-    /// Numbered when it starts; its answer counts only if no later one has, and the same account is still in with the
-    /// server switched on (checked and written in one step on the main actor, no await between).
+    /// One save at a time, so the server takes them in order (its last write is the latest choice); while one is
+    /// out, only the newest waiting one goes next, with the settings as they are then.
     @MainActor static func sync(to base: URL) async {
-        started += 1
-        let order = started, prefs = current()
+        wanted += 1
+        let mine = wanted, previous = queue
+        let task = Task { @MainActor in
+            await previous?.value
+            guard mine == wanted else { return }  // a newer save waits behind this one: it sends the latest
+            await send(to: base)
+        }
+        queue = task
+        await task.value
+    }
+
+    /// Its answer counts only while the same account is in with the server still on since it went out
+    /// (checked and written in one step on the main actor, no await between).
+    @MainActor private static func send(to base: URL) async {
+        let since = period, prefs = current()
         let confirmed: Prefs.Account??
         do {
             try await upload(prefs, to: base)
@@ -84,10 +102,9 @@ enum ServerPush {
             log.error("server prefs: \(String(describing: error), privacy: .public)")
             confirmed = nil  // no answer: the last word stands
         }
-        guard let confirmed, order > answered else { return }
-        answered = order
-        guard UserDefaults.standard.bool(forKey: Pref.serverPush), prefs.account == currentAccount else {
-            confirmedAccount = nil  // logged out, another account or switched off meanwhile: nothing confirmed now
+        guard let confirmed else { return }
+        guard since == period, UserDefaults.standard.bool(forKey: Pref.serverPush), prefs.account == currentAccount else {
+            confirmedAccount = nil  // switched off (and maybe on again), logged out or another account meanwhile
             return
         }
         confirmedAccount = confirmed

@@ -511,3 +511,17 @@ test("a settings save that doesn't say its account (an older app's) is tied to n
   writeFileSync(join(d, 'prefs.json'), JSON.stringify(legacy))  // a file an older server wrote
   assert.deepEqual(notify(), ['Új jegy érkezett', 'Fizika: új jegy'], 'an ownerless file applies to nobody')
 })
+
+test('two saves of one account arriving in order: the later one is what the next notification follows', async (t) => {
+  const d = mkdtempSync(join(tmpdir(), 'firka-push-'))
+  saveLogin(d, { access_token: 'a', refresh_token: 'r', expires_in: 1800 }, { 'kreta:institute_code': 'klik1', 'kreta:user_name': 'B' })
+  const srv = createServer(api(d, 'owner@example.com', {}))
+  await new Promise((ok) => srv.listen(0, '127.0.0.1', ok)); t.after(() => srv.close())
+  const put = (p) => fetch(`http://127.0.0.1:${srv.address().port}/api/prefs`,
+    { method: 'PUT', headers: { 'tailscale-user-login': 'owner@example.com' }, body: JSON.stringify({ ...p, account: { iss: 'klik1', user: 'B' } }) })
+  assert.equal((await put({ surprise: false })).status, 204)   // the app sends one at a time (ServerPush.sync), the latest last
+  assert.equal((await put({ surprise: true })).status, 204)
+  assert.equal(JSON.parse(readFileSync(join(d, 'prefs.json'))).surprise, true)
+  const base = changes(null, data({ grades: [] }), now, prefsFor(d)).state
+  assert.deepEqual(lines(changes(base, data({ grades: [grade('g9', 'fizika', 4)] }), now, prefsFor(d)).alerts), ['Új jegy érkezett', 'Fizika: új jegy'])
+})

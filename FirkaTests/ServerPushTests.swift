@@ -83,6 +83,68 @@ extension Global {
             #expect(alerts().isEmpty)
         }
 
+        @Test("settings saves reach the server one at a time, the latest last: an older one can't land after a newer one")
+        func savesInOrder() async throws {
+            let saved = Token.load(), wasOn = UserDefaults.standard.object(forKey: Pref.serverPush)
+            let wasSurprise = UserDefaults.standard.object(forKey: Pref.surpriseGrades)
+            defer {
+                Token.delete(); saved?.save(); UserDefaults.standard.removeObject(forKey: Pref.serverAccount)
+                UserDefaults.standard.set(wasOn, forKey: Pref.serverPush); UserDefaults.standard.set(wasSurprise, forKey: Pref.surpriseGrades)
+            }
+            UserDefaults.standard.set(true, forKey: Pref.serverPush)
+            testToken(user: "B").save()
+            let gate = Gate(), first = Gate()
+            Stub.start { _ in
+                if !first.isOpen { first.release(); return .init(status: 204, body: "", until: { gate.isOpen }) }
+                return .init(status: 204, body: "")
+            }
+            UserDefaults.standard.set(false, forKey: Pref.surpriseGrades)  // the user's earlier choice
+            let old = Task { await ServerPush.sync(to: base) }
+            try await Stub.waitForRequest()
+            UserDefaults.standard.set(true, forKey: Pref.surpriseGrades)  // the latest choice: hide the values
+            let newer = Task { await ServerPush.sync(to: base) }
+            let newest = Task { await ServerPush.sync(to: base) }
+            try await Task.sleep(for: .milliseconds(300))  // a second request would have gone out by now
+            #expect(Stub.requests.count == 1, "nothing else sent while one is open")
+            gate.release()
+            await old.value; await newer.value; await newest.value
+            let sent = try Stub.requests.map { try JSONDecoder().decode(ServerPush.Prefs.self, from: try #require($0.httpBody)).surprise }
+            #expect(sent == [false, true], "the open one, then only the latest: the server's last write is the latest choice")
+            #expect(ServerPush.confirmedAccount == ServerPush.Prefs.Account(iss: "klik000000001", user: "B"))
+        }
+
+        @Test("off and on again while an old save waits: its 204 (of the earlier on-period) never quiets the phone, before or after the new 409")
+        func offOnWithAnOldAnswer() async throws {
+            let saved = Token.load(), wasOn = UserDefaults.standard.object(forKey: Pref.serverPush)
+            defer {
+                Token.delete(); saved?.save(); UserDefaults.standard.removeObject(forKey: Pref.serverAccount)
+                UserDefaults.standard.set(wasOn, forKey: Pref.serverPush)
+            }
+            testToken(user: "B").save()
+            UserDefaults.standard.set(true, forKey: Pref.serverPush)
+            var old = Snapshot(), new = Snapshot()
+            old.studentName = "x"; new.studentName = "x"; old.updated = budapest(2026, 11, 26)
+            new.grades = try grades(gradeJSON("n1", 4, 100))
+            let phoneAnnounces = {
+                !Notifier.toPost(old: old, new: new, server: ServerPush.isActive(configured: true, switchedOn: UserDefaults.standard.bool(forKey: Pref.serverPush)),
+                                 enabled: { _ in true }, surprise: true, isHidden: { _ in false }).isEmpty
+            }
+            let g1 = Gate(), g2 = Gate(), first = Gate()
+            Stub.start { _ in
+                if !first.isOpen { first.release(); return .init(status: 204, body: "", until: { g1.isOpen }) }
+                return .init(status: 409, body: "", until: { g2.isOpen })  // by now the server polls another account
+            }
+            let oldSave = Task { await ServerPush.sync(to: base) }
+            try await Stub.waitForRequest()
+            UserDefaults.standard.set(false, forKey: Pref.serverPush); await ServerPush.sync()  // off (Settings' toggle)
+            UserDefaults.standard.set(true, forKey: Pref.serverPush)                            // on again
+            let newSave = Task { await ServerPush.sync(to: base) }
+            g1.release(); await oldSave.value
+            #expect(ServerPush.confirmedAccount == nil && phoneAnnounces(), "between the old 204 and the new 409: still the phone's own")
+            g2.release(); await newSave.value
+            #expect(ServerPush.confirmedAccount == nil && phoneAnnounces(), "after the new 409")
+        }
+
         @Test("a late answer never undoes a newer one: A's old 409 after B's 204, an old 204 after a newer 409, after logout, after the switch went off")
         func lateAnswers() async throws {
             let saved = Token.load(), wasOn = UserDefaults.standard.object(forKey: Pref.serverPush)
@@ -115,18 +177,17 @@ extension Global {
             var late = Task { await ServerPush.sync(to: base) }
             try await Stub.waitForRequest()
             testToken(user: "B").save()
-            await ServerPush.sync(to: base)
-            #expect(ServerPush.confirmedAccount == account("B"))
-            gate.release(); await late.value
-            #expect(ServerPush.confirmedAccount == account("B") && !phoneAnnounces(), "B's confirmation stands: no double")
+            var next = Task { await ServerPush.sync(to: base) }  // goes out once A's is answered
+            gate.release(); await late.value; await next.value
+            #expect(ServerPush.confirmedAccount == account("B") && !phoneAnnounces(), "A's 409 didn't count for B; B's 204 stands: no double")
 
             // the same account: an old 204 lands after a newer 409
             gate = Gate()
             serve(first: 204, then: 409, gate: gate)
             late = Task { await ServerPush.sync(to: base) }
             try await Stub.waitForRequest()
-            await ServerPush.sync(to: base)
-            gate.release(); await late.value
+            next = Task { await ServerPush.sync(to: base) }
+            gate.release(); await late.value; await next.value
             #expect(ServerPush.confirmedAccount == nil && phoneAnnounces(), "the newer refusal stands: the phone announces")
 
             // logged out while waiting
