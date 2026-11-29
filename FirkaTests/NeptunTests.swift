@@ -692,11 +692,13 @@ struct NeptunResultDecoding {
         #expect(try result(#"{"subjectResult":{"resultValue":4}}"#)?.resultValue == 4)
         #expect(try result(#"{"subjectResult":{"passed":false}}"#)?.passed == false)
         #expect(try result(#"{"subjectResult":{"resultName":"Aláírva"}}"#)?.resultName == "Aláírva")
+        #expect(try result(#"{"subjectResult":{"resultName":"  Aláírva\n"}}"#)?.resultName == "Aláírva", "the edges trimmed")
         #expect(try result(#"{"subjectResult":null}"#) == nil, "explicit null: no result yet")
     }
 
     @Test("a result object with nothing to read is an unknown answer, not an empty result", arguments: [
         #"{"subjectResult":{}}"#, #"{"subjectResult":{"other":true}}"#, #"{"subjectResult":{"resultName":""}}"#,
+        #"{"subjectResult":{"resultName":"   "}}"#, #"{"subjectResult":{"resultName":" \t "}}"#, #"{"subjectResult":{"resultName":"\n\r\n"}}"#,
     ])
     func empty(json: String) {
         #expect(throws: (any Error).self) { try result(json) }

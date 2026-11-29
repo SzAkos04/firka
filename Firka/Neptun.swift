@@ -415,9 +415,11 @@ struct NeptunSubjectDetails: Decodable {
         init(from d: Decoder) throws {
             let c = try d.container(keyedBy: CodingKeys.self)
             resultValue = try c.decodeIfPresent(Int.self, forKey: .resultValue)
-            resultName = try c.decodeIfPresent(String.self, forKey: .resultName)
+            // the edges' spaces, tabs and line breaks aren't part of the text; nothing left is no text
+            resultName = try c.decodeIfPresent(String.self, forKey: .resultName)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            if resultName?.isEmpty == true { resultName = nil }
             passed = try c.decodeIfPresent(Bool.self, forKey: .passed)
-            guard resultValue != nil || passed != nil || resultName?.isEmpty == false else { throw KretaError.badAnswer }
+            guard resultValue != nil || passed != nil || resultName != nil else { throw KretaError.badAnswer }
         }
     }
     /// nil: an explicit `"subjectResult": null`, no result yet (the shape the references show, UNVERIFIED at BME).
