@@ -115,13 +115,16 @@ struct NowCard: View {
             Text(title.uppercased()).font(.caption.bold()).foregroundStyle(.tint)
             // a long name (or large text) wraps; the room beside it is never cut (no ViewThatFits: in a List row it can
             // keep the layout from settling)
-            HStack(alignment: .firstTextBaseline) {
-                Text(lesson.title).font(.title2.bold())
+            // the room centred beside the name and the substitute (that one often wraps)
+            HStack {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(lesson.title).font(.title2.bold())
+                    if let sub = lesson.substitute?.renamedTeacher {
+                        Label("Helyettesít: \(sub)", systemImage: "person.2.fill").font(.subheadline).foregroundStyle(Color.substituted)
+                    }
+                }
                 Spacer(minLength: 8)
                 room
-            }
-            if let sub = lesson.substitute?.renamedTeacher {
-                Label("Helyettesít: \(sub)", systemImage: "person.2.fill").font(.subheadline).foregroundStyle(Color.substituted)
             }
             if lesson.start <= now {
                 let total = lesson.end.timeIntervalSince(lesson.start)

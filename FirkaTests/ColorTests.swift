@@ -23,6 +23,7 @@ struct ColorTests {
         let card = Color.liveCard(light: style == .light)
         #expect(contrast(.liveAccent, card, style) >= 4.5, "MOST / SZÜNET text")
         #expect(contrast(.liveTrack, card, style) >= 1.5, "an empty bar must not melt into the card")
+        #expect(contrast(.liveSubstituted, card, style) >= 4.5, "a substituted lesson's name")
     }
 
     @Test("grade badges: the number reads on its colour", arguments: [UIUserInterfaceStyle.light, .dark])

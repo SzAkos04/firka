@@ -128,6 +128,7 @@ struct SubjectView: View {
                             .accessibilityIdentifier("whatIf\(n)")
                     }
                 }
+                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }  // the line from the row's edge, not the 1's badge
                 if !whatIf.isEmpty {
                     HStack {
                         ScrollView(.horizontal, showsIndicators: false) {
@@ -146,8 +147,14 @@ struct SubjectView: View {
                                 }
                             }
                         }
+                        // the average now, then with these
+                        if let a = grades.average {
+                            Text("\(a.hu2) →").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                                .fixedSize().accessibilityIdentifier("whatIfBefore")
+                        }
                         AverageBadge(value: grades.average(adding: whatIf))
                     }
+                    .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                     Button("Mind törlése", role: .destructive) { whatIf = [] }
                 }
             } header: { Text("Mi lenne, ha…") } footer: { Text("Érints meg egy jegyet a sorban, hogy kivedd.") }
@@ -189,6 +196,7 @@ struct AverageChart: View {
                                 .font(.caption.weight(.semibold))
                                 .padding(.horizontal, 6).padding(.vertical, 2)
                                 .background(.regularMaterial, in: Capsule())
+                                .accessibilityIdentifier("chartReadout")
                         }
                 }
                 if let classAverage {
@@ -201,6 +209,8 @@ struct AverageChart: View {
                 }
             }
             .chartXSelection(value: $selected)
+            .padding(.top, 24)  // room for the readout above the line, inside the row (the row above cut it off)
+            .accessibilityIdentifier("averageChart")
             .chartYScale(domain: 1...5)
             .chartYAxis { AxisMarks(values: [1, 2, 3, 4, 5]) }
             .chartXAxis {
@@ -234,6 +244,7 @@ struct Distribution: View {
                 .opacity(count == 0 ? 0.45 : 1)
             }
         }
+        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }  // the line from the row's edge, not the first label
     }
 }
 

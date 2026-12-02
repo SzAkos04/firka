@@ -33,7 +33,7 @@ struct LoginScreen: View {
             .tint(.firkaLogo)  // exactly the logo's background
             .accessibilityIdentifier("loginKreta")
             Button { showUniversity = true } label: {
-                Text("Egyetem (Neptun)").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
+                Text("Neptun (egyetem)").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
             }
             .buttonStyle(.bordered)
             .accessibilityIdentifier("loginNeptun")

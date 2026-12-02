@@ -75,7 +75,7 @@ private struct NowAndNext: View {
             }
             HStack {
                 if let room = l.room { Label(room, systemImage: "door.left.hand.open").lineLimit(1) }
-                if l.substituted { Text("helyettesítés").foregroundStyle(.orange) }
+                if l.substituted { Text("helyettesítés").foregroundStyle(Color.liveSubstituted) }
                 Spacer()
                 Text("vége \(l.end.time)")
             }
@@ -168,7 +168,7 @@ private struct PassiveDay: View {
                     VStack(spacing: 3) {
                         Text(l.number.map(String.init) ?? "").font(.caption2.monospacedDigit()).foregroundStyle(dim)
                         Text(l.shortSubject).font(.caption2.weight(.semibold)).strikethrough(l.cancelled)
-                            .foregroundStyle(l.cancelled ? dim : AnyShapeStyle(.primary))
+                            .foregroundStyle(l.cancelled ? dim : l.substituted ? AnyShapeStyle(Color.liveSubstituted) : AnyShapeStyle(.primary))
                         Group {
                             if l.cancelled { Capsule().fill(Color.red.opacity(0.5)) } else { LessonBar(lesson: l) }
                         }

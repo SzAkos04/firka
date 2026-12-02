@@ -91,6 +91,8 @@ extension Color {
     static let liveAccent = Color(light: 0x3A7A0C, dark: 0xA7DC22)
     /// The bars' empty part: the system's own is near black on the dark card.
     static let liveTrack = Color(light: 0xCCCCCC, dark: 0x444444)
+    /// A substituted lesson: the app's orange, darker on the light card.
+    static let liveSubstituted = Color(light: 0xB25000, dark: 0xFF9F0A)
     static func liveCard(light: Bool) -> Color { Color(hex: light ? 0xFFFFFF : 0x111111) }
 
     /// The logo's background green, for the main call-to-action (same in both modes, white text like the logo).

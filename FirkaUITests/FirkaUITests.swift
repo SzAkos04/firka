@@ -455,6 +455,8 @@ final class FirkaUITests: XCTestCase {
         let chips = app.buttons.matching(identifier: "whatIfChip")
         XCTAssertEqual(chips.count, 2)
         XCTAssertTrue(chips.firstMatch.label.contains("200%"))
+        let change = app.staticTexts["whatIfBefore"]
+        XCTAssertTrue(shows(change) && change.label.hasSuffix("→"), "the average before, then the one after: \(change.label)")
         chips.firstMatch.tap()
         XCTAssertEqual(chips.count, 1, "a tapped grade goes, the other stays")
         XCTAssertTrue(chips.firstMatch.label.contains("300%"))
@@ -537,6 +539,7 @@ final class FirkaUITests: XCTestCase {
     func testLoginChoosesKretaOrUniversity() {
         relaunch(["FIRKA_DEMO": "loggedOut"])
         XCTAssertTrue(shows(app.buttons["loginKreta"]))
+        XCTAssertEqual(app.buttons["loginNeptun"].label, "Neptun (egyetem)", "named like KRÉTA (középiskola)")
         app.buttons["loginNeptun"].tap()
         let search = app.searchFields.firstMatch
         XCTAssertTrue(shows(search))
