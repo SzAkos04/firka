@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, writeFileSync, existsSync, chmodSync } from 
 import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { changes, pollOnce, interval, api, link, healthy, readJSON, prefsFor } from './poll.mjs'
+import { changes, pollOnce, interval, api, link, healthy, readJSON, prefsFor, startStatus, record } from './poll.mjs'
 import { codeFrom, saveLogin, REDIRECT } from './login.mjs'
 
 const now = new Date('2026-11-26T10:00:00+01:00')   // a Thursday; the week starts on Monday the 23rd
@@ -319,6 +319,29 @@ test('Uptime Kuma asks /health, no login needed: down when signed out or no good
   assert.equal(await r.text(), 'ok')
 })
 
+test('/health is down until this process has polled well: a restart with KRÉTA failing must not silence the phone', async (t) => {
+  const d = mkdtempSync(join(tmpdir(), 'firka-push-'))
+  writeFileSync(join(d, 'token.json'), '{}')
+  const status = startStatus()   // what the running server starts with
+  const srv = createServer(api(d, 'owner@example.com', status))
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r)); t.after(() => srv.close())
+  const health = async () => { const r = await fetch(`http://127.0.0.1:${srv.address().port}/health`); return [r.status, await r.text()] }
+
+  const [code, why] = await health()
+  assert.equal(code, 503, 'just started, nothing polled yet')
+  assert.match(why, /no good poll yet/)
+  record(status, new Error('KRÉTA 500'))
+  assert.equal((await health())[0], 503, 'the first poll failed')
+  record(status, 'reauth')
+  assert.equal((await health())[0], 503, 'a reauth is not a good poll')
+  record(status, 'ok')
+  assert.deepEqual(await health(), [200, 'ok'], 'recovered')
+  record(status, new Error('KRÉTA 500'))
+  assert.equal((await health())[0], 200, 'one failure within the hour is fine')
+  record(status, '2 sent', new Date(Date.now() - 61 * 60e3))
+  assert.match((await health())[1], /no good poll since/, 'the last good one is over an hour old')
+})
+
 test('two alerts, the second one failing: the next poll sends only the second, not the first again', async (t) => {
   let down = true
   const f = await fakes({ homework: [{ Uid: 'h1', Tantargy: subj('fizika') }], ntfyFails: (m) => down && m.title === 'Új házi feladat' })
@@ -378,7 +401,7 @@ test('a missing file is the default quietly; a broken one is the default too, bu
 test('settings: an accented name split across chunks stays whole, the limit is in bytes, a failed write is a 500 and the server goes on', async (t) => {
   const d = mkdtempSync(join(tmpdir(), 'firka-push-'))
   saveLogin(d, { access_token: 'a', refresh_token: 'r', expires_in: 1800 }, { 'kreta:institute_code': 'klik1', 'kreta:user_name': 'diak' })
-  const srv = createServer(api(d, 'owner@example.com', {}))
+  const srv = createServer(api(d, 'owner@example.com', { lastOk: new Date().toISOString() }))
   await new Promise((ok) => srv.listen(0, '127.0.0.1', ok)); t.after(() => srv.close())
   const send = (chunks) => new Promise((ok, fail) => {
     const r = request({ host: '127.0.0.1', port: srv.address().port, path: '/api/prefs', method: 'PUT', headers: { 'tailscale-user-login': 'owner@example.com' } },

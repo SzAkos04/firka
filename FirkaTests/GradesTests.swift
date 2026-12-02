@@ -39,6 +39,24 @@ struct GradesTests {
         #expect(Set(g.runningAverage.map(\.date)).count == 2)
     }
 
+    @Test("the overall chart is the mean of the subject averages over time, so it ends on the badge; a subject's chart stays weighted")
+    func overallChart() throws {
+        // matematika 5@200%, then 4; történelem 2, then 3 at the same moment as the 4
+        let g = try grades(gradeJSON("a1", 5, 200, date: "2025-10-01T08:00:00Z"),
+                           gradeJSON("b1", 2, 100, date: "2025-10-02T08:00:00Z", subject: historyJSON),
+                           gradeJSON("a2", 4, 100, date: "2025-10-03T08:00:00Z"),
+                           gradeJSON("b2", 3, 100, date: "2025-10-03T08:00:00Z", subject: historyJSON))
+        func close(_ a: [Double], _ b: [Double]) -> Bool { a.count == b.count && zip(a, b).allSatisfy { abs($0 - $1) < 1e-9 } }
+        #expect(close(g.runningAverage.map(\.value), [5, 4, 3.8]), "all grades pooled: not the badge's average")
+        let overall = AverageChart.points(g, overall: true)
+        let expected: [Double] = [5, 3.5, (14.0 / 3 + 2.5) / 2]
+        #expect(close(overall.map(\.value), expected), "\(overall.map(\.value))")
+        #expect(Set(overall.map(\.date)).count == 3, "the two grades of one moment are one point")
+        #expect(close([overall.last!.value], [g.overallAverage!]), "the line ends on the badge")
+        let math = g.filter { $0.subject.id == g[0].subject.id }
+        #expect(close(AverageChart.points(math, overall: false).map(\.value), [5, 14.0 / 3]), "a subject: its weighted average")
+    }
+
     @Test("a subject's teacher: whoever gave the newest grade")
     func newestTeacher() throws {
         let g = try grades(gradeJSON("old", 5, 100, date: "2025-09-10T08:00:00Z", teacher: "Régi Tanár"),

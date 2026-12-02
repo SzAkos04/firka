@@ -116,6 +116,8 @@ extension Snapshot {
     static func begin() -> Int { next += 1; return next }
     static func accepts(_ order: Int) -> Bool { order > committed }
     static func commit(_ order: Int) { committed = order }
+    /// No newer sync has saved since this one did.
+    static func isLatest(_ order: Int) -> Bool { order == committed }
 }
 
 @MainActor @Observable
@@ -298,6 +300,8 @@ final class AppStore {
         guard token.save() else { error = Self.notSaved; return false }
         if !same {
             clearAccountData()  // another account (or none before): don't mix data or "seen" grades
+        } else {
+            Self.newAccount()  // the same one again: work the previous login started is still dropped
         }
         data.ownerID = token.loginID
         NeptunSession.delete()  // one account at a time
@@ -379,7 +383,8 @@ final class AppStore {
         loggedIn = false
     }
 
-    /// Which account the saved data belongs to: work started for one (the background refresh) writes only while it's the same.
+    /// Which login the saved data belongs to (a new one on every login and logout): work started for one
+    /// (the background refresh) writes and announces only while it's the same.
     nonisolated static var account: String? { UserDefaults.standard.string(forKey: Pref.account) }
     private static func newAccount() { UserDefaults.standard.set(UUID().uuidString, forKey: Pref.account) }
 
@@ -526,11 +531,18 @@ enum Notifier {
         var id: String
         var title: String
         var lines: [String]
+        /// A timetable change's day: tapping the notification opens the timetable there.
+        var day: Date? = nil
     }
 
+    #if DEBUG
+    /// Tests: the alerts handed to iOS, in order.
+    nonisolated(unsafe) static var sent: [Alert] = []
+    #endif
+
     /// Background refresh only: in the foreground the user sees the changes on screen.
-    static func post(old: Snapshot, new: Snapshot) async {
-        for a in toPost(old: old, new: new, server: await ServerPush.servesNow(), enabled: enabled, surprise: Pref.on(Pref.surpriseGrades),
+    static func post(old: Snapshot, new: Snapshot, server: Bool) {
+        for a in toPost(old: old, new: new, server: server, enabled: enabled, surprise: Pref.on(Pref.surpriseGrades),
                         isHidden: HiddenLessons.shared.isHidden) {
             send(a)
         }
@@ -548,8 +560,12 @@ enum Notifier {
         // First sync after login: nothing to compare against, don't spam the whole year.
         guard old.updated != nil, old.studentName == new.studentName else { return [] }
         var out: [Alert] = []
-        func add(_ id: String, _ one: String, _ many: (Int) -> String, _ lines: [String]) {
-            if !lines.isEmpty { out.append(Alert(id: id, title: lines.count == 1 ? one : many(lines.count), lines: Array(lines.prefix(5)))) }
+        func add(_ id: String, _ one: String, _ many: (Int) -> String, _ lines: [String], day: Date? = nil) {
+            if !lines.isEmpty { out.append(Alert(id: id, title: lines.count == 1 ? one : many(lines.count), lines: Array(lines.prefix(5)), day: day)) }
+        }
+        /// One notification per day, so its tap has one day to open.
+        func byDay(_ ls: [Lesson]) -> [(day: Date, lessons: [Lesson])] {
+            Dictionary(grouping: ls) { $0.start.startOfDay }.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }
         }
 
         // If KRÉTA once returned an empty list (firka has seen this as a "stale session"),
@@ -575,12 +591,13 @@ enum Notifier {
             let wasCancelled = Set(old.lessons.filter(\.cancelled).map(\.id))
             let wasSubst = Dictionary(old.lessons.map { ($0.id, $0.substitute) }, uniquingKeysWith: { a, _ in a })
             let future = new.lessons.filter { !$0.isEvent && $0.end > now && !isHidden($0) }
-            add("cancelled", "Elmaradt óra", { "\($0) elmaradt óra" },
-                future.filter { $0.cancelled && !wasCancelled.contains($0.id) }
-                    .map { "\($0.title) – \($0.start.hu("EEEE HH:mm"))" })
-            add("substituted", "Helyettesítés", { "\($0) helyettesítés" },
-                future.filter { !$0.cancelled && $0.substitute != nil && wasSubst[$0.id] != $0.substitute }
-                    .map { "\($0.title): \($0.substitute?.renamedTeacher ?? "") (\($0.start.hu("EEEE HH:mm")))" })
+            for (day, ls) in byDay(future.filter { $0.cancelled && !wasCancelled.contains($0.id) }) {
+                add("cancelled", "Elmaradt óra", { "\($0) elmaradt óra" }, ls.map { "\($0.title) – \($0.start.hu("EEEE HH:mm"))" }, day: day)
+            }
+            for (day, ls) in byDay(future.filter { !$0.cancelled && $0.substitute != nil && wasSubst[$0.id] != $0.substitute }) {
+                add("substituted", "Helyettesítés", { "\($0) helyettesítés" },
+                    ls.map { "\($0.title): \($0.substitute?.renamedTeacher ?? "") (\($0.start.hu("EEEE HH:mm")))" }, day: day)
+            }
         }
         if enabled("notifyHomework") {
             add("homework", "Új házi feladat", { "\($0) új házi feladat" }, diff(old.homework, new.homework).map { $0.subject.name })
@@ -605,11 +622,20 @@ enum Notifier {
     }
 
     private static func send(_ a: Alert) {
+        #if DEBUG
+        sent.append(a)
+        #endif
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "\(a.id)-\(UUID().uuidString)", content: content(a), trigger: nil))
+    }
+
+    /// What iOS shows (internal for the tests).
+    static func content(_ a: Alert) -> UNMutableNotificationContent {
         let c = UNMutableNotificationContent()
         c.title = a.title
         c.body = a.lines.joined(separator: "\n")
         c.sound = .default
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "\(a.id)-\(Date().timeIntervalSince1970)", content: c, trigger: nil))
+        if let day = a.day { c.userInfo = ["url": AppTab.timetable(day: day).absoluteString] }  // the server's link (poll.mjs)
+        return c
     }
 }
 
@@ -640,7 +666,8 @@ enum Background {
     }
 
     /// One background refresh (internal for the tests): download, alert, save for the app and the widget.
-    @MainActor static func run() async -> Bool {
+    /// - serverSends: whether the owner's server announces the news (its health); the tests hold its answer.
+    @MainActor static func run(serverSends: @Sendable () async -> Bool = { await ServerPush.servesNow() }) async -> Bool {
         UserDefaults.standard.set(Date(), forKey: Pref.lastBackgroundRun)
         let account = AppStore.account, order = SyncOrder.begin()
         guard let provider = AppStore.savedProvider(), let old = Snapshot.load() else { return false }
@@ -652,7 +679,11 @@ enum Background {
             new.keepBodies(from: disk)
             guard new.save() else { return false }
             SyncOrder.commit(order)
-            await Notifier.post(old: disk ?? old, new: new)
+            let server = await serverSends()
+            // the health check waited: after a logout, another login (the same account's too) or a newer sync
+            // this one's news and lessons are old
+            guard account == AppStore.account, SyncOrder.isLatest(order) else { return true }
+            Notifier.post(old: disk ?? old, new: new, server: server)
             await LessonLive.sync(new.widgetLessons, canStart: false)
             return true
         } catch {

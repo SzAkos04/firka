@@ -30,7 +30,7 @@ struct GradesView: View {
                         LabeledContent("Osztályátlag", value: c.hu2)
                     }
                     Distribution(grades: grades)
-                    AverageChart(grades: grades, classAverage: classOverall).frame(height: 150)
+                    AverageChart(grades: grades, overall: true, classAverage: classOverall).frame(height: 150)
                 }
 
                 // the report card only once a half-year or year-end grade exists
@@ -169,11 +169,20 @@ struct SubjectView: View {
 
 struct AverageChart: View {
     let grades: [Grade]
+    /// All subjects: the same average as the badge above it (the mean of the subject averages), not all grades pooled.
+    var overall = false
     var classAverage: Double?
     @State private var selected: Date?
+    @State private var readoutSize = CGSize.zero
+    /// Above the line, for the readout: grows with the text size so a large one stays inside the chart.
+    @ScaledMetric(relativeTo: .caption) private var readoutRoom = 26.0
+
+    static func points(_ grades: [Grade], overall: Bool) -> [(date: Date, value: Double)] {
+        overall ? grades.overallRunning : grades.runningAverage
+    }
 
     var body: some View {
-        let points = grades.runningAverage
+        let points = Self.points(grades, overall: overall)
         // dragging along the chart: the point nearest the finger
         let picked = selected.flatMap { s in points.min { abs($0.date.timeIntervalSince(s)) < abs($1.date.timeIntervalSince(s)) } }
         if points.count < 2 {
@@ -189,15 +198,7 @@ struct AverageChart: View {
                         .foregroundStyle(LinearGradient(colors: [Color.grade(5), Color.grade(5).opacity(0)], startPoint: .top, endPoint: .bottom))
                 }
                 if let picked {
-                    RuleMark(x: .value("Dátum", picked.date))
-                        .foregroundStyle(.secondary.opacity(0.5))
-                        .annotation(position: .top, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
-                            Text("\(picked.date.hu("MMMd")): \(picked.value.hu2)")
-                                .font(.caption.weight(.semibold))
-                                .padding(.horizontal, 6).padding(.vertical, 2)
-                                .background(.regularMaterial, in: Capsule())
-                                .accessibilityIdentifier("chartReadout")
-                        }
+                    RuleMark(x: .value("Dátum", picked.date)).foregroundStyle(.secondary.opacity(0.5))
                 }
                 if let classAverage {
                     RuleMark(y: .value("Osztályátlag", classAverage))
@@ -209,8 +210,37 @@ struct AverageChart: View {
                 }
             }
             .chartXSelection(value: $selected)
-            .padding(.top, 24)  // room for the readout above the line, inside the row (the row above cut it off)
-            .accessibilityIdentifier("averageChart")
+            .chartOverlay { proxy in
+                // the picked point's date and average above the line, kept inside the chart at either end. Not a
+                // Charts annotation: material there came out black on one side and grey-violet on the other, and
+                // its views are hidden from the UI tests. A plain fill that follows light and dark mode instead.
+                GeometryReader { geo in
+                    if let picked, let plot = proxy.plotFrame.map({ geo[$0] }), let x = proxy.position(forX: picked.date) {
+                        Text("\(picked.date.hu("MMMd")): \(picked.value.hu2)")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(Color(.systemBackground), in: Capsule())
+                            .overlay(Capsule().strokeBorder(Color(.separator), lineWidth: 0.5))
+                            .fixedSize()
+                            .onGeometryChange(for: CGSize.self) { $0.size } action: { readoutSize = $0 }
+                            .offset(x: min(max(plot.minX + x - readoutSize.width / 2, 0), geo.size.width - readoutSize.width),
+                                    y: plot.minY - readoutSize.height - 2)
+                            .allowsHitTesting(false)
+                            .accessibilityIdentifier("chartReadout")
+                    }
+                }
+            }
+            #if DEBUG
+            .onAppear {
+                // UI tests: a point picked without a finger (lifting one clears it), to look at the readout
+                let at = ProcessInfo.processInfo.environment["FIRKA_CHART_PICK"]
+                if let p = at == "first" ? points.first : at == "middle" ? points[points.count / 2] : at == "last" ? points.last : nil {
+                    selected = p.date
+                }
+            }
+            #endif
+            .padding(.top, readoutRoom)  // room for the readout above the line, inside the row (the row above cut it off)
             .chartYScale(domain: 1...5)
             .chartYAxis { AxisMarks(values: [1, 2, 3, 4, 5]) }
             .chartXAxis {
@@ -221,6 +251,8 @@ struct AverageChart: View {
                     AxisValueLabel(format: .dateTime.month(.abbreviated).day())
                 }
             }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("averageChart")  // the whole chart with the room above it
         }
     }
 }

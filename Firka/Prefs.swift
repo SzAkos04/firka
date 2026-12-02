@@ -24,7 +24,7 @@ enum Pref {
     static let serverTakeoverVersion = "serverTakeoverVersion"
     /// The server kept another installation's settings (412): Settings says so.
     static let serverConflict = "serverConflict"
-    /// Changes whenever the app's data starts over (a new account's login, logout): see AppStore.account.
+    /// Changes on every login (the same account's too) and logout: see AppStore.account.
     static let account = "account"
     static func rounding(_ n: Int) -> String { "rounding\(n)" }
 

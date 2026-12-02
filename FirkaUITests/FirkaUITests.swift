@@ -116,8 +116,10 @@ final class FirkaUITests: XCTestCase {
         XCTAssertFalse(ma.isEnabled, "already where Ma leads")
         XCTAssertEqual(days.count, 5)
 
-        days.element(boundBy: 2).tap()
-        XCTAssertTrue(selected?.contains("szerda") == true)
+        // not the opening day: on a Wednesday, Wednesday is today and Ma rightly stays off
+        let (other, name) = openingDay?.contains("szerda") == true ? (3, "csütörtök") : (2, "szerda")
+        days.element(boundBy: other).tap()
+        XCTAssertTrue(selected?.contains(name) == true)
         XCTAssertTrue(ma.isEnabled)
         app.buttons["nextWeek"].tap()
         XCTAssertNotEqual(weekTitle.label, opening)
@@ -339,6 +341,32 @@ final class FirkaUITests: XCTestCase {
         XCTAssertNotEqual(weeks[0], weeks[1], "the second link moves to its own week")
     }
 
+    /// A tapped local timetable notification (its content handed over as the tap delegate does, at launch) opens its
+    /// day: a weekday of the next month in the week view, a Saturday of the next month in the month view.
+    func testLocalTimetableNotificationOpensItsDay() {
+        let cal = Calendar.current, key = DateFormatter(), month = DateFormatter()
+        key.locale = Locale(identifier: "en_US_POSIX")
+        key.dateFormat = "yyyy-MM-dd"
+        month.locale = Locale(identifier: "hu_HU")
+        month.dateFormat = "MMMM"
+        let next = cal.date(from: cal.dateComponents([.year, .month], from: cal.date(byAdding: .month, value: 1, to: Date())!))!
+        var weekday = cal.date(byAdding: .day, value: 9, to: next)!  // from the 10th: never this week
+        while cal.isDateInWeekend(weekday) { weekday = cal.date(byAdding: .day, value: 1, to: weekday)! }
+        let saturday = cal.nextDate(after: cal.date(byAdding: .day, value: -1, to: next)!, matching: DateComponents(weekday: 7), matchingPolicy: .nextTime)!
+
+        relaunch(["FIRKA_TAPPED_NOTIFICATION": "firka://timetable/\(key.string(from: weekday))"])
+        let selected = app.buttons.matching(NSPredicate(format: "identifier == 'day' AND isSelected == true")).firstMatch
+        XCTAssertTrue(shows(weekTitle) && app.tabBars.buttons["Órarend"].isSelected)
+        XCTAssertTrue(shows(selected))
+        XCTAssertTrue(selected.label.hasPrefix("\(month.string(from: weekday)) \(cal.component(.day, from: weekday))."), "that day picked: \(selected.label)")
+
+        app.launchArguments += ["-timetableMonth", "YES"]  // the argument domain: the demo's reset doesn't clear it
+        relaunch(["FIRKA_TAPPED_NOTIFICATION": "firka://timetable/\(key.string(from: saturday))"])
+        let day = app.buttons.matching(identifier: "monthDay").element(boundBy: cal.component(.day, from: saturday) - 1)
+        XCTAssertTrue(shows(day) && app.tabBars.buttons["Órarend"].isSelected)
+        XCTAssertTrue(day.isSelected, "the Saturday picked in its month: \(day.label)")
+    }
+
     /// Hiding a lesson says it's only in Firka, and can be undone at once.
     func testHideLessonAndUndo() {
         tab("Órarend")
@@ -420,6 +448,66 @@ final class FirkaUITests: XCTestCase {
         math.tap()
         XCTAssertTrue(shows(app.navigationBars["Matematika"]))
     }
+
+    /// The chart's readout (the picked point's date and average) has one even background from end to end, light in
+    /// light mode and dark in dark mode, at the line's first, middle and last point, on the overall card and a
+    /// subject's page, with large text too; and it stays inside the chart. (Material here once came out black on
+    /// one side and grey-violet on the other.) The point is picked at launch (FIRKA_CHART_PICK): a finger's lift clears it.
+    func testChartReadoutReadable() {
+        addTeardownBlock { XCUIDevice.shared.appearance = .light }
+        var problems: [String] = []
+        func check(_ name: String) {
+            let readout = app.descendants(matching: .any)["chartReadout"], chart = app.otherElements["averageChart"].firstMatch
+            for _ in 0..<4 where !(readout.exists && readout.isHittable) { app.swipeUp(velocity: .slow) }
+            guard shows(readout) else { return problems.append("\(name): no readout") }
+            Thread.sleep(forTimeInterval: 0.5)  // the scroll settles
+            let shot = XCUIScreen.main.screenshot()
+            let keep = XCTAttachment(screenshot: shot)
+            keep.name = name
+            keep.lifetime = .keepAlways
+            add(keep)
+            let f = readout.frame
+            if !chart.frame.insetBy(dx: -1, dy: -1).contains(f) { problems.append("\(name): outside the chart \(f) \(chart.frame)") }
+            let left = pixel(shot, CGPoint(x: f.minX + 3, y: f.midY)), right = pixel(shot, CGPoint(x: f.maxX - 3, y: f.midY))
+            let dark = XCUIDevice.shared.appearance == .dark
+            if zip(left, right).contains(where: { abs($0 - $1) > 0.06 }) { problems.append("\(name): uneven \(left) … \(right)") }
+            for c in [left, right] where dark ? luminance(c) > 0.25 : luminance(c) < 0.85 { problems.append("\(name): fill \(c)") }
+        }
+        for at in ["first", "middle", "last"] {
+            relaunch(["FIRKA_CHART_PICK": at])
+            for mode in [XCUIDevice.Appearance.light, .dark] {
+                XCUIDevice.shared.appearance = mode
+                let m = mode == .dark ? "sötét" : "világos"
+                tab("Jegyek")
+                check("összesített, \(at), \(m)")
+                openMath()
+                check("matematika, \(at), \(m)")
+                app.navigationBars.buttons.firstMatch.tap()
+                for _ in 0..<4 { app.swipeDown(velocity: .fast) }
+            }
+        }
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+        relaunch(["FIRKA_CHART_PICK": "last"])
+        XCUIDevice.shared.appearance = .light
+        tab("Jegyek")
+        check("összesített, last, nagy betű")
+        openMath()
+        check("matematika, last, nagy betű")
+        XCTAssertEqual(problems, [])
+    }
+
+    /// The screenshot's colour at a point (in points), 0…1.
+    private func pixel(_ shot: XCUIScreenshot, _ p: CGPoint) -> [Double] {
+        let cg = shot.image.cgImage!, s = Double(cg.width) / shot.image.size.width
+        var px = [UInt8](repeating: 0, count: 4)
+        let ctx = CGContext(data: &px, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.draw(cg, in: CGRect(x: -(p.x * s).rounded(.down), y: -(Double(cg.height) - 1 - (p.y * s).rounded(.down)),
+                                width: Double(cg.width), height: Double(cg.height)))
+        return px.prefix(3).map { Double($0) / 255 }
+    }
+
+    private func luminance(_ c: [Double]) -> Double { 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] }
 
     /// The subject page with the class average (the demo), and without one (a school that hides them): still works.
     func testSubjectWithAndWithoutClassAverage() {

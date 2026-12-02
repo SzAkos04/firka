@@ -401,27 +401,37 @@ function validPrefs(p) {
 /** null when all is well; otherwise why. An hour without a good poll covers a night interval and a back-off. */
 export function healthy(status, loggedIn, now) {
   if (!loggedIn) return 'not signed in to KRÉTA (node login.mjs)'
+  if (!status.lastOk) return 'no good poll yet'
   if (now - new Date(status.lastOk) > 60 * 60e3) return `no good poll since ${status.lastOk}`
   return null
+}
+
+/** What the server's status starts as. */
+export const startStatus = () => ({ lastOk: null })   // down until this process has polled well: KRÉTA may be failing since the restart
+
+/** Remember a poll: pollOnce's result, or the Error it threw. Signed out, a reauth or an error isn't a good poll. */
+export function record(status, outcome, at = new Date()) {
+  const lastPoll = at.toISOString()
+  Object.assign(status, { lastPoll, result: String(outcome) })
+  if (!(outcome instanceof Error) && outcome !== 'no-login' && outcome !== 'reauth') status.lastOk = lastPoll
 }
 
 export const interval = (now) => { const h = now.getHours(); return (h >= 6 && h < 22 ? 5 : 30) * 60e3 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {   // run, not imported
   const dir = process.env.DATA_DIR ?? '/data'
-  const status = { lastOk: new Date().toISOString() }   // a fresh start counts as good until the first hour runs out
+  const status = startStatus()
   const ntfy = () => ({ url: process.env.NTFY_URL, topic: process.env.NTFY_TOPIC, token: readFileSync(join(dir, 'publish-token'), 'utf8').trim() })
   createServer(api(dir, process.env.OWNER_LOGIN, status, (a) => publish(ntfy(), a))).listen(Number(process.env.PORT ?? 8087))
   for (;;) {
     let wait
     try {
       const r = await pollOnce(dir, { ntfy: ntfy() })
-      Object.assign(status, { lastPoll: new Date().toISOString(), result: r })
-      if (r !== 'no-login' && r !== 'reauth') status.lastOk = status.lastPoll
+      record(status, r)
       if (r !== 'no-login') console.log(status.lastPoll, r)
       wait = r === 'no-login' ? 60e3 : interval(new Date())
     } catch (e) {
-      Object.assign(status, { lastPoll: new Date().toISOString(), result: String(e) })
+      record(status, e instanceof Error ? e : new Error(String(e)))
       console.error(status.lastPoll, String(e))
       wait = 15 * 60e3   // KRÉTA or ntfy unwell: back off
     }

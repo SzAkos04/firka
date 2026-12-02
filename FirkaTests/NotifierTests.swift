@@ -72,6 +72,37 @@ struct NotifierTests {
         #expect(changes(old, new).first?.lines.first?.contains("Fekete Lili") == true)
     }
 
+    @Test("timetable changes on several days: one notification per day, each opening its own day (a school Saturday, the next month)")
+    func timetableChangesByDay() {
+        let fri = budapest(2026, 11, 27), sat = budapest(2026, 11, 28), dec = budapest(2026, 12, 1)
+        let old = snapshot(lessons: [lesson("a", day: fri, from: 480), lesson("b", day: sat, from: 480), lesson("c", day: dec, from: 480),
+                                     lesson("d", day: sat, from: 540), lesson("e", day: dec, from: 540)])
+        let new = snapshot(lessons: [lesson("a", day: fri, from: 480, cancelled: true), lesson("b", day: sat, from: 480, cancelled: true),
+                                     lesson("c", day: dec, from: 480, cancelled: true),
+                                     lesson("d", day: sat, from: 540, substitute: "Fekete Lili"), lesson("e", day: dec, from: 540, substitute: "Kiss Ede")])
+        let a = changes(old, new)
+        #expect(a.map(\.id) == ["cancelled", "cancelled", "cancelled", "substituted", "substituted"])
+        #expect(a.map(\.day) == [fri, sat, dec, sat, dec])
+        #expect(a.map(\.lines.count) == [1, 1, 1, 1, 1])
+        let links = a.map { Notifier.content($0).userInfo["url"] as? String }
+        #expect(links == ["firka://timetable/2026-11-27", "firka://timetable/2026-11-28", "firka://timetable/2026-12-01",
+                          "firka://timetable/2026-11-28", "firka://timetable/2026-12-01"])
+        for (alert, link) in zip(a, links) {
+            #expect(link.flatMap(URL.init(string:)).flatMap(AppTab.day) == alert.day, "the timetable's own reading of the link: the same day")
+        }
+    }
+
+    @Test("other notifications carry no link: a tap only opens the app, as before")
+    func otherNotificationsNoLink() throws {
+        let old = snapshot(grades: try grades(gradeJSON("a", 4, 100)))
+        let new = snapshot(grades: try grades(gradeJSON("a", 4, 100), gradeJSON("b", 5, 100)))
+        let a = try #require(changes(old, new).first)
+        #expect(a.day == nil && Notifier.content(a).userInfo.isEmpty)
+        #expect(NotificationTaps.link(Notifier.content(a).userInfo) == nil)
+        #expect(NotificationTaps.link(Notifier.content(Notifier.Alert(id: "cancelled", title: "", lines: [], day: budapest(2026, 11, 28))).userInfo)
+                == URL(string: "firka://timetable/2026-11-28"), "what a tap hands to the timetable")
+    }
+
     @Test("an absence the school turns unexcused is news; turning excused isn't")
     func absenceTurnsUnexcused() throws {
         func absence(_ uid: String, _ state: String) throws -> Absence {

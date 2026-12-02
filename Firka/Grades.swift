@@ -52,6 +52,13 @@ extension Array where Element == Grade {
         return avgs.isEmpty ? nil : avgs.reduce(0, +) / Double(avgs.count)
     }
 
+    /// The overall average (as the badge counts it) after each moment a grade came, for the overall chart.
+    /// ponytail: recounts every subject per moment, O(n²); fine for a school year's few hundred grades.
+    var overallRunning: [(date: Date, value: Double)] {
+        let classic = filter(\.isClassic)
+        return Set(classic.map(\.date)).sorted().compactMap { d in classic.filter { $0.date <= d }.overallAverage.map { (d, $0) } }
+    }
+
     /// Whoever gave the newest grade: the subject's teacher now.
     var teacher: String? { self.max { $0.date < $1.date }?.teacher }
 

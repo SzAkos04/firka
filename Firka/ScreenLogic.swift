@@ -216,6 +216,9 @@ enum AppTab: String {
         guard AppTab(url: url) == .timetable, url.pathComponents.count == 2 else { return nil }
         return HiddenLessons.dayFormat.date(from: url.pathComponents[1])
     }
+
+    /// The link that opens the timetable on `day`, as the server's notifications carry it.
+    static func timetable(day: Date) -> URL { URL(string: "firka://timetable/\(HiddenLessons.dayFormat.string(from: day))")! }
 }
 
 /// What the university grades screen shows for the picked term.

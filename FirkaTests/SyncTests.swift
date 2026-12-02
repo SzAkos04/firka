@@ -307,6 +307,58 @@ extension Global {
                     "the failed refresh's older lessons don't come back")
         }
 
+        enum Meanwhile: CaseIterable, Sendable { case logout, otherAccount, sameAccountAgain, newerRefresh }
+
+        /// A background refresh with news (two new grades), its health check of the owner's server held until `gate`
+        /// opens and then answered 503 (down: the phone announces). KRÉTA answers `later` once `front` opens.
+        private func backgroundWithHeldHealth(_ gate: Gate, front: Gate = Gate(), later: FakeKreta = FakeKreta())
+            -> (AppStore, Task<Bool, Never>) {
+            var old = Snapshot()
+            old.studentName = "Teszt Elek"
+            old.updated = Date().addingTimeInterval(-3600)
+            let s = store(cache: old)
+            Stub.start { r in
+                if r.url?.path == "/health" { return .init(status: 503, body: "no good poll yet", until: { gate.isOpen }) }
+                return (front.isOpen ? later : FakeKreta()).reply(r)
+            }
+            Notifier.sent = []
+            LessonLive.asked = []
+            let base = URL(string: "https://push.test:8446")!
+            return (s, Task.detached { await Background.run(serverSends: { await ServerPush.servesNow(base: base, active: true) }) })
+        }
+
+        @Test("a background refresh whose health check answers after a logout, another login, a re-login or a newer sync: no notification, the Live Activity keeps the current lessons",
+              arguments: Meanwhile.allCases)
+        func staleBackgroundAfterHealthCheck(_ meanwhile: Meanwhile) async throws {
+            let gate = Gate(), front = Gate()
+            var current = FakeKreta()
+            current.lessons = [lessonJSON("now", start: Date().startOfDay.addingTimeInterval(10 * 3600))]
+            let (s, run) = backgroundWithHeldHealth(gate, front: front, later: current)
+            try await Stub.waitForRequest { $0.url?.path == "/health" }
+            front.release()
+            switch meanwhile {
+            case .logout: s.logout()
+            case .otherAccount: await s.signedIn(testToken(access: "accB", user: "masik"))
+            case .sameAccountAgain: await s.signedIn(testToken(access: "acc2"))
+            case .newerRefresh: await s.refresh()
+            }
+            let asked = LessonLive.asked.count
+            gate.release()
+            _ = await run.value
+            #expect(Notifier.sent.isEmpty, "the old login's or the older sync's news isn't announced")
+            #expect(LessonLive.asked.count == asked, "its lessons don't reach the Live Activity")
+        }
+
+        @Test("a current background refresh still announces its news while the server's health says it doesn't poll")
+        func backgroundAnnouncesWhileServerDown() async throws {
+            let gate = Gate()
+            gate.release()
+            let (_, run) = backgroundWithHeldHealth(gate)
+            #expect(await run.value)
+            #expect(Notifier.sent.map(\.id) == ["grades"])
+            #expect(LessonLive.asked.count == 1)
+        }
+
         @Test("an older foreground download finishing last adopts the newer background data")
         func foregroundOlderThanBackground() async throws {
             let s = store(cache: Snapshot())
