@@ -96,6 +96,15 @@ struct WidgetScheduleTests {
         #expect(!LessonLive.needsRestart(started: nil, lastEnd: end, now: at(9)), "started by an older build: unknown")
     }
 
+    @Test("Live Activity hands itself over to end at the last lesson, once that is within iOS's 4 hours for an ended one")
+    func liveActivityRemoval() {
+        let at = { (h: Double) in self.day.addingTimeInterval(h * 3600) }
+        let end = at(14.25)  // the last lesson ends at 14:15
+        #expect(LessonLive.removal(lastEnd: end, now: at(10.25)) == end, "exactly 4 hours before")
+        #expect(LessonLive.removal(lastEnd: end, now: at(13.5)) == end, "in the last lesson")
+        #expect(LessonLive.removal(lastEnd: end, now: at(10)) == nil, "earlier: iOS would take it away at 14:00, so it stays live")
+    }
+
     @Test("Live Activity starts only within 2 hours of the first held lesson")
     func liveActivityStart() {
         #expect(!LessonLive.shouldStart(lessons, now: day.addingTimeInterval(5 * 3600)))

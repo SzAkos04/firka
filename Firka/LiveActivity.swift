@@ -46,25 +46,43 @@ enum LessonLive {
         if ProcessInfo.processInfo.environment["FIRKA_ACTIVITY_DEMO"] == "stale" { staleDate = now.addingTimeInterval(-1) }
         #endif
         let content = ActivityContent(state: state, staleDate: staleDate)
+        let lastEnd = state.held.map(\.end).max() ?? now
+        let goes = removal(lastEnd: lastEnd, now: now)
         if let a = running.first(where: { Calendar.hu.isDate($0.attributes.day, inSameDayAs: now) }) {
-            if canStart, needsRestart(started: a.attributes.started, lastEnd: state.held.map(\.end).max() ?? now, now: now) {
+            if a.activityState == .ended {
+                // handed over already: only a new one (the app in front) can show a change
+                if canStart, !a.content.state.sameContent(as: state) {
+                    await a.end(nil, dismissalPolicy: .immediate)
+                    await start(content, now: now, goes: goes)
+                }
+            } else if canStart, needsRestart(started: a.attributes.started, lastEnd: lastEnd, now: now) {
                 await a.end(nil, dismissalPolicy: .immediate)
-                start(content, now: now)
+                await start(content, now: now, goes: goes)
+            } else if let goes {
+                await a.end(content, dismissalPolicy: .after(goes))
             } else if !a.content.state.sameContent(as: state) {
                 await a.update(content)
             }
         } else if canStart, ActivityAuthorizationInfo().areActivitiesEnabled, shouldStart(lessons, now: now) {
-            start(content, now: now)
+            await start(content, now: now, goes: goes)
         }
     }
 
-    private static func start(_ content: ActivityContent<LessonActivityAttributes.ContentState>, now: Date) {
+    private static func start(_ content: ActivityContent<LessonActivityAttributes.ContentState>, now: Date, goes: Date?) async {
         do {
             let a = try Activity.request(attributes: LessonActivityAttributes(day: now.startOfDay, started: now), content: content)
             log.info("live activity started: \(a.id, privacy: .public)")
+            if let goes { await a.end(content, dismissalPolicy: .after(goes)) }
         } catch {
             log.error("live activity start failed: \(String(describing: error), privacy: .public)")
         }
+    }
+
+    /// When the activity can go by itself at the last lesson's end: iOS keeps an ended one on screen 4 hours at most,
+    /// so only from 4 hours before. Ended, it stays up with its last content (going stale as usual) and needs no app
+    /// to disappear; the app in front replaces it to show a change. nil: too early, it stays live.
+    static func removal(lastEnd: Date, now: Date) -> Date? {
+        lastEnd.timeIntervalSince(now) <= 4 * 3600 ? lastEnd : nil
     }
 
     /// The phone's appearance, as the app's window sees it (the activity itself can't tell on the lock screen).

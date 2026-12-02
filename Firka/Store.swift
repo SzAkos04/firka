@@ -657,6 +657,8 @@ enum Background {
             return true
         } catch {
             log.error("background refresh failed: \(String(describing: error), privacy: .public)")
+            // offline too: the activity can still be handed over to go at the last lesson's end
+            if account == AppStore.account { await LessonLive.sync(old.widgetLessons, canStart: false) }
             return false
         }
     }
