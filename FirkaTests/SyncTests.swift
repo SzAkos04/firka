@@ -284,6 +284,29 @@ extension Global {
             #expect(Snapshot.load()?.grades.map(\.id) == ["g1", "g2", "g3"], "the older download doesn't win")
         }
 
+        @Test("a background refresh failing after a newer sync leaves the Live Activity on the newer lessons")
+        func failedBackgroundKeepsNewerActivity() async throws {
+            var old = Snapshot()
+            old.studentName = "Teszt Elek"
+            old.updated = Date().addingTimeInterval(-3600)
+            let s = store(cache: old)
+            let gate = Gate(), foreground = Gate()
+            var newer = FakeKreta()
+            newer.lessons = [lessonJSON("new", start: Date().startOfDay.addingTimeInterval(10 * 3600))]
+            Stub.start { r in
+                foreground.isOpen ? newer.reply(r) : .init(status: 500, body: "", until: { gate.isOpen })  // the background one fails late
+            }
+            let run = Task.detached { await Background.run() }
+            try await Stub.waitForRequest()
+            foreground.release()
+            await s.refresh()
+            #expect(LessonLive.asked.last?.map(\.start) == [Date().startOfDay.addingTimeInterval(10 * 3600)])
+            gate.release()
+            #expect(await run.value == false)
+            #expect(LessonLive.asked.last?.map(\.start) == [Date().startOfDay.addingTimeInterval(10 * 3600)],
+                    "the failed refresh's older lessons don't come back")
+        }
+
         @Test("an older foreground download finishing last adopts the newer background data")
         func foregroundOlderThanBackground() async throws {
             let s = store(cache: Snapshot())

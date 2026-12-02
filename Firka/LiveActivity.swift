@@ -7,10 +7,17 @@ enum LessonLive {
     static var enabled: Bool { Pref.on(Pref.liveActivity) }
 
     @MainActor private static var queue: Task<Void, Never>?
+    #if DEBUG
+    /// Tests: the lessons each sync was given, in order.
+    @MainActor static var asked: [[WidgetLesson]] = []
+    #endif
 
     /// - canStart: iOS only lets an app start an activity while it's in the foreground.
     /// One at a time: two at once (a sync's and the app coming to the front) would both see none running and start two.
     @MainActor static func sync(_ all: [WidgetLesson], now: Date = Date(), canStart: Bool) async {
+        #if DEBUG
+        asked.append(all)
+        #endif
         let account = AppStore.account
         let previous = queue
         let task = Task { @MainActor in

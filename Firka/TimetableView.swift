@@ -264,7 +264,10 @@ struct MonthTimetable: View {
         .refreshable { await store.refresh(); await load() }
         .task(id: month) { await load() }
         .onChange(of: store.data.updated) { Task { await load() } }
-        .onChange(of: selected) { showHidden = false }
+        .onChange(of: selected) {
+            showHidden = false
+            if selected.startOfMonth != month { month = selected.startOfMonth }  // picked from outside (a notification)
+        }
     }
 
     private func change(_ dir: Int) {

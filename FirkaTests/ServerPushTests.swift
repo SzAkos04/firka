@@ -388,6 +388,44 @@ extension Global {
             let fresh = try await ServerPush.status(from: base)
             #expect(fresh.lastPoll == nil && !fresh.loggedIn)
         }
+
+        @Test("confirmed long ago, the server down now (no good poll lately): the phone announces again, so nothing is lost")
+        func serverDownPhoneAnnounces() async {
+            Stub.start { _ in .init(status: 503, body: "no good poll since …") }
+            #expect(await !ServerPush.servesNow(base: base, active: true), "its health says it doesn't poll: the phone's own come back")
+            #expect(Stub.paths() == ["/health"])
+            Stub.start { _ in .init(status: 200, body: "ok") }
+            #expect(await ServerPush.servesNow(base: base, active: true), "it polls: the phone stays quiet, no double")
+            Stub.start { _ in .init(status: 200, body: "ok") }
+            #expect(await !ServerPush.servesNow(base: base, active: false))
+            #expect(Stub.requests.isEmpty, "not in charge: not even asked")
+        }
+
+        @Test("switched off while the takeover's status is being read: no takeover goes, the server keeps its writer")
+        func offDuringTakeoverStatus() async throws {
+            let saved = Token.load(), wasOn = UserDefaults.standard.object(forKey: Pref.serverPush)
+            defer {
+                Token.delete(); saved?.save()
+                for k in [Pref.serverAccount, Pref.serverTakeover, Pref.serverTakeoverBasis, Pref.serverTakeoverVersion, Pref.serverConflict] {
+                    UserDefaults.standard.removeObject(forKey: k)
+                }
+                UserDefaults.standard.set(wasOn, forKey: Pref.serverPush)
+            }
+            testToken(user: "X").save()
+            UserDefaults.standard.set(true, forKey: Pref.serverPush)
+            ServerPush.toggled(on: true)
+            let gate = Gate()
+            Stub.start { r in
+                r.url?.path == "/api/status" ? .init(body: #"{"loggedIn":true,"generation":0}"#, until: { gate.isOpen }) : .init(status: 204, body: "")
+            }
+            let x = Task { await ServerPush.sync(to: base) }
+            try await Stub.waitForRequest { $0.url?.path == "/api/status" }
+            UserDefaults.standard.set(false, forKey: Pref.serverPush)  // the user switches it off meanwhile
+            ServerPush.toggled(on: false)
+            gate.release()
+            await x.value
+            #expect(Stub.requests.filter { $0.httpMethod == "PUT" }.isEmpty, "no takeover after the switch went off")
+        }
     }
 }
 

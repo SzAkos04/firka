@@ -139,6 +139,9 @@ enum ServerPush {
                 takeover = (basis, version)
             } else {
                 guard let st = try? await status(from: base) else { return }  // can't decide it yet: next time
+                // switched off (or off and on: a new operation) while it was read: this one is over
+                guard since == period, UserDefaults.standard.bool(forKey: Pref.serverPush),
+                      UserDefaults.standard.bool(forKey: Pref.serverTakeover) else { return }
                 takeover = (st.generation ?? 0, nextVersion())
                 UserDefaults.standard.set(takeover!.basis, forKey: Pref.serverTakeoverBasis)
                 UserDefaults.standard.set(takeover!.version, forKey: Pref.serverTakeoverVersion)
@@ -218,6 +221,14 @@ enum ServerPush {
             guard loggedIn, let account, account != current else { return nil }
             return "A szerver egy másik KRÉTA-fiókot figyel, ezért ezen a telefonon a Firka küldi az értesítéseket. Jelentkeztesd be a szervert ugyanabba a fiókba."
         }
+    }
+
+    /// The server sends the notifications right now: in charge, and its health says it polled KRÉTA lately (it
+    /// answers 503 after an hour without a good poll). Down or unreachable, the phone announces again, so nothing is
+    /// lost; a double while it comes back is the price.
+    static func servesNow(base: URL? = base, active: Bool = active) async -> Bool {
+        guard active, let base else { return false }
+        return (try? await send(URLRequest(url: base.appendingPathComponent("health"), timeoutInterval: 8))) != nil
     }
 
     static func status(from base: URL) async throws -> Status {

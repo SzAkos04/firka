@@ -292,6 +292,10 @@ export async function pollOnce(dir, { k = KRETA, ntfy, now = new Date(), timeout
       s.whileCurrent(() => {})
       await publish(ntfy, a, timeout)   // a failure throws: what's not out yet is retried next poll
       saved = { ...saved, ...Object.fromEntries((covers[a.id] ?? []).map((key) => [key, state[key]])) }
+      // new absences that came in unexcused are announced as new: never a change of state later
+      if (a.id === 'absences' && saved.unexcused && state.unexcused) {
+        saved.unexcused = [...new Set([...saved.unexcused, ...state.unexcused.filter((id) => !old?.absences?.includes(id))])]
+      }
       s.whileCurrent(() => writeJSON(stateFile, saved))
     }
     s.whileCurrent(() => writeJSON(stateFile, state))

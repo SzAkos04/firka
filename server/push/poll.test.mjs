@@ -163,7 +163,7 @@ test('it polls every 5 minutes in the day and every 30 at night', () => {
 
 // --- one poll against a fake KRÉTA and a fake ntfy ---
 
-async function fakes({ idp = 200, first401 = false, homework = [], ntfyFails = () => false, ntfySilent = false } = {}) {
+async function fakes({ idp = 200, first401 = false, homework = [], absences = [], ntfyFails = () => false, ntfySilent = false } = {}) {
   const log = [], sent = []
   let refreshed = 0, denied = false
   const kreta = createServer((req, res) => {
@@ -184,6 +184,7 @@ async function fakes({ idp = 200, first401 = false, homework = [], ntfyFails = (
       if (url.pathname.endsWith('/Ertekelesek')) return json(200, [grade('g1'), grade('g2', 'történelem')])
       if (url.pathname.endsWith('/postaladaelemek/sajat')) return json(200, [])
       if (url.pathname.endsWith('/HaziFeladatok')) return json(200, homework)
+      if (url.pathname.endsWith('/Mulasztasok')) return json(200, absences)
       return json(200, [])
     })
   })
@@ -330,6 +331,21 @@ test('two alerts, the second one failing: the next poll sends only the second, n
   assert.deepEqual(f.sent.map((m) => m.title), ['Új jegy érkezett', 'Új házi feladat'])
   // and after a restart (state read back from the file) nothing is sent again
   assert.equal(await pollOnce(d, { k: f.k, ntfy: f.ntfy, now }), 'ok')
+})
+
+test('a new absence already unexcused, its alert out, the "became unexcused" one failing: next poll it is not taken for a change', async (t) => {
+  const abs = (uid, state) => ({ Uid: uid, Tantargy: subj('kémia'), IgazolasAllapota: state, Tipus: { Nev: 'hianyzas' } })
+  let down = true
+  const f = await fakes({ absences: [abs('y', 'Igazolatlan'), abs('x', 'Igazolatlan')], ntfyFails: (m) => down && m.title === 'Igazolatlan lett' })
+  t.after(f.close)
+  const d = dir()
+  // known before: both grades, and y waiting to be excused
+  writeFileSync(join(d, 'state.json'), JSON.stringify(changes(null, data({ grades: [grade('g1'), grade('g2', 'történelem')], absences: [abs('y', 'Igazolando')] }), now).state))
+  await assert.rejects(pollOnce(d, { k: f.k, ntfy: f.ntfy, now }))
+  assert.deepEqual(f.sent.map((m) => m.title), ['Új hiányzás/késés'])
+  down = false
+  assert.equal(await pollOnce(d, { k: f.k, ntfy: f.ntfy, now }), '1 sent')
+  assert.deepEqual(f.sent.slice(1).map((m) => [m.title, m.message]), [['Igazolatlan lett', 'Kémia: Igazolatlan hiányzás']], 'y only: x was new, already announced')
 })
 
 test('a publish that never answers times out instead of hanging the poll loop', async (t) => {

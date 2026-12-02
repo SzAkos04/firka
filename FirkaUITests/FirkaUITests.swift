@@ -255,7 +255,11 @@ final class FirkaUITests: XCTestCase {
         let initialWeek = weekTitle.label
         app.buttons["Hónap"].tap()
         app.buttons["Következő hónap"].tap()
-        let day = app.buttons.matching(identifier: "monthDay").element(boundBy: 9)
+        // a weekday from the 10th on: the week view moves a free weekend day on to Monday
+        let cal = Calendar.current, next = cal.date(byAdding: .month, value: 1, to: Date())!
+        var n = 10
+        while cal.isDateInWeekend(cal.date(from: DateComponents(year: cal.component(.year, from: next), month: cal.component(.month, from: next), day: n))!) { n += 1 }
+        let day = app.buttons.matching(identifier: "monthDay").element(boundBy: n - 1)
         XCTAssertTrue(shows(day))
         let picked = day.label
         day.tap()

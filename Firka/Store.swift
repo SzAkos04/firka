@@ -529,8 +529,8 @@ enum Notifier {
     }
 
     /// Background refresh only: in the foreground the user sees the changes on screen.
-    static func post(old: Snapshot, new: Snapshot) {
-        for a in toPost(old: old, new: new, server: ServerPush.active, enabled: enabled, surprise: Pref.on(Pref.surpriseGrades),
+    static func post(old: Snapshot, new: Snapshot) async {
+        for a in toPost(old: old, new: new, server: await ServerPush.servesNow(), enabled: enabled, surprise: Pref.on(Pref.surpriseGrades),
                         isHidden: HiddenLessons.shared.isHidden) {
             send(a)
         }
@@ -652,13 +652,16 @@ enum Background {
             new.keepBodies(from: disk)
             guard new.save() else { return false }
             SyncOrder.commit(order)
-            Notifier.post(old: disk ?? old, new: new)
+            await Notifier.post(old: disk ?? old, new: new)
             await LessonLive.sync(new.widgetLessons, canStart: false)
             return true
         } catch {
             log.error("background refresh failed: \(String(describing: error), privacy: .public)")
-            // offline too: the activity can still be handed over to go at the last lesson's end
-            if account == AppStore.account { await LessonLive.sync(old.widgetLessons, canStart: false) }
+            // offline too: the activity can still be handed over to go at the last lesson's end; with the newest
+            // lessons kept, and only if no newer sync landed meanwhile (it set the activity itself)
+            if account == AppStore.account, SyncOrder.accepts(order), let latest = Snapshot.load() {
+                await LessonLive.sync(latest.widgetLessons, canStart: false)
+            }
             return false
         }
     }
