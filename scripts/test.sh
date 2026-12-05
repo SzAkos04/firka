@@ -22,6 +22,9 @@ xcrun simctl boot "$SIM_ID" 2>/dev/null || true   # an already-booted simulator 
 ONLY=(); [[ -n ${FAST:-} ]] && ONLY=(-only-testing:FirkaTests)
 xcodebuild test -scheme Firka -destination "platform=iOS Simulator,id=$SIM_ID" -derivedDataPath "$OUT/test" "${ONLY[@]}" -quiet \
   || { echo "TESTS FAILED"; exit 1; }
+# school days are Budapest's whatever the phone's zone: the unit tests again on a phone in Los Angeles
+TEST_RUNNER_TZ=America/Los_Angeles xcodebuild test -scheme Firka -destination "platform=iOS Simulator,id=$SIM_ID" \
+  -derivedDataPath "$OUT/test" -only-testing:FirkaTests -quiet || { echo "TESTS FAILED (time zone America/Los_Angeles)"; exit 1; }
 
 echo "== Release build for iPhone"
 xcodebuild build -scheme Firka -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$OUT/release" \

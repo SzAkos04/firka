@@ -40,6 +40,17 @@ struct Institution: Codable, Hashable {
         return Institution(name: name, omCode: omCode, web: base, api: api)
     }
 
+    /// A typed Neptun address: trimmed, with https:// when it has no scheme; nil when it isn't a web address.
+    static func address(_ text: String) -> URL? {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let u = URL(string: t.contains("://") ? t : "https://" + t), ["https", "http"].contains(u.scheme?.lowercased() ?? ""),
+              let host = u.host(percentEncoded: false),
+              host.split(separator: ".", omittingEmptySubsequences: false).allSatisfy({ label in
+                  !label.isEmpty && label.allSatisfy { $0.isLetter || $0.isNumber || $0 == "-" }
+              }) else { return nil }
+        return u
+    }
+
     /// The registrable domain, roughly: neptun.bme.hu → bme.hu.
     // ponytail: last two labels; a university under a two-label public suffix (e.g. .ac.xx) would need a suffix list
     private static func site(_ u: URL) -> String? { u.host.map { $0.split(separator: ".").suffix(2).joined(separator: ".") } }
@@ -63,3 +74,13 @@ struct KnownInstitution: Codable, Hashable, Identifiable {
         return q.isEmpty ? list : list.filter { $0.name.localizedStandardContains(q) }
     }
 }
+
+#if DEBUG
+/// FIRKA_DEMO=offline: every download fails as without internet (UI tests of failed and retried loads).
+final class OfflineDemo: SchoolProvider {
+    func fetch(old: Snapshot?) async throws -> Snapshot { throw URLError(.notConnectedToInternet) }
+    func week(_ start: Date) async throws -> [Lesson] { throw URLError(.notConnectedToInternet) }
+    func fullMessage(_ id: String) async throws -> String? { throw URLError(.notConnectedToInternet) }
+    func download(_ a: Attachment) async throws -> Data { throw URLError(.notConnectedToInternet) }
+}
+#endif

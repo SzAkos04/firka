@@ -12,6 +12,8 @@ struct TimetableView: View {
     @State private var showHidden = false
     @State private var monthLessonDays = Set<Date>()
     @State private var opened = false
+    @State private var autoSelected: Date?
+    @State private var path = NavigationPath()
     @ScaledMetric(relativeTo: .headline) private var titleWidth = 140.0  // fixed, so the arrows don't move from week to week
 
     /// Days with real lessons: the cached this/next week plus the loaded one.
@@ -24,25 +26,39 @@ struct TimetableView: View {
     }
 
     /// The asked day itself, even a Saturday: a lesson on it changed.
+    private func openTimetable() {
+        if opening != nil { openAsked(); return }
+        guard !opened || day == autoSelected else { return }
+        var now = Date()
+        #if DEBUG
+        if let date = ProcessInfo.processInfo.environment["FIRKA_TIMETABLE_ENTRY_NOW"] {
+            now = ISO8601DateFormatter().date(from: date) ?? now
+        }
+        #endif
+        let initialDay = TimetableNav.entryDay(now: now, lessons: store.data.lessons + lessons)
+        show(initialDay)
+        autoSelected = initialDay
+    }
+
     private func openAsked() {
         guard let d = opening else { return }
         opening = nil
+        autoSelected = nil
+        path = NavigationPath()
         day = d.startOfDay
         week = day.startOfWeek
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             Group {
                 // one picked day for both views: the month opens on the week's day, the week on the month's
                 if monthMode { MonthTimetable(selected: $day, lessonDays: $monthLessonDays) } else { weekView }
             }
             .onChange(of: monthMode) { if !monthMode { show(day) } }
             .onAppear {
-                // the first time with the cached lessons known, so a school Saturday isn't taken for a free weekend
-                guard !opened else { return }
+                openTimetable()
                 opened = true
-                if opening == nil { show(TimetableNav.openingDay(today: Date().startOfDay, lessonDays: lessonDays)) } else { openAsked() }
             }
             .onChange(of: opening) { if opened { openAsked() } }
             .navigationTitle("Órarend")
@@ -137,8 +153,19 @@ struct TimetableView: View {
         }
         .overlay {
             if loading && items.isEmpty { ProgressView() }
-            else if real.isEmpty && events.isEmpty && tests.rest.isEmpty { ContentUnavailableView("Nincs óra", systemImage: "sun.max") }
+            else if real.isEmpty && events.isEmpty && tests.rest.isEmpty {
+                if store.isLoaded(week: week) { ContentUnavailableView("Nincs óra", systemImage: "sun.max") }
+                else {
+                    ContentUnavailableView {
+                        Label("Nem sikerült betölteni", systemImage: "wifi.exclamationmark")
+                    } actions: {
+                        Button("Újrapróbálás") { Task { await store.refresh(); await load() } }
+                            .buttonStyle(.bordered).accessibilityIdentifier("timetableRetry")
+                    }
+                }
+            }
         }
+        .scrollContentBackground(.hidden)  // the strip's grey all the way down, also with nothing in the list
         .onChange(of: day) { showHidden = false }
         .refreshable { await store.refresh(); await load() }
     }
@@ -239,7 +266,15 @@ struct MonthTimetable: View {
                 HiddenFooter(count: hidden.count, showing: $showHidden)
                 ForEach(dayTests.rest) { t in NavigationLink(value: t) { TestRow(test: t) } }
                 if items.isEmpty && tests[selected] == nil {
-                    Text(loading ? "Betöltés…" : "Nincs óra").foregroundStyle(.secondary)
+                    let failed = !loading && !store.isLoaded(week: selected.startOfWeek)
+                    HStack {
+                        Text(loading ? "Betöltés…" : failed ? "Nem sikerült betölteni" : "Nincs óra").foregroundStyle(.secondary)
+                        if failed {
+                            Spacer()
+                            Button("Újrapróbálás") { Task { await store.refresh(); await load() } }
+                                .accessibilityIdentifier("timetableRetry")
+                        }
+                    }
                 }
             }
 

@@ -4,59 +4,166 @@ struct MessagesList: View {
     @Environment(AppStore.self) private var store
     @State private var filter = MessageFilter.all
     @State private var search = ""
+    @State private var readFilter = MessageReadFilter.all
+    @State private var sender: String?
+    @State private var starredOnly = false
 
     var body: some View {
-        let messages = filter.apply(store.data.messages, search: search)
+        let all = store.data.messages
+        let unread = all.filter(\.unread).count
+        let stars = store.data.starredMessageIDs ?? []
+        let authors = Dictionary(store.data.messageList.compactMap { m in m.author.map { (m.id, $0) } },
+                                 uniquingKeysWith: { first, _ in first })
+        let senders = Set(authors.values).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        let selectedSender = sender.flatMap { senders.contains($0) ? $0 : nil }
+        let messages = filter.apply(all, search: search).filter { m in
+            readFilter.includes(m) && (!starredOnly || stars.contains(m.id)) &&
+                (selectedSender == nil || authors[m.id] == selectedSender)
+        }
         let choices = MessageFilter.choices(sources: store.data.messageSources)
+        let active = MessageFilter.summary(read: readFilter, starred: starredOnly, sender: selectedSender?.renamedTeacher)
         List {
-            if !choices.isEmpty {
-                Picker("Forrás", selection: $filter) {
-                    ForEach(choices, id: \.self) { Text($0.rawValue) }
-                }
-                .pickerStyle(.segmented)
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
-            }
-            // in the list, not over it: the source picker and the search stay usable
-            if messages.isEmpty {
-                VStack(spacing: 8) {
-                    Text(MessageFilter.emptyTitle(anyMessages: !store.data.messages.isEmpty, search: search)).font(.headline)
-                    if !search.isEmpty {
-                        Button("Keresés törlése") { search = "" }.accessibilityIdentifier("clearMessageSearch")
-                    }
-                }
-                .frame(maxWidth: .infinity).padding(.vertical, 24)
-                .listRowBackground(Color.clear)
-            }
-            ForEach(messages) { m in
-                NavigationLink(value: m) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack {
-                            if m.unread {
-                                Circle().fill(Color.accentColor).frame(width: 8, height: 8).accessibilityLabel("Olvasatlan")
+            // its own section: the messages' card keeps all four rounded corners
+            if !all.isEmpty || !choices.isEmpty {
+                Section {
+                    VStack(alignment: .leading, spacing: 8) {
+                        if !all.isEmpty {
+                            HStack {
+                                Text(MessageFilter.unreadLine(unread)).font(.subheadline).foregroundStyle(.secondary)
+                                    .accessibilityIdentifier("unreadMessageCount")
+                                Spacer()
+                                if let active {
+                                    // what's on, and one tap to clear it all
+                                    Button { readFilter = .all; starredOnly = false; sender = nil } label: {
+                                        Label(active, systemImage: "xmark.circle.fill").labelStyle(TrailingIcon())
+                                            .font(.footnote).lineLimit(1)
+                                    }
+                                    .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
+                                    .accessibilityLabel("Szűrő: \(active). Szűrők törlése")
+                                    .accessibilityIdentifier("activeMessageFilters")
+                                }
                             }
-                            Text(m.title).font(.headline.weight(m.unread ? .bold : .semibold)).lineLimit(1)
-                            Spacer()
-                            if !m.attachments.isEmpty {
-                                Image(systemName: "paperclip").font(.caption).foregroundStyle(.secondary)
-                                    .accessibilityLabel("Csatolmány")
-                            }
-                            Text(m.date.hu(Calendar.hu.isDate(m.date, equalTo: Date(), toGranularity: .year) ? "MMMd" : "yMMMd"))
-                                .font(.caption).foregroundStyle(.secondary)
+                            .frame(minHeight: 30)  // the chip's height: the picker doesn't jump when a filter goes on or off
+                            .padding(.horizontal, 20)  // in line with the rows' text
                         }
-                        if let a = m.author { Text(a).font(.caption).foregroundStyle(.secondary) }
-                        Text(m.html.strippingTags).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                        if !choices.isEmpty {
+                            Picker("Forrás", selection: $filter) {
+                                ForEach(choices, id: \.self) { Text($0.rawValue) }
+                            }
+                            .pickerStyle(.segmented)
+                        }
                     }
+                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 10, trailing: 0))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                }
+            }
+            Section {
+                // in the list, not over it: the source picker and the search stay usable
+                if messages.isEmpty {
+                    VStack(spacing: 8) {
+                        Text(MessageFilter.emptyTitle(anyMessages: !all.isEmpty, search: search,
+                                                      starredOnly: starredOnly, anyStarred: all.contains { stars.contains($0.id) },
+                                                      unreadOnly: readFilter == .unread, anyUnread: unread > 0,
+                                                      narrowed: active != nil))
+                            .font(.headline)
+                        if !search.isEmpty {
+                            Button("Keresés törlése") { search = "" }.buttonStyle(.bordered).accessibilityIdentifier("clearMessageSearch")
+                        }
+                        // the way out of an empty combination, where the eye is (the source stays as picked)
+                        if active != nil && !all.isEmpty {
+                            Button("Szűrők törlése") { readFilter = .all; starredOnly = false; sender = nil }
+                                .buttonStyle(.bordered).accessibilityIdentifier("clearMessageFilters")
+                        }
+                    }
+                    .frame(maxWidth: .infinity).padding(.vertical, 24)
+                    .listRowBackground(Color.clear)
+                }
+                ForEach(messages) { m in
+                    NavigationLink(value: m) { MessageRow(message: m, sender: authors[m.id]?.renamedTeacher, starred: stars.contains(m.id)) }
+                        .accessibilityIdentifier("messageRow")
                 }
             }
             if NeptunProvider.onlyNewest(store.data.messages) {
-                Text("Csak a legutóbbi \(NeptunProvider.messagePage) Neptun-üzenet látszik.")
-                    .font(.footnote).foregroundStyle(.secondary).listRowBackground(Color.clear)
+                Section {
+                    Text("Csak a legutóbbi \(NeptunProvider.messagePage) Neptun-üzenet látszik.")
+                        .font(.footnote).foregroundStyle(.secondary).listRowBackground(Color.clear)
+                }
             }
         }
+        .listSectionSpacing(.compact)
         .searchable(text: $search, prompt: "Keresés")
         .navigationTitle("Üzenetek")
+        .toolbar {
+            if !all.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Picker("Olvasottság", selection: $readFilter) {
+                            ForEach(MessageReadFilter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                        }
+                        .pickerStyle(.inline)
+                        Toggle("Csillagozottak", isOn: $starredOnly)
+                        if !senders.isEmpty {
+                            Picker("Küldő", selection: Binding(get: { selectedSender }, set: { sender = $0 })) {
+                                Text("Mindegyik").tag(nil as String?)
+                                ForEach(senders, id: \.self) { Text($0.renamedTeacher).tag(Optional($0)) }
+                            }
+                            .pickerStyle(.menu)
+                        }
+                    } label: {
+                        Label("Szűrés", systemImage: active == nil ? "line.3.horizontal.decrease.circle"
+                                                                    : "line.3.horizontal.decrease.circle.fill")
+                    }
+                    .accessibilityIdentifier("messageFilterMenu")
+                }
+            }
+        }
         .refreshable { await store.refresh() }
+    }
+}
+
+/// Like Mail: who sent it (named as in the sender filter, the role after it), the title, the start of the text.
+private struct MessageRow: View {
+    let message: Message
+    let sender: String?
+    let starred: Bool
+
+    var body: some View {
+        let m = message
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 5) {
+                if m.unread {
+                    Circle().fill(Color.accentColor).frame(width: 8, height: 8).accessibilityLabel("Olvasatlan")
+                }
+                Group {
+                    if let sender {
+                        Text(sender).font(.subheadline.weight(m.unread ? .bold : .semibold))
+                            + Text(m.authorRole.map { " · \($0)" } ?? "").font(.subheadline).foregroundStyle(.secondary)
+                    } else {
+                        Text(m.title).font(.subheadline.weight(m.unread ? .bold : .semibold))
+                    }
+                }
+                .lineLimit(1)
+                Spacer(minLength: 4)
+                if starred {
+                    Image(systemName: "star.fill").font(.caption).foregroundStyle(.tint).accessibilityLabel("Csillagozva")
+                }
+                if !m.attachments.isEmpty {
+                    Image(systemName: "paperclip").font(.caption).foregroundStyle(.secondary).accessibilityLabel("Csatolmány")
+                }
+                Text(m.date.hu(Calendar.hu.isDate(m.date, equalTo: Date(), toGranularity: .year) ? "MMMd" : "yMMMd"))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if sender != nil { Text(m.title).font(.subheadline).lineLimit(1) }
+            Text(m.html.strippingTags).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+        }
+    }
+}
+
+/// The icon after the text (the clear-filters "×").
+private struct TrailingIcon: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 4) { configuration.title; configuration.icon }
     }
 }
 
@@ -65,6 +172,8 @@ struct MessageDetail: View {
     @Environment(AppStore.self) private var store
     @State private var html: String?
     @State private var failed = false
+
+    private var starred: Bool { store.data.starredMessageIDs?.contains(message.id) == true }
 
     var body: some View {
         ScrollView {
@@ -87,8 +196,18 @@ struct MessageDetail: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            Button { store.toggleMessageStar(message.id) } label: {
+                Image(systemName: starred ? "star.fill" : "star")
+            }
+            .accessibilityLabel(starred ? "Csillag eltávolítása" : "Megcsillagozás")
+            .accessibilityIdentifier("messageStar")
+        }
         // teacher messages arrive shortened in the list; fetch the whole text
-        .task(id: message.id) { await load() }
+        .task(id: message.id) {
+            store.markMessageRead(message.id)
+            await load()
+        }
     }
 
     private func load() async {

@@ -81,10 +81,27 @@ struct Message: Codable, Identifiable, Hashable {
 }
 
 extension Snapshot {
-    /// Message texts are downloaded one by one while a sync may be running: keep the ones it doesn't know of.
+    /// Retain message texts, read receipts and stars recorded while a sync was running.
     mutating func keepBodies(from other: Snapshot?) {
-        guard let more = other?.messageBodies else { return }
-        messageBodies = more.merging(messageBodies ?? [:]) { _, mine in mine }
+        if let more = other?.messageBodies { messageBodies = more.merging(messageBodies ?? [:]) { _, mine in mine } }
+        if let read = other?.readMessageIDs { readMessageIDs = (readMessageIDs ?? []).union(read) }
+        if let stars = other?.starredMessageIDs { starredMessageIDs = stars }
+    }
+
+    /// Notes a kind that came back empty right after it had items (see knownIDs); an empty kind stays suspect
+    /// until items arrive.
+    mutating func keepBaseline(from old: Snapshot?) {
+        guard let old else { return }
+        func ids(_ s: Snapshot) -> [String: [String]] {
+            ["grades": s.grades.map(\.id), "homework": s.homework.map(\.id), "tests": s.tests.map(\.id),
+             "absences": s.absences.map(\.id), "messages": s.messageList.map(\.id)]
+        }
+        let before = ids(old)
+        var known: [String: [String]] = [:]
+        for (kind, now) in ids(self) where now.isEmpty {
+            if let was = before[kind], !was.isEmpty { known[kind] = was } else if let was = old.knownIDs?[kind] { known[kind] = was }
+        }
+        knownIDs = known.isEmpty ? nil : known
     }
 
     /// The messages to show: full texts where downloaded (that counts as read; the school system isn't told),
@@ -93,6 +110,7 @@ extension Snapshot {
         messageList.map { m in
             var m = m
             if let body = messageBodies?[m.id] { m.html = body; m.unread = false }
+            if readMessageIDs?.contains(m.id) == true { m.unread = false }
             m.author = [m.author?.renamedTeacher, m.authorRole].compactMap { $0 }.joined(separator: ", ").nilIfEmpty
             return m
         }
@@ -104,15 +122,43 @@ extension String {
 }
 
 /// The messages screen's filter: which source, and a search.
+enum MessageReadFilter: String, CaseIterable {
+    case all = "Összes üzenet", unread = "Olvasatlanok", read = "Olvasottak"
+
+    func includes(_ message: Message) -> Bool {
+        switch self {
+        case .all: true
+        case .unread: message.unread
+        case .read: !message.unread
+        }
+    }
+}
+
 enum MessageFilter: String, CaseIterable {
     case all = "Mind", inbox = "Üzenetek", notices = "Faliújság", notes = "Feljegyzések"
 
     /// The sources to pick from: none for a university's single mailbox (Neptun: "m").
     static func choices(sources: Set<String>) -> [MessageFilter] { sources == ["m"] ? [] : allCases }
     static func menuTitle(university: Bool) -> String { university ? "Üzenetek" : "Üzenetek, feljegyzések" }
-    /// An empty mailbox, a search with no result and an empty source are told apart.
-    static func emptyTitle(anyMessages: Bool, search: String) -> String {
-        !anyMessages ? "Nincs üzenet" : search.trimmingCharacters(in: .whitespaces).isEmpty ? "Ebben nincs üzenet" : "Nincs találat"
+    /// An empty mailbox, a search with no result and an empty source are told apart. "None starred / unread" only
+    /// when the whole mailbox has none; one elsewhere (another source or sender) makes it the filters': no match.
+    /// - narrowed: a filter besides the source is on (read state, starred, sender).
+    static func emptyTitle(anyMessages: Bool, search: String, starredOnly: Bool = false, anyStarred: Bool = true,
+                           unreadOnly: Bool = false, anyUnread: Bool = true, narrowed: Bool = false) -> String {
+        if !anyMessages { return "Nincs üzenet" }
+        if !search.trimmingCharacters(in: .whitespaces).isEmpty { return "Nincs találat" }
+        if starredOnly && !anyStarred { return "Nincs csillagozott üzenet" }
+        if unreadOnly && !anyUnread { return "Nincs olvasatlan üzenet" }
+        return narrowed ? "Nincs találat" : "Ebben nincs üzenet"
+    }
+
+    /// Under the list's title.
+    static func unreadLine(_ count: Int) -> String { count == 0 ? "Mind elolvasva" : "\(count) olvasatlan" }
+
+    /// The filters on besides the source (sender as shown, renames included), above the list; nil: none.
+    static func summary(read: MessageReadFilter, starred: Bool, sender: String?) -> String? {
+        let on = [read == .all ? nil : read.rawValue, starred ? "Csillagozottak" : nil, sender].compactMap { $0 }
+        return on.isEmpty ? nil : on.joined(separator: " · ")
     }
 
     func apply(_ all: [Message], search: String) -> [Message] {
@@ -131,6 +177,7 @@ struct GradeBadge: View {
     let text: String
     let grade: Int?  // nil: neutral gray (text grades, no average)
     var size: CGFloat = 36
+    var corner: CGFloat? = nil  // a card's header badge follows the card's corner; on its own: a quarter of the size
     @ScaledMetric private var scale = 1.0  // grows with the text size setting
 
     var body: some View {
@@ -142,21 +189,22 @@ struct GradeBadge: View {
             .padding(.horizontal, 3)
             .foregroundStyle(grade.map(Color.onGrade) ?? .secondary)
             .frame(width: size, height: size)
-            .background(grade.map(Color.grade) ?? Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: size * 0.25))
+            .background(grade.map(Color.grade) ?? Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: corner ?? size * 0.25))
     }
 }
 
 struct AverageBadge: View {
     let value: Double?
     var size: CGFloat = 36
+    var corner: CGFloat? = nil
     @Environment(AppStore.self) private var store
 
     var body: some View {
         if let value {
             GradeBadge(text: value.formatted(.number.precision(.fractionLength(2)).locale(Locale(identifier: "hu_HU"))),
-                       grade: store.rounding.grade(value), size: size)
+                       grade: store.rounding.grade(value), size: size, corner: corner)
         } else {
-            GradeBadge(text: "–", grade: nil, size: size)
+            GradeBadge(text: "–", grade: nil, size: size, corner: corner)
         }
     }
 }
@@ -242,5 +290,25 @@ extension View {
                     Text(title).font(.headline).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
                 }
             }
+    }
+}
+
+/// Corners that follow an outer one: an inset surface's radius is the outer radius less the gap between them.
+enum Concentric {
+    /// An inset-grouped card's corner: about 26 pt from iOS 26 (measured on its screenshots), 10 before.
+    static var card: CGFloat { if #available(iOS 26, *) { 26 } else { 10 } }
+    /// The gap a card's header badge keeps from the card's top edge (its row's top inset, set where it's used).
+    static let headerInset: CGFloat = 16
+
+    /// nil where the gap is as wide as the outer corner: nothing to follow, the surface keeps its own geometry.
+    static func radius(outer: CGFloat, inset: CGFloat) -> CGFloat? { outer > inset ? outer - inset : nil }
+    /// A header badge's corner, in the card's top-leading corner.
+    static var header: CGFloat? { radius(outer: card, inset: headerInset) }
+}
+
+extension View {
+    /// The row of a card's header badge: a known gap above and below, which the badge's corner is measured against.
+    @ViewBuilder func headerBadgeRow() -> some View {
+        if #available(iOS 26, *) { listRowInsets(.vertical, Concentric.headerInset) } else { self }
     }
 }

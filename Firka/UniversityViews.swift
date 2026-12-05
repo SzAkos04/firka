@@ -19,21 +19,22 @@ struct UniversityGradesView: View {
 
         NavigationStack {
             List {
-                NewGradesSection()
+                if TermState.showsNewGrades(picked: picked?.id, current: current?.id) { NewGradesSection() }
                 Section {
                     if case .courses = state {
                         // like the KRÉTA grades screen: the average as a badge, the rest as rows
                         HStack(spacing: 12) {
                             if avg.average == nil, courses.contains(where: store.isHidden) {
-                                GradeBadge(text: "?", grade: nil, size: 56)  // there is one, behind the hidden grades
+                                GradeBadge(text: "?", grade: nil, size: 56, corner: Concentric.header)  // there is one, behind the hidden grades
                             } else {
-                                AverageBadge(value: avg.average, size: 56)
+                                AverageBadge(value: avg.average, size: 56, corner: Concentric.header)
                             }
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Súlyozott átlag").font(.headline)
                                 Text("\(avg.gradedCredits.creditText) kredit alapján").font(.subheadline).foregroundStyle(.secondary)
                             }
                         }
+                        .headerBadgeRow()
                         // a course without its credits: no confident numbers from what's left
                         LabeledContent("Kreditindex", value: avg.incomplete ? "–" : avg.creditIndex.hu2)
                         LabeledContent("Korrigált kreditindex", value: avg.incomplete ? "–" : avg.correctedCreditIndex.hu2)

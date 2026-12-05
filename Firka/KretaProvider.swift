@@ -23,8 +23,9 @@ final class KretaProvider: SchoolProvider {
 }
 
 extension Snapshot {
-    /// Downloads everything from KRÉTA in parallel. Student, grades and timetable must succeed;
-    /// the rest fall back to `old` so one flaky endpoint doesn't block the whole refresh.
+    /// Downloads everything from KRÉTA in parallel. Student and grades must succeed; the rest fall back to `old`
+    /// so one flaky endpoint doesn't block the whole refresh. A week that failed keeps its cached lessons and is
+    /// left out of `syncedWeeks`, so it is downloaded again when shown (as Neptun's).
     static func fetch(_ c: KretaClient, old: Snapshot?) async throws -> Snapshot {
         let now = Date()
         let week = now.startOfWeek
@@ -33,8 +34,8 @@ extension Snapshot {
 
         async let student: TanuloAdatlap = c.get("TanuloAdatlap")
         async let grades: [Ertekeles] = c.list("Ertekelesek")
-        async let w1 = c.week(week)
-        async let w2 = c.week(week.adding(days: 7))
+        async let w1 = soft("OrarendElemek", nil) { try await c.week(week) }
+        async let w2 = soft("OrarendElemek", nil) { try await c.week(week.adding(days: 7)) }
         async let absences = soft("Mulasztasok", nil) { try await (c.list("Mulasztasok") as [Mulasztas]).map(Absence.init(kreta:)) }
         async let homework = soft("HaziFeladatok", nil) {
             try await (c.list("HaziFeladatok", from: schoolStart) as [HaziFeladat]).map(Homework.init(kreta:))
@@ -53,12 +54,16 @@ extension Snapshot {
 
         let s = try await student
         let (messages, sources) = try await Message.merge(["n": notices, "f": notes, "p": inbox], old: old)
+        let weeks: [(start: Date, lessons: [Lesson]?)] = try await [(week, w1?.map(Lesson.init(kreta:))),
+                                                                    (week.adding(days: 7), w2?.map(Lesson.init(kreta:)))]
         return try await Snapshot(studentName: s.nev, schoolName: s.intezmenyNev, grades: grades.map(Grade.init(kreta:)),
-                                  lessons: (w1 + w2).map(Lesson.init(kreta:)), absences: absences ?? old?.absences ?? [],
+                                  lessons: weeks.flatMap { w in
+                                      w.lessons ?? (old?.lessons ?? []).filter { $0.start >= w.start && $0.start < w.start.adding(days: 7) }
+                                  }, absences: absences ?? old?.absences ?? [],
                                   homework: homework ?? old?.homework ?? [], tests: tests ?? old?.tests ?? [],
                                   messageList: messages, messageSources: sources,
                                   classAverages: classAvg ?? old?.classAverages,  // keep the last known ones on failure
-                                  messageBodies: old?.messageBodies, syncedWeeks: [week, week.adding(days: 7)], updated: now)
+                                  messageBodies: old?.messageBodies, syncedWeeks: Set(weeks.compactMap { $0.lessons == nil ? nil : $0.start }), updated: now)
     }
 
     static func soft<T>(_ name: String, _ fallback: T, _ op: () async throws -> T) async throws -> T {

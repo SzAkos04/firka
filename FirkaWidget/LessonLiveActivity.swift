@@ -6,13 +6,13 @@ struct LessonLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: LessonActivityAttributes.self) { ctx in
             // The lock screen hands the activity "dark" whatever the phone's mode: the app passes the real one.
-            LockScreenLessons(state: ctx.state, stale: ctx.isStale)
+            LockScreenLessons(state: ctx.state, stale: ctx.isStale || ctx.state.passive)
                 .padding(16)
                 .environment(\.colorScheme, ctx.state.light ? .light : .dark)
                 .activityBackgroundTint(Color.liveCard(light: ctx.state.light))
-                .widgetURL(Shared.timetableLink)
+                .widgetURL(Shared.timetableLink(for: ctx.attributes.day))
         } dynamicIsland: { ctx in
-            let s = ctx.state, l = s.focused
+            let s = ctx.state, l = s.focused, stale = ctx.isStale || s.passive
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -21,13 +21,13 @@ struct LessonLiveActivity: Widget {
                     }
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    if !ctx.isStale { Countdown(state: s).font(.title3.monospacedDigit()) }
+                    if !stale { Countdown(state: s).font(.title3.monospacedDigit()) }
                 }
                 DynamicIslandExpandedRegion(.bottom) { DayBars(lessons: s.lessons) }
             } compactLeading: {
                 Text(l.number.map { "\($0)." } ?? "•").foregroundStyle(Color.liveAccent)
             } compactTrailing: {
-                if ctx.isStale {
+                if stale {
                     Image(systemName: "calendar")
                 } else {
                     Countdown(state: s).monospacedDigit().frame(maxWidth: 52)
@@ -35,7 +35,7 @@ struct LessonLiveActivity: Widget {
             } minimal: {
                 Image(systemName: "book.closed.fill").foregroundStyle(Color.liveAccent)
             }
-            .widgetURL(Shared.timetableLink)
+            .widgetURL(Shared.timetableLink(for: ctx.attributes.day))
         }
     }
 }

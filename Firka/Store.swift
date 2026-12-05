@@ -26,9 +26,14 @@ struct Snapshot: Codable {
     var messageSources: Set<String> = []
     var classAverages: [String: Double]?  // subject id -> class average
     var messageBodies: [String: String]?  // full message texts by message id
+    var readMessageIDs: Set<String>?
+    var starredMessageIDs: Set<String>?
     /// The timetable weeks (Mondays) the last sync downloaded; the others are downloaded when shown.
     var syncedWeeks: Set<Date> = []
     var updated: Date?
+    /// The ids of a kind that came back empty right after it had items (KRÉTA's stale-session answer): the
+    /// notifications' baseline for it until items arrive. An empty kind without an entry is verified empty.
+    var knownIDs: [String: [String]]?
 
     /// v2: the app's own models (Domain.swift). The KRÉTA-shaped cache of earlier builds is dropped, one sync refills it.
     static var file: URL { Shared.containerURL.appendingPathComponent("snapshot-v2.json") }
@@ -104,8 +109,11 @@ extension Snapshot {
         messageSources = try c.decode(Set<String>.self, forKey: .messageSources)
         classAverages = try c.decodeIfPresent([String: Double].self, forKey: .classAverages)
         messageBodies = try c.decodeIfPresent([String: String].self, forKey: .messageBodies)
+        readMessageIDs = try c.decodeIfPresent(Set<String>.self, forKey: .readMessageIDs)
+        starredMessageIDs = try c.decodeIfPresent(Set<String>.self, forKey: .starredMessageIDs)
         updated = try c.decodeIfPresent(Date.self, forKey: .updated)
         syncedWeeks = try c.decodeIfPresent(Set<Date>.self, forKey: .syncedWeeks) ?? []  // newer than any old file: download
+        knownIDs = try c.decodeIfPresent([String: [String]].self, forKey: .knownIDs)
     }
 }
 
@@ -116,8 +124,6 @@ extension Snapshot {
     static func begin() -> Int { next += 1; return next }
     static func accepts(_ order: Int) -> Bool { order > committed }
     static func commit(_ order: Int) { committed = order }
-    /// No newer sync has saved since this one did.
-    static func isLatest(_ order: Int) -> Bool { order == committed }
 }
 
 @MainActor @Observable
@@ -127,11 +133,35 @@ final class AppStore {
     var needsReauth = false
     var loading = false
     var error: String?
-    private var weeks: [Date: [Lesson]] = [:]
+    private var weeks: [Date: [Lesson]] = [:] { didSet { if weeks.isEmpty { weeksCleared += 1 } } }
+    /// Week downloads: each week's newest request, and how often a sync replaced the cache (a late answer is older).
+    @ObservationIgnored private var weekAsked: [Date: Int] = [:]
+    @ObservationIgnored private var weeksCleared = 0
     private var appliedOrder = SyncOrder.committed
     private var refreshing: SchoolProvider?
     /// The logged-in school system; internal so tests can plug in their own.
     var provider: SchoolProvider?
+
+    func markMessageRead(_ id: String) {
+        guard data.messageList.contains(where: { $0.id == id && $0.unread }),
+              data.readMessageIDs?.contains(id) != true else { return }
+        data.readMessageIDs = (data.readMessageIDs ?? []).union([id])
+        saveMessageState()
+    }
+
+    func toggleMessageStar(_ id: String) {
+        guard data.messageList.contains(where: { $0.id == id }) else { return }
+        var stars = data.starredMessageIDs ?? []
+        if stars.remove(id) == nil { stars.insert(id) }
+        data.starredMessageIDs = stars
+        saveMessageState()
+    }
+
+    private func saveMessageState() {
+        var disk = Snapshot.load() ?? data
+        disk.keepBodies(from: data)
+        disk.save(widget: false)
+    }
 
     /// Full text of a teacher message: downloaded once, then kept with the cached data.
     /// nil: nothing to download (not a teacher message, or the demo). A failed download throws.
@@ -231,6 +261,8 @@ final class AppStore {
         //   FIRKA_DEMO=reportCard       the same with half-year grades (the report card)
         //   FIRKA_DEMO=neptun           a university's data instead (credits, exams)
         //   FIRKA_DEMO=loggedOut        no demo: the login screen, everything cleared
+        //   FIRKA_DEMO=offline          the demo with nothing reachable; next week's download failed in the last sync
+        //   FIRKA_DEMO=offlineFirst     logged in, nothing reachable, nothing ever loaded
         let env = ProcessInfo.processInfo.environment
         if env["FIRKA_FORCE_REFRESH"] != nil { token?.expiry = .distantPast }
         if env["FIRKA_DEMO"] != nil {
@@ -259,6 +291,16 @@ final class AppStore {
         #if DEBUG
         if let demo = env["FIRKA_DEMO"], demo != "loggedOut" { startDemo(university: demo == "neptun") }
         if env["FIRKA_DEMO"] == "noClassAverages" { data.classAverages = nil; data.save() }
+        if env["FIRKA_DEMO"] == "offline" {
+            provider = OfflineDemo()
+            data.syncedWeeks = [Date().startOfWeek]
+            data.save()
+        }
+        if env["FIRKA_DEMO"] == "offlineFirst" {
+            provider = OfflineDemo()
+            data = Snapshot()
+            data.save()
+        }
         if env["FIRKA_DEMO"] == "reportCard" {
             let half = data.grades.prefix(3).map { g in
                 var h = g
@@ -430,7 +472,9 @@ final class AppStore {
             SyncOrder.commit(order)
             log.info("refresh ok: \(new.grades.count, privacy: .public) grades, \(new.lessons.count, privacy: .public) lessons, \(new.absences.count, privacy: .public) absences")
             new.ownerID = data.ownerID
-            new.keepBodies(from: Snapshot.load())
+            let disk = Snapshot.load()
+            new.keepBodies(from: disk)
+            new.keepBaseline(from: disk ?? data)
             new.keepBodies(from: data)  // a message opened while it downloaded
             data = new
             let saved = data.save()
@@ -466,6 +510,10 @@ final class AppStore {
     /// Lessons for any week (cached in memory; the current two weeks come from the snapshot).
     private static let timetableError = "Nem sikerült betölteni az órarendet."
 
+    /// Whether a week's lessons are known (the last sync's, or downloaded since), so an empty day there is free;
+    /// otherwise it may just have failed. The demo has nothing to download: what it has is all there is.
+    func isLoaded(week: Date) -> Bool { data.syncedWeeks.contains(week) || weeks[week] != nil || provider == nil }
+
     func lessons(week: Date) async -> [Lesson] {
         if let w = weeks[week] { return w }
         let end = week.adding(days: 7)
@@ -473,14 +521,24 @@ final class AppStore {
         // the weeks the last sync downloaded come from it, whatever today is; a week it failed is tried again
         guard let provider, !data.syncedWeeks.contains(week) else { return cached }
         let account = Self.account
+        let ticket = (weekAsked[week] ?? 0) + 1, cleared = weeksCleared
+        weekAsked[week] = ticket
+        // a newer request for the week, or a sync, answered meanwhile: theirs is newer than this answer
+        var overtaken: [Lesson]? {
+            guard weekAsked[week] != ticket || weeksCleared != cleared else { return nil }
+            return weeks[week] ?? (data.syncedWeeks.contains(week) ? data.lessons.filter { $0.start >= week && $0.start < end } : nil)
+        }
         do {
             let w = try await provider.week(week)
             guard Self.account == account else { return [] }  // logged out or switched meanwhile
+            if let newer = overtaken { return newer }
             weeks[week] = w
             if error == Self.timetableError { error = nil }
             return w
         } catch _ where Self.account != account {
             return []  // the previous account's failure, expired login included, isn't this one's
+        } catch _ where overtaken != nil {
+            return overtaken ?? cached  // a newer answer stands, an expired login included: that one's session is good
         } catch KretaError.reauth {
             needsReauth = true
         } catch where isCancellation(error) {
@@ -568,18 +626,16 @@ enum Notifier {
             Dictionary(grouping: ls) { $0.start.startOfDay }.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }
         }
 
-        // If KRÉTA once returned an empty list (firka has seen this as a "stale session"),
-        // treat the next full list as a new baseline instead of announcing everything in it.
-        func diff<T: Identifiable>(_ a: [T], _ b: [T]) -> [T] where T.ID == String {
-            if a.isEmpty && b.count > 3 { return [] }
-            let seen = Set(a.map(\.id))
+        // a kind that came back empty after a stale session is compared with the ids it had (knownIDs)
+        func diff<T: Identifiable>(_ kind: String, _ a: [T], _ b: [T]) -> [T] where T.ID == String {
+            let seen = Set(a.map(\.id)).union(old.knownIDs?[kind] ?? [])
             return b.filter { !seen.contains($0.id) }
         }
 
         if enabled("notifyGrades") {
             // with surprise grades on, don't spoil the value in the notification
             add("grades", "Új jegy érkezett", { "\($0) új jegy érkezett" },
-                diff(old.grades, new.grades).map { "\($0.subject.name): \(surprise ? "új jegy" : $0.display)" })
+                diff("grades", old.grades, new.grades).map { "\($0.subject.name): \(surprise ? "új jegy" : $0.display)" })
             // the same grade with another value: the teacher corrected it
             let was = Dictionary(old.grades.map { ($0.id, $0.display) }, uniquingKeysWith: { a, _ in a })
             add("edited", "Módosult egy jegy", { "\($0) jegy módosult" }, new.grades.compactMap { g in
@@ -600,13 +656,13 @@ enum Notifier {
             }
         }
         if enabled("notifyHomework") {
-            add("homework", "Új házi feladat", { "\($0) új házi feladat" }, diff(old.homework, new.homework).map { $0.subject.name })
+            add("homework", "Új házi feladat", { "\($0) új házi feladat" }, diff("homework", old.homework, new.homework).map { $0.subject.name })
             add("tests", "Új számonkérés", { "\($0) új számonkérés" },
-                diff(old.tests, new.tests).map { "\($0.subject.name): \($0.topic ?? $0.mode ?? "")" })
+                diff("tests", old.tests, new.tests).map { "\($0.subject.name): \($0.topic ?? $0.mode ?? "")" })
         }
         if enabled("notifyAbsences") {
             add("absences", "Új hiányzás/késés", { "\($0) új hiányzás/késés" },
-                diff(old.absences, new.absences).map { "\($0.subject.name): \($0.stateLabel)" })
+                diff("absences", old.absences, new.absences).map { "\($0.subject.name): \($0.stateLabel)" })
             // KRÉTA keeps the absence and changes its state; unexcused is the one that matters
             let wasUnexcused = Dictionary(old.absences.map { ($0.id, $0.state == .unexcused) }, uniquingKeysWith: { a, _ in a })
             add("unexcused", "Igazolatlan lett", { "\($0) mulasztás igazolatlan lett" },
@@ -616,7 +672,7 @@ enum Notifier {
         if enabled("notifyMessages") {
             // A source's first list (e.g. the first sync with teacher messages) would otherwise announce years of them.
             let baseline = old.messages + new.messages.filter { !old.messageSources.contains($0.source) }
-            add("messages", "Új üzenet", { "\($0) új üzenet" }, diff(baseline, new.messages).map(\.title))
+            add("messages", "Új üzenet", { "\($0) új üzenet" }, diff("messages", baseline, new.messages).map(\.title))
         }
         return out
     }
@@ -673,24 +729,25 @@ enum Background {
         guard let provider = AppStore.savedProvider(), let old = Snapshot.load() else { return false }
         do {
             var new = try await provider.fetch(old: old)
+            let server = await serverSends()
+            // From here to the notifications nothing waits, so no other sync can save in between: the snapshot
+            // compared with is the last one whose news went out (or was on screen). Expired by iOS, after a logout,
+            // another login (the same account's too) or a newer sync: no effect at all; a later sync announces it.
             guard !Task.isCancelled, account == AppStore.account, SyncOrder.accepts(order) else { return false }
             let disk = Snapshot.load()
             new.ownerID = old.ownerID
             new.keepBodies(from: disk)
+            new.keepBaseline(from: disk ?? old)
             guard new.save() else { return false }
             SyncOrder.commit(order)
-            let server = await serverSends()
-            // the health check waited: after a logout, another login (the same account's too) or a newer sync
-            // this one's news and lessons are old
-            guard account == AppStore.account, SyncOrder.isLatest(order) else { return true }
             Notifier.post(old: disk ?? old, new: new, server: server)
             await LessonLive.sync(new.widgetLessons, canStart: false)
             return true
         } catch {
             log.error("background refresh failed: \(String(describing: error), privacy: .public)")
             // offline too: the activity can still be handed over to go at the last lesson's end; with the newest
-            // lessons kept, and only if no newer sync landed meanwhile (it set the activity itself)
-            if account == AppStore.account, SyncOrder.accepts(order), let latest = Snapshot.load() {
+            // lessons kept, and only if no newer sync landed meanwhile (it set the activity itself) and iOS didn't expire it
+            if !Task.isCancelled, account == AppStore.account, SyncOrder.accepts(order), let latest = Snapshot.load() {
                 await LessonLive.sync(latest.widgetLessons, canStart: false)
             }
             return false

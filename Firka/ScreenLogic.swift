@@ -218,7 +218,7 @@ enum AppTab: String {
     }
 
     /// The link that opens the timetable on `day`, as the server's notifications carry it.
-    static func timetable(day: Date) -> URL { URL(string: "firka://timetable/\(HiddenLessons.dayFormat.string(from: day))")! }
+    static func timetable(day: Date) -> URL { Shared.timetableLink(for: day) }
 }
 
 /// What the university grades screen shows for the picked term.
@@ -227,6 +227,9 @@ enum TermState: Equatable {
 
     /// `loaded`: the other terms' answers by id (nil inside: the download failed). Only the picked term's own answer
     /// counts, so a slow earlier pick never shows under a newer one.
+    /// The new (surprise) grades are the current term's: another term's screen doesn't show them or reveal them.
+    static func showsNewGrades(picked: String?, current: String?) -> Bool { picked == current }
+
     static func of(picked: String?, current: String?, currentCourses: [Grade], loaded: [String: [Grade]?]) -> TermState {
         guard let picked, picked != current else { return .courses(currentCourses) }
         guard let answer = loaded[picked] else { return .loading }

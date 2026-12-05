@@ -10,6 +10,8 @@ struct FakeKreta {
     var inbox = [inboxJSON(1), inboxJSON(2, kind: "ELKULDOTT"), inboxJSON(3, deleted: true)]
     var messageBody = "Teljes szöveg"
     var fail: Set<String> = []
+    /// Timetable weeks (Mondays) that answer 500.
+    var failWeeks: Set<Date> = []
 
     static func name(_ r: URLRequest) -> String {
         let p = r.url!.path
@@ -22,6 +24,13 @@ struct FakeKreta {
     func reply(_ r: URLRequest) -> Stub.Reply {
         let n = Self.name(r)
         if fail.contains(n) { return .init(status: 500, body: "") }
+        let day = DateFormatter()
+        day.locale = Locale(identifier: "en_US_POSIX")
+        day.timeZone = .school
+        day.dateFormat = "yyyy-MM-dd"
+        if n == "OrarendElemek", failWeeks.contains(where: { r.query["datumTol"] == [day.string(from: $0.adding(days: -1))] }) {
+            return .init(status: 500, body: "")
+        }
         let list = { (items: [String]) in Stub.Reply(body: "[" + items.joined(separator: ",") + "]") }
         switch n {
         case "TanuloAdatlap": return .init(body: studentJSON)
@@ -41,6 +50,29 @@ struct FakeKreta {
     }
 }
 
+/// Week downloads answered in the order a test chooses: call n waits for `gates[n]`, then gives `answers[n]`.
+final class ScriptedWeeks: SchoolProvider, @unchecked Sendable {
+    var answers: [Result<[Lesson], Error>]
+    let gates: [Gate]
+    let asked: [Gate]
+    private var calls = 0
+    init(_ answers: [Result<[Lesson], Error>]) {
+        self.answers = answers
+        gates = answers.map { _ in Gate() }
+        asked = answers.map { _ in Gate() }
+    }
+    func fetch(old: Snapshot?) async throws -> Snapshot { throw URLError(.notConnectedToInternet) }
+    func week(_ start: Date) async throws -> [Lesson] {
+        let n = calls
+        calls += 1
+        asked[n].release()
+        await gates[n].wait()
+        return try answers[n].get()
+    }
+    func fullMessage(_ id: String) async throws -> String? { nil }
+    func download(_ a: Firka.Attachment) async throws -> Data { Data() }
+}
+
 /// A school system of the tests' own: the store must work with any provider, not only KRÉTA.
 final class FakeProvider: SchoolProvider, @unchecked Sendable {
     var snapshot = Snapshot()
@@ -48,6 +80,8 @@ final class FakeProvider: SchoolProvider, @unchecked Sendable {
     var bodies: [String: String] = [:]
     var fetches = 0
     var weekError: Error?
+    /// Holds only the week downloads (a sync goes through).
+    var weekGate: Gate?
     /// With a gate, every answer waits for it; `reached` opens when the first call is waiting.
     var gate: Gate?
     let reached = Gate()
@@ -56,6 +90,7 @@ final class FakeProvider: SchoolProvider, @unchecked Sendable {
     func fetch(old: Snapshot?) async throws -> Snapshot { fetches += 1; await hold(); return snapshot }
     func week(_ start: Date) async throws -> [Lesson] {
         await hold()
+        await weekGate?.wait()
         if let weekError { throw weekError }
         return weeks[start] ?? []
     }
@@ -96,6 +131,27 @@ extension Global {
             cache?.save(widget: false)
             Stub.start(fake.reply)
             return AppStore()
+        }
+
+        @Test("read and star state survives a refresh, including removing the last star")
+        func messageReadAndStarsPersist() async throws {
+            var fake = FakeKreta()
+            fake.inbox = [inboxJSON(1, read: false)]
+            let store = store(cache: nil, fake)
+            await store.refresh()
+            let id = try #require(store.data.messageList.first { $0.source == "p" }?.id)
+            #expect(store.data.messages.first { $0.id == id }?.unread == true)
+            store.markMessageRead(id)
+            store.toggleMessageStar(id)
+            let saved = try #require(Snapshot.load())
+            #expect(saved.starredMessageIDs == [id])
+            #expect(saved.messages.first { $0.id == id }?.unread == false)
+            await store.refresh()
+            #expect(store.data.starredMessageIDs == [id])
+            #expect(store.data.messages.first { $0.id == id }?.unread == false)
+            store.toggleMessageStar(id)
+            await store.refresh()
+            #expect(Snapshot.load()?.starredMessageIDs?.isEmpty == true)
         }
 
         @Test("a full sync: everything downloaded, saved for the next launch and the widget")
@@ -309,7 +365,7 @@ extension Global {
 
         enum Meanwhile: CaseIterable, Sendable { case logout, otherAccount, sameAccountAgain, newerRefresh }
 
-        /// A background refresh with news (two new grades), its health check of the owner's server held until `gate`
+        /// A background refresh with news (two new grades), its check of the owner's server (/api/status) held until `gate`
         /// opens and then answered 503 (down: the phone announces). KRÉTA answers `later` once `front` opens.
         private func backgroundWithHeldHealth(_ gate: Gate, front: Gate = Gate(), later: FakeKreta = FakeKreta())
             -> (AppStore, Task<Bool, Never>) {
@@ -318,7 +374,7 @@ extension Global {
             old.updated = Date().addingTimeInterval(-3600)
             let s = store(cache: old)
             Stub.start { r in
-                if r.url?.path == "/health" { return .init(status: 503, body: "no good poll yet", until: { gate.isOpen }) }
+                if r.url?.path == "/api/status" { return .init(status: 503, body: "no good poll yet", until: { gate.isOpen }) }
                 return (front.isOpen ? later : FakeKreta()).reply(r)
             }
             Notifier.sent = []
@@ -334,7 +390,7 @@ extension Global {
             var current = FakeKreta()
             current.lessons = [lessonJSON("now", start: Date().startOfDay.addingTimeInterval(10 * 3600))]
             let (s, run) = backgroundWithHeldHealth(gate, front: front, later: current)
-            try await Stub.waitForRequest { $0.url?.path == "/health" }
+            try await Stub.waitForRequest { $0.url?.path == "/api/status" }
             front.release()
             switch meanwhile {
             case .logout: s.logout()
@@ -347,6 +403,51 @@ extension Global {
             _ = await run.value
             #expect(Notifier.sent.isEmpty, "the old login's or the older sync's news isn't announced")
             #expect(LessonLive.asked.count == asked, "its lessons don't reach the Live Activity")
+        }
+
+        @Test("two background refreshes overlapping: their news is announced exactly once, by the one that finishes")
+        func overlappingBackground() async throws {
+            let gate = Gate()
+            let (_, first) = backgroundWithHeldHealth(gate)
+            try await Stub.waitForRequest { $0.url?.path == "/api/status" }
+            #expect(await Background.run(serverSends: { false }), "a second one, while the first waits for the server's health")
+            gate.release()
+            _ = await first.value
+            #expect(Notifier.sent.map(\.id) == ["grades"])
+            #expect(Snapshot.load()?.grades.count == 2)
+        }
+
+        enum Expiry: CaseIterable, Sendable { case download, healthCheck }
+
+        @Test("a background refresh that iOS expires has no effect: no notification, no Live Activity, nothing saved; the next one announces its news once",
+              arguments: Expiry.allCases)
+        func expiredBackground(_ during: Expiry) async throws {
+            let gate = Gate()
+            let (_, run) = backgroundWithHeldHealth(gate)
+            if during == .download {
+                let open = Gate()
+                Stub.start { r in
+                    if r.url?.path == "/api/status" { return .init(status: 503, body: "") }
+                    var reply = FakeKreta().reply(r)
+                    if !open.isOpen { reply.until = { gate.isOpen } }
+                    return reply
+                }
+                try await Stub.waitForRequest()
+                run.cancel()
+                open.release()
+            } else {
+                try await Stub.waitForRequest { $0.url?.path == "/api/status" }
+                run.cancel()
+            }
+            gate.release()
+            #expect(await run.value == false)
+            #expect(Notifier.sent.isEmpty && LessonLive.asked.isEmpty)
+            #expect(Snapshot.load()?.grades.isEmpty == true, "the cache as it was")
+
+            #expect(await Background.run(serverSends: { false }))
+            #expect(Notifier.sent.map(\.id) == ["grades"])
+            #expect(await Background.run(serverSends: { false }))
+            #expect(Notifier.sent.map(\.id) == ["grades"], "once")
         }
 
         @Test("a current background refresh still announces its news while the server's health says it doesn't poll")
@@ -428,6 +529,55 @@ extension Global {
             gate2.release()
             _ = await late.value
             #expect(!s2.needsReauth && s2.error == nil, "A's expired login isn't the new account's")
+        }
+
+        @Test("a week arriving after a sync that brought it doesn't replace it: the caller and the next read get the sync's")
+        func lateWeekAfterRefresh() async throws {
+            let s = store(cache: Snapshot())
+            let p = FakeProvider(), held = Gate()
+            p.weekGate = held
+            let monday = Date().startOfWeek, next = monday.adding(days: 7)
+            p.weeks[next] = [lesson("old", day: next, from: 480)]
+            s.provider = p
+            s.data.syncedWeeks = [monday]  // next week failed in the last sync: downloaded when shown
+            let asked = Task { await s.lessons(week: next) }
+            await p.reached.wait()
+            p.snapshot.studentName = "Új"
+            p.snapshot.lessons = [lesson("new", day: next, from: 480)]
+            p.snapshot.syncedWeeks = [monday, next]
+            p.snapshot.updated = Date()
+            await s.refresh()
+            held.release()
+            #expect(await asked.value.map(\.id) == ["new"], "the waiting caller")
+            #expect(await s.lessons(week: next).map(\.id) == ["new"], "the next read")
+        }
+
+        /// A → B → A: the first A answers last.
+        @Test("a week's older download answering last changes nothing: not the newer lessons, nor an error, nor a login prompt",
+              arguments: ["lessons", "timeout", "reauth"])
+        func weekAnswersOutOfOrder(_ late: String) async throws {
+            let s = store(cache: Snapshot())
+            let a = Date().startOfWeek.adding(days: 21), b = a.adding(days: 7)
+            let lateAnswer: Result<[Lesson], Error> = switch late {
+            case "lessons": .success([lesson("a-old", day: a, from: 480)])
+            case "timeout": .failure(URLError(.timedOut))
+            default: .failure(KretaError.reauth)  // the session it went out with expired; the newer one's is good
+            }
+            let p = ScriptedWeeks([lateAnswer,
+                                   .success([lesson("b", day: b, from: 480)]),
+                                   .success([lesson("a-new", day: a, from: 480)])])
+            s.provider = p
+            let first = Task { await s.lessons(week: a) }
+            await p.asked[0].wait()
+            p.gates[1].release()
+            #expect(await s.lessons(week: b).map(\.id) == ["b"])
+            p.gates[2].release()
+            #expect(await s.lessons(week: a).map(\.id) == ["a-new"])
+            p.gates[0].release()
+            _ = await first.value
+            #expect(await s.lessons(week: a).map(\.id) == ["a-new"], "the next read")
+            #expect(s.error == nil && s.isLoaded(week: a))
+            #expect(!s.needsReauth)
         }
 
         @Test("an attachment downloaded for the previous account isn't written into the cache")
@@ -801,7 +951,61 @@ extension Global {
             #expect(!s.data.messageSources.contains("p"))
         }
 
-        @Test("grades or the timetable failing fails the sync and keeps everything as it was", arguments: ["Ertekelesek", "OrarendElemek", "TanuloAdatlap"])
+        @Test("a week of the timetable failing keeps the rest of the sync: its cached lessons stay, and it's downloaded again when shown",
+              arguments: [[0], [7], [0, 7]])
+        func weekFails(_ offsets: [Int]) async {
+            let monday = Date().startOfWeek
+            let failed = Set(offsets.map { monday.adding(days: $0) }), all: Set = [monday, monday.adding(days: 7)]
+            var old = Snapshot()
+            old.studentName = "Régi"
+            old.updated = Date().addingTimeInterval(-3600)
+            old.lessons = all.sorted().map { lesson("cached-\($0.timeIntervalSince(monday) > 0 ? 1 : 0)", day: $0, from: 480) }
+            old.syncedWeeks = all
+            var fake = FakeKreta()
+            fake.lessons = all.sorted().enumerated().map { lessonJSON("new-\($0.offset)", start: $0.element.addingTimeInterval(9 * 3600)) }
+            fake.failWeeks = failed
+            let s = store(cache: old, fake)
+            await s.refresh()
+            let index = { (w: Date) in w == monday ? 0 : 1 }
+            #expect(s.data.studentName == "Teszt Elek" && s.data.grades.map(\.id) == ["g1", "g2"], "the rest of the sync is applied")
+            #expect(Set(s.data.lessons.map(\.id)) == Set(all.map { failed.contains($0) ? "cached-\(index($0))" : "new-\(index($0))" }))
+            #expect(s.data.syncedWeeks == all.subtracting(failed) && Snapshot.load()?.syncedWeeks == all.subtracting(failed))
+            #expect(all.allSatisfy { s.isLoaded(week: $0) == !failed.contains($0) })
+
+            Stub.start(FakeKreta(lessons: fake.lessons).reply)  // back online
+            for w in failed {
+                #expect(await s.lessons(week: w).map(\.id) == ["new-\(index(w))"])
+                #expect(s.isLoaded(week: w))
+            }
+        }
+
+        @Test("a week that downloaded empty is free, not missing; one never downloaded isn't known")
+        func emptyWeek() async {
+            let monday = Date().startOfWeek
+            let s = store()
+            await s.refresh()
+            #expect(s.data.lessons.isEmpty && s.isLoaded(week: monday) && s.isLoaded(week: monday.adding(days: 7)))
+            #expect(!s.isLoaded(week: monday.adding(days: 14)))
+        }
+
+        @Test("KRÉTA unreachable at startup: the cached weeks are shown as they were, a week never downloaded is not known")
+        func offlineStartup() async {
+            let monday = Date().startOfWeek
+            var old = Snapshot()
+            old.studentName = "Régi"
+            old.updated = Date().addingTimeInterval(-3600)
+            old.lessons = [lesson("cached", day: monday, from: 480)]
+            old.syncedWeeks = [monday, monday.adding(days: 7)]
+            let s = store(cache: old)
+            Stub.start { _ in .init(status: 503, body: "") }  // KRÉTA can't be reached
+            await s.refresh()
+            #expect(s.error != nil && s.data.lessons.map(\.id) == ["cached"])
+            #expect(s.isLoaded(week: monday))
+            #expect(await s.lessons(week: monday.adding(days: 14)).isEmpty)
+            #expect(!s.isLoaded(week: monday.adding(days: 14)), "an empty day there is unknown, not free")
+        }
+
+        @Test("grades or the student failing fails the sync and keeps everything as it was", arguments: ["Ertekelesek", "TanuloAdatlap"])
         func hardFailure(_ endpoint: String) async {
             var old = Snapshot()
             old.studentName = "Régi"

@@ -38,10 +38,47 @@ struct NotifierTests {
         #expect(changes(snapshot(name: "Más Valaki"), new).isEmpty)
     }
 
-    @Test("after an empty response, a full list is a new baseline, not 20 notifications")
-    func emptyThenFull() throws {
-        let full = snapshot(grades: try (1...6).map { try grades(gradeJSON("g\($0)", 5, 100))[0] })
-        #expect(changes(snapshot(), full).isEmpty)
+    @Test("a verified empty list (nothing yet) announces the first four grades")
+    func verifiedEmptyBaseline() throws {
+        let empty = snapshot()
+        var four = snapshot(grades: try (1...4).map { try grades(gradeJSON("g\($0)", 5, 100))[0] })
+        four.keepBaseline(from: empty)
+        #expect(four.knownIDs == nil)
+        #expect(changes(empty, four).first?.title == "4 új jegy érkezett")
+    }
+
+    @Test("an empty list right after grades is suspect (a stale session): their ids stay the baseline until the list is back")
+    func suspectEmptyKeepsBaseline() throws {
+        let history = snapshot(grades: try (1...4).map { try grades(gradeJSON("g\($0)", 5, 100))[0] })
+        var empty = snapshot()
+        empty.keepBaseline(from: history)
+        #expect(empty.knownIDs == ["grades": ["g1", "g2", "g3", "g4"]])
+        #expect(changes(history, empty).isEmpty)
+        var still = snapshot()
+        still.keepBaseline(from: empty)
+        #expect(still.knownIDs == empty.knownIDs, "empty again: still suspect")
+
+        var back = snapshot(grades: history.grades + (try grades(gradeJSON("g5", 3, 100))))
+        back.keepBaseline(from: still)
+        #expect(back.knownIDs == nil)
+        #expect(changes(still, back) == [Notifier.Alert(id: "grades", title: "Új jegy érkezett", lines: ["Matematika: új jegy"])],
+                "the list back is not news; the one new grade is")
+    }
+
+    @Test("the suspect-empty baseline survives the cache file; a file from before it opens without one")
+    func baselineSurvivesTheCache() throws {
+        let history = snapshot(grades: try (1...4).map { try grades(gradeJSON("g\($0)", 5, 100))[0] })
+        var empty = snapshot()
+        empty.keepBaseline(from: history)
+        let e = JSONEncoder(); e.dateEncodingStrategy = .iso8601
+        let d = JSONDecoder(); d.dateDecodingStrategy = .iso8601
+        let loaded = try d.decode(Snapshot.self, from: try e.encode(empty))
+        #expect(loaded.knownIDs == ["grades": ["g1", "g2", "g3", "g4"]])
+        #expect(changes(loaded, history).isEmpty, "the grades back after a restart are not news")
+
+        var json = try #require(try JSONSerialization.jsonObject(with: e.encode(empty)) as? [String: Any])
+        json["knownIDs"] = nil
+        #expect(try d.decode(Snapshot.self, from: JSONSerialization.data(withJSONObject: json)).knownIDs == nil)
     }
 
     @Test func manyGradesAreCappedAtFiveLines() throws {

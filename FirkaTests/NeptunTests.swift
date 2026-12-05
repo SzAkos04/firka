@@ -43,6 +43,15 @@ extension Global {
             #expect(i.api.absoluteString == "https://uni.neptun.test/hallgato/api/")
         }
 
+        @Test("a lookup that failed can be tried again with the same typed address")
+        func retryAfterFailure() async throws {
+            Stub.start { _ in .init(status: 503, body: "") }
+            let web = try #require(Institution.address(" uni.neptun.test/hallgatoi/ "))
+            await #expect(throws: NeptunError.notNeptun) { try await Institution.discover(web: web, name: "x") }
+            site()
+            #expect(try await Institution.discover(web: web, name: "x").api.absoluteString == "https://uni.neptun.test/hallgatoi/api/")
+        }
+
         @Test("not a Neptun web: a clear error, before anyone types a password")
         func notNeptun() async throws {
             site(config: "<html>not json</html>")
@@ -666,6 +675,28 @@ struct MessageFilterFit {
         #expect(MessageFilter.emptyTitle(anyMessages: false, search: "") == "Nincs üzenet")
         #expect(MessageFilter.emptyTitle(anyMessages: true, search: "zzz") == "Nincs találat")
         #expect(MessageFilter.emptyTitle(anyMessages: true, search: "") == "Ebben nincs üzenet")
+    }
+
+    @Test("the line under the title and the filters-on label")
+    func filterLabels() {
+        #expect(MessageFilter.unreadLine(3) == "3 olvasatlan")
+        #expect(MessageFilter.unreadLine(0) == "Mind elolvasva")
+        #expect(MessageFilter.summary(read: .all, starred: false, sender: nil) == nil, "nothing on: no label")
+        #expect(MessageFilter.summary(read: .unread, starred: false, sender: nil) == "Olvasatlanok")
+        #expect(MessageFilter.summary(read: .read, starred: true, sender: "Kovács Anna") == "Olvasottak · Csillagozottak · Kovács Anna")
+        #expect(MessageReadFilter.unread.includes(Message(id: "p1", title: "x", date: .now, html: "", unread: true)))
+    }
+
+    @Test("combined filters:\"none starred / unread\" only when the whole mailbox has none; else no match")
+    func emptyUnderFilters() {
+        #expect(MessageFilter.emptyTitle(anyMessages: true, search: "", unreadOnly: true, anyUnread: false, narrowed: true) == "Nincs olvasatlan üzenet")
+        #expect(MessageFilter.emptyTitle(anyMessages: true, search: "", unreadOnly: true, anyUnread: true, narrowed: true) == "Nincs találat",
+                "an unread one in another source")
+        #expect(MessageFilter.emptyTitle(anyMessages: true, search: "", starredOnly: true, anyStarred: false, narrowed: true) == "Nincs csillagozott üzenet")
+        #expect(MessageFilter.emptyTitle(anyMessages: true, search: "", starredOnly: true, anyStarred: true, narrowed: true) == "Nincs találat",
+                "a starred one from another sender")
+        #expect(MessageFilter.emptyTitle(anyMessages: true, search: "", narrowed: true) == "Nincs találat", "read only, or a sender")
+        #expect(MessageFilter.emptyTitle(anyMessages: false, search: "", starredOnly: true, anyStarred: false, narrowed: true) == "Nincs üzenet")
     }
 }
 

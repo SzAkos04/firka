@@ -391,14 +391,55 @@ extension Global {
 
         @Test("confirmed long ago, the server down now (no good poll lately): the phone announces again, so nothing is lost")
         func serverDownPhoneAnnounces() async {
-            Stub.start { _ in .init(status: 503, body: "no good poll since …") }
-            #expect(await !ServerPush.servesNow(base: base, active: true), "its health says it doesn't poll: the phone's own come back")
-            #expect(Stub.paths() == ["/health"])
-            Stub.start { _ in .init(status: 200, body: "ok") }
-            #expect(await ServerPush.servesNow(base: base, active: true), "it polls: the phone stays quiet, no double")
-            Stub.start { _ in .init(status: 200, body: "ok") }
+            Stub.start { _ in .init(status: 503, body: "") }
+            #expect(await !ServerPush.servesNow(base: base, active: true), "no answer: the phone's own come back")
+            #expect(Stub.paths() == ["/api/status"], "one observation, the authenticated one")
+            let saved = Token.load()
+            defer { Token.delete(); saved?.save() }
+            testToken(user: "A").save()
+            Stub.start { _ in .init(body: Self.polling("A")) }
+            #expect(await ServerPush.servesNow(base: base, active: true), "it polls this account well: the phone stays quiet, no double")
+            Stub.start { _ in .init(body: Self.polling("A")) }
             #expect(await !ServerPush.servesNow(base: base, active: false))
             #expect(Stub.requests.isEmpty, "not in charge: not even asked")
+        }
+
+        static func polling(_ user: String, healthy: Bool = true) -> String {
+            #"{"loggedIn":true,"account":{"iss":"klik000000001","user":"\#(user)"},"generation":0,"healthy":\#(healthy)}"#
+        }
+
+        @Test("confirmed on A, the server since signed in to B and polling well: A's phone announces again before its next settings save")
+        func healthyServerOnAnotherAccount() async {
+            let saved = Token.load()
+            defer { Token.delete(); saved?.save() }
+            testToken(user: "A").save()
+            Stub.start { _ in .init(body: Self.polling("B")) }
+            #expect(await !ServerPush.servesNow(base: base, active: true), "its good polls are B's: A's news would be lost")
+        }
+
+        @Test("its health and its account come from one answer: a login between two reads can't pair B's good poll with A")
+        func oneObservation() async {
+            let saved = Token.load()
+            defer { Token.delete(); saved?.save() }
+            testToken(user: "A").save()
+            // B polled well (/health ok), then the server was signed in to A, which it hasn't polled yet
+            Stub.start { r in r.url?.path == "/health" ? .init(status: 200, body: "ok") : .init(body: Self.polling("A", healthy: false)) }
+            #expect(await !ServerPush.servesNow(base: base, active: true), "A switched in between: not confirmed healthy for A")
+            // the server says unhealthy for A: a same-account relogin not polled yet, or no good poll for an hour
+            // (which of the two is the server's call, poll.test.mjs)
+            Stub.start { _ in .init(body: Self.polling("A", healthy: false)) }
+            #expect(await !ServerPush.servesNow(base: base, active: true), "same-account relogin or stale")
+            // a server from before this answer said nothing about health: unknown is not healthy
+            Stub.start { _ in .init(body: #"{"loggedIn":true,"account":{"iss":"klik000000001","user":"A"},"generation":0}"#) }
+            #expect(await !ServerPush.servesNow(base: base, active: true), "no verdict: the phone announces")
+            // unreachable (tailscale serve answers 502 with the server down), or garbage
+            Stub.start { _ in .init(status: 502, body: "") }
+            #expect(await !ServerPush.servesNow(base: base, active: true), "unreachable")
+            Stub.start { _ in .init(body: "<html>") }
+            #expect(await !ServerPush.servesNow(base: base, active: true), "not its answer")
+            // recovery: a good poll of A's login
+            Stub.start { _ in .init(body: Self.polling("A")) }
+            #expect(await ServerPush.servesNow(base: base, active: true), "A confirmed healthy: the server sends")
         }
 
         @Test("switched off while the takeover's status is being read: no takeover goes, the server keeps its writer")
@@ -444,12 +485,18 @@ struct AppLinkTests {
 
     @Test("firka://timetable/<yyyy-MM-dd> opens the timetable on that day (a changed lesson's); anything else, no day")
     func dayLinks() {
-        let cal = Calendar.current
-        #expect(AppTab.day(URL(string: "firka://timetable/2026-12-02")!) == cal.date(from: DateComponents(year: 2026, month: 12, day: 2)))
+        #expect(AppTab.day(URL(string: "firka://timetable/2026-12-02")!) == budapest(2026, 12, 2), "the school's day")
         #expect(AppTab(url: URL(string: "firka://timetable/2026-12-02")!) == .timetable)
         #expect(AppTab.day(URL(string: "firka://timetable")!) == nil)
         #expect(AppTab.day(URL(string: "firka://timetable/holnap")!) == nil)
         #expect(AppTab.day(URL(string: "firka://grades/2026-12-02")!) == nil)
+    }
+
+    @Test("a widget or Live Activity tap opens the day it displayed")
+    func widgetTimetableLink() {
+        let day = budapest(2026, 12, 2)
+        #expect(Shared.timetableLink(for: day).absoluteString == "firka://timetable/2026-12-02")
+        #expect(AppTab.day(Shared.timetableLink(for: day)) == day)
     }
 
     @Test("firka://<tab> opens that tab (the server's notifications carry one); anything else is ignored")

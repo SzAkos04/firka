@@ -38,10 +38,12 @@ struct UniversityPicker: View {
             .alert("Neptun címe", isPresented: $typing) {
                 TextField("https://…", text: $address).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                 Button("Tovább") {
-                    let text = address.trimmingCharacters(in: .whitespaces)
-                    if let url = URL(string: text.contains("://") ? text : "https://" + text) {
-                        Task { await open(url, name: url.host ?? "Egyetem", omCode: nil) }
+                    guard let url = Institution.address(address) else {
+                        error = address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            ? "Add meg a Neptun webes címét." : "Ez nem webcím. Így add meg: https://neptun.egyetem.hu/hallgato/"
+                        return
                     }
+                    Task { await open(url, name: url.host ?? "Egyetem", omCode: nil) }
                 }
                 Button("Mégse", role: .cancel) {}
             }

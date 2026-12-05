@@ -205,8 +205,10 @@ enum ServerPush {
         /// The KRÉTA account it polls, and its takeover generation (what a switch-on decides a takeover on).
         var account: Prefs.Account?
         var generation: Int?
+        /// It polled the login it holds now well within the hour (nil: a server from before it said so).
+        var healthy: Bool?
 
-        enum CodingKeys: CodingKey { case lastPoll, result, loggedIn, account, generation }
+        enum CodingKeys: CodingKey { case lastPoll, result, loggedIn, account, generation, healthy }
         init(from d: Decoder) throws {
             let c = try d.container(keyedBy: CodingKeys.self)
             lastPoll = try c.decodeIfPresent(String.self, forKey: .lastPoll).flatMap(Kreta.parseDate)
@@ -214,6 +216,7 @@ enum ServerPush {
             loggedIn = try c.decode(Bool.self, forKey: .loggedIn)
             account = try? c.decodeIfPresent(Prefs.Account.self, forKey: .account)
             generation = try? c.decodeIfPresent(Int.self, forKey: .generation)
+            healthy = try? c.decodeIfPresent(Bool.self, forKey: .healthy)
         }
 
         /// It polls another account than the phone's: told in Settings.
@@ -223,15 +226,17 @@ enum ServerPush {
         }
     }
 
-    /// The server sends the notifications right now: in charge, and its health says it polled KRÉTA lately (it
-    /// answers 503 after an hour without a good poll). Down or unreachable, the phone announces again, so nothing is
-    /// lost; a double while it comes back is the price.
+    /// The server sends the notifications right now: in charge, and its status says it polled KRÉTA well lately for
+    /// the login it holds now, and that login is this phone's account. One answer says both (read together on the
+    /// server): a login between two requests could pair another account's good poll with this one. Down, unreachable,
+    /// another account or no verdict, the phone announces again, so nothing is lost; a double while it comes back is
+    /// the price. The confirmation is only renewed by a settings save, so this is checked every time.
     static func servesNow(base: URL? = base, active: Bool = active) async -> Bool {
-        guard active, let base else { return false }
-        return (try? await send(URLRequest(url: base.appendingPathComponent("health"), timeoutInterval: 8))) != nil
+        guard active, let base, let st = try? await status(from: base, timeout: 8) else { return false }
+        return st.healthy == true && st.loggedIn && st.account != nil && st.account == currentAccount
     }
 
-    static func status(from base: URL) async throws -> Status {
-        try JSONDecoder().decode(Status.self, from: try await send(URLRequest(url: base.appendingPathComponent("api/status"), timeoutInterval: 15)))
+    static func status(from base: URL, timeout: TimeInterval = 15) async throws -> Status {
+        try JSONDecoder().decode(Status.self, from: try await send(URLRequest(url: base.appendingPathComponent("api/status"), timeoutInterval: timeout)))
     }
 }

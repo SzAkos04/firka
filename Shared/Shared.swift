@@ -6,6 +6,14 @@ enum Shared {
     /// Where a tap on the widget or the Live Activity opens the app (AppTab).
     static let timetableLink = URL(string: "firka://timetable")!
 
+    static func timetableLink(for day: Date) -> URL {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = .school
+        formatter.dateFormat = "yyyy-MM-dd"
+        return timetableLink.appendingPathComponent(formatter.string(from: day))
+    }
+
     // "group.$(APP_ID)", set in Config/*-Info.plist and the entitlements.
     static let appGroup = Bundle.main.object(forInfoDictionaryKey: "FirkaAppGroup") as? String ?? ""
 
@@ -111,11 +119,17 @@ extension Color {
     }
 }
 
+extension TimeZone {
+    /// The school's: days, weeks, times and date keys are Budapest's, whatever the phone's time zone.
+    static let school = TimeZone(identifier: "Europe/Budapest")!
+}
+
 extension Calendar {
-    /// Hungarian calendar: weeks start on Monday.
+    /// Hungarian calendar: weeks start on Monday, days are Budapest's (TimeZone.school).
     static let hu: Calendar = {
         var c = Calendar(identifier: .gregorian)
         c.locale = Locale(identifier: "hu_HU")
+        c.timeZone = .school
         c.firstWeekday = 2
         return c
     }()
@@ -143,7 +157,7 @@ private enum HUFormat {
         if let f = cache[template] { return f }
         let f = DateFormatter()
         f.locale = Locale(identifier: "hu_HU")
-        f.timeZone = .autoupdatingCurrent
+        f.timeZone = .school
         f.setLocalizedDateFormatFromTemplate(template)
         cache[template] = f
         return f

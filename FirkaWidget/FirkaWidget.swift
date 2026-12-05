@@ -107,7 +107,9 @@ struct FirkaWidgets: WidgetBundle {
 struct FirkaWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "FirkaNextLesson", provider: Provider()) { entry in
-            FirkaWidgetView(entry: entry).containerBackground(.fill.tertiary, for: .widget).widgetURL(Shared.timetableLink)
+            let day = (entry.current ?? entry.upcoming.first)?.start
+            FirkaWidgetView(entry: entry).containerBackground(.fill.tertiary, for: .widget)
+                .widgetURL(day.map(Shared.timetableLink(for:)) ?? Shared.timetableLink)
         }
         .configurationDisplayName("Következő óra")
         .description("A mostani és a következő óráid.")

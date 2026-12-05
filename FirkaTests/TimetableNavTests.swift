@@ -73,6 +73,31 @@ struct TimetableNavTests {
         #expect(TimetableNav.week(showing: wednesday, lessonDays: schoolWeek) == monday)
     }
 
+    @Test("opening after the last lesson picks the next school day, but before and during it stays on today")
+    func opensAfterLessons() {
+        let wednesday = budapest(2026, 11, 25)
+        let thursday = wednesday.adding(days: 1)
+        let classes = [lesson("today", day: wednesday, from: 15 * 60),
+                       lesson("tomorrow", day: thursday, from: 8 * 60)]
+        for hour in [8, 15] {
+            #expect(TimetableNav.entryDay(now: budapest(2026, 11, 25, hour), lessons: classes) == wednesday)
+        }
+        #expect(TimetableNav.entryDay(now: budapest(2026, 11, 25, 18), lessons: classes) == thursday)
+        #expect(TimetableNav.entryDay(now: classes[0].end, lessons: classes) == thursday)
+        #expect(TimetableNav.openingDay(today: wednesday, lessonDays: [wednesday, thursday]) == wednesday)
+    }
+
+    @Test("Friday evening goes to a working Saturday or to Monday")
+    func opensAfterFriday() {
+        let friday = budapest(2026, 11, 27)
+        let saturday = friday.adding(days: 1)
+        let monday = friday.adding(days: 3)
+        let classes = [lesson("friday", day: friday, from: 8 * 60)]
+        let now = budapest(2026, 11, 27, 18)
+        #expect(TimetableNav.entryDay(now: now, lessons: classes) == monday)
+        #expect(TimetableNav.entryDay(now: now, lessons: classes + [lesson("saturday", day: saturday, from: 8 * 60)]) == saturday)
+    }
+
     @Test("swiping crosses weeks at the ends")
     func stepAcrossWeeks() {
         let friday = budapest(2026, 11, 27)

@@ -12,6 +12,8 @@ struct LessonActivityAttributes: ActivityAttributes {
         var since: Date
         /// The phone's light/dark mode when the app made this state: the lock screen gives the activity dark in both.
         var light: Bool
+        /// Ended early by the app: iOS no longer updates it (nor reliably marks it stale), so it shows the self-filling day.
+        var frozen: Bool? = nil
 
         var focused: WidgetLesson { lessons[focus] }
         var inLesson: Bool { focused.start <= since }
@@ -36,12 +38,14 @@ extension LessonActivityAttributes.ContentState {
     /// Between two lessons (not before the first held one): the room to go to is what matters.
     var inBreak: Bool { !inLesson && lessons[..<focus].contains { !$0.cancelled } }
 
+    var passive: Bool { frozen == true }
+
     /// Today's lessons that take place (for the passive view's span and count).
     var held: [WidgetLesson] { lessons.filter { !$0.cancelled } }
 
     /// Same headline and lessons; `since` alone changing needs no update, unless the break before the headline lesson ended.
     func sameContent(as other: Self) -> Bool {
-        lessons == other.lessons && focus == other.focus && inLesson == other.inLesson && light == other.light
+        lessons == other.lessons && focus == other.focus && inLesson == other.inLesson && light == other.light && passive == other.passive
     }
 }
 

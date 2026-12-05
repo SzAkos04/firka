@@ -15,67 +15,88 @@ struct GradesView: View {
             List {
                 NewGradesSection()
 
-                Section {
-                    HStack(spacing: 12) {
-                        AverageBadge(value: grades.overallAverage, size: 56)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Összesített átlag").font(.headline)
-                            Text("\(grades.countedInAverage) jegy alapján").font(.subheadline).foregroundStyle(.secondary)
+                // no grades at all: an empty summary would only sit under the overlay's message
+                if !store.data.grades.isEmpty {
+                    Section {
+                        HStack(spacing: 12) {
+                            AverageBadge(value: grades.overallAverage, size: 56, corner: Concentric.header)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Összesített átlag").font(.headline)
+                                Text("\(grades.countedInAverage) jegy alapján").font(.subheadline).foregroundStyle(.secondary)
+                            }
                         }
+                        .headerBadgeRow()
+                        if let r = grades.reportCardAverage(store.rounding) {
+                            LabeledContent("Várható bizonyítvány", value: r.hu2)
+                        }
+                        if let c = classOverall {
+                            LabeledContent("Osztályátlag", value: c.hu2)
+                        }
+                        Distribution(grades: grades)
+                        AverageChart(grades: grades, overall: true, classAverage: classOverall).frame(height: 150)
                     }
-                    if let r = grades.reportCardAverage(store.rounding) {
-                        LabeledContent("Várható bizonyítvány", value: r.hu2)
-                    }
-                    if let c = classOverall {
-                        LabeledContent("Osztályátlag", value: c.hu2)
-                    }
-                    Distribution(grades: grades)
-                    AverageChart(grades: grades, overall: true, classAverage: classOverall).frame(height: 150)
-                }
 
-                // the report card only once a half-year or year-end grade exists
-                let hasTermGrades = grades.contains { $0.term != nil }
-                Picker("Nézet", selection: $mode) {
-                    Text("Tantárgyak").tag(0)
-                    Text("Legutóbbiak").tag(1)
-                    if hasTermGrades { Text("Bizonyítvány").tag(2) }
-                }
-                .pickerStyle(.segmented)
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets())
+                    // the report card only once a half-year or year-end grade exists
+                    let hasTermGrades = grades.contains { $0.term != nil }
+                    // its own section: the subjects' card keeps its rounded top corners, no separator above it
+                    Section {
+                        Picker("Nézet", selection: $mode) {
+                            Text("Tantárgyak").tag(0)
+                            Text("Legutóbbiak").tag(1)
+                            if hasTermGrades { Text("Bizonyítvány").tag(2) }
+                        }
+                        .pickerStyle(.segmented)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets())
+                    }
+                    .listSectionSpacing(.compact)
 
-                if mode == 0 {
-                    ForEach(subjects) { s in
-                        NavigationLink(value: s.subject) {
-                            HStack(spacing: 12) {
-                                AverageBadge(value: s.grades.average, size: 42)
-                                VStack(alignment: .leading, spacing: 5) {
-                                    Text(s.subject.name).lineLimit(1)
-                                    GradeStrip(grades: s.grades)
-                                }
-                                Spacer(minLength: 0)
-                                if let c = store.data.classAverages?[s.subject.id] {
-                                    VStack(alignment: .trailing, spacing: 1) {
-                                        Text("osztály")
-                                        Text(c.hu2).monospacedDigit()
+                    if mode == 0 {
+                        ForEach(subjects) { s in
+                            NavigationLink(value: s.subject) {
+                                HStack(spacing: 12) {
+                                    AverageBadge(value: s.grades.average, size: 42)
+                                    VStack(alignment: .leading, spacing: 5) {
+                                        Text(s.subject.name).lineLimit(1)
+                                        GradeStrip(grades: s.grades)
                                     }
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .fixedSize()
+                                    Spacer(minLength: 0)
+                                    if let c = store.data.classAverages?[s.subject.id] {
+                                        VStack(alignment: .trailing, spacing: 1) {
+                                            Text("osztály")
+                                            Text(c.hu2).monospacedDigit()
+                                        }
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .fixedSize()
+                                    }
                                 }
                             }
                         }
+                    } else if mode == 1 {
+                        ForEach(grades.sorted { $0.date > $1.date }) { g in
+                            NavigationLink(value: g) { GradeRow(grade: g) }
+                        }
+                    } else if hasTermGrades {
+                        ReportCardSection(grades: grades)
                     }
-                } else if mode == 1 {
-                    ForEach(grades.sorted { $0.date > $1.date }) { g in
-                        NavigationLink(value: g) { GradeRow(grade: g) }
-                    }
-                } else if hasTermGrades {
-                    ReportCardSection(grades: grades)
                 }
             }
             // every grade still hidden isn't "no grades": their rows to flip are in the list
-            .overlay { if store.data.grades.isEmpty { ContentUnavailableView("Még nincs jegyed", systemImage: "star") } }
+            .overlay {
+                if store.data.grades.isEmpty {
+                    if store.data.updated != nil { ContentUnavailableView("Még nincs jegyed", systemImage: "star") }
+                    else if store.loading { ProgressView() }
+                    // nothing has ever loaded (the first sync failed): not "no grades", and the way to try again
+                    else {
+                        ContentUnavailableView {
+                            Label("Nem sikerült betölteni", systemImage: "wifi.exclamationmark")
+                        } actions: {
+                            Button("Újrapróbálás") { Task { await store.refresh() } }.buttonStyle(.bordered).accessibilityIdentifier("gradesRetry")
+                        }
+                    }
+                }
+            }
             .navigationTitle("Jegyek")
             .onChange(of: grades.contains { $0.term != nil }, initial: true) { _, has in if !has && mode == 2 { mode = 0 } }
             .refreshable { await store.refresh() }
@@ -99,12 +120,13 @@ struct SubjectView: View {
         List {
             Section {
                 HStack(spacing: 16) {
-                    AverageBadge(value: grades.average, size: 64)
+                    AverageBadge(value: grades.average, size: 64, corner: Concentric.header)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Átlag").font(.headline)
                         if let t = grades.teacher { Text(t.renamedTeacher).font(.subheadline).foregroundStyle(.secondary) }
                     }
                 }
+                .headerBadgeRow()
                 if let a = grades.average {
                     LabeledContent("Várható jegy", value: "\(store.rounding.grade(a))")
                 }

@@ -23,6 +23,17 @@ enum TimetableNav {
         isFreeWeekend(today, lessonDays) ? today.startOfWeek.adding(days: 7) : today
     }
 
+    /// On entering, switch to the next school day once today's last class has finished.
+    static func entryDay(now: Date, lessons: [Lesson]) -> Date {
+        let today = now.startOfDay
+        let held = lessons.filter { !$0.isEvent && !$0.cancelled && $0.start < $0.end }
+        let days = lessonDays(held)
+        if let lastEnd = held.filter({ $0.start.startOfDay == today }).map(\.end).max(), lastEnd <= now {
+            return days.filter { $0 > today }.min() ?? openingDay(today: today.adding(days: 1), lessonDays: days)
+        }
+        return openingDay(today: today, lessonDays: days)
+    }
+
     /// `weeks` weeks forward or back: Monday is selected, or on the week "Ma" leads to, that day.
     static func move(week: Date, by weeks: Int, today: Date, lessonDays: Set<Date>) -> (week: Date, day: Date) {
         let w = week.adding(days: 7 * weeks)

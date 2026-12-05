@@ -105,6 +105,33 @@ struct WidgetScheduleTests {
         #expect(LessonLive.removal(lastEnd: end, now: at(10)) == nil, "earlier: iOS would take it away at 14:00, so it stays live")
     }
 
+    @Test("Live Activity handed over (ended) early can't change any more: it shows the self-filling day, not a headline frozen at 0:00")
+    func handedOverContent() throws {
+        let at = { (h: Double) in self.day.addingTimeInterval(h * 3600) }
+        let day = [widgetLesson("Irodalom", at(9.75)), widgetLesson("Német", at(10.75)), widgetLesson("Tesi", at(11.75))]
+        let third = try #require(LessonActivityAttributes.ContentState(lessons: day, now: at(10)))
+        #expect(!third.passive, "live, the app still updates it")
+        #expect(LessonLive.handOver(third).passive, "in the 1st lesson: the headline would be wrong after 10:30")
+        let gap = try #require(LessonActivityAttributes.ContentState(lessons: day, now: at(11.6)))
+        #expect(LessonLive.handOver(gap).passive, "in the break before the last lesson")
+        let last = try #require(LessonActivityAttributes.ContentState(lessons: day, now: at(12)))
+        #expect(!LessonLive.handOver(last).passive, "in the last lesson: right until it goes at its end")
+        #expect(!LessonLive.handOver(third).sameContent(as: third), "an ended one is replaced once the app can show more")
+    }
+
+    @Test("Live Activity still live (the day's end over 4 hours away) shows the self-filling day too: iOS doesn't mark it stale, so a headline would stick at 0:00")
+    func liveContent() throws {
+        let at = { (h: Double) in self.day.addingTimeInterval(h * 3600) }
+        let day = [8, 9, 10, 11, 12, 13].map { widgetLesson("Óra", at(Double($0))) }  // the last one ends at 13:45
+        let first = try #require(LessonActivityAttributes.ContentState(lessons: day, now: at(8.25)))
+        let live = LessonLive.plan(first, now: at(8.25))
+        #expect(live.goes == nil, "stays live: iOS would take an ended one away at 12:15")
+        #expect(live.shown.passive, "in the 1st lesson: the headline would be wrong after 8:45")
+        let last = try #require(LessonActivityAttributes.ContentState(lessons: day, now: at(13.25)))
+        let ending = LessonLive.plan(last, now: at(13.25))
+        #expect(ending.goes == at(13.75) && !ending.shown.passive, "the last lesson: its headline, gone at its end")
+    }
+
     @Test("Live Activity starts only within 2 hours of the first held lesson")
     func liveActivityStart() {
         #expect(!LessonLive.shouldStart(lessons, now: day.addingTimeInterval(5 * 3600)))
@@ -113,6 +140,16 @@ struct WidgetScheduleTests {
         #expect(!LessonLive.shouldStart([widgetLesson("X", day.addingTimeInterval(8 * 3600), cancelled: true)],
                                         now: day.addingTimeInterval(7.5 * 3600)), "all cancelled")
         #expect(!LessonLive.shouldStart([], now: day))
+    }
+}
+
+@Suite("Concentric corners")
+struct ConcentricTests {
+    @Test("an inset surface's corner is the outer one less the gap; where the gap is wider, it keeps its own")
+    func radius() {
+        #expect(Concentric.radius(outer: 26, inset: 16) == 10)
+        #expect(Concentric.radius(outer: 26, inset: 26) == nil)
+        #expect(Concentric.radius(outer: 10, inset: 16) == nil, "iOS 18's small card corner: nothing to follow")
     }
 }
 
@@ -144,5 +181,71 @@ struct SoftFetchTests {
     func stopsRefresh() async {
         await #expect(throws: KretaError.self) { try await Snapshot.soft("x", [1]) { throw KretaError.reauth } }
         await #expect(throws: CancellationError.self) { try await Snapshot.soft("x", [1]) { throw URLError(.cancelled) } }
+    }
+}
+
+@Suite("Neptun address")
+struct NeptunAddressTests {
+    @Test("a typed address: trimmed, https:// added when it has none; not a web address is nil, before any lookup", arguments: [
+        ("https://neptun.egyetem.hu/hallgato/", "https://neptun.egyetem.hu/hallgato/"),
+        ("  https://neptun.egyetem.hu/hallgato/ \n", "https://neptun.egyetem.hu/hallgato/"),
+        ("neptun.egyetem.hu/hallgato/", "https://neptun.egyetem.hu/hallgato/"),
+        ("", nil), ("   ", nil),
+        ("https://[", nil), ("https://", nil), ("https://neptun..hu/", nil), ("neptun egyetem", nil),
+        ("ftp://neptun.egyetem.hu/", nil), ("javascript:alert(1)", nil),
+    ] as [(String, String?)])
+    func address(_ typed: String, _ expected: String?) {
+        #expect(Institution.address(typed)?.absoluteString == expected)
+    }
+}
+
+@Suite("University terms")
+struct TermNewGradesTests {
+    @Test("the new grades (the current term's) show on the current term only")
+    func newGradesOnCurrentTerm() {
+        #expect(TermState.showsNewGrades(picked: "t2", current: "t2"))
+        #expect(!TermState.showsNewGrades(picked: "t1", current: "t2"))
+        #expect(TermState.showsNewGrades(picked: nil, current: nil), "no terms known yet: as before")
+    }
+}
+
+/// Run in another time zone as well (scripts/test.sh runs the unit tests with TEST_RUNNER_TZ=America/Los_Angeles).
+@Suite("School days are Budapest's, whatever the phone's time zone")
+struct SchoolDayTests {
+    let lessonStart = budapest(2026, 12, 2, 8)  // Wednesday 08:00 in Budapest: 23:00 on Tuesday in Los Angeles
+
+    @Test("a lesson's day, week and month are Budapest's, also at the Sunday/Monday and month boundaries")
+    func days() {
+        #expect(lessonStart.startOfDay == budapest(2026, 12, 2))
+        #expect(lessonStart.startOfWeek == budapest(2026, 11, 30))
+        #expect(budapest(2026, 12, 6, 23, 30).startOfWeek == budapest(2026, 11, 30), "Sunday night: still that week")
+        #expect(budapest(2026, 12, 7, 0, 30).startOfWeek == budapest(2026, 12, 7), "Monday 00:30: the next week")
+        #expect(budapest(2026, 12, 1, 0, 30).startOfMonth == budapest(2026, 12, 1))
+        #expect(budapest(2026, 12, 2, 0, 10).startOfDay == budapest(2026, 12, 2), "just after midnight")
+        #expect(TimetableNav.leadingBlanks(month: budapest(2026, 12, 1)) == 1, "December 2026 starts on a Tuesday")
+    }
+
+    @Test("the clock change days are whole days", arguments: [(2027, 3, 28), (2026, 10, 25)])
+    func daylightSaving(_ y: Int, _ m: Int, _ d: Int) {
+        #expect(budapest(y, m, d, 12).startOfDay == budapest(y, m, d))
+        #expect(budapest(y, m, d).adding(days: 1) == budapest(y, m, d + 1))
+        #expect(budapest(y, m, d + 1, 8).startOfWeek == budapest(y, m, d + 1), "the Monday after")
+    }
+
+    @Test("times, labels, stored keys and links read as in Budapest")
+    func labelsAndKeys() {
+        #expect(lessonStart.time == "8:00")
+        #expect(lessonStart.hu("MMMMd EEEE") == "december 2., szerda")
+        let l = lesson("x", day: budapest(2026, 12, 2), from: 8 * 60, number: nil)
+        #expect(l.dayKey == "2026-12-02" && l.slotKey == "08:00")
+        #expect(HiddenLessons.calendar.component(.weekday, from: l.start) == 4, "Wednesday")
+        #expect(AppTab.timetable(day: budapest(2026, 12, 2)).absoluteString == "firka://timetable/2026-12-02")
+        #expect(AppTab.day(URL(string: "firka://timetable/2026-12-02")!) == budapest(2026, 12, 2))
+    }
+
+    @Test("KRÉTA's times without a zone are Budapest's")
+    func kretaLocalTime() {
+        #expect(Kreta.parseDate("2026-12-02T08:00:00") == lessonStart)
+        #expect(Kreta.parseDate("2026-12-02") == budapest(2026, 12, 2))
     }
 }

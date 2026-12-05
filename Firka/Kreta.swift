@@ -292,8 +292,9 @@ enum Kreta {
         return f
     }()
     private static let localFormats: [DateFormatter] = ["yyyy-MM-dd'T'HH:mm:ss.SSS", "yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd"].map {
-        let f = DateFormatter()  // no zone: local time, like Dart's DateTime.parse
+        let f = DateFormatter()  // no zone: the school's time
         f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = .school
         f.dateFormat = $0
         return f
     }
@@ -458,7 +459,7 @@ actor KretaClient {
     /// event at local midnight on Monday (23:00 UTC on Sunday) would fall out of every week: ask from the
     /// day before and keep the week's own (local) days.
     func week(_ start: Date) async throws -> [Ora] {
-        let cal = Calendar(identifier: .gregorian)
+        let cal = Calendar.hu
         let end = cal.date(byAdding: .day, value: 7, to: start)!
         let items: [Ora] = try await list("OrarendElemek", from: cal.date(byAdding: .day, value: -1, to: start)!,
                                           to: cal.date(byAdding: .day, value: 6, to: start)!)
@@ -521,6 +522,7 @@ actor KretaClient {
     private static let isoDay: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = .school
         f.dateFormat = "yyyy-MM-dd"
         return f
     }()

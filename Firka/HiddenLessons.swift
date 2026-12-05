@@ -71,17 +71,20 @@ final class HiddenLessons {
     static let calendar: Calendar = {
         var c = Calendar(identifier: .gregorian)
         c.locale = Locale(identifier: "hu_HU")
+        c.timeZone = .school
         return c
     }()
     static let dayFormat: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = .school
         f.dateFormat = "yyyy-MM-dd"
         return f
     }()
     static let timeFormat: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = .school
         f.dateFormat = "HH:mm"
         return f
     }()

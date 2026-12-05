@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, writeFileSync, existsSync, chmodSync } from 
 import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { changes, pollOnce, interval, api, link, healthy, readJSON, prefsFor, startStatus, record } from './poll.mjs'
+import { changes, pollOnce, interval, api, link, healthy, readJSON, prefsFor, startStatus, record, step } from './poll.mjs'
 import { codeFrom, saveLogin, REDIRECT } from './login.mjs'
 
 const now = new Date('2026-11-26T10:00:00+01:00')   // a Thursday; the week starts on Monday the 23rd
@@ -38,6 +38,36 @@ test('a new grade: the value stays hidden unless surprise grades are off, like i
   assert.deepEqual(lines(changes(state, two, now, { surprise: false }).alerts), ['2 új jegy érkezett', 'Irodalom: 5', 'Fizika: 80%'])
   assert.deepEqual(lines(changes(state, d, now, { kinds: { notifyGrades: false } }).alerts), [])
   assert.deepEqual(lines(changes(state, d, now, { subjects: { Irodalom: 'Iroda' } }).alerts), ['Új jegy érkezett', 'Iroda: új jegy'])
+})
+
+test('an empty grade list: a verified empty baseline announces the first four; one right after grades is suspect and keeps them', () => {
+  const four = ['g1', 'g2', 'g3', 'g4'].map((id) => grade(id))
+  const empty = changes(null, data({ grades: [] }), now).state   // a new student's first poll: no grades yet
+  assert.deepEqual(empty.grades, [])
+  const first = changes(empty, data({ grades: four }), now)
+  assert.deepEqual(lines(first.alerts), ['4 új jegy érkezett', ...Array(4).fill('Irodalom: új jegy')], 'the first four are news')
+  assert.deepEqual(first.state.grades, ['g1', 'g2', 'g3', 'g4'])
+
+  const history = changes(null, data({ grades: four }), now)   // the first poll of a running year: a baseline, not news
+  assert.deepEqual(history.alerts, [])
+  assert.deepEqual(history.state.grades, ['g1', 'g2', 'g3', 'g4'])
+
+  const suspect = changes(history.state, data({ grades: [] }), now)   // KRÉTA answered empty (a stale session)
+  assert.deepEqual(suspect.alerts, [])
+  assert.deepEqual(suspect.state.grades, ['g1', 'g2', 'g3', 'g4'], 'the known grades stay the baseline')
+  assert.deepEqual(suspect.state.values, history.state.values)
+  const back = changes(suspect.state, data({ grades: [...four, grade('g5', 'fizika')] }), now)
+  assert.deepEqual(lines(back.alerts), ['Új jegy érkezett', 'Fizika: új jegy'], 'the list back is not news; the one new grade is')
+
+  const failed = changes(history.state, data({ grades: null }), now)   // the grades request failed
+  assert.deepEqual(failed.alerts, [])
+  assert.deepEqual([failed.state.grades, failed.state.values], [history.state.grades, history.state.values])
+
+  const msg = (id) => ({ id, title: `Cím ${id}` })
+  const mail = changes(null, data({ messages: { n: [msg('n1')], f: [], p: [] } }), now).state
+  const blank = changes(mail, data({ messages: { n: [], f: [], p: [] } }), now)   // the inbox answered empty
+  assert.deepEqual(blank.state.messages, ['n1'], 'a suspect empty inbox keeps its ids')
+  assert.deepEqual(changes(blank.state, data({ messages: { n: [msg('n1')], f: [], p: [] } }), now).alerts, [])
 })
 
 test('messages: one failing source (the inbox has its own host) holds back neither the others nor its ids', () => {
@@ -84,12 +114,6 @@ test('changes to known items: an absence turned unexcused, another substitute, a
   assert.equal(link('homework'), 'firka://more/homework')
   assert.equal(link('tests'), 'firka://more/tests')
   assert.equal(link('edited'), 'firka://grades')
-})
-
-test('an empty list and then a full one is a new baseline, not a flood', () => {
-  const { state } = changes(null, data(), now)
-  const d = data({ grades: ['a', 'b', 'c', 'd'].map((u) => grade(u)) })
-  assert.deepEqual(changes(state, d, now).alerts, [])
 })
 
 test('cancelled and substituted lessons: only future ones, only once', () => {
@@ -143,15 +167,38 @@ test('a tap on a notification opens Firka on the tab it is about', () => {
   assert.equal(link(undefined), undefined)
 })
 
-test('a timetable change opens the changed day (the earliest, when several), other alerts just their tab', () => {
+test('a timetable change opens its school day: one alert per day, other alerts just their tab', () => {
   const { state } = changes(null, data({ lessons: [lesson('l0', '2026-11-27T08:00:00+01:00')] }), now)
   const wed = lesson('l1', '2026-12-02T08:00:00+01:00', { HelyettesTanarNeve: 'Kiss Anna' })
   const tue = lesson('l2', '2026-12-01T09:00:00+01:00', { HelyettesTanarNeve: 'Nagy Béla' })
   const off = lesson('l3', '2026-12-03T07:15:00+01:00', { Allapot: { Nev: 'Elmaradt' } })
   const r = changes(state, data({ lessons: [wed, tue, off], grades: [] }), now)
-  assert.deepEqual(r.alerts.map((a) => [a.id, a.day]), [['cancelled', '2026-12-03'], ['substituted', '2026-12-01']])
+  assert.deepEqual(r.alerts.map((a) => [a.id, a.day, a.lines.length]),
+    [['cancelled', '2026-12-03', 1], ['substituted', '2026-12-01', 1], ['substituted', '2026-12-02', 1]])
+  assert.match(r.alerts[1].lines[0], /Nagy Béla/)
+  assert.match(r.alerts[2].lines[0], /Kiss Anna/)
+  // 23:30 in Budapest is the next day in UTC: still the Monday it is held on
+  const late = lesson('l4', '2026-11-30T23:30:00+01:00', { Allapot: { Nev: 'Elmaradt' } })
+  assert.deepEqual(changes(state, data({ lessons: [late] }), now).alerts.map((a) => a.day), ['2026-11-30'])
   assert.equal(link('substituted', '2026-12-02'), 'firka://timetable/2026-12-02')
   assert.equal(link('grades'), 'firka://grades')
+})
+
+test('substitutions on Tuesday and Wednesday: two notifications; Wednesday failing is sent again next poll, Tuesday not', async (t) => {
+  const tue = lesson('s1', '2026-12-01T09:00:00+01:00', { HelyettesTanarNeve: 'Nagy Béla' })
+  const wed = lesson('s2', '2026-12-02T08:00:00+01:00', { HelyettesTanarNeve: 'Kiss Anna' })
+  let down = true
+  const f = await fakes({ lessons: [tue, wed], ntfyFails: (m) => down && m.click === 'firka://timetable/2026-12-02' }); t.after(f.close)
+  const d = dir({ expired: false })
+  const known = [grade('g1'), grade('g2', 'történelem')]
+  writeFileSync(join(d, 'state.json'), JSON.stringify(changes(null, data({ grades: known, lessons: [lesson('l0', '2026-11-27T08:00:00+01:00')] }), now).state))
+  await assert.rejects(pollOnce(d, { k: f.k, ntfy: f.ntfy, now }))
+  assert.deepEqual(f.sent.map((m) => [m.click, m.message]), [['firka://timetable/2026-12-01', 'Matematika: Nagy Béla (kedd 09:00)']])
+  assert.deepEqual(JSON.parse(readFileSync(join(d, 'state.json'))).subst, { s1: 'Nagy Béla' }, "only Tuesday's is known")
+  down = false
+  assert.equal(await pollOnce(d, { k: f.k, ntfy: f.ntfy, now }), '1 sent')
+  assert.deepEqual(f.sent.map((m) => m.click), ['firka://timetable/2026-12-01', 'firka://timetable/2026-12-02'])
+  assert.equal(await pollOnce(d, { k: f.k, ntfy: f.ntfy, now }), 'ok', 'nothing twice')
 })
 
 test('it polls every 5 minutes in the day and every 30 at night', () => {
@@ -163,7 +210,7 @@ test('it polls every 5 minutes in the day and every 30 at night', () => {
 
 // --- one poll against a fake KRÉTA and a fake ntfy ---
 
-async function fakes({ idp = 200, first401 = false, homework = [], absences = [], ntfyFails = () => false, ntfySilent = false } = {}) {
+async function fakes({ idp = 200, first401 = false, homework = [], absences = [], ntfyFails = () => false, ntfySilent = false, onRequest = () => {}, lessons = [] } = {}) {
   const log = [], sent = []
   let refreshed = 0, denied = false
   const kreta = createServer((req, res) => {
@@ -172,6 +219,7 @@ async function fakes({ idp = 200, first401 = false, homework = [], absences = []
     req.on('end', () => {
       const url = new URL(req.url, 'http://x')
       log.push(`${req.method} ${url.pathname} ${req.headers.authorization ?? ''}`)
+      onRequest(url.pathname)
       const json = (s, o) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)) }
       if (url.pathname === '/connect/token') {
         const f = new URLSearchParams(body)
@@ -185,6 +233,7 @@ async function fakes({ idp = 200, first401 = false, homework = [], absences = []
       if (url.pathname.endsWith('/postaladaelemek/sajat')) return json(200, [])
       if (url.pathname.endsWith('/HaziFeladatok')) return json(200, homework)
       if (url.pathname.endsWith('/Mulasztasok')) return json(200, absences)
+      if (url.pathname.endsWith('/OrarendElemek')) return json(200, lessons)
       return json(200, [])
     })
   })
@@ -279,7 +328,8 @@ test('the phone sends its settings; only the owner, as Tailscale names them', as
   assert.deepEqual(JSON.parse(readFileSync(join(d, 'prefs.json'))), { ...prefs, generation: 0 }, "kept with its account")
 
   const st = await fetch(url('/api/status'), { headers: who('owner@example.com') })
-  assert.deepEqual(await st.json(), { ...status, loggedIn: true, account: { iss: 'klik1', user: 'diak' }, generation: 0 }, 'and which account it polls')
+  assert.deepEqual(await st.json(), { ...status, loggedIn: true, account: { iss: 'klik1', user: 'diak' }, generation: 0, healthy: false },
+    'which account it polls, and whether it polled that login well (not yet here)')
   assert.equal((await fetch(url('/api/status'))).status, 403)
   assert.equal((await fetch(url('/nope'), { headers: who('owner@example.com') })).status, 404)
 })
@@ -302,10 +352,10 @@ test('a test notification from Settings: only the owner; it opens Firka; a faili
 })
 
 test('Uptime Kuma asks /health, no login needed: down when signed out or no good poll for an hour', async (t) => {
-  const ok = { lastOk: new Date(now - 40 * 60e3).toISOString() }   // a 30-minute night interval plus a back-off still passes
-  assert.equal(healthy(ok, true, now), null)
-  assert.match(healthy(ok, false, now), /not signed in/)
-  assert.match(healthy({ lastOk: new Date(now - 70 * 60e3).toISOString() }, true, now), /no good poll since/)
+  const ok = { lastOk: new Date(now - 40 * 60e3).toISOString(), okLogin: 'L' }   // a 30-minute night interval plus a back-off still passes
+  assert.equal(healthy(ok, { loginId: 'L' }, now), null)
+  assert.match(healthy(ok, null, now), /not signed in/)
+  assert.match(healthy({ ...ok, lastOk: new Date(now - 70 * 60e3).toISOString() }, { loginId: 'L' }, now), /no good poll since/)
 
   const d = mkdtempSync(join(tmpdir(), 'firka-push-'))
   const status = { lastOk: new Date().toISOString() }
@@ -317,6 +367,30 @@ test('Uptime Kuma asks /health, no login needed: down when signed out or no good
   const r = await health()
   assert.equal(r.status, 200)
   assert.equal(await r.text(), 'ok')
+})
+
+test('/api/status says health and account from one read of the login: a switch between two requests cannot pair them', async (t) => {
+  const d = mkdtempSync(join(tmpdir(), 'firka-push-'))
+  const login = (user, loginId) => writeFileSync(join(d, 'token.json'), JSON.stringify({ iss: 'klik1', user, loginId }))
+  const status = {}
+  const srv = createServer(api(d, 'owner@example.com', status))
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r)); t.after(() => srv.close())
+  const get = async (p, h = { 'tailscale-user-login': 'owner@example.com' }) => fetch(`http://127.0.0.1:${srv.address().port}${p}`, { headers: h })
+  const st = async () => { const j = await (await get('/api/status')).json(); return [j.account?.user, j.healthy] }
+  const ago = (min) => new Date(Date.now() - min * 60e3).toISOString()
+
+  login('A', 'L1'); Object.assign(status, { lastOk: ago(1), okLogin: 'L1' })
+  assert.deepEqual(await st(), ['A', true], "A's login polled well")
+  login('B', 'L2')
+  assert.deepEqual(await st(), ['B', false], 'signed in to B: its good poll is still to come')
+  login('A', 'L3')
+  assert.deepEqual(await st(), ['A', false], 'A again, a new login: the earlier good poll was another login')
+  Object.assign(status, { lastOk: ago(70), okLogin: 'L3' })
+  assert.deepEqual(await st(), ['A', false], 'stale: no good poll for an hour')
+  assert.equal((await get('/health', {})).status, 503, 'Kuma sees the same')
+  Object.assign(status, { lastOk: ago(1) })
+  assert.deepEqual(await st(), ['A', true], 'recovered')
+  assert.equal((await get('/health', {})).status, 200, 'and Kuma too')
 })
 
 test('/health is down until this process has polled well: a restart with KRÉTA failing must not silence the phone', async (t) => {
@@ -340,6 +414,43 @@ test('/health is down until this process has polled well: a restart with KRÉTA 
   assert.equal((await health())[0], 200, 'one failure within the hour is fine')
   record(status, '2 sent', new Date(Date.now() - 61 * 60e3))
   assert.match((await health())[1], /no good poll since/, 'the last good one is over an hour old')
+})
+
+test('/health is ok only after a good poll of the current login: not a replaced poll, a reauth, or an older login', async (t) => {
+  let loginDuringPoll = null
+  const f = await fakes({ onRequest: () => { loginDuringPoll?.(); loginDuringPoll = null } }); t.after(f.close)
+  const d = dir({ expired: false })
+  const login = (id) => writeFileSync(join(d, 'token.json'), JSON.stringify({ iss: 'klik1', loginId: id, accessToken: 'a0', refreshToken: 'r0', expiry: Date.now() + 60e3 }))
+  login('L1')
+  const status = startStatus()
+  const srv = createServer(api(d, 'owner@example.com', status))
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r)); t.after(() => srv.close())
+  const health = async () => { const r = await fetch(`http://127.0.0.1:${srv.address().port}/health`); return [r.status, await r.text()] }
+  const poll = () => step(d, status, { k: f.k, ntfy: f.ntfy, now })
+
+  assert.equal((await health())[0], 503, 'started, nothing polled')
+  loginDuringPoll = () => login('L2')   // login.mjs writes a new session while this poll runs
+  await poll()
+  assert.equal(status.result, 'replaced')
+  assert.equal((await health())[0], 503, 'a replaced poll polled nothing to the end')
+  record(status, new Error('KRÉTA 500'))
+  assert.equal((await health())[0], 503, 'nor does an error after it')
+  await poll()
+  assert.deepEqual(await health(), [200, 'ok'], 'the new login polled well')
+  login('L3')
+  assert.match((await health())[1], /no good poll for this login/, 'a newer login: the good poll was the previous one\'s')
+  await poll()
+  assert.equal((await health())[0], 200, 'recovered')
+
+  const g = await fakes({ idp: 400 }); t.after(g.close)
+  writeFileSync(join(d, 'token.json'), JSON.stringify({ iss: 'klik1', loginId: 'L4', accessToken: 'x', refreshToken: 'x', expiry: 0 }))
+  await step(d, status, { k: g.k, ntfy: g.ntfy, now })
+  assert.equal(status.result, 'reauth')
+  assert.match((await health())[1], /not signed in/, 'KRÉTA refused the session')
+  login('L5')
+  assert.equal((await health())[0], 503, 'signed in again, not polled yet')
+  await poll()
+  assert.equal((await health())[0], 200)
 })
 
 test('two alerts, the second one failing: the next poll sends only the second, not the first again', async (t) => {
@@ -401,7 +512,7 @@ test('a missing file is the default quietly; a broken one is the default too, bu
 test('settings: an accented name split across chunks stays whole, the limit is in bytes, a failed write is a 500 and the server goes on', async (t) => {
   const d = mkdtempSync(join(tmpdir(), 'firka-push-'))
   saveLogin(d, { access_token: 'a', refresh_token: 'r', expires_in: 1800 }, { 'kreta:institute_code': 'klik1', 'kreta:user_name': 'diak' })
-  const srv = createServer(api(d, 'owner@example.com', { lastOk: new Date().toISOString() }))
+  const srv = createServer(api(d, 'owner@example.com', { lastOk: new Date().toISOString(), okLogin: readJSON(join(d, 'token.json')).loginId }))
   await new Promise((ok) => srv.listen(0, '127.0.0.1', ok)); t.after(() => srv.close())
   const send = (chunks) => new Promise((ok, fail) => {
     const r = request({ host: '127.0.0.1', port: srv.address().port, path: '/api/prefs', method: 'PUT', headers: { 'tailscale-user-login': 'owner@example.com' } },
