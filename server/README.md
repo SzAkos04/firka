@@ -1,8 +1,9 @@
 # Firka's push server
 
-Polls KRÉTA every few minutes and sends what's new through a self-hosted ntfy, so notifications arrive within
-minutes instead of whenever iOS runs the app's background refresh. Why and how it was designed:
-[`NTFY_PUSH_PLAN.md`](../NTFY_PUSH_PLAN.md). This page is the one place for running it.
+Polls KRÉTA every few minutes and sends what's new through a self-hosted ntfy. Without it, notifications wait for
+iOS to run the app's background refresh: 30 minutes to hours later, and never while the app is swiped away or the
+phone is in Low Power Mode. The app can't receive push itself (the free developer account has no push
+capability); the ntfy app can.
 
 | Path | What it is |
 |---|---|
@@ -92,14 +93,22 @@ docker compose up -d --build push
 ```
 
 When `docker-compose.yml` changed (a new ntfy version, ports, environment), `docker compose up -d --build` instead,
-which also recreates ntfy. When the app's settings change shape, update the server before the app
-(NTFY_PUSH_PLAN.md, "Upgrading"). Then check `curl -s http://127.0.0.1:8087/health` (`ok` once it has polled) and
+which also recreates ntfy. When the app's settings change shape, update the server before the app: a server that
+doesn't know a field refuses the save (400) and keeps what it has. Then check `curl -s http://127.0.0.1:8087/health` (`ok` once it has polled) and
 the app's test button.
 
 ## Watching it
 
 Dozzle lists both containers under the group "firka". Uptime Kuma joins `firka-push_default` and checks
 `http://ntfy/v1/health` and `http://push:8087/health`.
+
+## Risks
+
+- `data/token.json` is a full KRÉTA session (0600, reachable only over the tailnet). Deleting it ends the session.
+- KRÉTA could rate-limit about 1 400 requests a day from one address; after a 429 or 5xx the poll backs off to
+  15 minutes and logs it.
+- If Tailscale is off on the iPhone when a push arrives, ntfy shows "New message" instead of the text; Tailscale's
+  on-demand setting avoids it.
 
 ## Tests
 

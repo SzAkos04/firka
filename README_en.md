@@ -49,7 +49,7 @@ Not yet tested on real data (see `NEPTUN_PLAN.md`). Demo data: `FIRKA_DEMO=neptu
 - Homework, tests, notice board, teacher notes, and teacher messages (KRÉTA postaláda) with attachments you can open and share
 - Month view of the timetable with dots for lessons, tests, changes and school events
 - Rename subjects and teachers (Egyebek › Tantárgyak, tanárok átnevezése); the new names show everywhere, widget and notifications included
-- Hide lessons that KRÉTA lists but aren't held: swipe a lesson left (or long-press, or the button on the lesson screen); just that one, every week, or the whole subject. Hidden lessons also stay off the home screen, widget, Live Activity and notifications; Egyebek › Elrejtett órák lists them
+- Hide lessons that KRÉTA lists but aren't held (swipe a lesson left): just that one, every week, or the whole subject. A hidden lesson disappears everywhere; Egyebek › Elrejtett órák lists them
 - Report card view (once a half-year or year-end grade exists): half-year and year-end grades per subject, with the expected grade where none is given yet
 - Adjustable rounding thresholds, expected subject grades and expected report-card average
 - Class averages per subject and overall, also shown as a dashed line on the charts
@@ -97,7 +97,7 @@ What it needs: the Mac awake and logged in, the iPhone on the same Wi-Fi (or on 
   scripts/test.sh
   ```
   Two Swift layers, both run by `scripts/test.sh` (`FAST=1` runs the unit tests only):
-  - `FirkaTests/` (Swift Testing, unit): the logic behind every screen, the widget and the Live Activity (`TimetableNav`, `ScreenLogic.swift`, `Messages.swift`, `Notifier.changes`, `Grades.swift` …), and the KRÉTA client against a fake server (`Stub.swift`: a `URLProtocol` that answers every `*.e-kreta.hu` request, so URLs, headers, token renewal, error handling and the whole sync are tested without the internet). Tests that share the keychain, the cache file or UserDefaults sit in the serialized `Global` suite and restore what they change.
+  - `FirkaTests/` (Swift Testing): the logic behind the screens, the widget and the Live Activity, and the KRÉTA client against a fake server (`Stub.swift`), offline. Tests touching the keychain, the cache or UserDefaults sit in the serialized `Global` suite.
   - `FirkaUITests/` (XCUITest): the real app in demo mode (`FIRKA_DEMO=1`), tapping through the tabs, the week strip, surprise grades, hiding a lesson, messages and logout.
 
   Test-driven: a change starts with a failing test, a bug with a test that reproduces it (see CLAUDE.md).
@@ -121,8 +121,7 @@ What it needs: the Mac awake and logged in, the iPhone on the same Wi-Fi (or on 
 
 - `scripts/test.sh` passes.
 - Bump `MARKETING_VERSION` (and `CURRENT_PROJECT_VERSION` for TestFlight) in the project's build settings.
-- Already in place for the App Store / TestFlight (needs the paid developer account): privacy manifest (`Firka/PrivacyInfo.xcprivacy`: no tracking, no data collected, UserDefaults for own settings), `ITSAppUsesNonExemptEncryption = NO` (only HTTPS), app icon, portrait-only iPhone build.
-- The license is CC BY-NC-SA 4.0: no paid distribution, and keep the credit to QwIT Development.
+- What an App Store release still needs, and what blocks it: [`APP_STORE_PLAN.md`](APP_STORE_PLAN.md).
 
 | File | What it does |
 |---|---|

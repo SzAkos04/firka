@@ -1,13 +1,12 @@
 // Firka's notifications from the server: polls KRÉTA, works out what is new (a port of Notifier.changes in
-// Firka/Store.swift), publishes it to ntfy. No dependencies. Why it exists: NTFY_PUSH_PLAN.md.
+// Firka/Notifier.swift), publishes it to ntfy. No dependencies. Why it exists: server/README.md.
 import { readFileSync, writeFileSync, renameSync, realpathSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
 
-// SQLite supplies an OS-backed, process-wide lock shared with the standalone login command.
-// Keep network waits outside this short critical section. A crashed process releases the lock.
+// An OS-level lock (SQLite) shared with login.mjs; no network waits inside. A crashed process releases it.
 export function withSessionLock(dir, change) {
   const db = new DatabaseSync(join(dir, 'session-lock.sqlite'))
   try {
@@ -68,8 +67,7 @@ function session(dir, k) {
       return change()
     })
   }
-  // Refresh tokens are single-use: one renewal at a time, and a request that failed with a token someone else
-  // already replaced just retries with the new one.
+  // Refresh tokens are single-use: one renewal at a time; a request whose token was replaced retries with the new one.
   const renew = (used) => {
     if (t.accessToken !== used) return Promise.resolve()
     return (renewing ??= (async () => {
@@ -175,8 +173,7 @@ export function changes(old, d, now, prefs = {}) {
     messages: Object.fromEntries(Object.entries(d.messages).map(([src, ms]) =>
       [src, ms?.length === 0 && old?.messages?.some((id) => id[0] === src) ? null : ms])) }
   const on = (key) => prefs.kinds?.[key] ?? true
-  // a source that failed or answered suspiciously empty (null now; a message source undefined): what this poll saw,
-  // with the kind it belongs to. Whether it is missing coverage depends on the settings (on, at the time asked: healthy)
+  // sources that failed or came back suspiciously empty, with their kind (whether that's a gap depends on the settings)
   const unusable = [['grades', 'notifyGrades', d.grades], ['homework', 'notifyHomework', d.homework], ['tests', 'notifyHomework', d.tests],
     ['absences', 'notifyAbsences', d.absences], ['notices', 'notifyMessages', d.messages.n], ['notes', 'notifyMessages', d.messages.f],
     ['inbox', 'notifyMessages', d.messages.p]].filter(([, , items]) => items == null).map(([what, kind]) => ({ what, kind }))
@@ -222,19 +219,13 @@ export function changes(old, d, now, prefs = {}) {
       return typeof before !== 'string' || value === null || before === value ? [] : [`${of(g)}: ${surprise ? 'módosult' : `${before} → ${value}`}`]
     }) : [])
   }
-  // The timetable week by week (d.timetable; without it, the weeks of d.lessons). A week that failed (null), or came
-  // back empty where it had lessons (suspect, as above), keeps its baseline and announces nothing, and is `held`: the
-  // poll isn't a full one (/health). A suspect week is accepted as emptied after two empty answers in a row while
-  // another week answers lessons (the session works); `suspect` counts them. An unavailable or all-empty answer (a stale
-  // session) breaks the run, the baseline stays. A week leaving the window leaves the state. A week with no state of its own (an older state.json, or new to the window) is compared
-  // with the whole old baseline, which is no evidence that it had lessons: only its own count is. Without one, an empty
-  // week is suspect only when the whole answer is empty after an older state.json's lessons.
+  // Week by week: a failed or suspiciously empty week keeps its baseline, announces nothing and is `held` (not a
+  // full poll for /health). Two empty answers in a row while another week has lessons accept it as emptied.
   const asked = d.timetable ?? (d.lessons.length || !old?.weeks ? Object.groupBy(d.lessons, (o) => weekOf(o.KezdetIdopont))
     : Object.fromEntries(Object.keys(old.weeks).map((k) => [k, []])))
   const legacy = { cancelled: old?.cancelled ?? [], subst: old?.subst ?? {} }
   const nothing = !Object.values(asked).some((w) => w?.length)
-  // baseline: each week's old state as compared here, what a delivery failing midway saves the delivered alerts onto
-  // (a week without its own gets the comparison only, no lesson count)
+  // each week's old state as compared here; a delivery failing midway saves the delivered alerts onto it
   const weeks = {}, checked = {}, baseline = {}, held = []
   for (const [k, items] of Object.entries(asked)) {
     const own = old?.weeks?.[k]
@@ -364,8 +355,7 @@ function announced(a, saved, state) {
   }
   const union = (key) => [...new Set([...(saved[key] ?? []), ...(state[key] ?? [])])]
   if (a.id === 'grades') {
-    // the new ids with their values in the same write: an edit of one later compares against what was sent.
-    // Known grades keep their saved value until their own edit alert goes out (or the poll ends).
+    // new ids and their values in the same write; known grades keep their saved value until their edit alert goes out
     const known = new Set(saved.grades ?? [])
     const values = { ...(saved.values ?? {}) }
     for (const id of state.grades) if (!known.has(id) && typeof state.values[id] === 'string') values[id] = state.values[id]
@@ -396,8 +386,7 @@ export async function pollOnce(dir, { k = KRETA, ntfy, now = new Date(), timeout
     let prefs = prefsFor(dir), base = old
     let { alerts, state, baseline, ...rest } = changes(old, d, now, prefs)
     held = rest.lacking
-    // what this poll saw, told before anything goes out, against this very login: /health weighs it with the settings
-    // in force when asked, so it is unhealthy at once while the deliveries are still out, if it counts
+    // told before anything goes out, so /health is unhealthy while deliveries are still out
     s.whileCurrent(() => missed(s.loginId, rest.gaps))
     for (const g of d.grades ?? []) {
       if (old?.grades && !old.grades.includes(g.Uid) && typeof g.RogzitesDatuma === 'string') console.log(`new grade, ${Math.round((now - new Date(g.RogzitesDatuma)) / 60e3)} min after KRÉTA recorded it`)
@@ -408,8 +397,7 @@ export async function pollOnce(dir, { k = KRETA, ntfy, now = new Date(), timeout
     // checked once more after the last alert too: a save that landed while it was out decides what is saved
     for (let i = 0; ; i++) {
       s.whileCurrent(() => {})
-      // settings saved since the alerts were built (a phone's PUT): what isn't out yet is built again under them,
-      // against what went out (the checkpoint). An alert already out was sent as it was.
+      // settings saved since the alerts were built: what isn't out yet is rebuilt under them
       const now_ = prefsFor(dir)
       if (JSON.stringify(now_) !== JSON.stringify(prefs)) {
         prefs = now_; base = saved
@@ -431,8 +419,7 @@ export async function pollOnce(dir, { k = KRETA, ntfy, now = new Date(), timeout
     }
     s.whileCurrent(() => writeJSON(stateFile, state))
     const done = sent ? `${sent} sent` : 'ok'
-    // a timetable week or a notification source that failed or was held back as suspect: not a full poll for /health,
-    // so the phone announces
+    // a held week or source: not a full poll, so the phone announces
     return held.length ? `partial: ${done}` : done
   } catch (e) {
     if (e instanceof Replaced) return 'replaced'
@@ -441,8 +428,7 @@ export async function pollOnce(dir, { k = KRETA, ntfy, now = new Date(), timeout
     // a delivery failing after something was held back: still not a full poll (record)
     if (held.length && e instanceof Error) e.partial = true
     if (!(e instanceof Reauth)) throw e
-    // unhealthy from now, before the warning: told against this very login (still the one in token.json), so the
-    // phone announces while the warning is out. Refused or timed out, the session stays and each poll tells again.
+    // unhealthy before the sign-out warning goes out; refused or timed out, each poll tells again
     try {
       s.whileCurrent(() => refused(s.loginId))
       await publish(ntfy, { title: 'A Firka szerver kijelentkezett', lines: ['Jelentkeztesd be újra: node login.mjs a szerveren.'] }, timeout)
@@ -498,10 +484,8 @@ export function api(dir, owner, status, send) {
           const t = readJSON(join(dir, 'token.json'), null)
           // not for the account logged in now, or not saying whose (an older app's): never someone else's
           if (!t || !sameAccount(p.account, t)) return 409
-          // One installation writes an account's settings: the stored save's. Another takes over only with a takeover
-          // decided on the takeover generation it read when its switch was turned on (`basis`); a generation moved on
-          // since (someone took over meanwhile) refuses it, so an old takeover sent again can't win the write back.
-          // With no active one (none stored, or another account's file) the first save claims it.
+          // One installation writes an account's settings; another takes over only with a takeover decided on the current
+          // generation (`basis`), so an old takeover sent again can't win. With none active, the first save claims it.
           const was = readJSON(join(dir, 'prefs.json'), null)
           const mine = was && sameAccount(was.account, t) ? was : null
           const generation = mine?.generation ?? 0
@@ -549,8 +533,7 @@ export function healthy(status, token, now, prefs = {}) {
   // KRÉTA refused this login's session and the sign-out warning didn't go out yet (retried each poll)
   if (status.expired && status.expired.login === (token.loginId ?? null)) return 'KRÉTA refused this login (node login.mjs); the warning is retried'
   if (!status.lastOk && !status.done) return 'no good poll yet'
-  // something this login's last poll couldn't read, in a category on NOW (the settings in force, not the poll's):
-  // the phone announces. Without what the poll saw (record alone), its own verdict.
+  // a category ON now that this login's last poll couldn't read: the phone announces
   const login = token.loginId ?? null, on = (kind) => prefs.kinds?.[kind] ?? true
   const gaps = status.gaps && status.gapsLogin === login ? status.gaps.filter((g) => on(g.kind)).map((g) => g.what) : null
   if (gaps ? gaps.length : status.missing && (status.missingLogin ?? null) === login) {

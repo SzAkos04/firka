@@ -49,11 +49,11 @@ Valódi adaton még nem kipróbálva (lásd `NEPTUN_PLAN.md`). Demó adatok: `FI
 - Házi feladatok, számonkérések, faliújság, tanári feljegyzések és tanári üzenetek (KRÉTA postaláda), a mellékleteket meg is nyithatod és megoszthatod
 - Havi órarend pöttyökkel az órákhoz, számonkérésekhez, változásokhoz és iskolai eseményekhez
 - Tantárgyak és tanárok átnevezése (Egyebek › Tantárgyak, tanárok átnevezése); az új név mindenhol megjelenik, a widgetben és az értesítésekben is
-- A KRÉTA-ban szereplő, de valójában meg nem tartott órák elrejtése: húzd balra az órát (vagy nyomd hosszan, vagy használd az óra oldalán a gombot); csak azt az egyet, minden héten, vagy az egész tantárgyat. Az elrejtett óra a kezdőlapról, a widgetből, a Live Activityből és az értesítésekből is eltűnik; az Egyebek › Elrejtett órák alatt találod meg őket
+- A KRÉTA-ban szereplő, de meg nem tartott órák elrejtése (húzd balra az órát): csak azt az egyet, minden héten, vagy az egész tantárgyat. Az elrejtett óra mindenhonnan eltűnik; az Egyebek › Elrejtett órák alatt találod
 - Bizonyítvány nézet (amint van félévi vagy év végi jegy): félévi és év végi jegyek tantárgyanként, és a várható jegy ott, ahol még nincs
 - Állítható kerekítési határok, várható tantárgyi jegyek és várható bizonyítványátlag
 - Osztályátlag tantárgyanként és összesítve, a grafikonokon szaggatott vonalként is
-- Meglepetésjegyek: az új jegyek „?”-ként várnak a kezdőlapon; egy koppintás felfedi, és megmutatja, mit tett a tantárgy átlagával. Ha nem vagy felkészülve, nem kell egyszerre szembenézned mindegyikkel
+- Meglepetésjegyek: az új jegyek „?”-ként várnak a kezdőlapon; egy koppintás felfedi, és megmutatja, mit tett a tantárgy átlagával.
 - Értesítések új jegyről, elmaradt óráról, helyettesítésről, házi feladatról, számonkérésről, hiányzásról és üzenetről (háttérfrissítéssel, vagyis az időzítést az iOS dönti el; KRÉTA-fióknál a saját szerverről perceken belül is: [`server/README.md`](server/README.md))
 - Egyetemek a Neptun Weben (a listából vagy cím alapján): kreditek és kreditindexek, félévválasztó, órarend és üzenetek; valódi adatokon még nincs kipróbálva (lásd fent: Egyetem (Neptun))
 - Widget a kezdőképernyőre és a zárolási képernyőre a következő órával
@@ -97,7 +97,7 @@ Amire szüksége van: a Mac legyen ébren és bejelentkezve, az iPhone ugyanazon
   scripts/test.sh
   ```
   Két Swift-réteg, mindkettőt a `scripts/test.sh` futtatja (`FAST=1` csak a unit teszteket):
-  - `FirkaTests/` (Swift Testing, unit): minden képernyő, a widget és a Live Activity mögötti logika (`TimetableNav`, `ScreenLogic.swift`, `Messages.swift`, `Notifier.changes`, `Grades.swift` …), és a KRÉTA-kliens egy hamis szerver ellen (`Stub.swift`: egy `URLProtocol`, amely minden `*.e-kreta.hu` kérésre válaszol, így a címek, fejlécek, tokenmegújítás, hibakezelés és az egész szinkron internet nélkül tesztelhető). A kulcstartót, a gyorsítótár-fájlt vagy a UserDefaultst használó tesztek a sorban futó `Global` csomagban vannak, és visszaállítják, amit módosítanak.
+  - `FirkaTests/` (Swift Testing): a képernyők, a widget és a Live Activity logikája, és a KRÉTA-kliens egy hamis szerver ellen (`Stub.swift`), internet nélkül. A kulcstartót, a gyorsítótárat vagy a UserDefaultst használó tesztek a sorban futó `Global` csomagban vannak.
   - `FirkaUITests/` (XCUITest): a valódi app demó módban (`FIRKA_DEMO=1`): fülek, hétsáv, meglepetésjegyek, óra elrejtése, üzenetek, kijelentkezés.
 
   Tesztvezérelt fejlesztés: minden változtatás egy bukó teszttel kezdődik, minden hiba egy azt előidéző teszttel (lásd CLAUDE.md).
@@ -121,8 +121,7 @@ Amire szüksége van: a Mac legyen ébren és bejelentkezve, az iPhone ugyanazon
 
 - A `scripts/test.sh` hiba nélkül lefut.
 - Növeld a `MARKETING_VERSION`-t (TestFlighthoz a `CURRENT_PROJECT_VERSION`-t is) a projekt build-beállításaiban.
-- Ami az App Store-hoz / TestFlighthoz már megvan (ehhez fizetős fejlesztői fiók kell): adatvédelmi manifeszt (`Firka/PrivacyInfo.xcprivacy`: nincs követés, nincs adatgyűjtés, a UserDefaults csak saját beállításokra), `ITSAppUsesNonExemptEncryption = NO` (csak HTTPS), appikon, csak álló, csak iPhone-os build.
-- A licenc CC BY-NC-SA 4.0: nincs fizetős terjesztés, és a QwIT Development feltüntetése kötelező.
+- Az App Store-kiadás teendői és akadályai: [`APP_STORE_PLAN.md`](APP_STORE_PLAN.md).
 
 | Fájl | Mit csinál |
 |---|---|
