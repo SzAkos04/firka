@@ -57,6 +57,43 @@ struct GradesTests {
         #expect(close(AverageChart.points(math, overall: false).map(\.value), [5, 14.0 / 3]), "a subject: its weighted average")
     }
 
+    /// A heavy year (825 grades, each its own moment) mixed up the ways the averages differ: no weight, 0%, text
+    /// grades, a half-year grade (the fallback), several grades at one moment.
+    static var heavyYear: [Grade] {
+        let base = Snapshot.demo.grades, start = budapest(2025, 9, 1)
+        return (0..<825).map { i in
+            var g = base[i % base.count]
+            g.id = "g\(i)"
+            let hours = Double(i / 3 * 3 * 7), minute = Double(i % 2 * 60)
+            g.date = start.addingTimeInterval(hours * 3600 + minute)  // several grades share a moment
+            g.number = i % 17 == 0 ? nil : 1 + (i * 7) % 5
+            g.weight = i % 11 == 0 ? nil : i % 13 == 0 ? 0 : [50, 100, 200][i % 3]
+            if i % 29 == 0 { g.kind = .halfYear; g.weight = nil }
+            return g
+        }
+    }
+
+    @Test("overall chart: the same as recounting every subject at each moment")
+    func overallChartMatchesRecount() {
+        let g = Self.heavyYear
+        let classic = g.filter(\.isClassic)
+        let moments: [Date] = Set(classic.map(\.date)).sorted()
+        let recount: [(date: Date, value: Double)] = moments.compactMap { d -> (date: Date, value: Double)? in
+            classic.filter { $0.date <= d }.overallAverage.map { (d, $0) }
+        }
+        let fast = g.overallRunning
+        #expect(fast.map(\.date) == recount.map(\.date))
+        let off = zip(fast, recount).map { abs($0.value - $1.value) }.max() ?? 0
+        #expect(off < 1e-9)
+    }
+
+    @Test("overall chart: a heavy year's points in a few milliseconds, not a quadratic recount")
+    func overallChartIsLinear() {
+        let g = Self.heavyYear
+        let t = ContinuousClock().measure { _ = g.overallRunning }
+        #expect(t < .milliseconds(100), "\(t)")  // the recount took 457 ms here (Debug, M-series simulator)
+    }
+
     @Test("a subject's teacher: whoever gave the newest grade")
     func newestTeacher() throws {
         let g = try grades(gradeJSON("old", 5, 100, date: "2025-09-10T08:00:00Z", teacher: "Régi Tanár"),

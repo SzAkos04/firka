@@ -13,6 +13,12 @@ final class FirkaUITests: XCTestCase {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Europe/Budapest")!
         app.launchEnvironment["FIRKA_TIMETABLE_ENTRY_NOW"] = ISO8601DateFormatter().string(from: calendar.startOfDay(for: Date()))
+    }
+
+    /// Each test's first launch, with its fixture: setUp doesn't launch, so a test that needs another fixture than the
+    /// default demo doesn't pay for a launch it throws away.
+    private func launch(_ env: [String: String] = [:]) {
+        app.launchEnvironment.merge(env) { $1 }
         app.launch()
     }
 
@@ -29,6 +35,24 @@ final class FirkaUITests: XCTestCase {
         wait(for: [e], timeout: 5)
     }
 
+    /// Waits for `p` on `e`; checks right away first (XCTest's predicate waits look only once a second).
+    private func until(_ p: NSPredicate, _ e: XCUIElement, _ message: String) {
+        if p.evaluate(with: e) { return }
+        let x = expectation(for: p, evaluatedWith: e)
+        x.expectationDescription = message
+        wait(for: [x], timeout: 5)
+    }
+
+    /// Until `e` stops moving (a scroll coming to rest), at most a second.
+    private func settle(_ e: XCUIElement) {
+        var last = e.frame
+        for _ in 0..<10 {
+            Thread.sleep(forTimeInterval: 0.1)
+            if e.frame == last { return }
+            last = e.frame
+        }
+    }
+
     /// `waitForExistence`, but without its first second of waiting when the element is already there.
     private func shows(_ e: XCUIElement, timeout: TimeInterval = 3) -> Bool { e.exists || e.waitForExistence(timeout: timeout) }
 
@@ -38,7 +62,7 @@ final class FirkaUITests: XCTestCase {
         calendar.firstWeekday = 2
         let monday = calendar.dateInterval(of: .weekOfYear, for: Date())!.start
         let evening = calendar.date(byAdding: .hour, value: 18, to: monday)!
-        relaunch(["FIRKA_TIMETABLE_ENTRY_NOW": ISO8601DateFormatter().string(from: evening)])
+        launch(["FIRKA_TIMETABLE_ENTRY_NOW": ISO8601DateFormatter().string(from: evening)])
         tab("Órarend")
         let selected = app.buttons.matching(NSPredicate(format: "identifier == 'day' AND isSelected == true")).firstMatch
         XCTAssertTrue(shows(selected) && selected.label.contains("kedd"))
@@ -50,8 +74,9 @@ final class FirkaUITests: XCTestCase {
         XCTAssertTrue(shows(selected) && selected.label.contains("hétfő"))
     }
 
-    /// The evening rule on days without a held lesson (FIRKA_DEMO=freeDays): Monday's lessons all cancelled, Friday free
-    /// (its week loaded, so known to be free). Each evening opens on the next school day; Monday morning shows the cancellations.
+    /// The free-days fixture (FIRKA_DEMO=freeDays) on screen: a cancelled working Saturday, a dated link to the next
+    /// week, and a free Friday morning that moves on, says why, and "Ma" goes back to it. Which day opens at each hour
+    /// of the week is TimetableNavTests.freeDaysDemo (same fixture, no launches).
     func testEveningAfterCancelledOrFreeDay() {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Europe/Budapest")!
@@ -62,34 +87,20 @@ final class FirkaUITests: XCTestCase {
         let selected = { (day: String) in
             self.app.buttons.matching(NSPredicate(format: "identifier == 'day' AND isSelected == true AND label CONTAINS %@", day)).firstMatch
         }
-        relaunch(["FIRKA_DEMO": "freeDays", "FIRKA_TIMETABLE_ENTRY_NOW": at(0, 9)])
-        tab("Órarend")
-        XCTAssertTrue(shows(selected("hétfő")), "Monday morning: the cancelled lessons")
-        XCTAssertTrue(shows(app.buttons.matching(NSPredicate(format: "identifier == 'lessonRow' AND label CONTAINS[c] 'elmarad'")).firstMatch),
-                      "shown as cancelled")
-        relaunch(["FIRKA_TIMETABLE_ENTRY_NOW": at(0, 18)])
-        tab("Órarend")
-        XCTAssertTrue(shows(selected("kedd")), "Monday evening, all cancelled: Tuesday")
-        relaunch(["FIRKA_TIMETABLE_ENTRY_NOW": at(4, 18)])
-        tab("Órarend")
-        XCTAssertTrue(shows(selected("szombat")), "Friday evening, free: the working Saturday")
-        // the cancelled Saturday until its lesson's end, then the next school day
-        relaunch(["FIRKA_TIMETABLE_ENTRY_NOW": at(5, 9)])
+        launch(["FIRKA_DEMO": "freeDays", "FIRKA_TIMETABLE_ENTRY_NOW": at(5, 9)])
         tab("Órarend")
         XCTAssertTrue(shows(selected("szombat")), "Saturday 09:00, its only lesson cancelled: still Saturday")
-        XCTAssertTrue(shows(app.buttons.matching(NSPredicate(format: "identifier == 'lessonRow' AND label CONTAINS[c] 'elmarad'")).firstMatch))
-        relaunch(["FIRKA_TIMETABLE_ENTRY_NOW": at(5, 18)])
-        tab("Órarend")
-        XCTAssertTrue(shows(selected("hétfő")), "Saturday evening: next Monday")
-        XCTAssertTrue(weekTitle.label.contains(calendar.component(.day, from: monday.addingTimeInterval(7 * 86400)).description),
-                      "next week's strip: \(weekTitle.label)")
-        // a dated notification tap still opens its own day
+        XCTAssertTrue(shows(app.buttons.matching(NSPredicate(format: "identifier == 'lessonRow' AND label CONTAINS[c] 'elmarad'")).firstMatch),
+                      "shown as cancelled")
+        // a dated notification tap opens its own day, in another week
         let key = DateFormatter()
         key.locale = Locale(identifier: "en_US_POSIX")
         key.timeZone = calendar.timeZone
         key.dateFormat = "yyyy-MM-dd"
-        app.open(URL(string: "firka://timetable/\(key.string(from: monday.addingTimeInterval(5 * 86400)))")!)
-        XCTAssertTrue(shows(selected("szombat")), "the link's Saturday")
+        let nextMonday = monday.addingTimeInterval(7 * 86400)
+        app.open(URL(string: "firka://timetable/\(key.string(from: nextMonday))")!)
+        XCTAssertTrue(shows(selected("hétfő")), "the link's Monday")
+        XCTAssertTrue(weekTitle.label.contains(calendar.component(.day, from: nextMonday).description), "next week's strip: \(weekTitle.label)")
         // a known free Friday in the morning: moved on, says why, and "Ma" goes back to the Friday
         relaunch(["FIRKA_TIMETABLE_ENTRY_NOW": at(4, 8)])
         tab("Órarend")
@@ -108,7 +119,7 @@ final class FirkaUITests: XCTestCase {
         let monday = calendar.dateInterval(of: .weekOfYear, for: Date())!.start
         let iso = ISO8601DateFormatter()
         let at = { (h: Int) in iso.string(from: calendar.date(byAdding: .hour, value: h, to: monday)!) }
-        relaunch(["FIRKA_TIMETABLE_ENTRY_NOW": at(9), "FIRKA_TIMETABLE_RETURN_NOW": at(18)])
+        launch(["FIRKA_TIMETABLE_ENTRY_NOW": at(9), "FIRKA_TIMETABLE_RETURN_NOW": at(18)])
         tab("Órarend")
         let selected = { (day: String) in
             self.app.buttons.matching(NSPredicate(format: "identifier == 'day' AND isSelected == true AND label CONTAINS %@", day)).firstMatch
@@ -133,6 +144,7 @@ final class FirkaUITests: XCTestCase {
     }
 
     func testEveryTabOpens() {
+        launch()
         XCTAssertTrue(app.staticTexts["Szia, Elek!"].exists || app.staticTexts["Jó reggelt, Elek!"].exists || app.staticTexts["Jó estét, Elek!"].exists)
         tab("Órarend")
         XCTAssertTrue(shows(weekTitle))
@@ -149,7 +161,7 @@ final class FirkaUITests: XCTestCase {
     /// is invisible on the other). iOS's own accessibility audit measures it on every main screen.
     func testContrastInLightAndDarkMode() throws {
         addTeardownBlock { XCUIDevice.shared.appearance = .light }  // the simulator keeps it: leave it as the other tests expect
-        relaunch(["FIRKA_DEMO": "reportCard"])  // with half-year grades, so the report card is there to check
+        launch(["FIRKA_DEMO": "reportCard"])  // with half-year grades, so the report card is there to check
         let gradesPicker = { for _ in 0..<4 where !self.app.buttons["Legutóbbiak"].exists { self.app.swipeUp(velocity: .slow) } }
         // name, how to get there, how to leave it as the next one expects
         let screens: [(String, () -> Void, () -> Void)] = [
@@ -157,8 +169,9 @@ final class FirkaUITests: XCTestCase {
             ("Órarend", { self.tab("Órarend") }, {}),
             ("Órarend, hónap", { self.tab("Órarend"); self.app.buttons["Hónap"].tap() }, { self.app.buttons["Hét"].tap() }),
             ("Jegyek", { self.tab("Jegyek") }, {}),
-            ("Bizonyítvány", { self.tab("Jegyek"); gradesPicker(); self.app.buttons["Bizonyítvány"].tap(); self.app.swipeDown(); self.app.swipeDown() },
-             { gradesPicker(); self.app.buttons["Tantárgyak"].firstMatch.tap(); self.app.swipeDown(); self.app.swipeDown() }),
+            // audited where the picker leaves it: the report card's rows under it; Tantárgyak (and Matematika) right there
+            ("Bizonyítvány", { self.tab("Jegyek"); gradesPicker(); self.app.buttons["Bizonyítvány"].tap() },
+             { self.app.buttons["Tantárgyak"].firstMatch.tap() }),
             ("Matematika", { self.openMath() }, { self.tab("Jegyek") }),
             ("Hiányzások", { self.tab("Hiányzások") }, {}),
             ("Hiányzások, tantárgyak", { self.tab("Hiányzások"); self.app.buttons["Tantárgyak"].tap() }, { self.app.buttons["Mind"].tap() }),
@@ -171,7 +184,7 @@ final class FirkaUITests: XCTestCase {
     /// The university screens (FIRKA_DEMO=neptun), light and dark.
     func testUniversityContrastInLightAndDarkMode() throws {
         addTeardownBlock { XCUIDevice.shared.appearance = .light }
-        relaunch(["FIRKA_DEMO": "neptun"])
+        launch(["FIRKA_DEMO": "neptun"])
         try audit([
             ("Kezdőlap", { self.tab("Kezdőlap") }, {}),
             ("Órarend", { self.tab("Órarend") }, {}),
@@ -189,7 +202,7 @@ final class FirkaUITests: XCTestCase {
             for (screen, open, leave) in screens {
                 open()
                 defer { leave() }
-                Thread.sleep(forTimeInterval: 1)  // let a scroll and the large title settle
+                settle(app.navigationBars.firstMatch)  // a scroll and the large title come to rest
                 let tabBar = app.tabBars.firstMatch.frame.insetBy(dx: 0, dy: -60)  // with the fade above it
                 let barBottom = app.navigationBars.firstMatch.frame.maxY  // rows scrolled up under it or the status bar
                 try app.performAccessibilityAudit(for: .contrast) { issue in
@@ -209,6 +222,7 @@ final class FirkaUITests: XCTestCase {
 
     /// Changing weeks selects Monday (today's week: today); "Ma" goes back to where the timetable opened, and is off there.
     func testWeekChangeSelectsMondayAndMaGoesBack() {
+        launch()
         tab("Órarend")
         XCTAssertTrue(shows(weekTitle))
         let opening = weekTitle.label
@@ -241,6 +255,7 @@ final class FirkaUITests: XCTestCase {
 
     /// The week arrows sit by the title, not above Monday and Friday, so a thumb doesn't hit the wrong one.
     func testWeekArrowsAreAwayFromTheEdgeDays() {
+        launch()
         tab("Órarend")
         XCTAssertTrue(shows(weekTitle))
         let days = app.buttons.matching(identifier: "day")
@@ -254,6 +269,7 @@ final class FirkaUITests: XCTestCase {
 
     /// The lessons start right under the day strip, no empty band between them.
     func testLessonsSitUnderTheDayStrip() {
+        launch()
         tab("Órarend")
         let row = app.buttons.matching(identifier: "lessonRow").firstMatch
         if !shows(row) { app.buttons["nextWeek"].tap() }
@@ -263,6 +279,7 @@ final class FirkaUITests: XCTestCase {
     }
 
     func testAnnouncedTestInTheDayList() {
+        launch()
         tab("Órarend")
         XCTAssertTrue(shows(weekTitle))
         // the demo's test is on Thursday of this week; on a free weekend the timetable opens on the next one
@@ -275,6 +292,7 @@ final class FirkaUITests: XCTestCase {
     }
 
     func testAbsenceFilterDetailAndSubjects() {
+        launch()
         tab("Hiányzások")
         app.buttons["Igazolandó"].tap()
         let rows = app.buttons.matching(identifier: "absenceRow")
@@ -291,6 +309,7 @@ final class FirkaUITests: XCTestCase {
 
     /// The largest text sizes: fixed widths grow with the text instead of squeezing it.
     func testLargeTextGrowsTheWeekTitle() {
+        launch()
         let normal = weekTitleWidth()
         app.terminate()
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
@@ -306,6 +325,7 @@ final class FirkaUITests: XCTestCase {
     }
 
     func testMonthViewAndBack() {
+        launch()
         tab("Órarend")
         app.buttons["Hónap"].tap()
         XCTAssertFalse(weekTitle.exists)
@@ -321,7 +341,57 @@ final class FirkaUITests: XCTestCase {
         XCTAssertTrue(shows(weekTitle))
     }
 
+    /// Órarend › Időrács: the day as a time grid in the week and month views, the picked day kept, the choice remembered.
+    func testDayTimeline() {
+        launch()
+        tab("Órarend")
+        XCTAssertTrue(shows(app.buttons.matching(identifier: "lessonRow").firstMatch), "the list by default")
+        let dayShown = app.buttons.matching(NSPredicate(format: "identifier == 'day' AND isSelected == true")).firstMatch.label
+        app.buttons["dayLayout"].tap()
+        app.buttons["Időrács"].tap()
+        let block = app.buttons.matching(identifier: "timelineBlock").firstMatch
+        XCTAssertTrue(shows(block), "the day's lessons as blocks")
+        XCTAssertFalse(app.buttons.matching(identifier: "lessonRow").firstMatch.exists)
+        XCTAssertTrue(block.label.contains("–"), "subject and time read out: \(block.label)")
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier == 'day' AND isSelected == true")).firstMatch.label, dayShown,
+                       "the same day")
+        block.tap()
+        XCTAssertTrue(shows(app.staticTexts["Időpont"]), "a block opens its lesson")
+        app.buttons["BackButton"].tap()
+        app.buttons["Hónap"].tap()
+        XCTAssertTrue(shows(block), "the month view's picked day too")
+        app.buttons["Hét"].tap()
+
+        app.terminate()
+        app.launchEnvironment["FIRKA_DEMO"] = nil  // the demo as it was left: the setting not reset
+        app.launch()
+        tab("Órarend")
+        XCTAssertTrue(shows(block), "remembered")
+        app.buttons["dayLayout"].tap()
+        app.buttons["Lista"].tap()
+        XCTAssertTrue(shows(app.buttons.matching(identifier: "lessonRow").firstMatch), "back to the list")
+    }
+
+    /// Beállítások › Naptár: off by default; turning it on first says why full calendar access is asked for, and
+    /// "Mégse" leaves it off (no system prompt, nothing written).
+    func testCalendarExportExplainsBeforeAsking() {
+        app.resetAuthorizationStatus(for: .calendar)
+        launch()
+        tab("Egyebek")
+        app.buttons["Beállítások"].tap()
+        let toggle = app.switches["calendarToggle"]
+        for _ in 0..<6 where !toggle.isHittable { app.swipeUp() }
+        XCTAssertEqual(toggle.value as? String, "0", "opt-in")
+        toggle.switches.firstMatch.tap()
+        let why = app.alerts["Hozzáférés a naptárhoz"]
+        XCTAssertTrue(shows(why), "the reason before the system's question")
+        why.buttons["Mégse"].tap()
+        XCTAssertEqual(toggle.value as? String, "0")
+        XCTAssertFalse(app.buttons["calendarRefresh"].exists)
+    }
+
     func testLiveActivitySwitchFlips() {
+        launch()
         tab("Egyebek")
         app.buttons["Beállítások"].tap()
         let toggle = app.switches["Mai órák a zárolt képernyőn"]
@@ -335,7 +405,7 @@ final class FirkaUITests: XCTestCase {
 
     /// With eight new grades the lesson card comes first, its room in view; a long university subject keeps its room.
     func testLessonCardFirstWithManyNewGrades() {
-        relaunch(["FIRKA_DEMO": "1", "FIRKA_HIDE_NEWEST": "8"])
+        launch(["FIRKA_DEMO": "1", "FIRKA_HIDE_NEWEST": "8"])
         let card = app.buttons["nowCard"]
         XCTAssertTrue(shows(card))
         let window = app.windows.firstMatch.frame
@@ -354,7 +424,7 @@ final class FirkaUITests: XCTestCase {
 
     /// Offline: a week that failed to download says so instead of "Nincs óra", in the week and month views.
     func testFailedWeekIsNotAFreeDay() {
-        relaunch(["FIRKA_DEMO": "offline"])
+        launch(["FIRKA_DEMO": "offline"])
         tab("Órarend")
         XCTAssertTrue(shows(weekTitle))
         XCTAssertTrue(shows(app.descendants(matching: .any).matching(identifier: "lessonRow").firstMatch), "the cached week")
@@ -381,7 +451,7 @@ final class FirkaUITests: XCTestCase {
     }
 
     func testGradesNeverLoadedOfferRetry() {
-        relaunch(["FIRKA_DEMO": "offlineFirst"])
+        launch(["FIRKA_DEMO": "offlineFirst"])
         tab("Jegyek")
         let failed = app.staticTexts["Nem sikerült betölteni"]
         XCTAssertTrue(shows(failed, timeout: 10), "nothing has loaded yet: not \"no grades\"")
@@ -391,6 +461,7 @@ final class FirkaUITests: XCTestCase {
     }
 
     func testTimetableKeepsTheDayAcrossViews() {
+        launch()
         tab("Órarend")
         let initialWeek = weekTitle.label
         app.buttons["Hónap"].tap()
@@ -415,7 +486,7 @@ final class FirkaUITests: XCTestCase {
     /// A university's mailbox: no KRÉTA sources to pick, both messages from the menu and by search, and a search
     /// with no result cleared in one tap.
     func testUniversityMessages() {
-        relaunch(["FIRKA_DEMO": "neptun"])
+        launch(["FIRKA_DEMO": "neptun"])
         tab("Egyebek")
         app.buttons["Üzenetek"].tap()
         XCTAssertTrue(shows(app.staticTexts["Vizsgajelentkezés megnyílt"]))
@@ -436,7 +507,7 @@ final class FirkaUITests: XCTestCase {
     /// Every grade hidden isn't "no grades": the rows to flip are there, their values unsaid until flipped,
     /// and a flipped one reads out its subject and grade.
     func testAllGradesHiddenIsNotEmpty() {
-        relaunch(["FIRKA_DEMO": "1", "FIRKA_HIDE_NEWEST": "99"])
+        launch(["FIRKA_DEMO": "1", "FIRKA_HIDE_NEWEST": "99"])
         tab("Jegyek")
         let row = app.buttons.matching(identifier: "newGradeRow").firstMatch
         XCTAssertTrue(shows(row))
@@ -449,6 +520,7 @@ final class FirkaUITests: XCTestCase {
 
     /// A notification about messages, homework or tests opens that list, also over a page already open.
     func testNotificationOpensItsList() {
+        launch()
         app.open(URL(string: "firka://more/messages")!)
         XCTAssertTrue(shows(app.staticTexts["Szalagavató próba"]), "the messages")
         app.staticTexts["Szalagavató próba"].tap()
@@ -462,6 +534,7 @@ final class FirkaUITests: XCTestCase {
 
     /// A notification about a changed lesson opens the timetable on that day: before the tab was ever shown, and after.
     func testTimetableNotificationOpensItsDay() {
+        launch()
         let cal = Calendar.current, key = DateFormatter()
         key.locale = Locale(identifier: "en_US_POSIX")
         key.dateFormat = "yyyy-MM-dd"
@@ -492,7 +565,7 @@ final class FirkaUITests: XCTestCase {
         while cal.isDateInWeekend(weekday) { weekday = cal.date(byAdding: .day, value: 1, to: weekday)! }
         let saturday = cal.nextDate(after: cal.date(byAdding: .day, value: -1, to: next)!, matching: DateComponents(weekday: 7), matchingPolicy: .nextTime)!
 
-        relaunch(["FIRKA_TAPPED_NOTIFICATION": "firka://timetable/\(key.string(from: weekday))"])
+        launch(["FIRKA_TAPPED_NOTIFICATION": "firka://timetable/\(key.string(from: weekday))"])
         let selected = app.buttons.matching(NSPredicate(format: "identifier == 'day' AND isSelected == true")).firstMatch
         XCTAssertTrue(shows(weekTitle) && app.tabBars.buttons["Órarend"].isSelected)
         XCTAssertTrue(shows(selected))
@@ -507,6 +580,7 @@ final class FirkaUITests: XCTestCase {
 
     /// Hiding a lesson says it's only in Firka, and can be undone at once.
     func testHideLessonAndUndo() {
+        launch()
         tab("Órarend")
         let rows = app.buttons.matching(identifier: "lessonRow")
         XCTAssertTrue(shows(rows.firstMatch))
@@ -526,6 +600,7 @@ final class FirkaUITests: XCTestCase {
     /// Home's "Összes jegy" opens every grade in Home's own stack (it used to switch to the Jegyek tab's summary),
     /// a row opens its detail, and Back lands on Home where it was.
     func testHomeAllGrades() {
+        launch()
         let all = app.buttons["allGrades"]
         for _ in 0..<6 where !(all.exists && all.isHittable) { app.swipeUp(velocity: .slow) }
         XCTAssertEqual(all.label, "Összes jegy")
@@ -549,14 +624,15 @@ final class FirkaUITests: XCTestCase {
         XCTAssertTrue(shows(row) && row.isHittable)
     }
 
+    /// Launch again with more of the fixture changed (or the first time, from a helper).
     private func relaunch(_ env: [String: String]) {
-        app.terminate()
+        if app.state != .notRunning { app.terminate() }
         app.launchEnvironment.merge(env) { $1 }
         app.launch()
     }
 
     func testReportCard() {
-        relaunch(["FIRKA_DEMO": "reportCard"])
+        launch(["FIRKA_DEMO": "reportCard"])
         tab("Jegyek")
         let card = app.buttons["Bizonyítvány"]
         for _ in 0..<4 where !card.exists { app.swipeUp(velocity: .slow) }  // the picker sits under the chart
@@ -566,6 +642,7 @@ final class FirkaUITests: XCTestCase {
     }
 
     func testLessonHomeworkAndTestDetails() {
+        launch()
         tab("Órarend")
         let row = app.buttons.matching(identifier: "lessonRow").firstMatch
         if !shows(row) { app.buttons["nextWeek"].tap() }
@@ -582,7 +659,7 @@ final class FirkaUITests: XCTestCase {
     }
 
     func testServerNotificationSettings() {
-        relaunch(["FIRKA_PUSH_SERVER": "https://push.invalid"])
+        launch(["FIRKA_PUSH_SERVER": "https://push.invalid"])
         tab("Egyebek")
         app.buttons["Beállítások"].tap()
         let toggle = app.switches["serverPushToggle"]
@@ -599,6 +676,7 @@ final class FirkaUITests: XCTestCase {
     }
 
     func testSurpriseGradesReveal() {
+        launch()
         let hidden = app.buttons.matching(NSPredicate(format: "label ENDSWITH 'jegy, rejtve'"))
         XCTAssertEqual(hidden.count, 3, "demo mode leaves the 3 newest grades as surprises")
         hidden.firstMatch.tap()
@@ -619,13 +697,15 @@ final class FirkaUITests: XCTestCase {
     /// The chart readout keeps one even background (light and dark, first, middle and last point, large text) and
     /// stays inside the chart. The point is picked at launch (FIRKA_CHART_PICK).
     func testChartReadoutReadable() {
+        launch(["FIRKA_CHART_PICK": "last"])  // each pick below then changes the readout: first, middle, last, first…
         addTeardownBlock { XCUIDevice.shared.appearance = .light }
         var problems: [String] = []
         func check(_ name: String) {
             let readout = app.descendants(matching: .any)["chartReadout"], chart = app.otherElements["averageChart"].firstMatch
-            for _ in 0..<4 where !(readout.exists && readout.isHittable) { app.swipeUp(velocity: .slow) }
+            var swiped = false
+            for _ in 0..<4 where !(readout.exists && readout.isHittable) { app.swipeUp(velocity: .slow); swiped = true }
             guard shows(readout) else { return problems.append("\(name): no readout") }
-            Thread.sleep(forTimeInterval: 0.5)  // the scroll settles
+            if swiped { settle(readout) }
             let shot = XCUIScreen.main.screenshot()
             let keep = XCTAttachment(screenshot: shot)
             keep.name = name
@@ -638,19 +718,22 @@ final class FirkaUITests: XCTestCase {
             if zip(left, right).contains(where: { abs($0 - $1) > 0.06 }) { problems.append("\(name): uneven \(left) … \(right)") }
             for c in [left, right] where dark ? luminance(c) > 0.25 : luminance(c) < 0.85 { problems.append("\(name): fill \(c)") }
         }
-        for at in ["first", "middle", "last"] {
-            relaunch(["FIRKA_CHART_PICK": at])
+        // each chart opened once; the appearance and the picked point change in place (debug buttons: ChartPick)
+        for (chart, open) in [("összesített", { self.tab("Jegyek") }), ("matematika", { self.openMath() })] {
+            open()
             for mode in [XCUIDevice.Appearance.light, .dark] {
                 XCUIDevice.shared.appearance = mode
-                let m = mode == .dark ? "sötét" : "világos"
-                tab("Jegyek")
-                check("összesített, \(at), \(m)")
-                openMath()
-                check("matematika, \(at), \(m)")
-                app.navigationBars.buttons.firstMatch.tap()
-                for _ in 0..<4 { app.swipeDown(velocity: .fast) }
+                for at in ["first", "middle", "last"] {
+                    let readout = app.descendants(matching: .any)["chartReadout"]
+                    let before = readout.exists ? readout.label : ""
+                    app.buttons["chartPick-\(at)"].tap()
+                    until(NSPredicate(format: "exists == true AND label != %@", before), readout, "\(chart): picked \(at)")
+                    settle(readout)  // its width is measured, then it moves to fit
+                    check("\(chart), \(at), \(mode == .dark ? "sötét" : "világos")")
+                }
             }
         }
+        XCUIDevice.shared.appearance = .light
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
         relaunch(["FIRKA_CHART_PICK": "last"])
         XCUIDevice.shared.appearance = .light
@@ -676,6 +759,7 @@ final class FirkaUITests: XCTestCase {
 
     /// The subject page with the class average (the demo), and without one (a school that hides them): still works.
     func testSubjectWithAndWithoutClassAverage() {
+        launch()
         openMath()
         let classAverage = app.descendants(matching: .any)["subjectClassAverage"]
         XCTAssertTrue(shows(classAverage), "the class average next to yours")
@@ -689,6 +773,7 @@ final class FirkaUITests: XCTestCase {
     }
 
     func testSubjectAndGradeDetail() {
+        launch()
         tab("Jegyek")
         let picker = app.buttons["Legutóbbiak"]
         for _ in 0..<4 where !picker.exists { app.swipeUp(velocity: .slow) }
@@ -702,6 +787,7 @@ final class FirkaUITests: XCTestCase {
     }
 
     func testWhatIfWithAWeightAndRemovingOne() {
+        launch()
         openMath()
         let weight = app.buttons["200%"]
         for _ in 0..<4 where !weight.isHittable { app.swipeUp() }
@@ -720,6 +806,7 @@ final class FirkaUITests: XCTestCase {
     }
 
     func testHideALessonAndShowItAgain() {
+        launch()
         tab("Órarend")
         let rows = app.buttons.matching(identifier: "lessonRow")
         if !shows(rows.firstMatch) { app.buttons["nextWeek"].tap() }  // a free day: use next week's Monday
@@ -765,6 +852,7 @@ final class FirkaUITests: XCTestCase {
     }
 
     func testMessagesHomeworkAndTests() {
+        launch()
         tab("Egyebek")
         app.buttons["Üzenetek, feljegyzések"].tap()
         app.staticTexts["Szalagavató próba"].tap()
@@ -779,6 +867,7 @@ final class FirkaUITests: XCTestCase {
     }
 
     func testMessagesUnreadFilterAndSearch() {
+        launch()
         tab("Egyebek")
         app.buttons["Üzenetek, feljegyzések"].tap()
         XCTAssertTrue(shows(app.staticTexts["Szülői értekezlet"]))
@@ -796,6 +885,7 @@ final class FirkaUITests: XCTestCase {
     }
 
     func testUnreadMessageCountAndFilter() {
+        launch()
         tab("Egyebek")
         app.buttons["Üzenetek, feljegyzések"].tap()
         let count = app.staticTexts["unreadMessageCount"]
@@ -833,6 +923,7 @@ final class FirkaUITests: XCTestCase {
     }
 
     func testUnreadBadgeInTheMenu() {
+        launch()
         tab("Egyebek")
         let row = app.buttons["messagesMenu"]
         XCTAssertTrue(shows(row))
@@ -853,7 +944,7 @@ final class FirkaUITests: XCTestCase {
     }
 
     func testNeptunUnreadBadgeInTheMenu() {
-        relaunch(["FIRKA_DEMO": "neptun"])
+        launch(["FIRKA_DEMO": "neptun"])
         tab("Egyebek")
         let row = app.buttons["messagesMenu"]
         XCTAssertTrue(shows(row))
@@ -879,6 +970,7 @@ final class FirkaUITests: XCTestCase {
     }
 
     func testMessageSenderFilter() {
+        launch()
         tab("Egyebek")
         app.buttons["Üzenetek, feljegyzések"].tap()
         filterMenu("Küldő", "Igazgatóság")
@@ -889,6 +981,7 @@ final class FirkaUITests: XCTestCase {
     }
 
     func testStarMessageAndFilter() {
+        launch()
         tab("Egyebek")
         app.buttons["Üzenetek, feljegyzések"].tap()
         app.staticTexts["Szalagavató próba"].tap()
@@ -907,6 +1000,7 @@ final class FirkaUITests: XCTestCase {
     }
 
     func testRenameASubject() {
+        launch()
         tab("Egyebek")
         app.buttons["Tantárgyak, tanárok átnevezése"].tap()
         let field = app.textFields["Matematika"]
@@ -920,6 +1014,7 @@ final class FirkaUITests: XCTestCase {
     }
 
     func testLogoutGoesToLogin() {
+        launch()
         tab("Egyebek")
         app.buttons["Beállítások"].tap()
         app.swipeUp()
@@ -930,7 +1025,7 @@ final class FirkaUITests: XCTestCase {
 
     /// Logged out: KRÉTA or a university; the university list finds BME without accents, and an address can be typed.
     func testLoginChoosesKretaOrUniversity() {
-        relaunch(["FIRKA_DEMO": "loggedOut"])
+        launch(["FIRKA_DEMO": "loggedOut"])
         XCTAssertTrue(shows(app.buttons["loginKreta"]))
         XCTAssertEqual(app.buttons["loginNeptun"].label, "Neptun (egyetem)", "named like KRÉTA (középiskola)")
         app.buttons["loginNeptun"].tap()
@@ -946,7 +1041,7 @@ final class FirkaUITests: XCTestCase {
     /// A typed Neptun address is checked before any lookup; a bad one or a failed lookup says why, and the dialog,
     /// its cancel, the list and the sheet's cancel still work after it.
     func testNeptunAddressSaysWhatIsWrong() {
-        relaunch(["FIRKA_DEMO": "loggedOut"])
+        launch(["FIRKA_DEMO": "loggedOut"])
         app.buttons["loginNeptun"].tap()
         let search = app.searchFields.firstMatch
         XCTAssertTrue(shows(search))
@@ -993,7 +1088,7 @@ final class FirkaUITests: XCTestCase {
     /// The new grades are the current term's: another term doesn't show them or their reveal buttons, however
     /// quickly it is switched; back on the current term and on Home they are there.
     func testUniversityNewGradesOnlyOnTheCurrentTerm() {
-        relaunch(["FIRKA_DEMO": "neptun"])
+        launch(["FIRKA_DEMO": "neptun"])
         tab("Jegyek")
         let reveal = app.buttons["Mind felfedése"], rows = app.buttons.matching(identifier: "newGradeRow")
         XCTAssertTrue(shows(reveal) && rows.count > 0)
@@ -1015,7 +1110,7 @@ final class FirkaUITests: XCTestCase {
 
     /// A university's data (FIRKA_DEMO=neptun): credit averages and courses on Grades, exams instead of absences.
     func testUniversityGradesAndExams() {
-        relaunch(["FIRKA_DEMO": "neptun"])
+        launch(["FIRKA_DEMO": "neptun"])
         tab("Jegyek")
         XCTAssertTrue(shows(app.staticTexts["Kreditindex"]))
         XCTAssertTrue(app.staticTexts["Korrigált kreditindex"].exists && app.staticTexts["Súlyozott átlag"].exists)

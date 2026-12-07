@@ -96,6 +96,20 @@ Amire szüksége van: a Mac legyen ébren és bejelentkezve, az iPhone ugyanazon
   ```bash
   scripts/test.sh
   ```
+  Egy képernyőn dolgozva elég a hozzá tartozó UI-teszt, egy gyors válogatás vagy az összes UI-teszt (mind előbb lefordítja,
+  ami változott; az eredmény a `build/ui/` mappában):
+  ```bash
+  scripts/ui.sh testChartReadoutReadable
+  ```
+  ```bash
+  scripts/ui.sh smoke
+  ```
+  ```bash
+  scripts/ui.sh
+  ```
+  A `smoke` a `scripts/ui-smoke.txt`: fülenként egy teszt, egy hivatkozás és mindkét bejelentkezés. A kontraszt, a
+  nagy betűméret és a dátumszabályok az összesben vannak. Másik szimulátorhoz: `SIM="…"`.
+
   Két Swift-réteg, mindkettőt a `scripts/test.sh` futtatja (`FAST=1` csak a unit teszteket):
   - `FirkaTests/` (Swift Testing): a képernyők, a widget és a Live Activity logikája, és a KRÉTA-kliens egy hamis szerver ellen (`Stub.swift`), internet nélkül. A kulcstartót, a gyorsítótárat vagy a UserDefaultst használó tesztek a sorban futó `Global` csomagban vannak.
   - `FirkaUITests/` (XCUITest): a valódi app demó módban (`FIRKA_DEMO=1`): fülek, hétsáv, meglepetésjegyek, óra elrejtése, üzenetek, kijelentkezés.

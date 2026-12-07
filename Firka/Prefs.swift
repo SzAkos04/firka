@@ -10,6 +10,12 @@ enum Pref {
     static let renameSubjects = "renameSubjects"
     static let renameTeachers = "renameTeachers"
     static let timetableMonth = "timetableMonth"
+    /// The day as a time grid (Időrács) instead of the list.
+    static let dayTimeline = "dayTimeline"
+    /// Órarend › Apple Naptár: on, the dedicated calendar's identifier, and the account it was made in.
+    static let calendarSync = "calendarSync"
+    static let calendarID = "calendarID"
+    static let calendarSource = "calendarSource"
     static let lastBackgroundRun = "lastBackgroundRun"
     static let serverPush = "serverPush"
     /// The KRÉTA account the push server last confirmed it polls (a settings save it took): see ServerPush.active.

@@ -172,6 +172,8 @@ final class AppStore {
             Renames.shared.teachers = [:]
             UserDefaults.standard.removeObject(forKey: Pref.surpriseGrades)
             UserDefaults.standard.removeObject(forKey: Pref.timetableMonth)
+            UserDefaults.standard.removeObject(forKey: Pref.dayTimeline)
+            UserDefaults.standard.removeObject(forKey: Pref.calendarSync)
         }
         #endif
         let saved: SchoolProvider? = token.map(KretaProvider.init(token:)) ?? NeptunSession.load().map(NeptunProvider.init(session:))
@@ -194,15 +196,7 @@ final class AppStore {
             data.save()
         }
         if env["FIRKA_DEMO"] == "freeDays" {
-            let monday = Date().startOfWeek, friday = monday.adding(days: 4)
-            data.lessons = data.lessons.filter { $0.start.startOfDay != friday }.map { l in
-                var l = l
-                if l.start.startOfDay == monday { l.cancelled = true; l.stateText = "Elmaradt" }
-                return l
-            }
-            let nine = Calendar.hu.date(bySettingHour: 9, minute: 0, second: 0, of: monday.adding(days: 5))!
-            data.lessons.append(Lesson(id: "sat", start: nine, end: nine.addingTimeInterval(3600), name: "fizika", number: 1,
-                                       cancelled: true, stateText: "Elmaradt"))
+            data = .freeDaysDemo(data, monday: Date().startOfWeek)
             data.save()
         }
         if env["FIRKA_DEMO"] == "offline" {
@@ -363,6 +357,7 @@ final class AppStore {
         Renames.shared.subjects = [:]
         Renames.shared.teachers = [:]
         UserDefaults.standard.set(false, forKey: Pref.serverPush)  // the server polls the previous account
+        UserDefaults.standard.set(false, forKey: Pref.calendarSync)  // its calendar stays until removed in Settings
         UserDefaults.standard.removeObject(forKey: Pref.serverAccount)
         UNUserNotificationCenter.current().removeAllDeliveredNotifications()  // the previous account's grades and messages
         seenGrades = nil
@@ -427,10 +422,15 @@ final class AppStore {
     /// Whether a week's lessons are known, so an empty day there is free rather than failed (the demo: always).
     func isLoaded(week: Date) -> Bool { data.syncedWeeks.contains(week) || weeks[week] != nil || provider == nil }
 
+    /// A week's lessons at hand without a download: this session's copy, or the last sync's (a failed week's cache).
+    func cachedLessons(week: Date) -> [Lesson] {
+        weeks[week] ?? data.lessons.filter { $0.start >= week && $0.start < week.adding(days: 7) }
+    }
+
     func lessons(week: Date) async -> [Lesson] {
         if let w = weeks[week] { return w }
         let end = week.adding(days: 7)
-        let cached = data.lessons.filter { $0.start >= week && $0.start < end }
+        let cached = cachedLessons(week: week)
         // the weeks the last sync downloaded come from it, whatever today is; a week it failed is tried again
         guard let provider, !data.syncedWeeks.contains(week) else { return cached }
         let account = Self.account

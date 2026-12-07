@@ -29,6 +29,8 @@
 	<array>
 		<string>fetch</string>
 	</array>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>A Firka a „Firka – Órarend” naptárba írja az órarendedet, és csak ezt a naptárat olvassa és módosítja. A teljes hozzáférés azért kell, hogy a saját bejegyzéseit később frissíteni és törölni tudja.</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>hu</string>
 	<key>CFBundleLocalizations</key>

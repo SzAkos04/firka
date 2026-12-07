@@ -108,6 +108,8 @@ struct SettingsView: View {
                 Text("Tanítási napon a zárolt képernyőn a mostani vagy a következő óra, visszaszámlálással. A fejléc akkor frissül, amikor a Firka fut.")
             }
 
+            CalendarSection()
+
             Section {
                 Toggle("Meglepetés jegyek", isOn: Binding(get: { store.surpriseGrades }, set: { store.surpriseGrades = $0; settingChanged() }))
             } header: {

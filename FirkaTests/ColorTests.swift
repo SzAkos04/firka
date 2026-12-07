@@ -26,6 +26,30 @@ struct ColorTests {
         #expect(contrast(.liveSubstituted, card, style) >= 4.5, "a substituted lesson's name")
     }
 
+    /// `top` at `alpha` over `bottom`, as drawn (also for colours with their own alpha, like the secondary label).
+    func over(_ top: Color, _ alpha: Double, _ bottom: Color, _ style: UIUserInterfaceStyle) -> Color {
+        func rgba(_ c: Color) -> [CGFloat] {
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            UIColor(c).resolvedColor(with: UITraitCollection(userInterfaceStyle: style)).getRed(&r, green: &g, blue: &b, alpha: &a)
+            return [r, g, b, a]
+        }
+        let a = rgba(top), b = rgba(bottom), k = alpha * a[3]
+        return Color(red: a[0] * k + b[0] * (1 - k), green: a[1] * k + b[1] * (1 - k), blue: a[2] * k + b[2] * (1 - k))
+    }
+
+    @Test("time grid: a block's text reads on its tint", arguments: [UIUserInterfaceStyle.light, .dark])
+    func timelineBlocks(_ style: UIUserInterfaceStyle) {
+        let day = budapest(2026, 12, 7)
+        for l in [lesson("a", day: day, from: 480), lesson("s", day: day, from: 480, substitute: "Fekete Lili"),
+                  lesson("c", day: day, from: 480, cancelled: true)] {
+            let block = over(DayTimeline.tint(l), DayTimeline.tintOpacity, Color(.secondarySystemGroupedBackground), style)
+            #expect(contrast(DayTimeline.titleColour(l), block, style) >= 4.5, "\(l.id): the subject")
+            #expect(contrast(over(DayTimeline.detailColour, 1, block, style), block, style) >= 4.5, "\(l.id): time and room")
+        }
+        let pill = over(DayTimeline.pillFill, 1, Color(.secondarySystemGroupedBackground), style)
+        #expect(contrast(over(DayTimeline.detailColour, 1, pill, style), pill, style) >= 4.5, "the free-time pill")
+    }
+
     @Test("grade badges: the number reads on its colour", arguments: [UIUserInterfaceStyle.light, .dark])
     func gradeBadges(_ style: UIUserInterfaceStyle) {
         for g in 1...5 { #expect(contrast(.onGrade(g), .grade(g), style) >= 4.5, "grade \(g)") }

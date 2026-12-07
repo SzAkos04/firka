@@ -3,6 +3,22 @@ import Foundation
 
 // Fake data for trying the app without a KRÉTA account (debug builds only).
 extension Snapshot {
+    /// FIRKA_DEMO=freeDays: `monday`'s week with Monday all cancelled, Friday free and a working Saturday whose only
+    /// lesson (09:00–10:00) is cancelled.
+    static func freeDaysDemo(_ s: Snapshot, monday: Date) -> Snapshot {
+        var s = s
+        let friday = monday.adding(days: 4)
+        s.lessons = s.lessons.filter { $0.start.startOfDay != friday }.map { l in
+            var l = l
+            if l.start.startOfDay == monday { l.cancelled = true; l.stateText = "Elmaradt" }
+            return l
+        }
+        let nine = Calendar.hu.date(bySettingHour: 9, minute: 0, second: 0, of: monday.adding(days: 5))!
+        s.lessons.append(Lesson(id: "sat", start: nine, end: nine.addingTimeInterval(3600), name: "fizika", number: 1,
+                                cancelled: true, stateText: "Elmaradt"))
+        return s
+    }
+
     static var demo: Snapshot {
         let names = ["matematika", "magyar nyelv és irodalom", "történelem", "angol nyelv", "fizika", "biológia", "informatika", "testnevelés"]
         let subjects = names.enumerated().map { i, n in Subject(id: "s\(i)", raw: n, order: i) }

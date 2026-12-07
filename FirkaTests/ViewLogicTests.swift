@@ -319,3 +319,138 @@ struct TimetableLoadTests {
 
     func openGate() -> Gate { let g = Gate(); g.release(); return g }
 }
+
+/// MonthLoad: the month view's weeks, each landing as it answers (one cached, one fast, one held back).
+@MainActor @Suite("Month view loading")
+struct MonthLoadTests {
+    let month = budapest(2026, 12, 1)
+    var a: Date { month.startOfWeek }               // cached
+    var b: Date { a.adding(days: 7) }                // answers at once
+    var c: Date { a.adding(days: 14) }               // held until its gate opens
+    func ls(_ id: String, _ week: Date) -> [Lesson] { [lesson(id, day: week.adding(days: 1), from: 480)] }
+
+    /// Fetches by week: `held` weeks wait for their gate (outside the main actor, like a download).
+    func fetch(_ answers: [Date: [Lesson]], held: [Date: Gate] = [:]) -> @Sendable (Date) async -> [Lesson] {
+        { w in
+            if let g = held[w] { await Task.detached { await g.wait() }.value }
+            return answers[w] ?? []
+        }
+    }
+
+    /// Until `ok` holds (the main actor gets its turns meanwhile), at most a second.
+    func until(_ ok: () -> Bool) async {
+        for _ in 0..<200 where !ok() { try? await Task.sleep(for: .milliseconds(5)) }
+    }
+
+    @Test("cached weeks show at once and a fast week lands while another is held")
+    func progressive() async {
+        let screen = MonthLoad(), gate = Gate()
+        let load = Task {
+            await screen.load(month: month, weeks: [a, b, c], seed: { $0 == self.a ? self.ls("cached", self.a) : [] },
+                              fetch: fetch([a: ls("cached", a), b: ls("fast", b), c: ls("slow", c)], held: [c: gate]),
+                              stillShown: { true })
+        }
+        await until { screen.byWeek[b] != nil }
+        #expect(screen.byWeek[a]?.map(\.id) == ["cached"], "the cache, before the held week answers")
+        #expect(screen.byWeek[b]?.map(\.id) == ["fast"], "the fast week on its own")
+        #expect(screen.isLoading(week: c) && !screen.isLoading(week: a) && !screen.isLoading(week: b))
+        #expect(screen.byWeek[c]?.isEmpty != false, "nothing made up for the held week")
+        gate.release()
+        await load.value
+        #expect(screen.byWeek[c]?.map(\.id) == ["slow"] && !screen.loading)
+        #expect(Set(screen.lessons.map(\.id)) == ["cached", "fast", "slow"])
+    }
+
+    @Test("paged on: the previous month's late week never lands")
+    func monthChanged() async {
+        let screen = MonthLoad(), gate = Gate()
+        var shown = month
+        let first = Task {
+            await screen.load(month: month, weeks: [c], seed: { _ in [] }, fetch: fetch([c: ls("december", c)], held: [c: gate]),
+                              stillShown: { shown == self.month })
+        }
+        await until { screen.isLoading(week: c) }
+        let next = budapest(2027, 1, 1), jan = next.startOfWeek.adding(days: 7)
+        shown = next
+        await screen.load(month: next, weeks: [jan], seed: { _ in [] }, fetch: fetch([jan: ls("january", jan)]), stillShown: { shown == next })
+        gate.release()
+        await first.value
+        #expect(screen.lessons.map(\.id) == ["january"] && !screen.loading)
+    }
+
+    @Test("a reload (pull to refresh, a sync) keeps what shows; only its own answers land")
+    func reloadWhileLoading() async {
+        let screen = MonthLoad(), g1 = Gate(), g2 = Gate()
+        await screen.load(month: month, weeks: [c], seed: { _ in [] }, fetch: fetch([c: ls("shown", c)]), stillShown: { true })
+        let first = Task {
+            await screen.load(month: month, asOf: Date(timeIntervalSince1970: 1), weeks: [c], seed: { _ in [] },
+                              fetch: fetch([c: ls("older", c)], held: [c: g1]), stillShown: { true })
+        }
+        await until { screen.isLoading(week: c) }
+        let second = Task {
+            await screen.load(month: month, asOf: Date(timeIntervalSince1970: 2), weeks: [c], seed: { _ in [] },
+                              fetch: fetch([c: ls("newer", c)], held: [c: g2]), stillShown: { true })
+        }
+        await Task.yield()
+        g1.release()
+        await first.value
+        #expect(screen.byWeek[c]?.map(\.id) == ["shown"] && screen.isLoading(week: c), "the older answer doesn't land")
+        g2.release()
+        await second.value
+        #expect(screen.byWeek[c]?.map(\.id) == ["newer"] && !screen.loading)
+    }
+
+    /// A pull to refresh reloads, and so does the sync it ran (`data.updated` changed): one download per week, and the
+    /// pull's spinner still lasts until the month is in.
+    @Test("the same month on the same data asked twice: joined, not downloaded twice")
+    func sameDataJoins() async {
+        let screen = MonthLoad(), gate = Gate(), synced = Date(timeIntervalSince1970: 5)
+        let calls = Counter()
+        let fetch: @Sendable (Date) async -> [Lesson] = { w in
+            await calls.add()
+            await Task.detached { await gate.wait() }.value
+            return []
+        }
+        let first = Task { await screen.load(month: month, asOf: synced, weeks: [b, c], seed: { _ in [] }, fetch: fetch, stillShown: { true }) }
+        await until { screen.loading }
+        var secondDone = false
+        let second = Task {
+            await screen.load(month: month, asOf: synced, weeks: [b, c], seed: { _ in [] }, fetch: fetch, stillShown: { true })
+            secondDone = true
+        }
+        await Task.yield()
+        #expect(!secondDone, "waits for the month, like the pull's spinner")
+        gate.release()
+        await first.value
+        await second.value
+        #expect(await calls.n == 2, "one download per week")
+        await screen.load(month: month, asOf: Date(timeIntervalSince1970: 6), weeks: [b, c], seed: { _ in [] }, fetch: fetch, stillShown: { true })
+        #expect(await calls.n == 4, "newer data (another sync) loads again")
+    }
+
+    actor Counter { var n = 0; func add() { n += 1 } }
+
+    @Test("logged out or another account meanwhile: nothing pending lands")
+    func accountReplaced() async {
+        let screen = MonthLoad(), gate = Gate()
+        var account = "A"
+        let load = Task {
+            await screen.load(month: month, weeks: [a, c], seed: { _ in [] }, fetch: fetch([a: ls("a", a), c: ls("old account", c)], held: [c: gate]),
+                              stillShown: { account == "A" })
+        }
+        await until { screen.byWeek[a] != nil }
+        account = "B"
+        gate.release()
+        await load.value
+        #expect(!screen.lessons.contains { $0.id == "old account" })
+    }
+
+    @Test("a failed week keeps what was cached; an empty one is empty, not loading")
+    func failedAndEmpty() async {
+        let screen = MonthLoad()
+        // the store answers a failed week with its cached lessons (here none), a free one with []
+        await screen.load(month: month, weeks: [a, b], seed: { $0 == self.a ? self.ls("cached", self.a) : [] },
+                          fetch: fetch([a: ls("cached", a), b: []]), stillShown: { true })
+        #expect(screen.byWeek[a]?.map(\.id) == ["cached"] && screen.byWeek[b] == [] && !screen.loading)
+    }
+}

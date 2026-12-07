@@ -157,6 +157,24 @@ struct TimetableNavTests {
                 "after the day's lessons: the usual evening move, no note")
     }
 
+    /// The UI test's fixture (FIRKA_DEMO=freeDays), evening by evening: the date rules live here, the UI test checks
+    /// what shows on screen for two of them.
+    @Test("the free-days demo: where the timetable opens through the week")
+    func freeDaysDemo() {
+        let monday = Date().startOfWeek, synced: Set<Date> = [monday, monday.adding(days: 7)]
+        let lessons = Snapshot.freeDaysDemo(.demo, monday: monday).lessons
+        let at = { (day: Int, hour: Int) in Calendar.hu.date(byAdding: .hour, value: day * 24 + hour, to: monday)! }
+        let opens = { (day: Int, hour: Int) in TimetableNav.entryDay(now: at(day, hour), lessons: lessons, synced: synced) }
+        #expect(opens(0, 9) == monday, "Monday morning: the cancelled lessons")
+        #expect(lessons.contains { $0.start.startOfDay == monday && $0.cancelled }, "shown as cancelled")
+        #expect(opens(0, 18) == monday.adding(days: 1), "Monday evening, all cancelled: Tuesday")
+        #expect(opens(4, 18) == monday.adding(days: 5), "Friday evening, free: the working Saturday")
+        #expect(opens(5, 9) == monday.adding(days: 5), "Saturday 09:00, its only lesson cancelled: still Saturday")
+        #expect(opens(5, 18) == monday.adding(days: 7), "Saturday evening: next Monday")
+        #expect(opens(4, 8) == monday.adding(days: 5), "Friday 08:00, free: the next school day")
+        #expect(TimetableNav.entryNote(now: at(4, 8), shown: opens(4, 8), lessons: lessons) == "Ma nincs órád: a következő tanítási nap órái")
+    }
+
     @Test("swiping crosses weeks at the ends")
     func stepAcrossWeeks() {
         let friday = budapest(2026, 11, 27)

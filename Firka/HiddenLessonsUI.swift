@@ -3,6 +3,8 @@ import SwiftUI
 /// Swipe left / long-press on a lesson row: hide it (asking for which scope), or show a hidden one again.
 struct HideLessonActions: ViewModifier {
     let lesson: Lesson
+    /// Off where the lesson isn't a whole List row (a time-grid block): the long-press menu only.
+    var swipe = true
     @Environment(AppStore.self) private var store
     @State private var asking = false
 
@@ -10,7 +12,8 @@ struct HideLessonActions: ViewModifier {
         let hidden = HiddenLessons.shared.isHidden(lesson)
         content
             .swipeActions(edge: .trailing) {
-                if hidden {
+                if !swipe {
+                } else if hidden {
                     Button { set { HiddenLessons.shared.unhide(lesson) } } label: { Label("Visszaállítás", systemImage: "eye") }
                         .tint(.accentColor)
                 } else {
@@ -36,7 +39,7 @@ struct HideLessonActions: ViewModifier {
 }
 
 extension View {
-    func hideLessonActions(_ lesson: Lesson) -> some View { modifier(HideLessonActions(lesson: lesson)) }
+    func hideLessonActions(_ lesson: Lesson, swipe: Bool = true) -> some View { modifier(HideLessonActions(lesson: lesson, swipe: swipe)) }
     func hideLessonDialog(_ lesson: Lesson, isPresented: Binding<Bool>) -> some View {
         modifier(HideLessonDialog(lesson: lesson, isPresented: isPresented))
     }

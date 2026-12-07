@@ -1,0 +1,85 @@
+import Foundation
+import Testing
+@testable import Firka
+
+/// Órarend › Apple Naptár: what a refresh adds, changes and removes in the dedicated calendar, from synthetic data
+/// only (no EventKit here).
+@Suite("Calendar export plan")
+struct CalendarPlanTests {
+    let week = budapest(2026, 12, 7)
+    var verified: [DateInterval] { [DateInterval(start: week, end: week.adding(days: 7))] }
+    func l(_ id: String, day: Int = 1, from: Int = 480, room: String? = "107", cancelled: Bool = false) -> Lesson {
+        var x = lesson(id, day: week.adding(days: day), from: from, cancelled: cancelled)
+        x.room = room
+        return x
+    }
+    /// What the calendar holds after an export of `lessons`: ids "e0", "e1"… as EventKit would give.
+    func exported(_ lessons: [Lesson]) -> [CalendarPlan.Event] {
+        CalendarPlan.wanted(lessons).enumerated().map { i, w in
+            CalendarPlan.Event(id: "e\(i)", key: w.key, title: w.title, start: w.start, end: w.end, room: w.room)
+        }
+    }
+
+    @Test("a first export adds every lesson: subject, start, end, room")
+    func first() {
+        let p = CalendarPlan.plan(want: CalendarPlan.wanted([l("a"), l("b", from: 540)]), have: [], verified: verified)
+        #expect(p.add.map(\.title) == ["Matematika", "Matematika"] && p.add.map(\.room) == ["107", "107"])
+        #expect(p.update.isEmpty && p.remove.isEmpty)
+    }
+
+    @Test("exporting again, or after a restart, changes nothing")
+    func repeated() {
+        let lessons = [l("a"), l("b", from: 540)]
+        #expect(CalendarPlan.plan(want: CalendarPlan.wanted(lessons), have: exported(lessons), verified: verified).isEmpty)
+    }
+
+    @Test("a changed room or time updates the same event")
+    func changed() {
+        let have = exported([l("a"), l("b", from: 540)])
+        let p = CalendarPlan.plan(want: CalendarPlan.wanted([l("a", room: "214"), l("b", from: 600)]), have: have, verified: verified)
+        #expect(p.update.map(\.event) == ["e0", "e1"] && p.update.map(\.to.room) == ["214", "107"])
+        #expect(p.add.isEmpty && p.remove.isEmpty)
+    }
+
+    @Test("a cancelled or hidden lesson is removed; one gone from the timetable too")
+    func removed() {
+        let have = exported([l("a"), l("b", from: 540), l("c", from: 600)])
+        let want = CalendarPlan.wanted([l("a"), l("b", from: 540, cancelled: true)], hidden: { $0.id == "a" })
+        #expect(CalendarPlan.plan(want: want, have: have, verified: verified).remove == ["e0", "e1", "e2"])
+    }
+
+    @Test("the user's own events in the calendar are never touched")
+    func usersOwn() {
+        let mine = CalendarPlan.Event(id: "u", key: nil, title: "Edzés", start: week.adding(days: 1), end: week.adding(days: 2), room: nil)
+        #expect(CalendarPlan.plan(want: [], have: [mine], verified: verified).isEmpty)
+    }
+
+    @Test("a week that didn't load keeps its events")
+    func unverified() {
+        let next = l("n", day: 8)
+        let p = CalendarPlan.plan(want: [], have: exported([next]), verified: verified)
+        #expect(p.isEmpty, "only the loaded week is reconciled")
+    }
+
+    @Test("two events of one lesson (an interrupted export): one stays")
+    func duplicate() {
+        var have = exported([l("a")])
+        have.append(CalendarPlan.Event(id: "dup", key: have[0].key, title: have[0].title, start: have[0].start, end: have[0].end, room: "107"))
+        #expect(CalendarPlan.plan(want: CalendarPlan.wanted([l("a")]), have: have, verified: verified).remove == ["dup"])
+    }
+
+    @Test("the occurrence key: the same lesson on another day is another event; nothing personal in it")
+    func key() {
+        let a = l("12345,TanitasiOra", day: 1), moved = l("12345,TanitasiOra", day: 2)
+        #expect(CalendarPlan.key(a) != CalendarPlan.key(moved))
+        #expect(CalendarPlan.key(a) == CalendarPlan.key(l("12345,TanitasiOra", day: 1, from: 600)), "a time change on the day: the same event")
+        #expect(!CalendarPlan.key(a).contains("12345") && CalendarPlan.key(a).count == 32)
+        #expect(CalendarPlan.key(from: CalendarPlan.marker(CalendarPlan.key(a))) == CalendarPlan.key(a))
+        #expect(CalendarPlan.key(from: URL(string: "https://example.com/x")) == nil, "a URL the user put on their own event")
+    }
+
+    @Test("events: school-calendar entries aren't exported")
+    func noEvents() {
+        #expect(CalendarPlan.wanted([lesson("e", day: week, from: 0, minutes: 1440, event: true)]).isEmpty)
+    }
+}

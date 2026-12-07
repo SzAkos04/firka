@@ -52,10 +52,26 @@ extension Array where Element == Grade {
     }
 
     /// The overall average (as the badge counts it) after each moment a grade came, for the overall chart.
-    /// Recounts every subject per moment, O(n²): fine for a school year's grades.
+    /// One pass in time order, each subject's `average` kept up to date (weighted sum, or its latest grade as the
+    /// fallback): the same as recounting every subject at each moment, without the O(n²) recount.
     var overallRunning: [(date: Date, value: Double)] {
-        let classic = filter(\.isClassic)
-        return Set(classic.map(\.date)).sorted().compactMap { d in classic.filter { $0.date <= d }.overallAverage.map { (d, $0) } }
+        var subjects: [String: (sum: Double, weights: Double, fallback: Int?)] = [:]
+        var out: [(date: Date, value: Double)] = []
+        for g in filter(\.isClassic).sorted(by: { $0.date < $1.date }) {
+            var s = subjects[g.subject.id] ?? (0, 0, nil)
+            if let n = g.number { s.fallback = n }
+            if g.countsInAverage {
+                let w = Double(g.weight!) / 100
+                s.sum += Double(g.number!) * w
+                s.weights += w
+            }
+            subjects[g.subject.id] = s
+            let avgs = subjects.values.compactMap { $0.weights > 0 ? $0.sum / $0.weights : $0.fallback.map(Double.init) }
+            guard !avgs.isEmpty else { continue }
+            if out.last?.date == g.date { out.removeLast() }  // one point per moment: after all of its grades
+            out.append((g.date, avgs.reduce(0, +) / Double(avgs.count)))
+        }
+        return out
     }
 
     /// Whoever gave the newest grade: the subject's teacher now.

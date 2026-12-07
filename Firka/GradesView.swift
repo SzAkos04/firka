@@ -215,12 +215,12 @@ struct AverageChart: View {
         overall ? grades.overallRunning : grades.runningAverage
     }
 
-    /// The readout's leading edge: centred on the point, kept over the plot so it never covers the y-axis labels;
-    /// one wider than the plot starts at its leading edge.
     /// At accessibility text sizes the labels keep their size and fewer of them fit.
     nonisolated static func yLabels(large: Bool) -> [Double] { large ? [1, 3, 5] : [1, 2, 3, 4, 5] }
     nonisolated static func xLabelCount(large: Bool) -> Int { large ? 2 : 4 }
 
+    /// The readout's leading edge: centred on the point, kept over the plot so it never covers the y-axis labels;
+    /// one wider than the plot starts at its leading edge.
     nonisolated static func readoutX(point: CGFloat, width: CGFloat, plot: CGRect) -> CGFloat {
         max(min(point - width / 2, plot.maxX - width), plot.minX)
     }
@@ -274,11 +274,19 @@ struct AverageChart: View {
                 }
             }
             #if DEBUG
-            .onAppear {
+            .onChange(of: ChartPick.shared.at, initial: true) { _, at in
                 // UI tests: a point picked without a finger (lifting one clears it), to look at the readout
-                let at = ProcessInfo.processInfo.environment["FIRKA_CHART_PICK"]
                 if let p = at == "first" ? points.first : at == "middle" ? points[points.count / 2] : at == "last" ? points.last : nil {
                     selected = p.date
+                }
+            }
+            .toolbar {
+                if ChartPick.shared.on {
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        ForEach(["first", "middle", "last"], id: \.self) { at in
+                            Button(at) { ChartPick.shared.at = at }.accessibilityIdentifier("chartPick-\(at)")
+                        }
+                    }
                 }
             }
             #endif
@@ -403,3 +411,13 @@ struct ReportCardSection: View {
 
     private func columnAverage(_ values: [Int?]) -> String { GradesLogic.columnAverage(values) }
 }
+
+#if DEBUG
+/// UI tests: the chart point to pick, "first", "middle" or "last": FIRKA_CHART_PICK at launch, then buttons in the
+/// chart's navigation bar (only with FIRKA_CHART_PICK set), so a test changes it without relaunching.
+@MainActor @Observable final class ChartPick {
+    static let shared = ChartPick()
+    var at = ProcessInfo.processInfo.environment["FIRKA_CHART_PICK"]
+    let on = ProcessInfo.processInfo.environment["FIRKA_CHART_PICK"] != nil
+}
+#endif

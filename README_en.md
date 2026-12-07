@@ -96,6 +96,20 @@ What it needs: the Mac awake and logged in, the iPhone on the same Wi-Fi (or on 
   ```bash
   scripts/test.sh
   ```
+  While working on a screen, run its UI tests alone, a smoke set, or the whole UI suite (each builds what changed first;
+  results in `build/ui/`):
+  ```bash
+  scripts/ui.sh testChartReadoutReadable
+  ```
+  ```bash
+  scripts/ui.sh smoke
+  ```
+  ```bash
+  scripts/ui.sh
+  ```
+  `smoke` is `scripts/ui-smoke.txt`: one test per tab, a route and both logins. Contrast, Dynamic Type and the date rules
+  are in the whole suite. Set `SIM="…"` for a simulator other than the first iPhone.
+
   Two Swift layers, both run by `scripts/test.sh` (`FAST=1` runs the unit tests only):
   - `FirkaTests/` (Swift Testing): the logic behind the screens, the widget and the Live Activity, and the KRÉTA client against a fake server (`Stub.swift`), offline. Tests touching the keychain, the cache or UserDefaults sit in the serialized `Global` suite.
   - `FirkaUITests/` (XCUITest): the real app in demo mode (`FIRKA_DEMO=1`), tapping through the tabs, the week strip, surprise grades, hiding a lesson, messages and logout.
