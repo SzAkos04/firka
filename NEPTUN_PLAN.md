@@ -19,6 +19,9 @@ Confidence marks used below:
 
 ## Status (2026-11-28): built on the `neptun` branch, not verified on real data
 
+> 2026-12-07: the `neptun` branch is merged into `ios` and deleted; Neptun ships in the app (still unverified on real
+> data). The branch rules below are history.
+
 Done, with tests (192 unit, 25 UI, contrast audits light and dark; the phone and `ios` untouched):
 
 - The app runs on its own models (`Domain.swift`); KRÉTA maps onto them (`KretaMapping.swift`, `KretaProvider.swift`);

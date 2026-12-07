@@ -23,5 +23,5 @@ Run one suite: `xcodebuild test -scheme Firka -destination 'platform=iOS Simulat
 - Commits use the owner's own git identity, with no Claude co-author or attribution lines.
 - Personal settings stay out of git: `Config/Local.xcconfig` (APP_ID, DEVELOPMENT_TEAM), `scripts/renew.local.sh` (iPhone id).
 - Install on the owner's iPhone: `scripts/renew-on-iphone.sh --force`; the build number in Beállítások › Névjegy shows which build is on it.
-- The remote is the owner's fork (`origin`): branch `ios` is the app on the phone; `neptun` (university support) lives in
-  its own worktree and reaches `ios` only on the owner's word. Never open pull requests against QwIT-Development/firka.
+- The remote is the owner's fork (`origin`): branch `ios` is the app on the phone, Neptun (university) support included.
+  Never open pull requests against QwIT-Development/firka.
