@@ -333,9 +333,7 @@ final class FirkaUITests: XCTestCase {
         XCTAssertEqual(toggle.value as? String, before)
     }
 
-    /// A launch with something extra in the environment (FIRKA_DEMO variants, the push server's address).
-    /// Arriving at the lesson: with eight new grades the lesson card is first, its room in view without scrolling,
-    /// and the card opens the lesson; a long university subject name keeps its room whole.
+    /// With eight new grades the lesson card comes first, its room in view; a long university subject keeps its room.
     func testLessonCardFirstWithManyNewGrades() {
         relaunch(["FIRKA_DEMO": "1", "FIRKA_HIDE_NEWEST": "8"])
         let card = app.buttons["nowCard"]
@@ -354,9 +352,7 @@ final class FirkaUITests: XCTestCase {
         XCTAssertTrue(["K.287", "IB.025", "F29", "QBF13"].contains { uni.label.contains($0) }, "the room whole: \(uni.label)")
     }
 
-    /// The timetable remembers the day: a day picked next month is the one the week view shows, and back.
-    /// Offline (FIRKA_DEMO=offline): a week that failed to download says so instead of "Nincs óra", in the week and
-    /// the month view, also after pulling to retry; a week known from the last sync still shows its lessons.
+    /// Offline: a week that failed to download says so instead of "Nincs óra", in the week and month views.
     func testFailedWeekIsNotAFreeDay() {
         relaunch(["FIRKA_DEMO": "offline"])
         tab("Órarend")
@@ -620,10 +616,8 @@ final class FirkaUITests: XCTestCase {
         XCTAssertTrue(shows(app.navigationBars["Matematika"]))
     }
 
-    /// The chart's readout (the picked point's date and average) has one even background from end to end, light in
-    /// light mode and dark in dark mode, at the line's first, middle and last point, on the overall card and a
-    /// subject's page, with large text too; and it stays inside the chart. (Material here once came out black on
-    /// one side and grey-violet on the other.) The point is picked at launch (FIRKA_CHART_PICK): a finger's lift clears it.
+    /// The chart readout keeps one even background (light and dark, first, middle and last point, large text) and
+    /// stays inside the chart. The point is picked at launch (FIRKA_CHART_PICK).
     func testChartReadoutReadable() {
         addTeardownBlock { XCUIDevice.shared.appearance = .light }
         var problems: [String] = []

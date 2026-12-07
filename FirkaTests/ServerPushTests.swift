@@ -71,9 +71,7 @@ extension Global {
         let base = URL(string: "https://push.test:8446")!
         deinit { Stub.stop() }
 
-        /// Every server setting, the switches the saves carry and the token, put back by the returned closure. Until
-        /// then the state of an ordinary save: no takeover pending or decided, nothing confirmed, no conflict, logged
-        /// out (each test logs in). Saves still queued from before are drained first, so none of them reaches this test.
+        /// Saves every server setting and resets to an ordinary state (logged out, nothing pending); the closure restores it.
         func serverFixture() async -> () -> Void {
             await ServerPush.idle()
             let keys = [Pref.serverPush, Pref.serverAccount, Pref.serverClient, Pref.serverVersion, Pref.serverTakeover,
