@@ -66,7 +66,7 @@ struct HomeworkList: View {
             if !upcoming.isEmpty { Section("Közelgő") { ForEach(upcoming) { h in NavigationLink(value: h) { HomeworkRow(hw: h) } } } }
             if !past.isEmpty { Section("Korábbi") { ForEach(past) { h in NavigationLink(value: h) { HomeworkRow(hw: h) } } } }
         }
-        .overlay { if store.data.homework.isEmpty { ContentUnavailableView("Nincs házi feladat", systemImage: "party.popper") } }
+        .listState("homework", isEmpty: store.data.homework.isEmpty, empty: "Nincs házi feladat", image: "party.popper")
         .navigationTitle("Házi feladatok")
         .refreshable { await store.refresh() }
     }
@@ -82,8 +82,37 @@ struct TestsList: View {
             if !upcoming.isEmpty { Section("Közelgő") { ForEach(upcoming) { t in NavigationLink(value: t) { TestRow(test: t) } } } }
             if !past.isEmpty { Section("Korábbi") { ForEach(past) { t in NavigationLink(value: t) { TestRow(test: t) } } } }
         }
-        .overlay { if store.data.tests.isEmpty { ContentUnavailableView("Nincs bejelentett számonkérés", systemImage: "checkmark") } }
+        .listState("tests", isEmpty: store.data.tests.isEmpty, empty: "Nincs bejelentett számonkérés", image: "checkmark")
         .navigationTitle("Számonkérések")
         .refreshable { await store.refresh() }
+    }
+}
+
+/// A list's empty state, or, after a failed download, an error instead of "Nincs…" and a note over the cached rows.
+private struct ListStateModifier: ViewModifier {
+    @Environment(AppStore.self) private var store
+    let kind: String, isEmpty: Bool, empty: String, image: String
+
+    func body(content: Content) -> some View {
+        let failed = store.data.failed.contains(kind)
+        content
+            .overlay {
+                if isEmpty {
+                    ContentUnavailableView(ListState.emptyTitle(empty, failed: failed),
+                                           systemImage: failed ? "exclamationmark.icloud" : image)
+                }
+            }
+            .safeAreaInset(edge: .top) {
+                if let note = ListState.staleNote(failed: failed, isEmpty: isEmpty) {
+                    Text(note).font(.footnote).foregroundStyle(.secondary).padding(.horizontal).padding(.vertical, 6)
+                        .frame(maxWidth: .infinity, alignment: .leading).background(.bar)
+                }
+            }
+    }
+}
+
+extension View {
+    func listState(_ kind: String, isEmpty: Bool, empty: String, image: String) -> some View {
+        modifier(ListStateModifier(kind: kind, isEmpty: isEmpty, empty: empty, image: image))
     }
 }

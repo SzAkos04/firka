@@ -1,0 +1,71 @@
+# Firka iOS checks on GitHub-hosted runners. Nothing here signs, uploads or needs secrets.
+# - every push: the push server's and scripts' Node tests (Linux), the zsh script tests and an unsigned Release
+#   build (macOS, Xcode 27). Config/Local.xcconfig is not in git, so this is the public configuration.
+# - by hand (Actions › iOS › Run workflow): the simulator tests, results kept as an artifact for 14 days.
+# Runner images: https://github.com/actions/runner-images (label xcode-27; iOS 27.x simulators only).
+name: iOS
+
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      ui:
+        description: Also run the UI tests (slow)
+        type: boolean
+        default: false
+
+env:
+  XCODE: /Applications/Xcode_27.2.app
+
+jobs:
+  node:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test 'server/push/*.test.mjs' 'scripts/*.test.mjs'
+
+  build:
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo xcode-select -s "$XCODE" && xcodebuild -version
+      - name: Script tests
+        run: |
+          scripts/renew-on-iphone.test.sh
+          scripts/simulator.test.sh
+          scripts/test-sh.test.sh
+      - name: Release build, unsigned
+        run: >
+          xcodebuild build -scheme Firka -configuration Release -destination 'generic/platform=iOS'
+          -derivedDataPath build/release CODE_SIGNING_ALLOWED=NO -quiet
+
+  simulator:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: xcode-27
+    env:
+      DEST: platform=iOS Simulator,name=iPhone 17,OS=27.2
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo xcode-select -s "$XCODE" && xcrun simctl list runtimes
+      - name: Unit tests
+        run: >
+          xcodebuild test -scheme Firka -destination "$DEST" -parallel-testing-enabled NO
+          -only-testing:FirkaTests -resultBundlePath results/unit.xcresult -quiet
+      - name: Unit tests, phone in Los Angeles
+        run: >
+          TEST_RUNNER_TZ=America/Los_Angeles xcodebuild test -scheme Firka -destination "$DEST"
+          -parallel-testing-enabled NO -only-testing:FirkaTests -resultBundlePath results/unit-la.xcresult -quiet
+      - name: UI tests
+        if: inputs.ui
+        run: >
+          xcodebuild test -scheme Firka -destination "$DEST" -parallel-testing-enabled NO
+          -only-testing:FirkaUITests -resultBundlePath results/ui.xcresult -quiet
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: xcresults
+          path: results/
+          retention-days: 14

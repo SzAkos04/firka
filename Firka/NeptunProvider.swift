@@ -97,7 +97,7 @@ final class NeptunProvider: SchoolProvider {
             } catch where isCancellation(error) {
                 throw CancellationError()
             } catch {
-                log.error("subject details failed, keeping the last result: \(String(describing: error), privacy: .public)")
+                log.error("subject details failed, keeping the last result: \(logSummary(error), privacy: .public)")
                 return (i, .failed)
             }
         }

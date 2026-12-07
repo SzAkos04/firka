@@ -5,6 +5,30 @@ import os
 
 let log = Logger(subsystem: "firka", category: "app")
 
+/// What a log line says about an error: its kind, code or HTTP status, and for a decoding error the field path.
+/// Never its full description, which can carry the school's URL, dates or response text.
+func logSummary(_ error: Error) -> String {
+    switch error {
+    case let e as KretaError: return "KretaError.\(e)"
+    case let e as NeptunError: return "NeptunError.\(e)"
+    case let e as URLError: return "URLError \(e.code.rawValue)"
+    case let e as DecodingError:
+        let (kind, context): (String, DecodingError.Context?) = switch e {
+        case .typeMismatch(_, let c): ("typeMismatch", c)
+        case .valueNotFound(_, let c): ("valueNotFound", c)
+        case .keyNotFound(let k, let c): ("keyNotFound \(k.stringValue)", c)
+        case .dataCorrupted(let c): ("dataCorrupted", c)
+        @unknown default: ("unknown", nil)
+        }
+        let path = context?.codingPath.map { $0.intValue.map(String.init) ?? $0.stringValue }.joined(separator: ".") ?? ""
+        return "DecodingError.\(kind)" + (path.isEmpty ? "" : " at \(path)")
+    case is CancellationError: return "cancelled"
+    default:
+        let ns = error as NSError
+        return "\(type(of: error)) \(ns.domain) \(ns.code)"
+    }
+}
+
 // MARK: - Token
 
 struct Token: Codable {
@@ -300,7 +324,7 @@ actor KretaClient {
         do {
             return try Kreta.apiDecoder.decode(T.self, from: data)
         } catch {
-            log.error("\(path, privacy: .public): decode failed: \(String(describing: error), privacy: .public)")
+            log.error("\(path, privacy: .public): decode failed: \(logSummary(error), privacy: .public)")
             throw error
         }
     }
@@ -322,7 +346,7 @@ actor KretaClient {
                 throw KretaError.reauth
             }
             guard (200..<300).contains(status) else {
-                log.error("\(url.path, privacy: .public): HTTP \(status)")
+                log.error("HTTP \(status, privacy: .public) (\(url.path, privacy: .private))")
                 throw KretaError.http(status)
             }
             return data

@@ -27,7 +27,7 @@ Demo data (debug builds: Demó mód on the login screen, or `FIRKA_DEMO=1`), iPh
 
 ### University (Neptun)
 
-Not yet tested on real data (see `NEPTUN_PLAN.md`). Demo data: `FIRKA_DEMO=neptun`. Exams and messages' full text don't come from Neptun yet (their answers' shape is unverified): the Vizsgák tab says so, and the picture below shows the demo's data.
+Not yet tried with a real university account; the table at the top of `NEPTUN_PLAN.md` shows what is verified and how. Exams and messages' full text don't come from Neptun yet, and the app says so. The pictures below use demo data (`FIRKA_DEMO=neptun`): exams appear only in the demo.
 
 <p>
   <img src="docs/screenshots/neptun-login.png" width="200" alt="Login: KRÉTA (középiskola) or Egyetem (Neptun)">
@@ -99,6 +99,8 @@ What it needs: the Mac awake and logged in, the iPhone on the same Wi-Fi (or on 
   Two Swift layers, both run by `scripts/test.sh` (`FAST=1` runs the unit tests only):
   - `FirkaTests/` (Swift Testing): the logic behind the screens, the widget and the Live Activity, and the KRÉTA client against a fake server (`Stub.swift`), offline. Tests touching the keychain, the cache or UserDefaults sit in the serialized `Global` suite.
   - `FirkaUITests/` (XCUITest): the real app in demo mode (`FIRKA_DEMO=1`), tapping through the tabs, the week strip, surprise grades, hiding a lesson, messages and logout.
+
+  **CI** (`.github/workflows/ios.yml`, GitHub-hosted runners, no secrets): every push runs the Node tests, the script tests and an unsigned Release build on Xcode 27.2. The simulator tests (unit tests, again in Los Angeles time, and optionally the UI tests on an iPhone 17 with iOS 27.2) run from Actions › iOS › Run workflow; their `.xcresult` bundles are kept as the `xcresults` artifact for 14 days. A fresh checkout builds without `Config/Local.xcconfig`: bundle id `hu.firkaios.app`, no server address.
 
   Test-driven: a change starts with a failing test, a bug with a test that reproduces it (see CLAUDE.md).
 - Debug builds have a **Demo mode** button on the login screen with fake data, so you can try the app without a KRÉTA account.

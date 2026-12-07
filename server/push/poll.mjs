@@ -537,7 +537,7 @@ export function healthy(status, token, now, prefs = {}) {
   const login = token.loginId ?? null, on = (kind) => prefs.kinds?.[kind] ?? true
   const gaps = status.gaps && status.gapsLogin === login ? status.gaps.filter((g) => on(g.kind)).map((g) => g.what) : null
   if (gaps ? gaps.length : status.missing && (status.missingLogin ?? null) === login) {
-    return `no usable answer from ${(gaps ?? status.missed)?.join(', ') || 'a timetable week or notification source'} since the full poll at ${status.lastOk}`
+    return `no usable answer from ${gaps?.join(', ') || 'a timetable week or notification source'} since the full poll at ${status.lastOk}`
   }
   // an alert refused or timed out (ntfy may or may not have it): the phone announces until a poll delivers them all
   if (status.undelivered) return 'a notification could not be delivered through ntfy'
@@ -568,7 +568,7 @@ export function record(status, outcome, at = new Date(), loginId = null) {
   Object.assign(status, { undelivered: false, expired: null, failed: null, done: lastPoll, doneLogin: loginId })
   // partial: a timetable week failed. lastOk stays the last full poll's; unhealthy until the next full one
   if (String(outcome).startsWith('partial')) Object.assign(status, { missing: true, missingLogin: loginId })
-  else Object.assign(status, { lastOk: lastPoll, okLogin: loginId, missing: false, missed: [], missingLogin: null })
+  else Object.assign(status, { lastOk: lastPoll, okLogin: loginId, missing: false, missingLogin: null })
 }
 
 /** One turn of the server's loop: poll, remember how it went, and how long to wait for the next. */

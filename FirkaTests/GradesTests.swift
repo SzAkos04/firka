@@ -188,6 +188,14 @@ struct ChartReadoutTests {
         #expect(AverageChart.readoutX(point: 0, width: 90, plot: plot.offsetBy(dx: 10, dy: 0)) == 10)
     }
 
+    @Test("accessibility text sizes: fewer axis labels, so the large ones don't overlap")
+    func largeTextAxis() {
+        #expect(AverageChart.yLabels(large: false) == [1, 2, 3, 4, 5])
+        #expect(AverageChart.yLabels(large: true) == [1, 3, 5])
+        #expect(AverageChart.xLabelCount(large: false) == 4)
+        #expect(AverageChart.xLabelCount(large: true) == 2)
+    }
+
     @Test("readout wider than the plot starts at its leading edge")
     func widerThanPlot() {
         #expect(AverageChart.readoutX(point: 280, width: 320, plot: plot) == plot.minX)

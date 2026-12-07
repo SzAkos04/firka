@@ -150,6 +150,12 @@ struct CreditMathTests {
         #expect(!CreditAverages([g("a", 5, credit: 6)]).incomplete)
     }
 
+    @Test("courses still without a result mark the summary as so far")
+    func awaitingResults() {
+        #expect(CreditAverages([g("a", 5, credit: 6), g("b", nil, credit: 4)]).awaiting == 4)
+        #expect(CreditAverages([g("a", 5, credit: 6), g("b", 1, credit: 4)]).awaiting == 0, "a fail is a result")
+    }
+
     @Test("nothing completed yet: no average, indexes are zero")
     func empty() {
         let c = CreditAverages([g("a", nil, credit: 5)])

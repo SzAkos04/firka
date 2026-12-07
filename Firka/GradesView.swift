@@ -207,6 +207,7 @@ struct AverageChart: View {
     var classAverage: Double?
     @State private var selected: Date?
     @State private var readoutSize = CGSize.zero
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// Above the line, for the readout: grows with the text size so a large one stays inside the chart.
     @ScaledMetric(relativeTo: .caption) private var readoutRoom = 26.0
 
@@ -216,6 +217,10 @@ struct AverageChart: View {
 
     /// The readout's leading edge: centred on the point, kept over the plot so it never covers the y-axis labels;
     /// one wider than the plot starts at its leading edge.
+    /// At accessibility text sizes the labels keep their size and fewer of them fit.
+    nonisolated static func yLabels(large: Bool) -> [Double] { large ? [1, 3, 5] : [1, 2, 3, 4, 5] }
+    nonisolated static func xLabelCount(large: Bool) -> Int { large ? 2 : 4 }
+
     nonisolated static func readoutX(point: CGFloat, width: CGFloat, plot: CGRect) -> CGFloat {
         max(min(point - width / 2, plot.maxX - width), plot.minX)
     }
@@ -279,11 +284,12 @@ struct AverageChart: View {
             #endif
             .padding(.top, readoutRoom)  // room for the readout above the line, inside the row
             .chartYScale(domain: 1...5)
-            .chartYAxis { AxisMarks(values: [1, 2, 3, 4, 5]) }
+            .chartYAxis { AxisMarks(values: Self.yLabels(large: typeSize.isAccessibilitySize)) }
             .chartXAxis {
                 // dates only; with grades a few days apart Charts would otherwise label hours
                 let span = points.last!.date.timeIntervalSince(points.first!.date)
-                AxisMarks(values: span < 5 * 86400 ? .stride(by: .day) : .automatic(desiredCount: 4)) { _ in
+                let count = Self.xLabelCount(large: typeSize.isAccessibilitySize)
+                AxisMarks(values: span < 5 * 86400 ? .stride(by: .day, count: count > 2 ? 1 : 2) : .automatic(desiredCount: count)) { _ in
                     AxisGridLine()
                     AxisValueLabel(format: .dateTime.month(.abbreviated).day())
                 }

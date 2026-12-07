@@ -39,6 +39,15 @@ struct ScreenLogicTests {
         #expect(nothing.current == nil && nothing.next == nil && nothing.lessons.isEmpty && nothing.day == monday)
     }
 
+    @Test("a list whose download failed: no \"Nincs…\" when empty, a note when the cached one shows")
+    func failedList() {
+        #expect(ListState.emptyTitle("Nincs házi feladat", failed: false) == "Nincs házi feladat")
+        #expect(ListState.emptyTitle("Nincs házi feladat", failed: true) == "Nem sikerült betölteni")
+        #expect(ListState.staleNote(failed: true, isEmpty: false) != nil)
+        #expect(ListState.staleNote(failed: true, isEmpty: true) == nil, "the empty state says it")
+        #expect(ListState.staleNote(failed: false, isEmpty: false) == nil)
+    }
+
     @Test("Friday evening without next week lists no lessons")
     func fridayEvening() {
         let friday = monday.adding(days: 4)

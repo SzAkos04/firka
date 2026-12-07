@@ -79,3 +79,29 @@ struct BackgroundTests {
         #expect(permitted == [Background.id])
     }
 }
+
+@Suite("Logs")
+struct LogSummaryTests {
+    @Test("an error's log summary keeps its category and code, not the URL it carries")
+    func networkError() {
+        let url = URL(string: "https://klik012345001.e-kreta.hu/ellenorzo/V3/Sajat/OrarendElemek?datumTol=2026-12-07")!
+        let e = URLError(.notConnectedToInternet, userInfo: [NSURLErrorFailingURLErrorKey: url,
+                                                            NSURLErrorFailingURLStringErrorKey: url.absoluteString])
+        #expect(String(describing: e).contains("klik012345001"), "the full description leaks the school")
+        let s = logSummary(e)
+        #expect(s == "URLError -1009")
+        #expect(!s.contains("klik") && !s.contains("2026"))
+    }
+
+    @Test("app errors, HTTP status and decoding errors by kind and field path")
+    func appErrors() {
+        #expect(logSummary(KretaError.http(503)) == "KretaError.http(503)")
+        #expect(logSummary(KretaError.reauth) == "KretaError.reauth")
+        struct Row: Decodable { var credit: Int }
+        let s: String
+        do { _ = try JSONDecoder().decode(Row.self, from: Data(#"{"credit":"Kovács Anna"}"#.utf8)); Issue.record("decoded"); return }
+        catch { s = logSummary(error) }
+        #expect(s == "DecodingError.typeMismatch at credit", "\(s)")
+        #expect(!s.contains("Kovács"))
+    }
+}

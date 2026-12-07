@@ -47,7 +47,7 @@ enum Background {
             await LessonLive.sync(new.widgetLessons, canStart: false)
             return true
         } catch {
-            log.error("background refresh failed: \(String(describing: error), privacy: .public)")
+            log.error("background refresh failed: \(logSummary(error), privacy: .public)")
             // offline too: hand the activity over to end at the last lesson, unless a newer sync set it or iOS expired this
             // task (the newest saved lessons are used)
             if !Task.isCancelled, account == AppStore.account, SyncOrder.accepts(order), let latest = Snapshot.load() {

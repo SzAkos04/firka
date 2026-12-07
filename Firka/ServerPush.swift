@@ -169,7 +169,7 @@ enum ServerPush {
         } catch KretaError.http(409) {
             confirmed = .some(nil)  // it polls another account: this phone sends its own notifications again
         } catch {
-            log.error("server prefs: \(String(describing: error), privacy: .public)")
+            log.error("server prefs: \(logSummary(error), privacy: .public)")
             confirmed = nil  // no answer: the last word stands
         }
         guard let confirmed else { return }  // no answer: the takeover is still to do

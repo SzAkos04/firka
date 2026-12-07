@@ -55,14 +55,17 @@ extension Snapshot {
         let (messages, sources) = try await Message.merge(["n": notices, "f": notes, "p": inbox], old: old)
         let weeks: [(start: Date, lessons: [Lesson]?)] = try await [(week, w1?.map(Lesson.init(kreta:))),
                                                                     (week.adding(days: 7), w2?.map(Lesson.init(kreta:)))]
-        return try await Snapshot(studentName: s.nev, schoolName: s.intezmenyNev, grades: grades.map(Grade.init(kreta:)),
+        let (a, h, t) = try await (absences, homework, tests)
+        var snapshot = try await Snapshot(studentName: s.nev, schoolName: s.intezmenyNev, grades: grades.map(Grade.init(kreta:)),
                                   lessons: weeks.flatMap { w in
                                       w.lessons ?? (old?.lessons ?? []).filter { $0.start >= w.start && $0.start < w.start.adding(days: 7) }
-                                  }, absences: absences ?? old?.absences ?? [],
-                                  homework: homework ?? old?.homework ?? [], tests: tests ?? old?.tests ?? [],
+                                  }, absences: a ?? old?.absences ?? [],
+                                  homework: h ?? old?.homework ?? [], tests: t ?? old?.tests ?? [],
                                   messageList: messages, messageSources: sources,
                                   classAverages: classAvg ?? old?.classAverages,  // keep the last known ones on failure
                                   messageBodies: old?.messageBodies, syncedWeeks: Set(weeks.compactMap { $0.lessons == nil ? nil : $0.start }), updated: now)
+        snapshot.failed = Set([("absences", a == nil), ("homework", h == nil), ("tests", t == nil)].filter(\.1).map(\.0))
+        return snapshot
     }
 
     static func soft<T>(_ name: String, _ fallback: T, _ op: () async throws -> T) async throws -> T {
@@ -73,7 +76,7 @@ extension Snapshot {
         } catch where isCancellation(error) {
             throw CancellationError()
         } catch {
-            log.error("\(name, privacy: .public) failed, keeping cached: \(String(describing: error), privacy: .public)")
+            log.error("\(name, privacy: .public) failed, keeping cached: \(logSummary(error), privacy: .public)")
             return fallback
         }
     }
@@ -94,7 +97,7 @@ extension Snapshot {
             log.info("class averages: \(result.count, privacy: .public) subjects from \(tasks.count, privacy: .public) groups")
             return result
         } catch {
-            log.error("class averages failed: \(String(describing: error), privacy: .public)")
+            log.error("class averages failed: \(logSummary(error), privacy: .public)")
             return nil
         }
     }

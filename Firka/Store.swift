@@ -60,7 +60,7 @@ final class AppStore {
             saveMessageState()
             return body
         } catch {
-            log.error("message \(id, privacy: .public) failed: \(String(describing: error), privacy: .public)")
+            log.error("message \(id, privacy: .private) failed: \(logSummary(error), privacy: .public)")
             throw error
         }
     }
@@ -323,7 +323,7 @@ final class AppStore {
         } catch {
             guard Self.account == account else { return nil }
             if let newer = newer() { return newer }
-            log.error("term \(semester.id, privacy: .public) failed: \(String(describing: error), privacy: .public)")
+            log.error("term \(semester.id, privacy: .private) failed: \(logSummary(error), privacy: .public)")
             return nil
         }
     }
@@ -402,7 +402,7 @@ final class AppStore {
         } catch where isCancellation(error) {
         } catch {
             guard self.provider === provider else { return }
-            log.error("refresh failed: \(String(describing: error), privacy: .public)")
+            log.error("refresh failed: \(logSummary(error), privacy: .public)")
             self.error = Self.message(for: error)
         }
     }
@@ -459,7 +459,7 @@ final class AppStore {
             needsReauth = true
         } catch where isCancellation(error) {
         } catch {
-            log.error("week \(week, privacy: .public) failed: \(String(describing: error), privacy: .public)")
+            log.error("week \(week, privacy: .public) failed: \(logSummary(error), privacy: .public)")
             self.error = Self.timetableError
         }
         return cached

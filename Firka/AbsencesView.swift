@@ -72,7 +72,7 @@ struct AbsencesView: View {
                     }
                 }
             }
-            .overlay { if all.isEmpty { ContentUnavailableView("Nincs hiányzásod", systemImage: "checkmark.seal") } }
+            .listState("absences", isEmpty: all.isEmpty, empty: "Nincs hiányzásod", image: "checkmark.seal")
             .navigationTitle("Hiányzások")
             .navigationDestination(for: Absence.self) { AbsenceDetail(absence: $0) }
             .refreshable { await store.refresh() }

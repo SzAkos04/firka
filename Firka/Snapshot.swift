@@ -32,6 +32,9 @@ struct Snapshot: Codable {
     /// The ids of a kind that came back empty right after it had items (KRÉTA's stale-session answer): the
     /// notifications' baseline for it until items arrive. An empty kind without an entry is verified empty.
     var knownIDs: [String: [String]]?
+    /// Lists ("absences", "homework", "tests") whose download failed in the last sync: what's shown is the cached
+    /// list, or nothing if there never was one. Each sync sets it anew.
+    var failed: Set<String> = []
 
     /// v2: the app's own models (Domain.swift). The KRÉTA-shaped cache of earlier builds is dropped, one sync refills it.
     static var file: URL { Shared.containerURL.appendingPathComponent("snapshot-v2.json") }
@@ -56,7 +59,7 @@ struct Snapshot: Codable {
             if TestFault.cacheWrites { throw CocoaError(.fileWriteOutOfSpace) }
             try e.encode(self).write(to: Snapshot.file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         } catch {
-            log.error("saving the cache failed: \(String(describing: error), privacy: .public)")
+            log.error("saving the cache failed: \(logSummary(error), privacy: .public)")
             return false
         }
         if widget { writeWidgetData() }
@@ -111,6 +114,7 @@ extension Snapshot {
         updated = try c.decodeIfPresent(Date.self, forKey: .updated)
         syncedWeeks = try c.decodeIfPresent(Set<Date>.self, forKey: .syncedWeeks) ?? []  // newer than any old file: download
         knownIDs = try c.decodeIfPresent([String: [String]].self, forKey: .knownIDs)
+        failed = try c.decodeIfPresent(Set<String>.self, forKey: .failed) ?? []
     }
 }
 

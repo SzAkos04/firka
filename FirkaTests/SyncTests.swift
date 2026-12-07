@@ -231,6 +231,19 @@ extension Global {
             #expect(s.error == nil)
             #expect(s.data.absences.map(\.id) == ["77"] && s.data.classAverages == ["1,MAT": 4.1])
             #expect(s.data.grades.count == 2)
+            #expect(s.data.failed == ["absences"], "the absences shown are the cached ones")
+        }
+
+        @Test("a list that failed on the first sync is marked failed, not empty; a later good sync clears it")
+        func softFailureFirstSync() async throws {
+            var fake = FakeKreta()
+            fake.fail = ["HaziFeladatok", "BejelentettSzamonkeresek"]
+            let s = store(cache: nil, fake)
+            await s.refresh()
+            #expect(s.data.homework.isEmpty && s.data.failed == ["homework", "tests"])
+            Stub.start(FakeKreta().reply)
+            await s.refresh()
+            #expect(s.data.failed == [])
         }
 
         @Test("background refresh downloads, saves and records the run")

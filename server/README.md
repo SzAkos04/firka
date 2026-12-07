@@ -102,6 +102,28 @@ the app's test button.
 Dozzle lists both containers under the group "firka". Uptime Kuma joins `firka-push_default` and checks
 `http://ntfy/v1/health` and `http://push:8087/health`.
 
+### When `/health` says 503
+
+The phone notifies itself while `/health` isn't 200, so each field below fails towards "the phone announces".
+`healthy()` checks them in this order; `record()` and `step()` in `push/poll.mjs` set and clear them. Every field
+except `undelivered` counts only for the login in `token.json`.
+
+| Field | Set by | Cleared by | Unhealthy while |
+|---|---|---|---|
+| `expired` | KRÉTA refusing the session (`refused`), before the sign-out warning | a poll that reaches its end | set, and the same login |
+| `gaps` | each poll that fetched, before any alert goes out (`missed`): held timetable weeks, unusable sources | the next poll's list | a kind in it is on in the phone's settings |
+| `missing` | a partial poll, or a failed one that had already held something | a full poll | `gaps` is absent for this login (it rules otherwise) |
+| `undelivered` | ntfy refusing an alert or timing out | a poll that reaches its end (all alerts out) | set |
+| `failed` | any other thrown error (its code, not its paths) | a poll that reaches its end | set, and the same login |
+| `done` / `doneLogin` | a poll that reaches its end, full or partial | — | older than an hour, or another login's |
+| `lastOk` / `okLogin` | a full poll | — | (shown in the text; `done` decides) |
+
+Not good polls: no login, a reauth, a session replaced midway (login during the poll). Reattempts stay bounded:
+after an error the next poll is in 15 minutes, otherwise in 5 (30 at night). The checkpoint is `state.json`,
+written after each delivered alert, so a later failure doesn't send it again. `missing` is a fallback for `gaps`:
+in the loop `gaps` is always set when `missing` is, but `record()` on its own (as in the tests) can record a
+partial poll without it.
+
 ## Risks
 
 - `data/token.json` is a full KRÉTA session (0600, reachable only over the tailnet). Deleting it ends the session.

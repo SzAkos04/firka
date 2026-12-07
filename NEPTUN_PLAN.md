@@ -1,13 +1,34 @@
-# Neptun in Firka: research and design (Phase 1)
+# Neptun in Firka
 
-> **Now (2026-12-07):** merged into `ios` (82ba146), so the app on `ios` has KRÉTA and Neptun in one. The text
-> below is the research and plan as written on 2026-11-28, kept for its reasoning; file names in it are from then
-> (the Neptun client is now `Neptun.swift`, the provider and its UNVERIFIED response types `NeptunProvider.swift`,
-> `Message` is in `Domain.swift`). What still needs a real login is the list under "Status" below.
+## Live status (2026-12-07)
+
+Neptun ships in the app on `ios`. No row below has been checked with a real university account yet. A **fixture**
+test proves the client handles that response shape; it says nothing about what a university actually sends.
+
+| Feature | Code | Source of the shape | Verified by | In the app now |
+|---|---|---|---|---|
+| Finding the university | `Institution.discover`, `Firka/Institutions.json` | each university's public `assets/config/config.json` | 34 universities' public config fetched (`scripts/neptun-institutions.mjs`, 2026-11-28); fixtures (BOM, moved address) | works for listed and typed addresses |
+| Login | `NeptunLoginView.swift`, `NeptunLogin.session` | BME's production web client (token key in sessionStorage) | fixtures only | the university's own page; untested end to end |
+| Session renewal | `NeptunClient.renew` | BME's client (`Account/GetNewTokens`) | fixtures only | how long a session lasts, and whether 2FA returns, is unknown |
+| Terms | `TakenSubjects/Terms` | open-source references [ref] | fixtures | term picker |
+| Courses and credits | `TakenSubjects` | [ref] | fixtures (whole, half, missing, negative credits) | credits as sent; a course without credits makes the summary say it's incomplete |
+| Grades | `SubjectCourse/GetSubjectDetails` | [ref] | fixtures | one request per course, 4 at a time |
+| Averages and credit indexes | `CreditAverages` (`Grades.swift`) | the national definitions (51/2007 Korm. rendelet as recorded here; its successor and each university's TVSZ not checked) | unit tests of the formulas | computed by Firka, not read from Neptun; says when credits are missing or results are still awaited |
+| Timetable | `Calendar/GetCalendarEvents` | ids and rooms [ref]; **start, end, title: candidate names from BME's bundle** | fixtures | events without readable times are dropped |
+| Mailbox | `Message/GetReceivedMessages` | [ref] | fixtures | first 50 only (paging unverified); the list says so when it's full |
+| A message's full text | – | `Messages/{id}/Posts` shape unknown | – | not downloaded; the message says it's readable in Neptun |
+| Exams | – | shapes unknown | – | not downloaded; the Vizsgák tab says so (exams appear only in the demo) |
+| Student name, attachments | – | unknown | – | not downloaded |
+
+Before an App Store submission, every row needs an authorized real sample (section 5): App Review guideline 2.2
+doesn't accept beta features, so "untested" can't be the public state. Everything below this section is the
+research and design as written on 2026-11-28, kept for its reasoning; its status notes are historical.
+
+## Research and design (2026-11-28, historical)
 
 Goal: keep using Firka at university with full KRÉTA support kept. Any university on the new Neptun Web can be
 chosen; BME (`neptun.bme.hu/hallgatoi/`) is the one verified first, because that is where real payloads come from.
-Status: research done, **waiting for review**. Nothing here is implemented. Every Neptun response field below is
+Every Neptun response field below is
 marked by how we know it; nothing that is only guessed may reach a decoder before a real BME payload confirms it.
 
 Confidence marks used below:

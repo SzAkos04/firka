@@ -27,7 +27,7 @@ Demó adatokkal (debug buildben: Demó mód a bejelentkező képernyőn, vagy `F
 
 ### Egyetem (Neptun)
 
-Valódi adaton még nem kipróbálva (lásd `NEPTUN_PLAN.md`). Demó adatok: `FIRKA_DEMO=neptun`. A vizsgák és az üzenetek teljes szövege még nem jön át a Neptunból (a válaszuk formája nincs ellenőrizve): a Vizsgák fül ezt meg is mondja, a lenti kép a demó adatait mutatja.
+Valódi egyetemi fiókkal még nincs kipróbálva; hogy mi mennyire ellenőrzött, a `NEPTUN_PLAN.md` elején lévő táblázat mutatja. A vizsgák és az üzenetek teljes szövege még nem jön át a Neptunból, ezt az app is jelzi. A lenti képek demó adatokkal készültek (`FIRKA_DEMO=neptun`): a vizsgák csak a demóban látszanak.
 
 <p>
   <img src="docs/screenshots/neptun-login.png" width="200" alt="Bejelentkezés: KRÉTA (középiskola) vagy Egyetem (Neptun)">
@@ -99,6 +99,8 @@ Amire szüksége van: a Mac legyen ébren és bejelentkezve, az iPhone ugyanazon
   Két Swift-réteg, mindkettőt a `scripts/test.sh` futtatja (`FAST=1` csak a unit teszteket):
   - `FirkaTests/` (Swift Testing): a képernyők, a widget és a Live Activity logikája, és a KRÉTA-kliens egy hamis szerver ellen (`Stub.swift`), internet nélkül. A kulcstartót, a gyorsítótárat vagy a UserDefaultst használó tesztek a sorban futó `Global` csomagban vannak.
   - `FirkaUITests/` (XCUITest): a valódi app demó módban (`FIRKA_DEMO=1`): fülek, hétsáv, meglepetésjegyek, óra elrejtése, üzenetek, kijelentkezés.
+
+  **CI** (`.github/workflows/ios.yml`, GitHub-gépeken, titkos adatok nélkül): minden push után lefutnak a Node-tesztek, a scriptek tesztjei és egy aláíratlan Release build Xcode 27.2-vel. A szimulátoros tesztek (unit tesztek, Los Angeles-i időzónában is, és ha kéred, UI-tesztek iPhone 17-en, iOS 27.2-vel) az Actions › iOS › Run workflow gombbal indulnak; az `.xcresult` csomagok 14 napig `xcresults` néven letölthetők. Friss klónból `Config/Local.xcconfig` nélkül is fordul: `hu.firkaios.app` azonosító, szervercím nélkül.
 
   Tesztvezérelt fejlesztés: minden változtatás egy bukó teszttel kezdődik, minden hiba egy azt előidéző teszttel (lásd CLAUDE.md).
 - A debug buildekben a bejelentkező képernyőn van egy **Demó mód** gomb kitalált adatokkal, így KRÉTA-fiók nélkül is kipróbálhatod az appot.

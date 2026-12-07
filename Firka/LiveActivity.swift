@@ -80,7 +80,7 @@ enum LessonLive {
             log.info("live activity started: \(a.id, privacy: .public)")
             if let goes { await a.end(content, dismissalPolicy: .after(goes)) }
         } catch {
-            log.error("live activity start failed: \(String(describing: error), privacy: .public)")
+            log.error("live activity start failed: \(logSummary(error), privacy: .public)")
         }
     }
 

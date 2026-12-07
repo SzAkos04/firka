@@ -77,6 +77,14 @@ enum HomeLogic {
     }
 }
 
+/// Wording for a list whose last download failed (`Snapshot.failed`), so "Nincs…" never stands in for an error.
+enum ListState {
+    static func emptyTitle(_ empty: String, failed: Bool) -> String { failed ? "Nem sikerült betölteni" : empty }
+    static func staleNote(failed: Bool, isEmpty: Bool) -> String? {
+        failed && !isEmpty ? "Nem sikerült frissíteni; a legutóbb letöltöttek látszanak." : nil
+    }
+}
+
 /// The absences screen's filter.
 enum AbsenceFilter: String, CaseIterable {
     case all = "Mind", unexcused = "Igazolatlan", pending = "Igazolandó", subjects = "Tantárgyak"

@@ -219,6 +219,8 @@ struct CreditAverages: Equatable {
     var creditIndex = 0.0
     var correctedCreditIndex = 0.0
     var incomplete = false
+    /// Credits of courses with no result yet: the indexes count only what's in so far.
+    var awaiting = 0.0
 
     /// One grade per subject of the term, with its credits; no grade yet counts as taken, not completed.
     /// Completed: Neptun's `passed`, else a grade of 2+; a passed text result (Aláírva) completes its credits outside
@@ -228,6 +230,7 @@ struct CreditAverages: Equatable {
         for g in grades {
             guard let credit = g.credit else { incomplete = true; continue }
             taken += credit
+            if g.number == nil, g.text == nil, g.passed == nil { awaiting += credit }
             guard g.passed ?? ((g.number ?? 0) >= 2) else { continue }
             completed += credit
             if let n = g.number, n >= 2 { points += credit * Double(n); gradedCredits += credit }

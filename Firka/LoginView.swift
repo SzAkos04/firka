@@ -78,7 +78,7 @@ struct LoginSheet: View {
                         try await store.login(code: code, pkce: pkce)
                         done(.success(()))
                     } catch {
-                        log.error("login failed: \(String(describing: error), privacy: .public)")
+                        log.error("login failed: \(logSummary(error), privacy: .public)")
                         if !Task.isCancelled { done(.failure(error)) }
                     }
                 }
@@ -138,7 +138,7 @@ struct LoginWebView: UIViewRepresentable {
 
         private func failed(_ error: Error) {
             guard !handled, LoginWebView.isLoadFailure(error) else { return }
-            log.error("login page: \(String(describing: error), privacy: .public)")
+            log.error("login page: \(logSummary(error), privacy: .public)")
             onFailed(error)
         }
 

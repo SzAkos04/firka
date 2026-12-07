@@ -329,3 +329,35 @@ extension Global {
         }
     }
 }
+
+extension Global {
+    @Suite("Keychain", .serialized)
+    final class KeychainSave {
+        struct Item: Codable, Equatable { var value: String }
+        /// Encodes like nothing JSONEncoder accepts.
+        struct Unencodable: Encodable {
+            func encode(to encoder: Encoder) throws {
+                throw EncodingError.invalidValue(self, .init(codingPath: [], debugDescription: "test"))
+            }
+        }
+        let account = "firka.tests.keychain"
+        init() { Keychain.delete(account: account) }
+        deinit { Keychain.delete(account: account) }
+
+        @Test("a value that can't be encoded is a failed save; the stored item stays")
+        func encodingFailure() {
+            #expect(Keychain.save(Item(value: "first"), account: account))
+            #expect(!Keychain.save(Unencodable(), account: account))
+            #expect(Keychain.load(Item.self, account: account) == Item(value: "first"))
+        }
+
+        @Test("save, update in place, delete")
+        func roundTrip() {
+            #expect(Keychain.save(Item(value: "a"), account: account))
+            #expect(Keychain.save(Item(value: "b"), account: account))
+            #expect(Keychain.load(Item.self, account: account) == Item(value: "b"))
+            Keychain.delete(account: account)
+            #expect(Keychain.load(Item.self, account: account) == nil)
+        }
+    }
+}
