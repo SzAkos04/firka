@@ -18,7 +18,7 @@ enum Notifier {
     static func blocker(auth: UNAuthorizationStatus, refresh: UIBackgroundRefreshStatus, lowPower: Bool) -> String? {
         if auth == .denied { return "Az értesítések ki vannak kapcsolva a Firkának az iOS Beállításokban." }
         if auth == .notDetermined { return "A Firka még nem kapott engedélyt értesítések küldésére." }
-        if refresh != .available { return "A Háttérben frissítés ki van kapcsolva, így a Firka nem tud új jegyeket keresni, amíg nincs megnyitva." }
+        if refresh != .available { return "A Háttérben frissítés ki van kapcsolva, így a Firka csak megnyitva keres új jegyeket." }
         if lowPower { return "Alacsony fogyasztású módban az iOS nem frissíti az appokat a háttérben." }
         return nil
     }

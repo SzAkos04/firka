@@ -373,7 +373,7 @@ struct ReportCardSection: View {
             .font(.headline.monospacedDigit())
         } footer: {
             if card.upcoming != nil {
-                Text("A halvány, szaggatott keretes jegy a várható jegy: a mostani évközi átlagod, a beállított kerekítéssel. A valódi jegy akkor jelenik meg, amikor a tanár beírja a KRÉTA-ba.")
+                Text("A halvány, szaggatott keretes jegy a várható jegy a mostani átlagod alapján.")
             }
         }
     }

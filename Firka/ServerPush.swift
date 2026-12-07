@@ -75,7 +75,7 @@ enum ServerPush {
     /// Another installation's settings are the ones the server uses (it refused this phone's, 412).
     static var conflict: String? {
         UserDefaults.standard.bool(forKey: Pref.serverConflict)
-            ? "A szerver egy másik telepítés beállításaival küldi az értesítéseket. Kapcsold ki, majd be a szerveres értesítéseket, hogy ez a telefon vegye át."
+            ? "Egy másik telepítés beállításai vannak érvényben. Kapcsold ki és be a szerveres értesítéseket, hogy ez a telefon vegye át."
             : nil
     }
 
@@ -261,7 +261,7 @@ enum ServerPush {
         /// Set when it polls an account other than the phone's.
         func note(current: Prefs.Account?) -> String? {
             guard loggedIn, let account, account != current else { return nil }
-            return "A szerver egy másik KRÉTA-fiókot figyel, ezért ezen a telefonon a Firka küldi az értesítéseket. Jelentkeztesd be a szervert ugyanabba a fiókba."
+            return "A szerver egy másik KRÉTA-fiókot figyel, ezért most a Firka értesít. Jelentkeztesd be a szervert ebbe a fiókba."
         }
     }
 

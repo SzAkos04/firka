@@ -93,9 +93,9 @@ struct SettingsView: View {
                 Text("Értesítések")
             } footer: {
                 if serverPush, server != nil {
-                    Text("A saját szervered néhány percenként megnézi a KRÉTÁ-t, és az ntfy appon keresztül értesít. A Firka ilyenkor nem küld saját értesítést, csak a fenti beállításokat, az átnevezéseket és a rejtett órákat küldi el a szervernek.")
+                    Text("A szervered néhány percenként megnézi a KRÉTÁ-t, és az ntfy appon keresztül értesít. Ilyenkor a Firka nem küld saját értesítést.")
                 } else {
-                    Text("Értesítés akkor jön, ha az iOS a háttérben frissíti a Firkát. Hogy milyen gyakran, azt az iOS dönti el (ha gyakran használod, néhányszor óránként). Ha az appváltóban felfelé húzva bezárod, addig nem frissül, amíg újra meg nem nyitod.")
+                    Text("Az értesítés akkor jön, amikor az iOS a háttérben frissíti a Firkát; hogy milyen gyakran, azt az iOS dönti el. Ha az appváltóban bezárod, újraindításig nem frissül.")
                 }
             }
 
@@ -105,7 +105,7 @@ struct SettingsView: View {
             } header: {
                 Text("Élő tevékenység")
             } footer: {
-                Text("Tanítási napon a zárolt képernyőn látod a mostani vagy következő órát visszaszámlálással, alatta a nap óráit. Az óránkénti sávok maguktól haladnak; a fejléc akkor frissül, amikor a Firka fut (megnyitod, vagy az iOS háttérben frissíti).")
+                Text("Tanítási napon a zárolt képernyőn a mostani vagy a következő óra, visszaszámlálással. A fejléc akkor frissül, amikor a Firka fut.")
             }
 
             Section {
@@ -113,7 +113,7 @@ struct SettingsView: View {
             } header: {
                 Text("Jegyek")
             } footer: {
-                Text("Az új jegyek elmosva látszanak a kezdőlapon, amíg rá nem koppintasz. Addig az átlagba sem számítanak bele, és az értesítés sem árulja el az értéküket.")
+                Text("Az új jegyek elmosva várnak a kezdőlapon, amíg rájuk nem koppintasz. Addig az átlagban és az értesítésekben sem látszanak.")
             }
 
             Section {
@@ -131,7 +131,7 @@ struct SettingsView: View {
             } header: {
                 Text("Kerekítés")
             } footer: {
-                Text("Mekkora átlagtól számít a következő jegynek. Ebből jön a tantárgyak várható jegye, a várható bizonyítvány és az átlagok színe.")
+                Text("Mekkora átlagtól jár a következő jegy. Ebből számolja a Firka a várható jegyeket.")
             }
 
             Section {
