@@ -1,8 +1,7 @@
 import Observation
 import SwiftUI
 
-/// The user's own names for subjects and teachers, keyed by the name KRÉTA sends.
-/// Observable, so every screen that shows a name updates as soon as one is changed.
+/// The user's own names for subjects and teachers, keyed by the name KRÉTA sends; every screen updates at once.
 @Observable
 final class Renames {
     // changed from the UI (main thread); the background task only reads it while the UI is away

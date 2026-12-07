@@ -115,9 +115,8 @@ struct NowCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title.uppercased()).font(.caption.bold()).foregroundStyle(.tint)
-            // a long name (or large text) wraps; the room beside it is never cut (no ViewThatFits: in a List row it can
-            // keep the layout from settling)
-            // the room centred beside the name and the substitute (that one often wraps)
+            // a long name (or large text) wraps and the room beside it is never cut (ViewThatFits can keep a List row from
+            // settling); the room sits centred beside the name and the substitute
             HStack {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(lesson.title).font(.title2.bold())

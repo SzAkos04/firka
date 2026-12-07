@@ -19,12 +19,12 @@ final class AppStore {
     var loading = false
     var error: String?
     private var weeks: [Date: [Lesson]] = [:] { didSet { if weeks.isEmpty { weeksCleared += 1 } } }
-    /// Week downloads: each week's newest request, and how often a sync replaced the cache (a late answer is older).
+    /// The newest request per week (a late answer is older).
     @ObservationIgnored private var weekAsked: [Date: Int] = [:]
     @ObservationIgnored private var weeksCleared = 0
     private var appliedOrder = SyncOrder.committed
     private var refreshing: SchoolProvider?
-    /// The logged-in school system; internal so tests can plug in their own.
+    /// Internal: tests plug in their own.
     var provider: SchoolProvider?
 
     func markMessageRead(_ id: String) {
@@ -48,8 +48,7 @@ final class AppStore {
         disk.save(widget: false)
     }
 
-    /// Full text of a teacher message: downloaded once, then kept with the cached data.
-    /// nil: nothing to download (not a teacher message, or the demo). A failed download throws.
+    /// A teacher message's full text, downloaded once and cached; nil when there's nothing to download.
     func fullMessage(_ id: String) async throws -> String? {
         if let body = data.messageBodies?[id] { return body }
         guard let provider else { return nil }
@@ -69,7 +68,7 @@ final class AppStore {
 
     var rounding = Rounding.load() { didSet { rounding.save() } }
 
-    // MARK: Surprise grades (firka's "meglepetés jegyek")
+    // MARK: Surprise grades
     // New grades stay hidden (also from averages) until their card is flipped on the home screen.
 
     var surpriseGrades = Pref.on(Pref.surpriseGrades) {
@@ -86,7 +85,7 @@ final class AppStore {
 
     var hiddenGrades: [Grade] { Self.surprises(data.grades, seen: seenGrades, on: surpriseGrades) }
 
-    /// The grades still to flip, oldest first. `seen` is nil before the first sync: nothing is a surprise then.
+    /// Grades still to flip, oldest first; none before the first sync (`seen` is nil).
     nonisolated static func surprises(_ grades: [Grade], seen: Set<String>?, on: Bool) -> [Grade] {
         guard on, let seen else { return [] }
         return grades.filter { !seen.contains($0.id) }.sorted { $0.date < $1.date }
@@ -107,7 +106,7 @@ final class AppStore {
         }
     }
 
-    /// Only the grades to flip (this sync's, not seen yet): anything else, like another term's, can't be flipped, so isn't hidden.
+    /// Only this sync's unseen grades are hidden: they're the ones that can be flipped.
     func isHidden(_ g: Grade) -> Bool {
         guard surpriseGrades, let seen = seenGrades else { return false }
         return !seen.contains(g.id) && data.grades.contains { $0.id == g.id }
@@ -133,9 +132,7 @@ final class AppStore {
         if seenGrades == nil, data.updated != nil { seenGrades = Set(data.grades.map(\.id)) }
     }
 
-    /// iOS keeps Keychain items when the app is deleted, but not its settings: the first launch of an installation
-    /// forgets the logins a deleted copy left behind, so deleting Firka signs out and a reinstall starts clean. An
-    /// update from a build before this marker has its settings (a login, a sync, a background run): kept.
+    /// The Keychain outlives a deleted app, settings don't: a fresh install forgets old logins, an update keeps them.
     nonisolated static func forgetLoginsAfterReinstall(_ defaults: UserDefaults = .standard) {
         guard defaults.object(forKey: Pref.installed) == nil else { return }
         defaults.set(true, forKey: Pref.installed)
@@ -165,7 +162,7 @@ final class AppStore {
         let env = ProcessInfo.processInfo.environment
         if env["FIRKA_FORCE_REFRESH"] != nil { token?.expiry = .distantPast }
         if env["FIRKA_DEMO"] != nil {
-            UIView.setAnimationsEnabled(false)  // UI tests: no waiting for every push and tab switch to finish animating
+            UIView.setAnimationsEnabled(false)  // UI tests: no animations to wait for
             Token.delete()
             NeptunSession.delete()
             token = nil
@@ -184,7 +181,7 @@ final class AppStore {
         if let token { data.ownerID = token.loginID }
         else if let session = NeptunSession.load() { data.ownerID = session.loginID }
         seedSeenGrades()
-        // raw KRÉTA answers an earlier debug build saved (FIRKA_PROBE, removed): personal data, not kept
+        // an old debug build's raw KRÉTA dumps (personal data)
         try? FileManager.default.removeItem(at: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("probe"))
         #if DEBUG
@@ -250,7 +247,6 @@ final class AppStore {
         Background.schedule()
     }
 
-    /// After a successful login: keep the token and sync.
     @discardableResult func signedIn(_ incoming: Token) async -> Bool {
         let previous = Token.load()
         var token = incoming
@@ -260,7 +256,7 @@ final class AppStore {
         if !same {
             clearAccountData()  // another account (or none before): don't mix data or "seen" grades
         } else {
-            Self.newAccount()  // the same one again: work the previous login started is still dropped
+            Self.newAccount()  // the same account: the previous login's work is still dropped
         }
         data.ownerID = token.loginID
         NeptunSession.delete()  // one account at a time
@@ -288,15 +284,14 @@ final class AppStore {
         adoptBackgroundSnapshot()
         data.writeWidgetData()
         Task { await LessonLive.sync(data.widgetLessons, canStart: false) }
-        Task { await ServerPush.sync() }  // the server applies the hidden lessons and names from its next poll
+        Task { await ServerPush.sync() }  // the server applies them at its next poll
     }
 
-    /// After logging in on a university's Neptun page (NeptunLoginSheet): keep the session and sync.
     @discardableResult func signedIn(neptun incoming: NeptunSession) async -> Bool {
         var session = incoming
         session.loginID = UUID()
         guard session.save() else { error = Self.notSaved; return false }
-        // ponytail: Neptun gives no verified user id, so every login starts clean (two students of one university
+        // Neptun gives no verified user id, so every login starts clean (two students of one university
         // share the institution); keep the offline data on a re-login once the session proves the same student
         clearAccountData()
         data.university = true  // known from the login: the university tabs even before the first sync lands
@@ -336,7 +331,6 @@ final class AppStore {
     private var otherTerms: [String: (ticket: Int, courses: [Grade])] = [:]
     private var termAsked: [String: Int] = [:]
 
-    /// The school system logged in on this phone (KRÉTA token or Neptun session in the Keychain).
     nonisolated static func savedProvider() -> SchoolProvider? {
         Token.load().map(KretaProvider.init(token:)) ?? NeptunSession.load().map(NeptunProvider.init(session:))
     }
@@ -351,8 +345,7 @@ final class AppStore {
         loggedIn = false
     }
 
-    /// Which login the saved data belongs to (a new one on every login and logout): work started for one
-    /// (the background refresh) writes and announces only while it's the same.
+    /// The account the saved data belongs to (new on every login and logout); background work writes only while it matches.
     nonisolated static var account: String? { UserDefaults.standard.string(forKey: Pref.account) }
     private static func newAccount() { UserDefaults.standard.set(UUID().uuidString, forKey: Pref.account) }
 
@@ -365,8 +358,7 @@ final class AppStore {
         weeks = [:]
         otherTerms = [:]
         Self.newAccount()
-        // the account's own content goes with it; the device's settings (rounding, notification kinds,
-        // surprise grades, Live Activity, timetable view) stay
+        // the account's data goes, the device's settings stay
         HiddenLessons.shared.rules = []
         Renames.shared.subjects = [:]
         Renames.shared.teachers = [:]
@@ -430,11 +422,9 @@ final class AppStore {
         await refresh()
     }
 
-    /// Lessons for any week (cached in memory; the current two weeks come from the snapshot).
     private static let timetableError = "Nem sikerült betölteni az órarendet."
 
-    /// Whether a week's lessons are known (the last sync's, or downloaded since), so an empty day there is free;
-    /// otherwise it may just have failed. The demo has nothing to download: what it has is all there is.
+    /// Whether a week's lessons are known, so an empty day there is free rather than failed (the demo: always).
     func isLoaded(week: Date) -> Bool { data.syncedWeeks.contains(week) || weeks[week] != nil || provider == nil }
 
     func lessons(week: Date) async -> [Lesson] {

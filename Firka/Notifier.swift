@@ -1,7 +1,7 @@
 import SwiftUI
 import UserNotifications
 
-// MARK: - Notifications (diff old snapshot vs new, like firka's NotificationDiffService)
+// MARK: - Notifications (old vs new snapshot, like firka's NotificationDiffService)
 
 enum Notifier {
     static let kinds: [(key: String, label: String)] = [
@@ -50,7 +50,7 @@ enum Notifier {
         server ? [] : changes(old: old, new: new, now: Date(), enabled: enabled, surprise: surprise, isHidden: isHidden)
     }
 
-    /// What's new between two syncs, as notifications. Pure, so the rules are testable.
+    /// What's new between two syncs, as notifications.
     static func changes(old: Snapshot, new: Snapshot, now: Date, enabled: (String) -> Bool, surprise: Bool,
                         isHidden: (Lesson) -> Bool) -> [Alert] {
         // First sync after login: nothing to compare against, don't spam the whole year.

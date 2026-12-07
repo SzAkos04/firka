@@ -18,7 +18,7 @@ struct ColorTests {
         return (max(x, y) + 0.05) / (min(x, y) + 0.05)
     }
 
-    @Test("Live Activity: the green labels read on the card, the bars' empty part shows", arguments: [UIUserInterfaceStyle.light, .dark])
+    @Test("Live Activity: green labels and bar tracks are readable", arguments: [UIUserInterfaceStyle.light, .dark])
     func liveActivity(_ style: UIUserInterfaceStyle) {
         let card = Color.liveCard(light: style == .light)
         #expect(contrast(.liveAccent, card, style) >= 4.5, "MOST / SZÜNET text")

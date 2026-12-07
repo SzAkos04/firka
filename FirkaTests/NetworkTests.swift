@@ -10,7 +10,7 @@ extension Global {
         init() { Token.delete() }
         deinit { Stub.stop(); Token.delete(); saved?.save() }
 
-        @Test("requests: the student's school host, the token, KRÉTA's headers, the date range")
+        @Test("requests: school host, token, headers, date range")
         func request() async throws {
             Stub.start { _ in .init(body: "[\(gradeJSON("a", 5, 100))]") }
             let c = KretaClient(token: testToken())
@@ -25,7 +25,7 @@ extension Global {
             #expect(r.value(forHTTPHeaderField: "user-agent") == Kreta.userAgent)
         }
 
-        @Test("a week asks from the day before (KRÉTA filters by UTC date) and keeps only its own days")
+        @Test("a week asks from the day before and keeps its own days")
         func week() async throws {
             let monday = budapest(2026, 11, 23)
             Stub.start { _ in .init(body: "[" + [lessonJSON("sun", start: monday.addingTimeInterval(-3600)),
@@ -109,7 +109,7 @@ extension Global {
             await #expect(throws: KretaError.self) { let _: [Ertekeles] = try await KretaClient(token: old).list("Ertekelesek") }
         }
 
-        @Test("parallel requests with an expired token renew it only once (refresh tokens are single-use)")
+        @Test("parallel expired requests renew once")
         func singleRenewal() async throws {
             let old = testToken(expiresIn: -10)
             old.save()
@@ -122,7 +122,7 @@ extension Global {
             #expect(Stub.paths().filter { $0 == "/connect/token" }.count == 1)
         }
 
-        @Test("two requests turned away with the same token: one renewal, even when the second 401 comes after it")
+        @Test("two 401s on one token renew once")
         func late401() async throws {
             testToken().save()
             let retried: @Sendable () -> Bool = { Stub.requests.contains { $0.url?.path.hasSuffix("Ertekelesek") == true && $0.value(forHTTPHeaderField: "authorization") == "Bearer acc2" } }
@@ -139,7 +139,7 @@ extension Global {
             #expect(Stub.paths().filter { $0 == "/connect/token" }.count == 1)
         }
 
-        @Test("a token renewed elsewhere (the background task) is used without another renewal")
+        @Test("a token renewed elsewhere is reused")
         func renewedElsewhere() async throws {
             testToken(access: "fromBackground", refresh: "ref9").save()
             Stub.start { _ in .init() }
@@ -156,7 +156,7 @@ extension Global {
             await #expect(throws: KretaError.badAnswer) { let _: [PostaladaElem] = try await client.list(fullURL: "https://eugyintezes.e-kreta.hu/api/v1/kommunikacio/postaladaelemek/sajat") }
         }
 
-        @Test("the same user logging in again while an old renewal runs: the new login's token stays")
+        @Test("a re-login during an old renewal keeps the new token")
         func renewalAfterSameUserRelogin() async throws {
             let gate = Gate()
             Stub.start { r in r.url?.path == "/connect/token" ? .init(body: grantJSON(access: "oldRenewed"), until: { gate.isOpen }) : .init() }
@@ -183,7 +183,7 @@ extension Global {
             #expect(Token.load()?.accessToken == old.accessToken)
         }
 
-        @Test("a renewal answering an empty token keeps the old one: an odd answer, not a new login")
+        @Test("an empty renewed token keeps the old one")
         func emptyRenewedToken() async {
             Stub.start { r in r.url?.path == "/connect/token" ? .init(body: grantJSON(access: "")) : .init() }
             let old = testToken(expiresIn: -10)
@@ -192,7 +192,7 @@ extension Global {
             #expect(Token.load()?.accessToken == old.accessToken)
         }
 
-        @Test("another account's renewal running at the same time isn't shared, nor saved over the account logged in now")
+        @Test("renewals of different accounts aren't shared")
         func renewalsOfTwoAccounts() async throws {
             let gate = Gate()
             Stub.start { r in
@@ -213,7 +213,7 @@ extension Global {
             #expect(Token.load()?.accessToken == "accB2" && Token.load()?.username == "masik", "A's late token isn't saved over B's")
         }
 
-        @Test("logged out while a renewal was running: the new token isn't saved back")
+        @Test("a renewal after logout isn't saved")
         func logoutDuringRenewal() async {
             Stub.start { r in
                 if r.url?.path == "/connect/token" { Token.delete(); return .init(body: grantJSON(access: "acc2")) }
@@ -243,7 +243,7 @@ extension Global {
             #expect(t.accessToken == "new" && t.refreshToken == "ref1" && t.iss == "klik7" && t.username == "u7")
         }
 
-        @Test("full URLs (messages, files) use the token too; a bad URL is no request")
+        @Test("full URLs use the token; a bad URL sends nothing")
         func fullURL() async throws {
             Stub.start { _ in .init(body: "[\(inboxJSON(1))]") }
             let c = KretaClient(token: testToken())
@@ -264,7 +264,7 @@ extension Global {
             #expect(Token.load() == nil)
         }
 
-        @Test("saving a renewed token replaces it in place: a reader at the same time (the other process) never finds none")
+        @Test("saving a token replaces it in place")
         func keychainNoGap() async {
             testToken(access: "a").save()
             let reader = Task.detached {

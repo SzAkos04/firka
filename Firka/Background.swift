@@ -36,9 +36,8 @@ enum Background {
         do {
             var new = try await provider.fetch(old: old)
             let server = await serverSends()
-            // From here to the notifications nothing waits, so no other sync can save in between: the snapshot
-            // compared with is the last one whose news went out (or was on screen). Expired by iOS, after a logout,
-            // another login (the same account's too) or a newer sync: no effect at all; a later sync announces it.
+            // Nothing awaits from here to the notifications, so no other sync can save in between. Expired, logged out,
+            // another login or a newer sync: no effect; a later sync announces it.
             guard !Task.isCancelled, account == AppStore.account, SyncOrder.accepts(order) else { return false }
             let disk = Snapshot.load()
             new.keepLocalState(previous: old, saved: disk)
@@ -49,8 +48,8 @@ enum Background {
             return true
         } catch {
             log.error("background refresh failed: \(String(describing: error), privacy: .public)")
-            // offline too: the activity can still be handed over to go at the last lesson's end; with the newest
-            // lessons kept, and only if no newer sync landed meanwhile (it set the activity itself) and iOS didn't expire it
+            // offline too: hand the activity over to end at the last lesson, unless a newer sync set it or iOS expired this
+            // task (the newest saved lessons are used)
             if !Task.isCancelled, account == AppStore.account, SyncOrder.accepts(order), let latest = Snapshot.load() {
                 await LessonLive.sync(latest.widgetLessons, canStart: false)
             }

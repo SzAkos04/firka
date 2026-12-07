@@ -32,15 +32,13 @@ extension TermScreen {
     }
 }
 
-/// Other terms' downloads for the grades screen, by term and in the order they were asked: a first load and a
-/// pull-to-refresh can answer in any order. The newest courses that came stand (an older answer after a newer failure
-/// is the last good, AppStore.courses); a failure asked after them makes them stale. A cancelled one counts for nothing,
-/// another account's isn't kept.
+/// Other terms' downloads for the grades screen, by term and request order: the newest courses that came stand,
+/// a later failure makes them stale, a cancelled one counts for nothing, another account's isn't kept.
 @MainActor @Observable final class TermLoads {
     private struct Term { var good: (ticket: Int, courses: [Grade])?; var failed = 0; var out: Set<Int> = [] }
     private var terms: [String: Term] = [:]
     private var asked = 0
-    /// Downloads cancelled while still out (the term left): not waited for, so picking it again downloads anew.
+    /// Downloads cancelled while out (the term left): not waited for, so picking the term again downloads anew.
     /// Set from the cancelling thread at once; a lock, not the main actor.
     @ObservationIgnored private let cancelled = OSAllocatedUnfairLock(initialState: Set<Int>())
     private var account: String?

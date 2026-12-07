@@ -6,7 +6,7 @@ import Testing
 struct TimetableTests {
     let monday = budapest(2026, 11, 23)
 
-    @Test("Monday all-day event at local midnight (23:00 UTC Sunday) stays in its week; Sunday drops out")
+    @Test("a Monday all-day event stays in its week")
     func weekKeepsMondayMidnight() {
         let week = budapest(2026, 10, 26)  // autumn break, the week right after the DST change
         let next = budapest(2026, 11, 2)
@@ -90,7 +90,7 @@ struct TimetableTests {
         #expect(cStarted.focus == inBreak.focus && !inBreak.sameContent(as: cStarted), "the break before C ending in C is an update")
     }
 
-    @Test("Live Activity: what comes next (cancelled ones skipped); a break only once a lesson was held today")
+    @Test("Live Activity: next lesson and breaks")
     func liveActivityNextAndBreak() {
         let at = { (h: Int, m: Int) in LessonActivityAttributes.ContentState(lessons: self.day, now: budapest(2026, 11, 23, h, m))! }
         #expect(at(8, 10).next?.subject == "C", "after A comes C: B is cancelled")
@@ -103,7 +103,7 @@ struct TimetableTests {
                 "a cancelled first lesson doesn't make the morning a break")
     }
 
-    @Test("Live Activity: it carries the phone's light/dark mode (the lock screen always says dark), a switch is an update")
+    @Test("Live Activity carries the phone's light/dark mode")
     func liveActivityAppearance() {
         let now = budapest(2026, 11, 23, 8, 10)
         let light = LessonActivityAttributes.ContentState(lessons: day, now: now, light: true)!
@@ -167,7 +167,7 @@ struct WidgetEdgeTests {
         #expect(!LessonLive.shouldStart(day, now: at(2026, 12, 1, 7)))
     }
 
-    @Test("the widget says 'Nincs több óra' only when it's known: the weeks loaded today; missing, broken, partly loaded or old data is unknown; a known lesson shows anyway")
+    @Test("widget says 'Nincs több óra' only when known")
     func widgetKnowsWhatItShows() throws {
         let now = at(2026, 12, 2, 18), week = now.startOfWeek, next = week.adding(days: 7)
         let tomorrow = l("Fizika", at(2026, 12, 3, 8))
@@ -201,7 +201,7 @@ struct WidgetEdgeTests {
         #expect(LessonLive.shouldStart([sat], now: at(2026, 12, 12, 7)))
     }
 
-    @Test("Friday's last lesson to Monday's first across the clock change (25 Oct 2026, back an hour on the Sunday)")
+    @Test("Friday to Monday across the clock change")
     func acrossClockChange() {
         let fri = l("P", at(2026, 10, 23, 13)), mon = l("H", at(2026, 10, 26, 8))
         #expect([fri, mon].changeTimes(after: fri.end) == [mon.start, mon.end])
@@ -209,7 +209,7 @@ struct WidgetEdgeTests {
         #expect([fri, mon].widgetView(at: at(2026, 10, 25, 22)).upcoming.map(\.subject) == ["H"], "Sunday night shows Monday")
     }
 
-    @Test("the widget's sample lessons only in the widget gallery's preview; on the home screen no lessons is empty")
+    @Test("widget sample lessons only in the gallery")
     func sampleOnlyInPreview() {
         #expect(WidgetLesson.snapshot([], isPreview: true, now: .now).current != nil)
         #expect(WidgetLesson.snapshot([], isPreview: false, now: .now).current == nil)

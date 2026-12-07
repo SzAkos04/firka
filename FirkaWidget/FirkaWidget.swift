@@ -71,7 +71,7 @@ struct FirkaWidgetView: View {
             if let m = main {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(entry.current != nil ? "MOST" : m.start.startOfDay == entry.date.startOfDay ? "KÖVETKEZŐ" : m.start.hu("EEEE").uppercased())
-                        .font(.caption2.bold()).foregroundStyle(Color(light: 0x3A7A0C, dark: 0xA7DC22))  // same sage as the app accent
+                        .font(.caption2.bold()).foregroundStyle(Color.liveAccent)
                     Text(m.subject).font(.headline).lineLimit(2)
                         .foregroundStyle(m.substituted ? .orange : .primary)
                     Text([m.room, "\(m.start.time)–\(m.end.time)"].compactMap { $0 }.joined(separator: " · "))

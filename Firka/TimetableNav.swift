@@ -1,6 +1,6 @@
 import Foundation
 
-/// Which week and day the timetable shows, without any UI, so it's testable.
+/// Which week and day the timetable shows.
 /// `lessonDays`: the (start of) days that have real lessons, not just school-calendar events.
 enum TimetableNav {
     /// The days with real lessons, for `lessonDays`.
@@ -23,9 +23,8 @@ enum TimetableNav {
         isFreeWeekend(today, lessonDays) ? today.startOfWeek.adding(days: 7) : today
     }
 
-    /// On entering, switch to the next school day once today's last class has finished (a cancelled one's end
-    /// counts: its card shows until then). A day with none is over only if its week loaded (`synced`: week starts),
-    /// so it's known to be free; a week that failed to load stays on today.
+    /// After today's last lesson ends (a cancelled one's too), open on the next school day. A day without lessons is
+    /// over only if its week loaded; a week that failed stays on today.
     static func entryDay(now: Date, lessons: [Lesson], synced: Set<Date>) -> Date {
         let today = now.startOfDay
         let real = lessons.filter { !$0.isEvent && $0.start < $0.end }
@@ -37,8 +36,7 @@ enum TimetableNav {
         return openingDay(today: today, lessonDays: days)
     }
 
-    /// Why the timetable opened on `shown` and not today: a free day it moved on from (a weekend, or a weekday known
-    /// to have no lesson). Nil when it's today, or today's lessons are over (the usual evening move).
+    /// Why it opened on `shown` instead of today (a free weekend or weekday); nil for today or the usual evening move.
     static func entryNote(now: Date, shown: Date, lessons: [Lesson]) -> String? {
         let today = now.startOfDay
         guard shown != today, !lessons.contains(where: { !$0.isEvent && $0.start < $0.end && $0.start.startOfDay == today }) else { return nil }
@@ -57,8 +55,8 @@ enum TimetableNav {
         day == openingDay(today: today, lessonDays: lessonDays)
     }
 
-    /// One school day forward (+1) or back (-1), crossing weeks (back lands on that week's last school day,
-    /// a working Saturday too). From a day outside the strip forward is the strip's first day, back is the previous week.
+    /// One school day forward or back, crossing weeks (back lands on a week's last school day, working Saturdays too).
+    /// From a day outside the strip: forward is the strip's first day, back the previous week.
     static func step(day: Date, week: Date, lessonDays: Set<Date>, by dir: Int) -> (week: Date, day: Date) {
         let days = days(week: week, lessonDays: lessonDays)
         let j = (days.firstIndex(of: day) ?? (dir > 0 ? -1 : 0)) + dir
@@ -93,8 +91,7 @@ enum TimetableNav {
     private(set) var loading = false
     private var latest = 0
 
-    /// Only the newest load lands and ends `loading`: an older one answering late (a reload after a sync
-    /// overtaken by a retry) would show its stale list, or an empty one as a free day, while the newer is pending.
+    /// Only the newest load lands: an older one answering late would show a stale list, or an empty one as a free day.
     /// - stillShown: whether what was asked is still on screen when the answer comes.
     /// - Returns: the lessons when they landed, nil when they didn't.
     @discardableResult func load(_ fetch: () async -> [Lesson], stillShown: () -> Bool) async -> [Lesson]? {

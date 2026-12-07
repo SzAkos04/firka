@@ -145,9 +145,8 @@ private struct Countdown: View {
     }
 }
 
-/// One thin bar per lesson; each fills itself from start to end, no app update needed.
-/// When the app hasn't run since the headline went out of date: nothing that depends on "now" but the bars,
-/// which fill themselves. The filling one is the lesson in progress, with its room underneath.
+/// One thin bar per lesson, each filling itself. Shown when the app hasn't run since the headline went stale:
+/// the filling bar is the lesson in progress, with its room underneath.
 private struct PassiveDay: View {
     let state: LessonActivityAttributes.ContentState
 
@@ -208,9 +207,8 @@ private struct DayBars: View {
     }
 }
 
-/// A lesson's bar, filling itself from start to end. The system's empty track is near black on the dark card,
-/// so a track of our own sits under it. The system bar is thinner than ours and showed as a line along its middle:
-/// stretched taller than our track and cut to its shape, it covers it edge to edge.
+/// A lesson's bar, filling itself. The system track is near black on the dark card and its bar thinner than ours,
+/// so ours sits underneath and the system bar is stretched and clipped to cover it.
 private struct LessonBar: View {
     let lesson: WidgetLesson
 

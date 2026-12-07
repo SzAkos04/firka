@@ -115,9 +115,8 @@ extension Snapshot {
 }
 
 extension Snapshot {
-    /// A sync's download before it's saved over `previous` (the app's data, or the background's last read): the
-    /// owner stays, and the message state recorded meanwhile and the notifications' baseline come from the file
-    /// saved since (`saved`), or else from `previous`. The foreground and the background sync both go through here.
+    /// Before a sync's download is saved: the owner, message state and notification baseline come from the file saved
+    /// meanwhile (`saved`), else from `previous`. Foreground and background syncs both go through here.
     mutating func keepLocalState(previous: Snapshot, saved: Snapshot?) {
         ownerID = previous.ownerID
         keepBodies(from: saved)
@@ -131,8 +130,7 @@ extension Snapshot {
         if let stars = other?.starredMessageIDs { starredMessageIDs = stars }
     }
 
-    /// Notes a kind that came back empty right after it had items (see knownIDs); an empty kind stays suspect
-    /// until items arrive.
+    /// Notes a kind that came back empty right after it had items (see knownIDs).
     mutating func keepBaseline(from old: Snapshot?) {
         guard let old else { return }
         func ids(_ s: Snapshot) -> [String: [String]] {

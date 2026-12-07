@@ -48,7 +48,7 @@ struct Institution: Codable, Hashable {
     }
 
     /// The registrable domain, roughly: neptun.bme.hu → bme.hu.
-    // ponytail: last two labels; a university under a two-label public suffix (e.g. .ac.xx) would need a suffix list
+    // last two labels: a university under a two-label public suffix (e.g. .ac.xx) would need a suffix list
     private static func site(_ u: URL) -> String? { u.host.map { $0.split(separator: ".").suffix(2).joined(separator: ".") } }
 }
 

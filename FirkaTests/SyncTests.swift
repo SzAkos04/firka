@@ -154,7 +154,7 @@ extension Global {
             #expect(Snapshot.load()?.starredMessageIDs?.isEmpty == true)
         }
 
-        @Test("the unread badge's count: opening one lowers it, a refresh bringing a new one raises it, another account's never adds")
+        @Test("unread badge count across reads and refreshes")
         func unreadCount() async throws {
             var fake = FakeKreta()
             fake.inbox = [inboxJSON(1, read: false), inboxJSON(2, read: false), inboxJSON(3)]
@@ -233,7 +233,7 @@ extension Global {
             #expect(s.data.grades.count == 2)
         }
 
-        @Test("the background refresh: downloads, saves for the app and the widget, and notes when it ran")
+        @Test("background refresh downloads, saves and records the run")
         func backgroundRun() async throws {
             var old = Snapshot()
             old.studentName = "Teszt Elek"
@@ -264,7 +264,7 @@ extension Global {
         }
         private let earlier = Semester(id: "t1", name: "2025/26/2", current: false)
 
-        @Test("two students of one university, B logging in over A: B starts clean, A's earlier term isn't B's")
+        @Test("a second student starts clean")
         func sameUniversityDirectLogin() async {
             defer { NeptunSession.delete() }
             Stub.start(student(grade: 5).reply)
@@ -304,7 +304,7 @@ extension Global {
             }
         }
 
-        @Test("a background refresh ending after logout writes nothing back: no cache, no widget file")
+        @Test("a background refresh after logout writes nothing")
         func backgroundAfterLogout() async throws {
             var old = Snapshot()
             old.studentName = "Teszt Elek"
@@ -340,7 +340,7 @@ extension Global {
             #expect(Snapshot.load()?.grades.map(\.id) == ["b1"], "still B's")
         }
 
-        @Test("the same account: a background refresh started earlier and ending later doesn't overwrite the newer sync")
+        @Test("an older background refresh doesn't overwrite a newer sync")
         func backgroundOlderThanSaved() async throws {
             var old = Snapshot()
             old.studentName = "Teszt Elek"
@@ -360,7 +360,7 @@ extension Global {
             #expect(Snapshot.load()?.grades.map(\.id) == ["g1", "g2", "g3"], "the older download doesn't win")
         }
 
-        @Test("a background refresh failing after a newer sync leaves the Live Activity on the newer lessons")
+        @Test("a failed background refresh keeps the newer Live Activity")
         func failedBackgroundKeepsNewerActivity() async throws {
             var old = Snapshot()
             old.studentName = "Teszt Elek"
@@ -403,7 +403,7 @@ extension Global {
             return (s, Task.detached { await Background.run(serverSends: { await ServerPush.servesNow(base: base, active: true) }) })
         }
 
-        @Test("a background refresh whose health check answers after a logout, another login, a re-login or a newer sync: no notification, the Live Activity keeps the current lessons",
+        @Test("a stale background refresh notifies nothing",
               arguments: Meanwhile.allCases)
         func staleBackgroundAfterHealthCheck(_ meanwhile: Meanwhile) async throws {
             let gate = Gate(), front = Gate()
@@ -425,7 +425,7 @@ extension Global {
             #expect(LessonLive.asked.count == asked, "its lessons don't reach the Live Activity")
         }
 
-        @Test("two background refreshes overlapping: their news is announced exactly once, by the one that finishes")
+        @Test("overlapping background refreshes notify once")
         func overlappingBackground() async throws {
             let gate = Gate()
             let (_, first) = backgroundWithHeldHealth(gate)
@@ -439,7 +439,7 @@ extension Global {
 
         enum Expiry: CaseIterable, Sendable { case download, healthCheck }
 
-        @Test("a background refresh that iOS expires has no effect: no notification, no Live Activity, nothing saved; the next one announces its news once",
+        @Test("an expired background refresh has no effect",
               arguments: Expiry.allCases)
         func expiredBackground(_ during: Expiry) async throws {
             let gate = Gate()
@@ -470,7 +470,7 @@ extension Global {
             #expect(Notifier.sent.map(\.id) == ["grades"], "once")
         }
 
-        @Test("a current background refresh still announces its news while the server's health says it doesn't poll")
+        @Test("background refresh notifies while the server is unhealthy")
         func backgroundAnnouncesWhileServerDown() async throws {
             let gate = Gate()
             gate.release()
@@ -522,7 +522,7 @@ extension Global {
             #expect(s.data.messageBodies == nil && Snapshot.load() == nil)
         }
 
-        @Test("another week arriving after the switch isn't cached for the next account, nor sends it to log in again")
+        @Test("a late week isn't cached for the next account")
         func lateWeekAfterSwitch() async throws {
             let gate = Gate()
             let (s, a) = heldStore(gate)
@@ -551,7 +551,7 @@ extension Global {
             #expect(!s2.needsReauth && s2.error == nil, "A's expired login isn't the new account's")
         }
 
-        @Test("a week arriving after a sync that brought it doesn't replace it: the caller and the next read get the sync's")
+        @Test("a late week doesn't replace the sync's")
         func lateWeekAfterRefresh() async throws {
             let s = store(cache: Snapshot())
             let p = FakeProvider(), held = Gate()
@@ -573,7 +573,7 @@ extension Global {
         }
 
         /// A → B → A: the first A answers last.
-        @Test("a week's older download answering last changes nothing: not the newer lessons, nor an error, nor a login prompt",
+        @Test("an older week download answering last changes nothing",
               arguments: ["lessons", "timeout", "reauth"])
         func weekAnswersOutOfOrder(_ late: String) async throws {
             let s = store(cache: Snapshot())
@@ -601,7 +601,7 @@ extension Global {
         }
 
         /// A → A: the first fails with an expired login while the second is still out.
-        @Test("a week's older download failing with an expired login while a newer one is still out: the newer one decides",
+        @Test("an older expired week download doesn't decide",
               arguments: [true, false])
         func olderReauthWhileNewerInFlight(_ newerGood: Bool) async throws {
             let s = store(cache: Snapshot())
@@ -627,7 +627,7 @@ extension Global {
         }
 
         /// A → A: the first answers while the second is still out, then the second answers.
-        @Test("a week's superseded download answering first shows nothing of its own: no lessons as loaded, no error, no login prompt",
+        @Test("a superseded week download shows nothing",
               arguments: ["lessons", "error", "reauth"], [true, false])
         func supersededWeekWhileNewerInFlight(_ older: String, _ newerGood: Bool) async throws {
             let s = store(cache: Snapshot())
@@ -658,7 +658,7 @@ extension Global {
         }
 
         /// A screen's two loads of one week (a reload after a sync, and a retry): which answers first is the argument.
-        @Test("the timetable screen: of two overlapping loads of one week only the newer lands, and it's loading until then",
+        @Test("of two week loads only the newer lands",
               arguments: [false, true])
         func overlappingScreenLoads(_ newerFirst: Bool) async throws {
             let s = store(cache: Snapshot())
@@ -701,7 +701,7 @@ extension Global {
             #expect(!FileManager.default.fileExists(atPath: dir.path))
         }
 
-        @Test("B's first sync runs even while A's is still downloading; A's late answer is dropped")
+        @Test("a new account's sync runs during the old one's")
         func firstSyncDuringOldOne() async throws {
             let gate = Gate()
             let (s, a) = heldStore(gate)
@@ -742,7 +742,7 @@ extension Global {
         }
 
         /// A (an earlier term's first download) held while B (a pull-to-refresh of it) is answered: A's answer comes last.
-        @Test("an earlier term's older answer arriving after a newer refresh: the newer stays, as the answer and in the cache",
+        @Test("an older term answer doesn't replace a newer one",
               arguments: ["result", "failure", "cancelled"])
         func termAnswersOutOfOrder(_ late: String) async throws {
             defer { NeptunSession.delete() }
@@ -810,7 +810,7 @@ extension Global {
 
         /// A: the term's older download (a first load, or a refresh); B: a newer refresh of it. The older one answering
         /// first may stand as the last good until the newer one lands; the newest data that came stays in the cache.
-        @Test("an earlier term's two downloads, the older one answering first or the newer one failing: the newest data stands",
+        @Test("out-of-order term downloads keep the newest data",
               arguments: ["older first, newer good", "older first, newer fails", "last good, newer fails, older good"])
         func termOrderings(_ order: String) async throws {
             defer { NeptunSession.delete() }
@@ -848,7 +848,7 @@ extension Global {
             }
         }
 
-        @Test("a pending refresh of an earlier term cancelled, or the account logged out meanwhile: the cache keeps the last good, or the next account starts clean",
+        @Test("a cancelled term refresh keeps the last good data",
               arguments: ["cancelled", "logout"])
         func termRefreshAbandoned(_ how: String) async throws {
             defer { NeptunSession.delete() }
@@ -878,7 +878,7 @@ extension Global {
         }
 
         /// The grades screen's other term (TermLoads over the store): what it shows, not just what the store keeps.
-        @Test("an earlier term's screen when a pull-to-refresh fails: the last download stays, said so, with retry; empty too",
+        @Test("a failed term refresh keeps the last download",
               arguments: ["empty", "courses", "none"])
         func termScreenRefreshFails(_ before: String) async throws {
             defer { NeptunSession.delete() }
@@ -901,7 +901,7 @@ extension Global {
         }
 
         /// A: the screen's first load of an uncached earlier term; B: a pull-to-refresh while A waits.
-        @Test("an earlier term's screen with two downloads out of order, or another term or account picked while one waits",
+        @Test("term screen with out-of-order downloads",
               arguments: ["newer fails, older good", "newer good, older fails", "another term meanwhile", "another account meanwhile"])
         func termScreenOrderings(_ order: String) async throws {
             defer { NeptunSession.delete() }
@@ -952,7 +952,7 @@ extension Global {
             }
         }
 
-        @Test("another account doesn't get the previous one's renames, hidden lessons or push server; the device's own settings stay")
+        @Test("account data doesn't carry over to the next account")
         func accountContentVsDeviceSettings() async {
             let saved = (HiddenLessons.shared.rules, Renames.shared.subjects, Renames.shared.teachers,
                          UserDefaults.standard.object(forKey: Pref.serverPush), UserDefaults.standard.object(forKey: Pref.rounding(2)))
@@ -1032,7 +1032,7 @@ extension Global {
             #expect(Snapshot.load()?.lessons.map(\.id) == ["ok"])
         }
 
-        @Test("a cache from the first v2 builds (no university fields yet) still opens offline; a broken file doesn't")
+        @Test("an early v2 cache still opens; a broken one doesn't")
         func oldV2Cache() throws {
             var s = Snapshot()
             s.studentName = "Teszt Elek"
@@ -1054,7 +1054,7 @@ extension Global {
             #expect(Snapshot.load() == nil, "a broken file isn't read as an empty one")
         }
 
-        @Test("a cache that couldn't be written: the last good one stays readable, the app says so, the background task reports failure")
+        @Test("an unwritable cache keeps the last good one")
         func cacheWriteFails() async throws {
             var old = Snapshot()
             old.studentName = "Teszt Elek"
@@ -1069,7 +1069,7 @@ extension Global {
             #expect(Snapshot.load()?.grades.isEmpty == true && Snapshot.load()?.studentName == "Teszt Elek", "the last good file")
         }
 
-        @Test("timetable weeks: the ones the last sync downloaded come from it (Sunday's sync on Monday too); the others are downloaded")
+        @Test("timetable weeks from the last sync")
         func syncedWeeksDecide() async {
             let w0 = Date().startOfWeek.adding(days: -7), w1 = w0.adding(days: 7), w2 = w1.adding(days: 7)
             let p = FakeProvider()
@@ -1086,7 +1086,7 @@ extension Global {
             #expect(await s.lessons(week: w1).map(\.id) == ["net1"], "tried again")
         }
 
-        @Test("university: a hidden new grade isn't given away by the averages; an earlier term's grades aren't hidden for good")
+        @Test("university averages don't reveal hidden grades")
         func hiddenInSummary() {
             Token.delete()
             let s = AppStore()
@@ -1107,7 +1107,7 @@ extension Global {
             #expect(CreditAverages(s.forSummary(s.data.courses)).average == 3.5)
         }
 
-        @Test("a university login whose first sync fails still shows the university tabs, not KRÉTA's")
+        @Test("a failed first university sync shows university tabs")
         func universityTabsBeforeFirstSync() async {
             defer { NeptunSession.delete() }
             Token.delete()
@@ -1145,7 +1145,7 @@ extension Global {
             WidgetData.decode(try? Data(contentsOf: Shared.widgetFile)).lessons.map(\.subject)
         }
 
-        @Test("B's login whose save fails keeps A everywhere: screen, Keychain, a restarted store, widget, background",
+        @Test("a failed login save keeps the previous account",
               arguments: [(Kind.kreta, Kind.kreta), (.kreta, .neptun), (.neptun, .neptun), (.neptun, .kreta)])
         func failedSaveKeepsA(from: Kind, to: Kind) async {
             defer { TestFault.keychainWrites = false; NeptunSession.delete() }
@@ -1171,7 +1171,7 @@ extension Global {
             #expect(Snapshot.load()?.studentName == "A diák", "what the background task starts from")
         }
 
-        @Test("a saved login and cache from before loginID still open together; another account then starts clean")
+        @Test("a login from before loginID still opens")
         func legacyLoginWithoutID() async {
             Token.delete(); NeptunSession.delete()
             testToken(access: "old", user: "regi").save()  // no loginID
@@ -1200,7 +1200,7 @@ extension Global {
             #expect(Token.load() == nil && !s.loggedIn)
         }
 
-        @Test("a university login whose first sync failed opens after a restart with the university tabs and its session")
+        @Test("a failed university login survives a restart")
         func neptunRestartAfterFailedFirstSync() async {
             defer { NeptunSession.delete() }
             Token.delete()
@@ -1225,7 +1225,7 @@ extension Global {
             #expect((await s.courses(semester: earlier, refresh: true) ?? []).compactMap(\.number) == [5])
         }
 
-        @Test("a details answer of an unknown shape keeps the last result (grade, date, passed) through sync, save and reload; an explicit null is no result",
+        @Test("an unknown details answer keeps the last result",
               arguments: [(#"{"other":true}"#, true), (#"{"subjectResult":{"resultValue":"x"}}"#, true), (#"{"subjectResult":{}}"#, true),
                           (#"{"subjectResult":{"other":true}}"#, true), (#"{"subjectResult":{"resultName":"   "}}"#, true),
                           (#"{"subjectResult":{"resultName":"\t"}}"#, true), (#"{"subjectResult":{"resultName":"\n"}}"#, true),
@@ -1255,7 +1255,7 @@ extension Global {
             }
         }
 
-        @Test("an inbox that never loaded stays unknown when it fails, so its first good list is a baseline, not 50 alerts")
+        @Test("an inbox that never loaded stays a baseline")
         func inboxNeverLoaded() async throws {
             var old = Snapshot()
             old.studentName = "Teszt Elek"
@@ -1268,7 +1268,7 @@ extension Global {
             #expect(!s.data.messageSources.contains("p"))
         }
 
-        @Test("a week of the timetable failing keeps the rest of the sync: its cached lessons stay, and it's downloaded again when shown",
+        @Test("a failed timetable week keeps the rest of the sync",
               arguments: [[0], [7], [0, 7]])
         func weekFails(_ offsets: [Int]) async {
             let monday = Date().startOfWeek
@@ -1296,7 +1296,7 @@ extension Global {
             }
         }
 
-        @Test("a week that downloaded empty is free, not missing; one never downloaded isn't known")
+        @Test("an empty week is free, a missing one unknown")
         func emptyWeek() async {
             let monday = Date().startOfWeek
             let s = store()
@@ -1305,7 +1305,7 @@ extension Global {
             #expect(!s.isLoaded(week: monday.adding(days: 14)))
         }
 
-        @Test("KRÉTA unreachable at startup: the cached weeks are shown as they were, a week never downloaded is not known")
+        @Test("offline start shows cached weeks")
         func offlineStartup() async {
             let monday = Date().startOfWeek
             var old = Snapshot()
@@ -1343,7 +1343,7 @@ extension Global {
             #expect(s.needsReauth && s.error == nil)
         }
 
-        @Test("a fresh cache (under 5 minutes) isn't downloaded again; a newer one on disk is picked up")
+        @Test("a fresh cache isn't downloaded again")
         func refreshIfStale() async {
             var c = Snapshot()
             c.studentName = "Friss"
@@ -1383,7 +1383,7 @@ extension Global {
             #expect(Token.load()?.username == "masik" && s.loggedIn && !s.needsReauth)
         }
 
-        @Test("a university login keeps the Neptun session (not a KRÉTA token) and syncs through Neptun; logout forgets both")
+        @Test("university login keeps the Neptun session")
         func universityLogin() async throws {
             let uni = Institution(name: "Teszt", web: URL(string: "https://uni.neptun.test/hallgatoi/")!, api: URL(string: "https://uni.neptun.test/hallgatoi/api/")!)
             let session = NeptunSession(institution: uni, accessToken: neptunJWT("a", expires: Date().addingTimeInterval(600)), cookies: ["rt": "x"])
@@ -1398,7 +1398,7 @@ extension Global {
             #expect(NeptunSession.load() == nil && AppStore.savedProvider() == nil)
         }
 
-        @Test("the store works with any school system's provider: sync, other weeks, message texts")
+        @Test("the store works with any provider")
         func anyProvider() async throws {
             let p = FakeProvider()
             p.snapshot.studentName = "Egyetemista Elek"
@@ -1434,7 +1434,7 @@ extension Global {
             #expect(Stub.requests.count == 1)
         }
 
-        @Test("a cache from an earlier week (the last sync failed) doesn't stand for this week and the next: they are downloaded")
+        @Test("an old week's cache is downloaded again")
         func weeksFromOldCache() async throws {
             let monday = Date().startOfWeek
             var c = Snapshot()
@@ -1449,7 +1449,7 @@ extension Global {
             #expect(await s.lessons(week: monday.adding(days: 7)).map(\.id) == ["next"])
         }
 
-        @Test("hiding or renaming a lesson tells the server at once, when it sends the notifications")
+        @Test("hiding or renaming tells the server at once")
         func lessonsChangedSyncsServer() async throws {
             setenv("FIRKA_PUSH_SERVER", "https://push.test:8446", 1)
             UserDefaults.standard.set(true, forKey: Pref.serverPush)
@@ -1460,7 +1460,7 @@ extension Global {
             #expect(Stub.requests.contains { $0.url?.path == "/api/prefs" && $0.httpMethod == "PUT" })
         }
 
-        @Test("a week that can't be loaded shows an error, which goes away with the next good one")
+        @Test("a week load error clears on the next good load")
         func weekError() async {
             let monday = Date().startOfWeek
             let s = store()
@@ -1475,7 +1475,7 @@ extension Global {
             #expect(s.needsReauth)
         }
 
-        @Test("attachments: downloaded once into the cache under a safe name; a gone file is an error")
+        @Test("attachments download once under a safe name")
         func attachment() async throws {
             let s = store()
             Stub.start { r in r.url?.path.hasSuffix("/77") == true ? .init(body: "%PDF-1.4") : .init(status: 404, body: "") }

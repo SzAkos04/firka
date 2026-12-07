@@ -47,7 +47,7 @@ struct NotifierTests {
         #expect(changes(empty, four).first?.title == "4 új jegy érkezett")
     }
 
-    @Test("an empty list right after grades is suspect (a stale session): their ids stay the baseline until the list is back")
+    @Test("an empty list right after grades keeps the old baseline")
     func suspectEmptyKeepsBaseline() throws {
         let history = snapshot(grades: try (1...4).map { try grades(gradeJSON("g\($0)", 5, 100))[0] })
         var empty = snapshot()
@@ -65,7 +65,7 @@ struct NotifierTests {
                 "the list back is not news; the one new grade is")
     }
 
-    @Test("the suspect-empty baseline survives the cache file; a file from before it opens without one")
+    @Test("the suspect-empty baseline survives the cache file")
     func baselineSurvivesTheCache() throws {
         let history = snapshot(grades: try (1...4).map { try grades(gradeJSON("g\($0)", 5, 100))[0] })
         var empty = snapshot()
@@ -109,7 +109,7 @@ struct NotifierTests {
         #expect(changes(old, new).first?.lines.first?.contains("Fekete Lili") == true)
     }
 
-    @Test("timetable changes on several days: one notification per day, each opening its own day (a school Saturday, the next month)")
+    @Test("timetable changes: one notification per day")
     func timetableChangesByDay() {
         let fri = budapest(2026, 11, 27), sat = budapest(2026, 11, 28), dec = budapest(2026, 12, 1)
         let old = snapshot(lessons: [lesson("a", day: fri, from: 480), lesson("b", day: sat, from: 480), lesson("c", day: dec, from: 480),
@@ -129,7 +129,7 @@ struct NotifierTests {
         }
     }
 
-    @Test("other notifications carry no link: a tap only opens the app, as before")
+    @Test("other notifications carry no link")
     func otherNotificationsNoLink() throws {
         let old = snapshot(grades: try grades(gradeJSON("a", 4, 100)))
         let new = snapshot(grades: try grades(gradeJSON("a", 4, 100), gradeJSON("b", 5, 100)))

@@ -8,8 +8,8 @@ enum Shared {
 
     static func timetableLink(for day: Date) -> URL { timetableLink.appendingPathComponent(dayFormat.string(from: day)) }
 
-    /// A school day as the app and the push server write it: yyyy-MM-dd in Budapest (timetable links, hidden
-    /// lessons' days). Thread-safe for formatting and parsing.
+    /// A school day as the app and the push server write it: yyyy-MM-dd in Budapest.
+    /// Thread-safe for formatting and parsing.
     static let dayFormat: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
@@ -45,8 +45,7 @@ struct WidgetLesson: Codable, Hashable {
     var substituted: Bool
 }
 
-/// What the app shares with the widget: the lessons, and how far they're known (the weeks that loaded, and when),
-/// so "no more lessons" is said only when it's so, not when the timetable never loaded or is old.
+/// The lessons for the widget and how far they're known, so "no more lessons" is only said when it's true.
 struct WidgetData: Codable {
     var lessons: [WidgetLesson]
     var syncedWeeks: Set<Date>
@@ -57,7 +56,7 @@ struct WidgetData: Codable {
     private static let encoder: JSONEncoder = { let e = JSONEncoder(); e.dateEncodingStrategy = .iso8601; return e }()
     func encoded() -> Data? { try? Self.encoder.encode(self) }
 
-    /// The shared file; an older build's lessons-only one too (its coverage unknown). Missing or broken: nothing known.
+    /// The shared file (an older build's lessons-only one too); missing or broken: nothing known.
     static func decode(_ data: Data?) -> WidgetData {
         let d = JSONDecoder()
         d.dateDecodingStrategy = .iso8601
@@ -65,8 +64,7 @@ struct WidgetData: Codable {
         return WidgetData(lessons: data.flatMap { try? d.decode([WidgetLesson].self, from: $0) } ?? [], syncedWeeks: [], updated: nil)
     }
 
-    /// A known lesson shows whatever else; none is "no more" only with this week and the next loaded today (as the
-    /// home screen's free day), otherwise it's unknown.
+    /// A known lesson always shows; none means "no more" only when this week and the next loaded today.
     func shown(at now: Date) -> Shown {
         let v = lessons.widgetView(at: now)
         if v.current != nil || !v.upcoming.isEmpty { return .lessons(current: v.current, upcoming: v.upcoming) }
@@ -77,7 +75,7 @@ struct WidgetData: Codable {
 }
 
 extension WidgetLesson {
-    /// The widget's snapshot: the real lessons (none is empty, e.g. after logout); sample ones only for the gallery.
+    /// The real lessons (none is empty, e.g. after logout); sample ones only for the gallery.
     static func snapshot(_ all: [WidgetLesson], isPreview: Bool, now: Date) -> (current: WidgetLesson?, upcoming: [WidgetLesson]) {
         let s = now
         let sample = (WidgetLesson(subject: "Matematika", room: "112", start: s, end: s.addingTimeInterval(2700), number: 2, cancelled: false, substituted: false),
@@ -130,16 +128,15 @@ extension Color {
         1: (0xF28A82, 0x7A302C, 0x5C0F0A, 0xFFC4BE),
     ]
 
-    // Absence states as text on a light or dark background: iOS's green and orange are too pale on white,
-    // so light mode gets darker shades (dark mode keeps the system ones).
+    // Absence states as text: light mode needs darker green and orange than the system's.
     static let justified = Color(light: 0x1B7F37, dark: 0x30D158)
     static let unjustified = Color(light: 0xC4281C, dark: 0xFF453A)
     static let pending = Color(light: 0xB25000, dark: 0xFF9F0A)
-    // Timetable changes as text, same reasoning: a substitution in orange, a cancelled lesson in red.
+    // Timetable changes as text: substituted orange, cancelled red.
     static let substituted = pending
     static let cancelled = unjustified
 
-    // The Live Activity's colours (ColorTests checks them in both modes).
+    // The Live Activity's colours.
     static let liveAccent = Color(light: 0x3A7A0C, dark: 0xA7DC22)
     /// The bars' empty part: the system's own is near black on the dark card.
     static let liveTrack = Color(light: 0xCCCCCC, dark: 0x444444)
@@ -147,7 +144,7 @@ extension Color {
     static let liveSubstituted = substituted
     static func liveCard(light: Bool) -> Color { Color(hex: light ? 0xFFFFFF : 0x111111) }
 
-    /// The logo's background green, for the main call-to-action (same in both modes, white text like the logo).
+    /// The logo's green, for the main call to action (white text in both modes).
     static let firkaLogo = Color(hex: 0x7CA120)
 
     /// Badge background for a 1–5 grade.

@@ -23,8 +23,7 @@ struct TimetableView: View {
     /// Days with real lessons: the cached this/next week plus the loaded one.
     private var lessonDays: Set<Date> { TimetableNav.lessonDays(store.data.lessons + lessons).union(monthLessonDays) }
     private var days: [Date] { TimetableNav.days(week: week, lessonDays: lessonDays) }
-    /// Today, for "Ma", the strip and the notes. UI tests: the day of their clock (FIRKA_TIMETABLE_ENTRY_NOW), so
-    /// these agree with the day it opened on.
+    /// Today, for "Ma", the strip and the notes (UI tests: FIRKA_TIMETABLE_ENTRY_NOW's day).
     private var today: Date {
         #if DEBUG
         if let s = ProcessInfo.processInfo.environment["FIRKA_TIMETABLE_ENTRY_NOW"], let d = ISO8601DateFormatter().date(from: s) { return d.startOfDay }
@@ -98,7 +97,7 @@ struct TimetableView: View {
 
     private var weekView: some View {
             VStack(spacing: 0) {
-                // arrows by the title, not above the edge days (mis-taps); a fixed title width keeps them in place every week
+                // arrows by the title, not over the edge days (mis-taps); the fixed width keeps them still
                 HStack(spacing: 4) {
                     Button { move(-1) } label: { Image(systemName: "chevron.left").frame(width: 44, height: 44).contentShape(Rectangle()) }
                         .accessibilityLabel("Előző hét").accessibilityIdentifier("previousWeek")
@@ -135,7 +134,7 @@ struct TimetableView: View {
                 dayList
                     .contentMargins(.top, 8, for: .scrollContent)  // the strip is the header: no empty band under it
             }
-            .background(Color(.systemGroupedBackground))  // one surface with the list, like the month view
+            .background(Color(.systemGroupedBackground))  // one surface with the list
             .toolbar {
                 Button("Ma") { show(TimetableNav.openingDay(today: today, lessonDays: lessonDays)) }
                     .disabled(TimetableNav.isAtToday(day: day, today: today, lessonDays: lessonDays))
@@ -198,7 +197,7 @@ struct TimetableView: View {
 
     private func load() async {
         let asked = week
-        // moved on to another week (the .task is cancelled, a reload after a sync isn't): its own load sets the list
+        // paged to another week meanwhile: its own load sets the list
         await loader.load({ await store.lessons(week: asked) }, stillShown: { asked == week })
     }
 }
@@ -357,7 +356,7 @@ private struct DayCell: View {
             Text(date.hu("d"))
                 .font(.callout.monospacedDigit().weight(today ? .bold : .regular))
                 .frame(width: 32, height: 32)
-                // today like on the week strip: in the accent colour, no tinted circle (that failed the contrast audit)
+                // today in the accent colour, no tinted circle (it failed the contrast audit)
                 .background(selected ? Color.accentColor : .clear, in: Circle())
                 .foregroundStyle(selected ? Color(.systemBackground) : today ? Color.accentColor : real.isEmpty ? .secondary : .primary)
             HStack(spacing: 3) {
@@ -388,8 +387,7 @@ private struct Legend: View {
     var body: some View { HStack(spacing: 4) { Dot(color: color); Text(text) } }
 }
 
-/// One day in the week strip, like the iOS Calendar: a filled circle for the chosen day (green if it's today),
-/// a light green circle for today, a red dot under days with an announced test.
+/// A day in the week strip: filled circle when chosen (green if today), light green for today, red dot for a test.
 private struct DayButton: View {
     let date: Date
     let selected: Bool
@@ -405,9 +403,8 @@ private struct DayButton: View {
                     .foregroundStyle(.secondary)
                 Text(date.hu("d"))
                     .font(.title3.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(selected ? Color(.systemBackground) : today ? Color.accentColor : .primary)  // on the lime circle of dark mode white would vanish
+                    .foregroundStyle(selected ? Color(.systemBackground) : today ? Color.accentColor : .primary)  // white would vanish on the dark-mode lime circle
                     .frame(width: 36, height: 36)
-                    // chosen: solid (green if today); today otherwise: a light green circle, so it never looks like the others
                     .background {
                         if selected { Circle().fill(today ? Color.accentColor : .primary) }
                         else if today { Circle().fill(Color.accentColor.opacity(0.18)) }

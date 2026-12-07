@@ -1,8 +1,6 @@
 import Foundation
 
-// The app's own data, whichever school system it comes from (KRÉTA, or a university's Neptun).
-// Screens, the widget, the Live Activity, notifications, hidden lessons and renames read only these;
-// each provider maps its own API's shapes onto them (KretaMapping.swift).
+// The app's own models, whichever school system they come from; each provider maps onto them.
 
 struct Subject: Codable, Hashable {
     var id: String

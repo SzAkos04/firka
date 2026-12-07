@@ -40,7 +40,6 @@ struct GradesView: View {
                         AverageChart(grades: grades, overall: true, classAverage: classOverall).frame(height: 150)
                     }
 
-                    // the report card only once a half-year or year-end grade exists
                     let hasTermGrades = grades.contains { $0.term != nil }
                     // its own section: the subjects' card keeps its rounded top corners, no separator above it
                     Section {
@@ -87,7 +86,7 @@ struct GradesView: View {
                     }
                 }
             }
-            // every grade still hidden isn't "no grades": their rows to flip are in the list
+            // hidden grades aren't "no grades": their rows to flip are in the list
             .overlay {
                 if store.data.grades.isEmpty {
                     if store.data.updated != nil { ContentUnavailableView("Még nincs jegyed", systemImage: "star") }
@@ -182,7 +181,6 @@ struct SubjectView: View {
                                 }
                             }
                         }
-                        // the average now, then with these
                         if let a = grades.average {
                             Text("\(a.hu2) →").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
                                 .fixedSize().accessibilityIdentifier("whatIfBefore")
@@ -216,10 +214,9 @@ struct AverageChart: View {
         overall ? grades.overallRunning : grades.runningAverage
     }
 
-    /// The readout's leading edge: centred on the picked point (`point`, in the overlay's coordinates), kept over the
-    /// plot, so at the line's end it never covers the y-axis labels beside it (the top "5" reaches up next to the
-    /// readout). One wider than the plot (very large text) starts at the plot's leading edge.
-    static func readoutX(point: CGFloat, width: CGFloat, plot: CGRect) -> CGFloat {
+    /// The readout's leading edge: centred on the point, kept over the plot so it never covers the y-axis labels;
+    /// one wider than the plot starts at its leading edge.
+    nonisolated static func readoutX(point: CGFloat, width: CGFloat, plot: CGRect) -> CGFloat {
         max(min(point - width / 2, plot.maxX - width), plot.minX)
     }
 
@@ -253,9 +250,7 @@ struct AverageChart: View {
             }
             .chartXSelection(value: $selected)
             .chartOverlay { proxy in
-                // the picked point's date and average above the line, kept inside the chart at either end. Not a
-                // Charts annotation: material there came out black on one side and grey-violet on the other, and
-                // its views are hidden from the UI tests. A plain fill that follows light and dark mode instead.
+                // Not a Charts annotation: its material rendered black or grey-violet, and UI tests can't see its views.
                 GeometryReader { geo in
                     if let picked, let plot = proxy.plotFrame.map({ geo[$0] }), let x = proxy.position(forX: picked.date) {
                         Text("\(picked.date.hu("MMMd")): \(picked.value.hu2)")
@@ -282,7 +277,7 @@ struct AverageChart: View {
                 }
             }
             #endif
-            .padding(.top, readoutRoom)  // room for the readout above the line, inside the row (the row above cut it off)
+            .padding(.top, readoutRoom)  // room for the readout above the line, inside the row
             .chartYScale(domain: 1...5)
             .chartYAxis { AxisMarks(values: [1, 2, 3, 4, 5]) }
             .chartXAxis {

@@ -2,7 +2,6 @@ import Foundation
 
 // The university's data for the store (NEPTUN_PLAN.md). The session, client and login are in Neptun.swift.
 
-/// Neptun as a school system for the store.
 final class NeptunProvider: SchoolProvider {
     let client: NeptunClient
     /// The mailbox's first page only (paging UNVERIFIED): the list says so when it's full.
@@ -13,8 +12,7 @@ final class NeptunProvider: SchoolProvider {
 
     init(session: NeptunSession) { client = NeptunClient(session: session, store: .keychain) }
 
-    /// The terms must load; the current term's courses and results, the calendar and the messages each keep
-    /// what they had when they fail.
+    /// The terms must load; the rest each keep what they had when they fail.
     func fetch(old: Snapshot?) async throws -> Snapshot {
         let terms: NeptunList<NeptunTerm> = try await client.get("TakenSubjects/Terms")
         // "0. félév": a placeholder [ref]; newest first whatever order Neptun lists them in ("2026/27/1" sorts by text)
@@ -73,7 +71,7 @@ final class NeptunProvider: SchoolProvider {
         // a row that names another term isn't this term's (rows without a term id, the known shape, are)
         let ofTerm = answer.items.filter { $0.termId == nil || $0.termId == term.value }
         guard !ofTerm.isEmpty || answer.items.isEmpty else { throw KretaError.badAnswer }  // all of another term: not a verified empty one
-        // the same subject listed twice is one subject (one request, its credits once); differing credits: unknown
+        // a subject listed twice is one subject; differing credits: unknown
         var rows: [NeptunTakenSubject] = [], index: [String: Int] = [:]
         for r in ofTerm {
             if let i = index[r.subjectId] {
@@ -174,8 +172,7 @@ struct NeptunList<T: Decodable>: Decodable, @unchecked Sendable {  // decoded on
             if object.contains(itemsKey) {
                 rows = try object.decode([Lossy<T>].self, forKey: itemsKey)
             } else {
-                // Older servers may name their list differently. Only accept an unambiguous
-                // nonempty list of recognizable rows. Metadata alone cannot clear the cache.
+                // Older servers may name their list differently: accept only one unambiguous, nonempty list of known rows.
                 let candidates = object.allKeys.compactMap { key in
                     try? object.decode([Lossy<T>].self, forKey: key)
                 }.filter { $0.contains { $0.value != nil } }
@@ -204,10 +201,9 @@ struct NeptunTakenSubject: Decodable {
         subjectId = try c.decode(String.self, forKey: .subjectId)
         subjectName = try c.decode(String.self, forKey: .subjectName)
         subjectCode = (try? c.decodeIfPresent(String.self, forKey: .subjectCode)) ?? nil
-        // a negative credit can't be right: unknown (the summary says incomplete), never subtracted
+        // a negative credit is unknown, never subtracted
         subjectCredit = ((try? c.decodeIfPresent(Double.self, forKey: .subjectCredit)) ?? nil).flatMap { $0 >= 0 ? $0 : nil }
-        // the shapes known: missing (or null), a string, a whole number; anything else present can't be placed in a
-        // term, so the row is unreadable rather than taken as one without a term id
+        // known shapes: missing, null, a string, a whole number; anything else makes the row unreadable
         if !c.contains(.termId) || (try? c.decodeNil(forKey: .termId)) == true {
             termId = nil
         } else if let text = try? c.decode(String.self, forKey: .termId) {
@@ -226,12 +222,11 @@ struct NeptunSubjectDetails: Decodable {
 
         private enum CodingKeys: String, CodingKey { case resultValue, resultName, passed }
 
-        /// Something to read: a grade, a pass/fail, or a text (Aláírva). An object with none of them is an unknown
-        /// answer, an error, so the last result is kept rather than overwritten with nothing.
+        /// A grade, a pass/fail or a text (Aláírva); with none of them it's an unknown answer and the last result stays.
         init(from d: Decoder) throws {
             let c = try d.container(keyedBy: CodingKeys.self)
             resultValue = try c.decodeIfPresent(Int.self, forKey: .resultValue)
-            // the edges' spaces, tabs and line breaks aren't part of the text; nothing left is no text
+            // surrounding whitespace isn't text; nothing left is no text
             resultName = try c.decodeIfPresent(String.self, forKey: .resultName)?.trimmingCharacters(in: .whitespacesAndNewlines)
             if resultName?.isEmpty == true { resultName = nil }
             passed = try c.decodeIfPresent(Bool.self, forKey: .passed)
@@ -258,8 +253,7 @@ struct NeptunMessage: Decodable {
     var isNew: Bool?
 }
 
-/// UNVERIFIED beyond `classInstanceId`, `courseCode`, `courseType`, `rooms` ([ref]): the times and title are
-/// candidates read from BME's bundle.
+/// UNVERIFIED beyond `classInstanceId`, `courseCode`, `courseType`, `rooms`: times and title come from BME's bundle.
 struct NeptunCalendarEvent: Decodable {
     var classInstanceId: String?
     var title: String?

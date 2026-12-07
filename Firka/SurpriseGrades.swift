@@ -1,8 +1,8 @@
 import SwiftUI
 import UIKit
 
-// firka's "meglepetés jegyek", kept light: new grades sit blurred at the top of the home screen,
-// a tap reveals one and shows what it did to the subject average.
+// firka's "meglepetés jegyek": new grades sit blurred at the top of Home; a tap reveals one and shows what it
+// did to the subject average.
 
 struct NewGradesSection: View {
     @Environment(AppStore.self) private var store
@@ -89,8 +89,7 @@ private struct NewGradeRow: View {
             // hidden: neutral "?" so neither the number nor the color gives it away
             GradeBadge(text: hidden ? "?" : grade.display, grade: hidden ? nil : grade.level)
                 .accessibilityHidden(hidden)
-                // short pop when revealed; bigger for good grades
-                // no pop with Reduce Motion
+                // a short pop when revealed, bigger for good grades; none with Reduce Motion
                 .keyframeAnimator(initialValue: 1.0, trigger: reduceMotion ? false : hidden) { view, scale in
                     view.scaleEffect(scale)
                 } keyframes: { _ in

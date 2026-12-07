@@ -17,7 +17,7 @@ struct ServerPushTests {
         #expect(rules[1] == ["kind": "subject", "subject": "Matematika"])
     }
 
-    @Test("the server is in charge only when there is one, it's switched on, and it confirmed it polls this KRÉTA account")
+    @Test("the server is in charge only when confirmed")
     func inCharge() {
         let b = ServerPush.Prefs.Account(iss: "klik1", user: "B"), a = ServerPush.Prefs.Account(iss: "klik1", user: "A")
         #expect(ServerPush.isActive(configured: true, switchedOn: true, current: b, confirmed: b))
@@ -28,7 +28,7 @@ struct ServerPushTests {
         #expect(!ServerPush.isActive(configured: true, switchedOn: false, current: b, confirmed: b))
     }
 
-    @Test("the server's status says which account it polls; another one than the phone's is told")
+    @Test("status names the polled account")
     func statusAccount() throws {
         let st = try JSONDecoder().decode(ServerPush.Status.self, from: Data(#"{"loggedIn":true,"account":{"iss":"klik1","user":"A"}}"#.utf8))
         #expect(st.account == ServerPush.Prefs.Account(iss: "klik1", user: "A"))
@@ -36,7 +36,7 @@ struct ServerPushTests {
         #expect(st.note(current: .init(iss: "klik1", user: "A")) == nil)
     }
 
-    @Test("Settings says who sends the notifications now: the server only while it would (healthy, this account); otherwise the phone, with what stops its own")
+    @Test("Settings shows who sends notifications now")
     func deliveryMode() throws {
         let me = ServerPush.Prefs.Account(iss: "klik1", user: "A")
         func st(_ healthy: Bool, user: String = "A") throws -> ServerPush.Status {
@@ -96,7 +96,7 @@ extension Global {
         /// The requests so far as "METHOD /path": checked before any body is decoded.
         func trace() -> [String] { Stub.requests.map { "\($0.httpMethod ?? "?") \($0.url?.path ?? "?")" } }
 
-        @Test("the fixture isolates: a takeover left pending by anything before (no basis, no version) would start a save with a body-less status read; inside the fixture it's an ordinary save, and it's back afterwards")
+        @Test("the fixture clears a pending takeover")
         func fixtureIsolation() async throws {
             let wasPending = UserDefaults.standard.object(forKey: Pref.serverTakeover), token = Token.load()
             let wasOn = UserDefaults.standard.object(forKey: Pref.serverPush)
@@ -124,7 +124,7 @@ extension Global {
             #expect(UserDefaults.standard.bool(forKey: Pref.serverTakeover), "the seeded takeover is back after the fixture")
         }
 
-        @Test("Settings' delivery row follows each save: lessons turned on with a timetable source down make the server unhealthy, the next read shows the phone and its blocker; recovery shows the server again; of two quick saves only the newest read lands")
+        @Test("Settings' delivery row follows each save")
         func deliveryFollowsSaves() async throws {
             let restore = await serverFixture()
             defer { restore() }
@@ -173,7 +173,7 @@ extension Global {
             #expect(shown().mode == "a szerver (ntfy)", "the newest read stands, not the older one answering late")
         }
 
-        @Test("a save queued behind one in flight starts no request once its on-period is over (switched off, off and on, logged out, another account); the answer in flight doesn't count; the newest valid save still goes")
+        @Test("a queued save is dropped once its on-period ends")
         func queuedSaveEndsWithItsPeriod() async throws {
             for change in ["off", "off and on", "logout", "another account"] {
                 let restore = await serverFixture()
@@ -226,7 +226,7 @@ extension Global {
             }
         }
 
-        @Test("phone on B, server on A: the refused save brings B's own notifications back (B's new grade is announced); the server confirming B quiets them again, so none comes twice")
+        @Test("phone and server on different accounts: no duplicates")
         func otherAccountOnTheServer() async throws {
             let restore = await serverFixture()
             defer { restore() }
@@ -256,7 +256,7 @@ extension Global {
             #expect(alerts().isEmpty)
         }
 
-        @Test("settings saves reach the server one at a time, the latest last: an older one can't land after a newer one")
+        @Test("settings saves go one at a time, in order")
         func savesInOrder() async throws {
             let restore = await serverFixture()
             defer { restore() }
@@ -288,7 +288,7 @@ extension Global {
             #expect(ServerPush.confirmedAccount == ServerPush.Prefs.Account(iss: "klik000000001", user: "B"))
         }
 
-        @Test("another installation is the active one (412): no automatic resend, the server still sends this account's notifications, Settings tells; turning the switch on takes over once")
+        @Test("another installation active (412): no auto resend")
         func otherInstallation() async throws {
             let restore = await serverFixture()
             defer { restore() }
@@ -325,7 +325,7 @@ extension Global {
             #expect(try body(Stub.requests[0]).takeover == nil, "taken over once; ordinary saves after it")
         }
 
-        @Test("a takeover is bound to the generation read at switch-on; its answer lost, it's sent again as the same operation (also after a restart); refused because another took over since: it ends, Settings tells, the server still sends")
+        @Test("a takeover is bound to the generation at switch-on")
         func takeoverKeepsItsIdentity() async throws {
             let restore = await serverFixture()
             defer { restore() }
@@ -375,7 +375,7 @@ extension Global {
             #expect(!UserDefaults.standard.bool(forKey: Pref.serverTakeover))
         }
 
-        @Test("a takeover whose answer was lost is sent again as it was, settings too; a setting changed since goes right after it as a newer ordinary save")
+        @Test("a lost takeover is resent as it was")
         func takeoverRetryKeepsItsPayload() async throws {
             let restore = await serverFixture()
             defer { restore() }
@@ -417,7 +417,7 @@ extension Global {
             #expect(try puts().map(\.takeover) == [nil], "nothing pending: one ordinary save")
         }
 
-        @Test("a notification category or the surprise switch changed in Settings goes to the server at once, through the one-at-a-time saves")
+        @Test("notification settings reach the server at once")
         func settingChangedGoesAtOnce() async throws {
             let restore = await serverFixture()
             defer { restore() }
@@ -440,7 +440,7 @@ extension Global {
             #expect(ServerPush.changed(base: base) == nil && Stub.requests.isEmpty, "switched off: nothing goes")
         }
 
-        @Test("a takeover held before it ever reached the server, released after another took over: refused, nothing taken back")
+        @Test("a stale held takeover is refused")
         func heldTakeover() async throws {
             let restore = await serverFixture()
             defer { restore() }
@@ -461,7 +461,7 @@ extension Global {
             #expect(Stub.requests.filter { $0.httpMethod == "PUT" }.count == 1, "not sent again on its own")
         }
 
-        @Test("off and on again while an old save waits: its 204 (of the earlier on-period) never quiets the phone, before or after the new 409")
+        @Test("an old on-period's 204 doesn't quiet the phone")
         func offOnWithAnOldAnswer() async throws {
             let restore = await serverFixture()
             defer { restore() }
@@ -490,7 +490,7 @@ extension Global {
             #expect(ServerPush.confirmedAccount == nil && phoneAnnounces(), "after the new 409")
         }
 
-        @Test("a late answer never undoes a newer one: A's old 409 after B's 204, an old 204 after a newer 409, after logout, after the switch went off")
+        @Test("a late answer never undoes a newer one")
         func lateAnswers() async throws {
             let restore = await serverFixture()
             defer { restore() }
@@ -554,7 +554,7 @@ extension Global {
             #expect(phoneAnnounces(), "on again, not confirmed yet: the phone announces")
         }
 
-        @Test("the settings say which KRÉTA account they're for, so the server applies them only to it")
+        @Test("settings name their KRÉTA account")
         func settingsCarryTheAccount() throws {
             let saved = Token.load()
             defer { Token.delete(); saved?.save() }
@@ -589,7 +589,7 @@ extension Global {
             await #expect(throws: (any Error).self) { try await ServerPush.sendTest(to: self.base) }
         }
 
-        @Test("the status: when it last asked KRÉTA, with what result, and whether it is signed in")
+        @Test("status: last poll, its result, signed in")
         func status() async throws {
             Stub.start { _ in .init(body: #"{"lastPoll":"2026-11-26T21:39:32.027Z","result":"ok","loggedIn":true}"#) }
             let s = try await ServerPush.status(from: base)
@@ -601,7 +601,7 @@ extension Global {
             #expect(fresh.lastPoll == nil && !fresh.loggedIn)
         }
 
-        @Test("confirmed long ago, the server down now (no good poll lately): the phone announces again, so nothing is lost")
+        @Test("server down: the phone notifies again")
         func serverDownPhoneAnnounces() async {
             Stub.start { _ in .init(status: 503, body: "") }
             #expect(await !ServerPush.servesNow(base: base, active: true), "no answer: the phone's own come back")
@@ -620,7 +620,7 @@ extension Global {
             #"{"loggedIn":true,"account":{"iss":"klik000000001","user":"\#(user)"},"generation":0,"healthy":\#(healthy)}"#
         }
 
-        @Test("confirmed on A, the server since signed in to B and polling well: A's phone announces again before its next settings save")
+        @Test("server on another account: the phone notifies again")
         func healthyServerOnAnotherAccount() async {
             let restore = await serverFixture()
             defer { restore() }
@@ -629,7 +629,7 @@ extension Global {
             #expect(await !ServerPush.servesNow(base: base, active: true), "its good polls are B's: A's news would be lost")
         }
 
-        @Test("its health and its account come from one answer: a login between two reads can't pair B's good poll with A")
+        @Test("health and account come from one answer")
         func oneObservation() async {
             let restore = await serverFixture()
             defer { restore() }
@@ -655,7 +655,7 @@ extension Global {
         }
 
         /// poll.mjs: an alert ntfy refused or timed out makes /api/status unhealthy until a poll delivers them all.
-        @Test("the server couldn't deliver an alert: the phone announces the grade itself, until the server delivers again")
+        @Test("undelivered alerts: the phone notifies")
         func undeliveredPhoneAnnounces() async throws {
             let restore = await serverFixture()
             defer { restore() }
@@ -673,7 +673,7 @@ extension Global {
         }
 
         /// poll.mjs: a poll that missed a timetable week makes /api/status unhealthy until a full poll.
-        @Test("the server's last poll missed a timetable week: the phone announces, the week's substitution included")
+        @Test("a missed timetable week: the phone notifies")
         func partialPollPhoneAnnounces() async {
             let restore = await serverFixture()
             defer { restore() }
@@ -692,7 +692,7 @@ extension Global {
             #expect(await ServerPush.servesNow(base: base, active: true), "a full poll again: the phone stays quiet")
         }
 
-        @Test("switched off while the takeover's status is being read: no takeover goes, the server keeps its writer")
+        @Test("switched off during a takeover read: nothing sent")
         func offDuringTakeoverStatus() async throws {
             let restore = await serverFixture()
             defer { restore() }
@@ -760,7 +760,7 @@ struct AppLinkTests {
         #expect(Bundle(url: widget)?.url(forResource: "links", withExtension: "json") == nil)
     }
 
-    @Test("firka://more/<list> opens that list on the Egyebek tab; firka://more alone stays the tab; an unknown list is just the tab")
+    @Test("firka://more/<list> links")
     func listLinks() {
         #expect(AppTab.page(URL(string: "firka://more/messages")!) == .messages)
         #expect(AppTab.page(URL(string: "firka://more/homework")!) == .homework)
@@ -771,7 +771,7 @@ struct AppLinkTests {
         #expect(AppTab(url: URL(string: "firka://more/messages")!) == .more)
     }
 
-    @Test("firka://grades/recent (Home's \"Összes jegy\") opens the Jegyek tab on Legutóbbiak; firka://grades alone doesn't")
+    @Test("firka://grades/recent opens Jegyek on Legutóbbiak")
     func recentGradesLink() {
         #expect(AppTab(url: AppTab.recentGrades) == .grades)
         #expect(AppTab.isRecentGrades(AppTab.recentGrades))
@@ -779,7 +779,7 @@ struct AppLinkTests {
         #expect(!AppTab.isRecentGrades(URL(string: "firka://more/recent")!))
     }
 
-    @Test("firka://timetable/<yyyy-MM-dd> opens the timetable on that day (a changed lesson's); anything else, no day")
+    @Test("firka://timetable/<day> links")
     func dayLinks() {
         #expect(AppTab.day(URL(string: "firka://timetable/2026-12-02")!) == budapest(2026, 12, 2), "the school's day")
         #expect(AppTab(url: URL(string: "firka://timetable/2026-12-02")!) == .timetable)
@@ -795,7 +795,7 @@ struct AppLinkTests {
         #expect(AppTab.day(Shared.timetableLink(for: day)) == day)
     }
 
-    @Test("firka://<tab> opens that tab (the server's notifications carry one); anything else is ignored")
+    @Test("firka://<tab> links")
     func tabs() {
         #expect(AppTab(url: URL(string: "firka://grades")!) == .grades)
         #expect(AppTab(url: URL(string: "firka://timetable")!) == .timetable)

@@ -18,7 +18,7 @@ struct KretaMappingTests {
         #expect(l.stateText == "Naplózott" && l.attendance == "Jelen" && l.testID == "t1" && l.homeworkID == "h1")
     }
 
-    @Test("cancelled: an Elmaradt state or an empty slot (UresOra); a school-calendar event is an event with its name")
+    @Test("cancelled lessons and school-calendar events")
     func lessonKinds() throws {
         let gone: Ora = try decode(lessonJSON("a", start: .now, cancelled: true))
         #expect(Lesson(kreta: gone).cancelled)
@@ -42,7 +42,7 @@ struct KretaMappingTests {
         #expect(g[3].kind == .halfYear && g[4].kind == .yearEnd)
     }
 
-    @Test("absences: late or not (by type or minutes), the excuse state, how it was excused, the lesson's times")
+    @Test("absences: lateness, excuse state, lesson times")
     func absences() throws {
         let a: [Mulasztas] = try decode(#"[{"Uid":"1","Tantargy":\#(subjectJSON),"Ora":{"KezdoDatum":"2026-11-23T07:00:00Z","VegDatum":"2026-11-23T07:45:00Z","Oraszam":1},"Datum":"2026-11-22T23:00:00Z","RogzitoTanarNeve":"Kovács Anna","Tipus":{"Nev":"hianyzas"},"IgazolasAllapota":"Igazolt","IgazolasTipusa":{"Leiras":"Orvosi igazolás"}},{"Uid":"2","Tantargy":\#(subjectJSON),"Datum":"2026-11-22T23:00:00Z","Tipus":{"Nev":"keses"},"KesesPercben":7,"IgazolasAllapota":"Igazolando"},{"Uid":"3","Tantargy":\#(subjectJSON),"Datum":"2026-11-22T23:00:00Z","KesesPercben":3,"IgazolasAllapota":"Igazolatlan"}]"#)
         let m = a.map(Absence.init(kreta:))

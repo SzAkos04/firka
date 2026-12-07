@@ -1,10 +1,8 @@
 import Foundation
 
-// Neptun (universities), NEPTUN_PLAN.md. What BME's own web client does is followed exactly (Bearer token plus
-// cookies, renewal through Account/GetNewTokens with an empty body 30 s before expiry, answers wrapped in `data`).
-// Response *bodies* come from the open-source references and are NOT verified at BME yet: every type marked
-// UNVERIFIED in NeptunProvider.swift must be checked against a real capture before a release
-// (scripts/neptun-check.mjs, section 5 of the plan).
+// Neptun (universities), NEPTUN_PLAN.md. Follows BME's own web client: Bearer token plus cookies, renewal through
+// Account/GetNewTokens 30 s before expiry, answers wrapped in `data`. Response bodies come from open-source
+// references, NOT verified at BME: check every UNVERIFIED type with scripts/neptun-check.mjs before a release.
 
 /// A logged-in Neptun session, kept in the Keychain. No password: the user logs in on Neptun's own page.
 struct NeptunSession: Codable, Equatable {
@@ -30,7 +28,7 @@ struct NeptunSession: Codable, Equatable {
     private static let account = "neptun"
 
     static func load() -> NeptunSession? { Keychain.load(NeptunSession.self, account: account) }
-    /// In place, like Token.save: no moment without a session for another reader. false: the Keychain didn't take it.
+    /// In place, like Token.save. false: the Keychain didn't take it.
     @discardableResult func save() -> Bool { Keychain.save(self, account: Self.account) }
     static func delete() { Keychain.delete(account: account) }
 }

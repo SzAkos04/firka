@@ -19,8 +19,7 @@ struct MoreView: View {
                         NavigationLink(value: Page.homework) { Label("Házi feladatok", systemImage: "house") }
                         NavigationLink(value: Page.tests) { Label("Számonkérések", systemImage: "exclamationmark.bubble") }
                     }
-                    // how many are unread before opening it, as Mail's mailboxes: before the chevron, none at zero
-                    // (the list's .badge draws it after the chevron)
+                    // the unread count before the chevron, like Mail's mailboxes (.badge would draw it after)
                     let unread = store.data.unreadCount, title = MessageFilter.menuTitle(university: store.data.university)
                     NavigationLink(value: Page.messages) {
                         LabeledContent {

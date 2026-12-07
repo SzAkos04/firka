@@ -10,7 +10,7 @@ struct TimetableNavTests {
     let lastMonday = budapest(2026, 11, 16)
     var schoolWeek: Set<Date> { Set((0..<5).map { monday.adding(days: $0) } + (0..<5).map { lastMonday.adding(days: $0) }) }
 
-    @Test("a free weekend's jump to the next school day says so; a school Saturday or a weekday doesn't")
+    @Test("a free weekend's jump says so")
     func weekendNote() {
         #expect(TimetableNav.weekendNote(today: sunday, shown: monday, lessonDays: schoolWeek) != nil)
         #expect(TimetableNav.weekendNote(today: sunday, shown: sunday, lessonDays: schoolWeek) == nil, "picked the Sunday itself")
@@ -73,7 +73,7 @@ struct TimetableNavTests {
         #expect(TimetableNav.week(showing: wednesday, lessonDays: schoolWeek) == monday)
     }
 
-    @Test("opening after the last lesson picks the next school day, but before and during it stays on today")
+    @Test("after the last lesson it opens the next school day")
     func opensAfterLessons() {
         let wednesday = budapest(2026, 11, 25)
         let thursday = wednesday.adding(days: 1)
@@ -98,7 +98,7 @@ struct TimetableNavTests {
         #expect(TimetableNav.entryDay(now: now, lessons: classes + [lesson("saturday", day: saturday, from: 8 * 60)], synced: [self.monday]) == saturday)
     }
 
-    @Test("a day whose lessons are all cancelled is over at their end too: the evening goes to the next school day, before it the cancellations show")
+    @Test("an all-cancelled day ends at the lessons' end")
     func opensAfterCancelledDay() {
         let tuesday = monday.adding(days: 1)
         let classes = [lesson("c1", day: monday, from: 8 * 60, cancelled: true), lesson("c2", day: monday, from: 9 * 60, cancelled: true),
@@ -107,7 +107,7 @@ struct TimetableNavTests {
         #expect(TimetableNav.entryDay(now: budapest(2026, 11, 23, 8), lessons: classes, synced: [monday]) == monday, "still to come: shown")
     }
 
-    @Test("a free weekday the timetable knows is free (its week loaded) goes to the next school day, a working Saturday too; a week that failed to load stays on today")
+    @Test("a known free weekday opens the next school day")
     func opensAfterKnownFreeDay() {
         let friday = budapest(2026, 11, 27), saturday = friday.adding(days: 1), nextMonday = friday.adding(days: 3)
         let saturdayClass = [lesson("s", day: saturday, from: 8 * 60)]
@@ -119,7 +119,7 @@ struct TimetableNavTests {
                                       synced: [monday]) == saturday, "a school event isn't a lesson")
     }
 
-    @Test("a working Saturday whose only lesson is cancelled stays on screen until that lesson's end, in its own week's strip; then the next school day")
+    @Test("a working Saturday with a cancelled lesson")
     func cancelledWorkingSaturday() {
         let saturday = budapest(2026, 12, 12), week = budapest(2026, 12, 7), nextMonday = budapest(2026, 12, 14)
         let lessons = [lesson("sat", day: saturday, from: 9 * 60, minutes: 60, cancelled: true), lesson("mon", day: nextMonday, from: 8 * 60)]
@@ -141,7 +141,7 @@ struct TimetableNavTests {
         #expect(TimetableNav.entryNote(now: budapest(2026, 12, 12, 9), shown: shown, lessons: lessons) == "Hétvége van: a következő tanítási nap órái")
     }
 
-    @Test("a known free weekday opens on the next school day in the morning too, says why, and \"Ma\" leads back to the day itself")
+    @Test("a free weekday morning opens the next school day with a note")
     func freeWeekdayMorning() {
         let friday = budapest(2026, 11, 27), saturday = friday.adding(days: 1)
         let lessons = [lesson("s", day: saturday, from: 8 * 60)]
@@ -171,7 +171,7 @@ struct TimetableNavTests {
         #expect(TimetableNav.step(day: sunday, week: monday, lessonDays: schoolWeek, by: -1) == (lastMonday, budapest(2026, 11, 20)))
     }
 
-    @Test("swiping back from Monday lands on a working Saturday of the week before, not on its Friday")
+    @Test("swiping back from Monday reaches a working Saturday")
     func stepBackToSaturday() {
         let saturday = budapest(2026, 11, 21)
         #expect(TimetableNav.step(day: monday, week: monday, lessonDays: schoolWeek.union([saturday]), by: -1) == (lastMonday, saturday))

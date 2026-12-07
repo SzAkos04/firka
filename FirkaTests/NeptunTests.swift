@@ -28,14 +28,14 @@ extension Global {
             #expect(i.name == "Teszt Egyetem")
         }
 
-        @Test("a config with a BOM, line breaks and extra keys (Óbuda, Debrecen, Szeged write it so)")
+        @Test("a config with a BOM, line breaks and extra keys")
         func tolerant() async throws {
             site(config: "\u{FEFF}{\n  \"apiServer\": {\n    \"url\": \"api/\"\n  },\n  \"apmServer\": {\"url\": \"https://x.local:8200\"}\n}")
             let i = try await Institution.discover(web: URL(string: "https://uni.neptun.test/hallgatoi")!, name: "x")
             #expect(i.api.absoluteString == "https://uni.neptun.test/hallgatoi/api/", "a missing trailing slash is added too")
         }
 
-        @Test("a moved address is followed, and the API is taken from where it landed (Pécs: /hallgatoing/ → /hallgato/)")
+        @Test("a moved address is followed (Pécs)")
         func redirect() async throws {
             site("/hallgato/", redirect: (from: "/hallgatoing", to: "/hallgato/"))
             let i = try await Institution.discover(web: URL(string: "https://uni.neptun.test/hallgatoing/")!, name: "x")
@@ -64,7 +64,7 @@ extension Global {
             }
         }
 
-        @Test("the token goes only over HTTPS and only to the university's own site: no plain-HTTP landing, no API elsewhere",
+        @Test("token only over HTTPS to the university's own site",
               arguments: [#"{"apiServer":{"url": "https://evil.example/api/"}}"#, #"{"apiServer":{"url": "http://uni.neptun.test/hallgatoi/api/"}}"#])
         func onlyOwnHTTPS(config: String) async throws {
             site(config: config)
@@ -73,7 +73,7 @@ extension Global {
             }
         }
 
-        @Test("an API on another host of the same university is fine; a redirect to plain HTTP isn't")
+        @Test("API on another university host is fine, plain HTTP isn't")
         func sameSite() async throws {
             site(config: #"{"apiServer":{"url": "https://api.neptun.test/hallgatoi/api/"}}"#)
             let i = try await Institution.discover(web: URL(string: "https://uni.neptun.test/hallgatoi/")!, name: "x")
@@ -88,7 +88,7 @@ extension Global {
 
 @Suite("Neptun: the list of universities")
 struct InstitutionListTests {
-    @Test("the bundled list (scripts/neptun-institutions.mjs) has BME with its checked address")
+    @Test("the bundled list has BME with its checked address")
     func bundled() throws {
         let all = KnownInstitution.all
         #expect(all.count > 20)
@@ -96,7 +96,7 @@ struct InstitutionListTests {
         #expect(bme.name == "Budapesti Műszaki és Gazdaságtudományi Egyetem" && bme.web.absoluteString == "https://neptun.bme.hu/hallgatoi/")
     }
 
-    @Test("search: any part of the name, any case, with or without accents; empty shows all")
+    @Test("institution search ignores case and accents")
     func search() {
         let all = KnownInstitution.all
         #expect(KnownInstitution.search("muszaki", in: all).map(\.omCode) == ["FI23344"])
@@ -111,7 +111,7 @@ struct CreditMathTests {
         Grade(id: id, date: .now, recorded: .now, subject: Subject(id: id, raw: id), kind: .other, value: .grade, number: grade, credit: credit)
     }
 
-    @Test("passed subjects weigh by their credits; a fail (1) and a subject without a grade don't count in the average")
+    @Test("credit-weighted average skips fails and ungraded subjects")
     func weighted() {
         let term = [g("a", 5, credit: 6), g("b", 3, credit: 4), g("c", 1, credit: 5), g("d", nil, credit: 3)]
         let c = CreditAverages(term)
@@ -125,7 +125,7 @@ struct CreditMathTests {
         Grade(id: id, date: .now, recorded: .now, subject: Subject(id: id, raw: id), kind: .other, value: .grade, text: text, credit: credit, passed: passed)
     }
 
-    @Test("a passed text result (Aláírva) completes its credits but isn't in the numeric average; Neptun's `passed` beats the number")
+    @Test("text pass completes credits but stays out of the average")
     func textAndPassed() {
         let c = CreditAverages([g("a", 5, credit: 6), t("b", "Aláírva", passed: true, credit: 2), t("pe", "Teljesítve", passed: true, credit: 0),
                                 t("c", "Nem teljesítette", passed: false, credit: 3)])
@@ -137,13 +137,13 @@ struct CreditMathTests {
         #expect(CreditAverages([failedTwo]).completed == 0)
     }
 
-    @Test("release check: a 5-credit 4 and a 3-credit text pass: average 4,00 on 5 credits, 8 completed")
+    @Test("release check: credits, average and completed credits")
     func releaseCreditExample() {
         let c = CreditAverages([g("a", 4, credit: 5), t("b", "Aláírva", passed: true, credit: 3)])
         #expect(c.average == 4 && c.gradedCredits == 5 && c.completed == 8 && c.taken == 8)
     }
 
-    @Test("a course without its credits makes the summary incomplete instead of a confident zero")
+    @Test("missing credits make the summary incomplete")
     func missingCredit() {
         let c = CreditAverages([Grade(id: "x", date: .now, recorded: .now, subject: Subject(id: "x", raw: "x"), kind: .other, value: .grade, number: 5)])
         #expect(c.incomplete && c.taken == 0)
@@ -180,7 +180,7 @@ extension Global {
         }
         func bearer(_ r: URLRequest) -> String? { r.value(forHTTPHeaderField: "authorization") }
 
-        @Test("a request carries the token and the session's cookies, and the answer's `data` is unwrapped")
+        @Test("requests carry token and cookies; data is unwrapped")
         func request() async throws {
             Stub.start { _ in .init(body: #"{"data":[{"value":"t1","text":"2026/27/1"}]}"#) }
             let c = NeptunClient(session: session())
@@ -192,7 +192,7 @@ extension Global {
             #expect(r.value(forHTTPHeaderField: "cookie") == "rt=old")
         }
 
-        @Test("a token about to expire is renewed first (Account/GetNewTokens, empty body, cookies); the new cookie is kept")
+        @Test("an expiring token is renewed first")
         func renewFirst() async throws {
             let fresh = neptunJWT("a2", expires: Date().addingTimeInterval(600))
             Stub.start { r in
@@ -227,7 +227,7 @@ extension Global {
             await #expect(throws: KretaError.self) { let _: [NeptunTerm] = try await NeptunClient(session: self.session()).get("TakenSubjects/Terms") }
         }
 
-        @Test("a renewal refused (400/401/403) means logging in again; a busy server or an odd answer keeps the session for the next try",
+        @Test("refused renewal logs out; server errors keep the session",
               arguments: [(401, "", true), (403, "", true), (400, "", true), (429, "", false), (503, "", false),
                           (200, #"{"unexpected":1}"#, false), (200, #"{"accessToken":""}"#, false), (200, "<html>", false)])
         func renewalFailures(status: Int, body: String, reauth: Bool) async throws {
@@ -267,7 +267,7 @@ extension Global {
             #expect(NeptunSession.load() == old)
         }
 
-        @Test("the app's and the background task's clients of one session renew it once, and the second uses what the first saved")
+        @Test("app and background clients share one renewal")
         func oneRenewalForTwoClients() async throws {
             defer { NeptunSession.delete() }
             let old = session(expiresIn: 10), fresh = neptunJWT("a2", expires: Date().addingTimeInterval(600))
@@ -286,7 +286,7 @@ extension Global {
             #expect(NeptunSession.load()?.accessToken == fresh)
         }
 
-        @Test("the same student logging in again while an old renewal runs: the new login stays")
+        @Test("a re-login during an old renewal stays")
         func renewalAfterSameStudentRelogin() async throws {
             defer { NeptunSession.delete() }
             var old = session(expiresIn: 10); old.loginID = UUID()
@@ -303,7 +303,7 @@ extension Global {
             #expect(NeptunSession.load() == again)
         }
 
-        @Test("logged out while a renewal ran: the renewed session isn't saved back; another student's login isn't overwritten")
+        @Test("a renewal after logout isn't saved")
         func renewalAfterLogout() async throws {
             defer { NeptunSession.delete() }
             let old = session(expiresIn: 10), fresh = neptunJWT("a2", expires: Date().addingTimeInterval(600))
@@ -331,7 +331,7 @@ extension Global {
             #expect(NeptunSession.load() == b)
         }
 
-        @Test("two requests turned away with one token: one renewal and one retry each, even when the second 401 comes after the renewal; its stale cookie doesn't roll the new session back")
+        @Test("two 401s on one token: one renewal, one retry each")
         func late401() async throws {
             let fresh = neptunJWT("a2", expires: Date().addingTimeInterval(600))
             let retried: @Sendable () -> Bool = {
@@ -411,7 +411,7 @@ extension Global {
             return NeptunProvider(session: NeptunSession(institution: uni, accessToken: neptunJWT("a", expires: Date().addingTimeInterval(600)), cookies: [:]))
         }
 
-        @Test("terms listed oldest first still make the newest one current, and the list newest first")
+        @Test("newest term is current whatever the list order")
         func ascendingTerms() async throws {
             var fake = FakeNeptun()
             fake.terms = #"[{"value":"0","text":"0. félév"},{"value":"t1","text":"2025/26/2"},{"value":"t2","text":"2026/27/1"}]"#
@@ -434,7 +434,7 @@ extension Global {
             #expect(free.lessons.isEmpty && free.syncedWeeks.count == 2)
         }
 
-        @Test("a result's date is when it first showed up, not when the subject was taken; later syncs keep it")
+        @Test("a result's date is when it first appeared")
         func firstSeen() async throws {
             var fake = FakeNeptun()
             fake.results = [:]
@@ -454,7 +454,7 @@ extension Global {
             #expect(later.first { $0.subject.id == "s1" }?.date == first.date)
         }
 
-        @Test("a subject whose details fail keeps its earlier result (no new grade when it comes back); the rest are filled in")
+        @Test("failed subject details keep the earlier result")
         func detailFails() async throws {
             var fake = FakeNeptun()
             fake.results["s3"] = #"{"resultValue":5,"resultName":"Jeles","passed":true}"#
@@ -473,7 +473,7 @@ extension Global {
             #expect(after.first { $0.subject.id == "s1" }?.number == 4)
         }
 
-        @Test("many subjects: at most 4 detail requests at a time; a cancel stops the sync instead of leaving results out")
+        @Test("at most 4 detail requests at a time; cancel stops the sync")
         func manyDetails() async throws {
             var fake = FakeNeptun()
             fake.subjects = "[" + (1...20).map { #"{"subjectId":"x\#($0)","subjectName":"Tárgy \#($0)","subjectCredit":2}"# }.joined(separator: ",") + "]"
@@ -494,7 +494,7 @@ extension Global {
             await #expect(throws: CancellationError.self) { try await sync.value }
         }
 
-        @Test("a row of another term never joins the current one; rows all of another term aren't a verified empty term")
+        @Test("rows of another term don't join the current one")
         func rowsOfAnotherTerm() async throws {
             func courses(_ rows: [String]) async throws -> [String] {
                 var fake = FakeNeptun()
@@ -510,7 +510,7 @@ extension Global {
             await #expect(throws: (any Error).self) { _ = try await courses([other]) }
         }
 
-        @Test("the same subject listed twice is one subject: one details request, its credits counted once; conflicting credits are unknown, in either order")
+        @Test("a subject listed twice counts once")
         func duplicateRows() async throws {
             let row = { (credit: String) in #"{"subjectId":"s1","subjectName":"Analízis","subjectCredit":\#(credit),"termId":"t2"}"# }
             func courses(_ rows: [String]) async throws -> [Grade] {
@@ -530,7 +530,7 @@ extension Global {
             }
         }
 
-        @Test("a course list of unreadable rows only keeps the last good list of this term, marked as not downloaded")
+        @Test("unreadable course rows keep the last good list")
         func unreadableRowsKeepTheLastGoodTerm() async throws {
             var fake = FakeNeptun()
             let p = provider(fake)
@@ -542,7 +542,7 @@ extension Global {
             #expect(next.courses == good.courses && next.grades == good.grades && next.courseListUnavailable == true)
         }
 
-        @Test("one timetable week failing keeps the other's new lessons and its own old ones, and stays to be downloaded again")
+        @Test("one failed week keeps the other week's lessons")
         func oneWeekFails() async throws {
             let monday = Date().startOfWeek, next = monday.adding(days: 7)
             let f = DateFormatter()
@@ -564,7 +564,7 @@ extension Global {
             #expect(s.syncedWeeks == [monday])
         }
 
-        @Test("the course list failing keeps the old courses and still brings the messages and the timetable")
+        @Test("a failed course list keeps the old courses")
         func coursesFail() async throws {
             var fake = FakeNeptun()
             let p = provider(fake)
@@ -582,7 +582,7 @@ extension Global {
             #expect(!s.messageList.isEmpty && !s.lessons.isEmpty)
         }
 
-        @Test("semesters (without the 0. félév placeholder), the current one's courses with credits, grades where there is a result")
+        @Test("terms, current courses with credits, grades")
         func coursesAndGrades() async throws {
             let s = try await provider().fetch(old: nil)
             #expect(s.semesters.map(\.id) == ["t2", "t1"] && s.semesters.first?.current == true)
@@ -594,7 +594,7 @@ extension Global {
             #expect(s.schoolName == "Teszt Egyetem")
         }
 
-        @Test("a grade keeps the date it was first seen (Neptun gives none), so surprises and the chart stay in order")
+        @Test("grades keep their first-seen date")
         func gradeDates() async throws {
             var old = Snapshot()
             let then = Date(timeIntervalSince1970: 1_700_000_000)  // 2023: before any fetch here
@@ -604,7 +604,7 @@ extension Global {
             #expect(s.grades.first { $0.id == "t2/s2" }!.date > then)
         }
 
-        @Test("messages (source m) and classes from the calendar; an event without times is left out")
+        @Test("messages and calendar classes; untimed events dropped")
         func messagesAndCalendar() async throws {
             let s = try await provider().fetch(old: nil)
             #expect(s.messageList.map(\.id) == ["m1"] && s.messageList[0].title == "Vizsgajelentkezés" && s.messageList[0].unread)
@@ -614,7 +614,7 @@ extension Global {
             #expect(s.lessons[0].end.timeIntervalSince(s.lessons[0].start) == 105 * 60)
         }
 
-        @Test("the calendar or the messages failing keep what was there; the terms failing fails the sync")
+        @Test("calendar or messages failing keep data; terms failing fails")
         func soft() async throws {
             var fake = FakeNeptun()
             fake.fail = ["Calendar/GetCalendarEvents", "Message/GetReceivedMessages"]
@@ -634,7 +634,7 @@ extension Global {
 @MainActor struct TermStateTests {
     let a = Grade(id: "t1/a", date: .now, recorded: .now, subject: Subject(id: "a", raw: "a"), kind: .other, value: .grade, number: 4, credit: 5)
 
-    @Test("what the screen shows: loading, failed with retry, courses, really empty; a failed refresh says the courses shown are the last download's, with retry, also when that was empty")
+    @Test("term screen states: loading, failed, courses, empty, stale")
     func screen() {
         #expect(TermScreen(.loading, stale: false) == TermScreen(loading: true))
         #expect(TermScreen(.failed, stale: false) == TermScreen(problem: "Nem sikerült betölteni ezt a félévet."))
@@ -645,7 +645,7 @@ extension Global {
         #expect(TermScreen(.courses([a]), stale: false) == TermScreen(courses: [a]))
     }
 
-    @Test("each term has its own answers: a late one of t0 isn't t1's; a failed one waits for the retry")
+    @Test("each term keeps its own answers")
     func ownTerm() async {
         let loads = TermLoads(account: { "x" })
         await loads.load("t0") { [self.a] }
@@ -665,7 +665,7 @@ extension Global {
         loads.needsLoad("t1") ? Task { await loads.load("t1", fetch) } : nil
     }
 
-    @Test("the term left while its download is out (cancelled), then picked again before that download ends: a new one starts, no stranded spinner")
+    @Test("re-picking a cancelled term starts a new download")
     func backBeforeTheCancelledOneEnds() async {
         let loads = TermLoads(account: { "x" })
         let ga = Gate(), gb = Gate()
@@ -686,7 +686,7 @@ extension Global {
         #expect(!loads.needsLoad("t1"))
     }
 
-    @Test("picked again while a live (not cancelled) refresh is out: no second download; the refresh's answer is shown")
+    @Test("re-picking during a live refresh doesn't download twice")
     func backWhileALiveOneIsOut() async {
         let loads = TermLoads(account: { "x" })
         let g = Gate()
@@ -707,7 +707,7 @@ struct NeptunNotYet {
         #expect(NeptunProvider.examsEmptyText(demo: true) == "Nincs vizsgád")
     }
 
-    @Test("a Neptun message without its text points to Neptun instead of showing nothing")
+    @Test("a Neptun message without text points to Neptun")
     func messageText() {
         let m = Message(id: "m1", title: "Vizsga", date: .now, html: "")
         #expect(m.shownHTML.contains("Neptun"))
@@ -717,7 +717,7 @@ struct NeptunNotYet {
 
 @Suite("Messages: the filter fits the account")
 struct MessageFilterFit {
-    @Test("a university's single source needs no source picker and its menu item is just Üzenetek; KRÉTA keeps its sources")
+    @Test("a university has one mailbox and no source picker")
     func choices() {
         #expect(MessageFilter.choices(university: true).isEmpty)
         #expect(MessageFilter.choices(university: false) == MessageFilter.allCases)
@@ -725,7 +725,7 @@ struct MessageFilterFit {
         #expect(MessageFilter.menuTitle(university: false) == "Üzenetek, feljegyzések")
     }
 
-    @Test("the account decides the sources, not what loaded: a university whose mailbox never loaded gets no KRÉTA picker; the ones that never loaded are named")
+    @Test("sources come from the account, not from what loaded")
     func sourcesFromTheAccount() {
         #expect(MessageFilter.choices(university: true).isEmpty, "nothing loaded yet, still one mailbox")
         #expect(MessageFilter.unloaded([], university: true) == ["Üzenetek"])
@@ -738,7 +738,7 @@ struct MessageFilterFit {
         #expect(MessageFilter.emptyTitle(anyMessages: false, search: "") == "Nincs üzenet", "loaded, and empty")
     }
 
-    @Test("the unread badge: the snapshot's effective read state, exact, hidden at zero, with a Hungarian label")
+    @Test("unread badge count and label")
     func unreadBadge() {
         func m(_ id: String, _ unread: Bool) -> Message { Message(id: id, title: "x", date: .now, html: "", unread: unread) }
         var s = Snapshot()
@@ -771,7 +771,7 @@ struct MessageFilterFit {
         #expect(MessageReadFilter.unread.includes(Message(id: "p1", title: "x", date: .now, html: "", unread: true)))
     }
 
-    @Test("combined filters:\"none starred / unread\" only when the whole mailbox has none; else no match")
+    @Test("combined message filters: none-starred vs no match")
     func emptyUnderFilters() {
         #expect(MessageFilter.emptyTitle(anyMessages: true, search: "", unreadOnly: true, anyUnread: false, narrowed: true) == "Nincs olvasatlan üzenet")
         #expect(MessageFilter.emptyTitle(anyMessages: true, search: "", unreadOnly: true, anyUnread: true, narrowed: true) == "Nincs találat",
@@ -788,7 +788,7 @@ struct MessageFilterFit {
 struct NeptunMessagePage {
     func messages(_ n: Int, _ source: String) -> [Message] { (0..<n).map { Message(id: "\(source)\($0)", title: "x", date: .now, html: "") } }
 
-    @Test("a full first page (50) of Neptun messages says older ones aren't shown; fewer, or KRÉTA's, don't")
+    @Test("a full first page of messages says older ones are hidden")
     func onlyNewest() {
         #expect(NeptunProvider.onlyNewest(messages(50, "m")))
         #expect(!NeptunProvider.onlyNewest(messages(49, "m")))
@@ -802,7 +802,7 @@ struct NeptunResultDecoding {
         try JSONDecoder().decode(NeptunSubjectDetails.self, from: Data(json.utf8)).subjectResult
     }
 
-    @Test("a result with something to read is valid: a grade, a failed one, a text only")
+    @Test("a result with a grade, a fail or a text is valid")
     func valid() throws {
         #expect(try result(#"{"subjectResult":{"resultValue":4}}"#)?.resultValue == 4)
         #expect(try result(#"{"subjectResult":{"passed":false}}"#)?.passed == false)
@@ -811,7 +811,7 @@ struct NeptunResultDecoding {
         #expect(try result(#"{"subjectResult":null}"#) == nil, "explicit null: no result yet")
     }
 
-    @Test("a result object with nothing to read is an unknown answer, not an empty result", arguments: [
+    @Test("an empty result object is an unknown answer", arguments: [
         #"{"subjectResult":{}}"#, #"{"subjectResult":{"other":true}}"#, #"{"subjectResult":{"resultName":""}}"#,
         #"{"subjectResult":{"resultName":"   "}}"#, #"{"subjectResult":{"resultName":" \t "}}"#, #"{"subjectResult":{"resultName":"\n\r\n"}}"#,
     ])
@@ -833,14 +833,14 @@ struct NeptunCreditDecoding {
         #expect(try subjects(credit).map(\.subjectId) == ["s1", "s2"])
     }
 
-    @Test("the credit read as it is: whole, half, none; a value that isn't a number is unknown", arguments: [
+    @Test("credits: whole, half, missing, not a number", arguments: [
         ("0", 0.0), ("3", 3), ("2.5", 2.5), ("null", nil), (nil, nil), (#""abc""#, nil), ("{}", nil),
     ] as [(String?, Double?)])
     func creditValue(credit: String?, value: Double?) throws {
         #expect(try subjects(credit)[1].subjectCredit == value)
     }
 
-    @Test("a term id present but not a string or a number makes the row unreadable, not one without a term id")
+    @Test("an unreadable term id makes the row unreadable")
     func unreadableTermId() throws {
         let decode = { (json: String) in try JSONDecoder().decode(NeptunList<NeptunTakenSubject>.self, from: Data(json.utf8)).items.map(\.subjectId) }
         let good = #"{"subjectId":"s1","subjectName":"A","termId":"t2"}"#, bad = #"{"subjectId":"s9","subjectName":"B","termId":{"value":"T1"}}"#
@@ -849,7 +849,7 @@ struct NeptunCreditDecoding {
         #expect(try decode(#"[{"subjectId":"s2","subjectName":"C","termId":null}]"#) == ["s2"], "null is no term id, like a missing one")
     }
 
-    @Test("a negative credit is unknown: the subject stays, the summary says it's incomplete instead of subtracting it")
+    @Test("a negative credit is unknown")
     func negativeCredit() throws {
         let s = try subjects("-3")
         #expect(s.map(\.subjectId) == ["s1", "s2"] && s[1].subjectCredit == nil)
@@ -861,7 +861,7 @@ struct NeptunCreditDecoding {
         #expect(try JSONDecoder().decode(NeptunList<NeptunTakenSubject>.self, from: Data(json.utf8)).items.first?.termId == "7")
     }
 
-    @Test("2.5 credits count as 2.5 in the sum and the base; an unknown credit makes the summary incomplete")
+    @Test("half credits count; unknown ones mark it incomplete")
     func halfCredits() {
         let g = { (n: Int, c: Double?) in
             Grade(id: "\(n)", date: .now, recorded: .now, subject: Subject(id: "\(n)", raw: "x"), kind: .other, value: .grade, number: n, credit: c)
@@ -887,7 +887,7 @@ struct NeptunListTests {
     func terms(_ json: String) throws -> [String] { try JSONDecoder().decode(NeptunList<NeptunTerm>.self, from: Data(json.utf8)).items.map(\.value) }
     let t1 = #"{"value":"t1","text":"2026/27/1"}"#
 
-    @Test("a real empty list is empty; an object without a list, or with nothing but other things, is an error, not an empty list")
+    @Test("an empty list is empty; no list is an error")
     func emptyOrUnknown() throws {
         #expect(throws: (any Error).self) { try terms(#"{"items":[{"other":3}],"meta":[]}"#) }
         #expect(try terms("[]").isEmpty)
@@ -898,14 +898,14 @@ struct NeptunListTests {
         #expect(throws: (any Error).self) { try terms(#"{"total":3}"#) }
     }
 
-    @Test("a metadata array beside the rows doesn't stand for them, whatever the key order")
+    @Test("a metadata array isn't taken for the rows")
     func metadataBeside() throws {
         for json in [#"{"meta":[{"page":1}],"items":[\#(t1)]}"#, #"{"items":[\#(t1)],"meta":[{"page":1}]}"#] {
             #expect(try terms(json) == ["t1"])
         }
     }
 
-    @Test("one bad row is skipped; every row bad means the shape changed: an error, so the last good list stays")
+    @Test("bad rows are skipped; all bad is an error")
     func badRows() throws {
         #expect(try terms(#"[\#(t1),{"value":5}]"#) == ["t1"])
         #expect(throws: (any Error).self) { try terms(#"[{"value":5},{"other":true}]"#) }
@@ -920,7 +920,7 @@ struct NeptunLoginTests {
         HTTPCookie(properties: [.name: name, .value: value, .domain: domain, .path: "/"])!
     }
 
-    @Test("the page's access_token and this university's cookies make the session; other sites' cookies stay out")
+    @Test("session from the page's token and the university's cookies")
     func takeOver() throws {
         let token = neptunJWT("a", expires: Date().addingTimeInterval(600))
         let s = try #require(NeptunLogin.session(storage: ["access_token": token, "translocoLang": "hu"],
@@ -936,7 +936,7 @@ struct NeptunLoginTests {
         #expect(NeptunLogin.session(storage: ["access_token": ""], cookies: [], institution: uni) == nil)
     }
 
-    @Test("the session is read only on the university's own HTTPS page, not on an SSO page on the way")
+    @Test("the session is read only on the university's own page")
     func readOnlyOnOwnPage() {
         #expect(NeptunLogin.canRead(URL(string: "https://uni.neptun.test/hallgatoi/main"), institution: uni))
         #expect(!NeptunLogin.canRead(URL(string: "https://idp.other.test/login"), institution: uni))
@@ -946,7 +946,7 @@ struct NeptunLoginTests {
         #expect(NeptunLogin.script.contains("access_token"))
     }
 
-    @Test("cookies of one name: the live, most specific one wins; expired and deleted ones stay out")
+    @Test("of same-named cookies the most specific live one wins")
     func cookieChoice() throws {
         let token = neptunJWT("a", expires: Date().addingTimeInterval(600))
         func c(_ value: String, domain: String, path: String = "/", expires: Date? = nil) -> HTTPCookie {
@@ -964,7 +964,7 @@ struct NeptunLoginTests {
         #expect(none.cookies.isEmpty)
     }
 
-    @MainActor @Test("a login page closed before the page's session was read hands nothing over; an open one hands it over once")
+    @MainActor @Test("a closed login page hands nothing over")
     func closedPage() {
         let storage = ["access_token": neptunJWT("a", expires: Date().addingTimeInterval(600))]
         var got: [NeptunSession] = []

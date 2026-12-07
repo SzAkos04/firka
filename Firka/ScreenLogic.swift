@@ -1,6 +1,6 @@
 import Foundation
 
-/// What the screens show, computed without SwiftUI so it's testable. The views only lay it out.
+/// What the screens show; the views only lay it out.
 extension Lesson {
     /// In progress at `now` (a cancelled one never is).
     func isOn(at now: Date) -> Bool { start <= now && end > now && !cancelled }
@@ -41,8 +41,8 @@ enum HomeLogic {
         return first.isEmpty ? "Firka" : "\(hello), \(first)!"
     }
 
-    /// The lesson in progress, the next one, and today's lessons if any are left, otherwise the next school day's
-    /// (none when it isn't loaded: today's finished ones aren't listed as today's, the timetable has moved on).
+    /// The lesson in progress, the next one, and today's remaining lessons, else the next school day's (none when
+    /// that isn't loaded).
     static func today(_ all: [Lesson], now: Date, isHidden: (Lesson) -> Bool) -> (current: Lesson?, next: Lesson?, day: Date, lessons: [Lesson]) {
         let lessons = all.filter { !$0.isEvent && !isHidden($0) }.sorted { $0.start < $1.start }
         let current = lessons.first { $0.isOn(at: now) }

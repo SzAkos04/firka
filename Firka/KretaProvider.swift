@@ -23,9 +23,8 @@ final class KretaProvider: SchoolProvider {
 }
 
 extension Snapshot {
-    /// Downloads everything from KRÉTA in parallel. Student and grades must succeed; the rest fall back to `old`
-    /// so one flaky endpoint doesn't block the whole refresh. A week that failed keeps its cached lessons and is
-    /// left out of `syncedWeeks`, so it is downloaded again when shown (as Neptun's).
+    /// Downloads everything in parallel. Student and grades must succeed; the rest fall back to `old`, and a failed
+    /// week keeps its cached lessons and is left out of `syncedWeeks`, so it's downloaded again when shown.
     static func fetch(_ c: KretaClient, old: Snapshot?) async throws -> Snapshot {
         let now = Date()
         let week = now.startOfWeek

@@ -31,7 +31,7 @@ struct GradesTests {
         #expect(none.average(adding: [WhatIf(5), WhatIf(5)]) == 5)
     }
 
-    @Test("grades made the same moment are one point of the chart (the average after both), not a vertical jump")
+    @Test("grades of the same moment are one chart point")
     func sameMoment() throws {
         let g = try grades(gradeJSON("a", 5, 100, date: "2025-10-01T08:00:00Z"), gradeJSON("b", 3, 100, date: "2025-10-01T08:00:00Z"),
                            gradeJSON("c", 4, 100, date: "2025-10-08T08:00:00Z"))
@@ -39,7 +39,7 @@ struct GradesTests {
         #expect(Set(g.runningAverage.map(\.date)).count == 2)
     }
 
-    @Test("the overall chart is the mean of the subject averages over time, so it ends on the badge; a subject's chart stays weighted")
+    @Test("overall chart: mean of subject averages, ends on the badge")
     func overallChart() throws {
         // matematika 5@200%, then 4; történelem 2, then 3 at the same moment as the 4
         let g = try grades(gradeJSON("a1", 5, 200, date: "2025-10-01T08:00:00Z"),
@@ -162,7 +162,7 @@ struct RevealNoteTests {
 
 @Suite("Surprise grades: the feel of a reveal")
 struct RevealFeelTests {
-    @Test("one buzz however many are revealed at once: a success one if any of them is 4 or 5")
+    @Test("one haptic per reveal, success if any is a 4 or 5")
     func oneBuzz() throws {
         let g = try grades(gradeJSON("a", 2, 100), gradeJSON("b", 5, 100), gradeJSON("c", 3, 100))
         #expect(RevealFeel.of([g[0], g[2]]) == .light)
@@ -176,19 +176,19 @@ struct ChartReadoutTests {
     // a 300-pt plot; the y-axis labels (1…5) sit beside it on the trailing side
     let plot = CGRect(x: 0, y: 26, width: 300, height: 120)
 
-    @Test("at the line's end the readout stops at the plot's edge: it never covers the axis labels (the top 5 beside it)")
+    @Test("readout at the line's end stays off the axis labels")
     func lastPoint() {
         let x = AverageChart.readoutX(point: 300, width: 90, plot: plot)
         #expect(x + 90 <= plot.maxX)
     }
 
-    @Test("in the middle it is centred on the point; at the start it stops at the plot's leading edge")
+    @Test("readout centred on the point, clamped at the start")
     func middleAndStart() {
         #expect(AverageChart.readoutX(point: 150, width: 90, plot: plot) == 105)
         #expect(AverageChart.readoutX(point: 0, width: 90, plot: plot.offsetBy(dx: 10, dy: 0)) == 10)
     }
 
-    @Test("a readout wider than the plot (very large text) starts at the plot's leading edge")
+    @Test("readout wider than the plot starts at its leading edge")
     func widerThanPlot() {
         #expect(AverageChart.readoutX(point: 280, width: 320, plot: plot) == plot.minX)
     }

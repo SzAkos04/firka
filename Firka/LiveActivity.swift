@@ -1,8 +1,7 @@
 import ActivityKit
 import UIKit
 
-/// Keeps today's lesson Live Activity in step with the timetable. Cheap to call often:
-/// it only talks to ActivityKit when the headline lesson changes.
+/// Keeps today's Live Activity in step with the timetable; talks to ActivityKit only when the headline changes.
 enum LessonLive {
     static var enabled: Bool { Pref.on(Pref.liveActivity) }
 
@@ -85,24 +84,21 @@ enum LessonLive {
         }
     }
 
-    /// What the activity shows, and when it goes by itself (nil: it stays live). Live or ended, the handed-over
-    /// content: iOS doesn't mark a live one stale at the lesson's end (seen on the simulator), so without the app
-    /// running then, its headline would stick at "MOST 0:00".
+    /// What the activity shows and when it goes by itself (nil: stays live). iOS doesn't mark it stale at a lesson's
+    /// end, so without the app running then, the headline would stick at "MOST 0:00".
     static func plan(_ state: LessonActivityAttributes.ContentState, now: Date) -> (shown: LessonActivityAttributes.ContentState, goes: Date?) {
         let goes = removal(lastEnd: state.held.map(\.end).max() ?? now, now: now)
         return (handOver(state, goes: goes), goes)
     }
 
-    /// When the activity can go by itself at the last lesson's end: iOS keeps an ended one on screen 4 hours at most,
-    /// so only from 4 hours before. Ended, it stays up with its last content (going stale as usual) and needs no app
-    /// to disappear; the app in front replaces it to show a change. nil: too early, it stays live.
+    /// The activity can end itself at the last lesson's end; iOS keeps an ended one 4 hours at most, so only from
+    /// 4 hours before. nil: too early, it stays live.
     static func removal(lastEnd: Date, now: Date) -> Date? {
         lastEnd.timeIntervalSince(now) <= 4 * 3600 ? lastEnd : nil
     }
 
-    /// What an activity shows when the app may not run again before it changes: the headline only while it stays
-    /// right until the activity goes (a lesson in progress that ends no earlier than that); otherwise the day's bars,
-    /// which fill themselves. A countdown past its lesson's end would read 0:00.
+    /// For when the app may not run before the next change: the headline only if it stays right until the activity
+    /// goes; otherwise the day's bars, which fill themselves (a countdown past its end would read 0:00).
     static func handOver(_ state: LessonActivityAttributes.ContentState, goes: Date?) -> LessonActivityAttributes.ContentState {
         var s = state
         s.frozen = !(state.inLesson && goes.map { state.focused.end >= $0 } == true)
@@ -121,8 +117,8 @@ enum LessonLive {
         return first.start.timeIntervalSince(now) < 2 * 3600
     }
 
-    /// iOS ends an activity 8 hours after it started: one started early in the morning would go before the last
-    /// lesson. Restart it (only the app in front can) when that keeps it longer by at least half an hour.
+    /// iOS ends an activity 8 hours after its start: restart it (app in front only) when that keeps it at least
+    /// half an hour longer.
     static func needsRestart(started: Date?, lastEnd: Date, now: Date) -> Bool {
         guard let started else { return false }
         let cutoff = started.addingTimeInterval(8 * 3600)
@@ -143,14 +139,9 @@ enum LessonLive {
     }
 
     #if DEBUG
-    /// FIRKA_ACTIVITY_DEMO=1: a fake day around "now" (2nd lesson running), to see the activity on a weekend
-    /// or in the simulator. FIRKA_ACTIVITY_DEMO=break: the same day during the break before the 3rd lesson.
-    /// FIRKA_ACTIVITY_DEMO=stale: the first day, already out of date (the passive view). Run it after =1:
-    /// iOS starts no activity that is out of date, it only updates a running one to it.
-    /// FIRKA_ACTIVITY_DEMO=quick: one-minute lessons from launch on, to watch the lock screen go through lesson,
-    /// break and the last lesson (and the activity go) without opening the app: a 1-minute lesson in progress, a
-    /// 1-minute break, a 1-minute last lesson. quick-last: launched in the last lesson. quick-live: the same as
-    /// quick and a lesson 5 hours later, so the activity stays live (not ended early).
+    /// FIRKA_ACTIVITY_DEMO, to see the activity without a school day: 1 = 2nd lesson running, break = before the 3rd,
+    /// stale = out of date (run after 1: iOS won't start a stale one), quick = one-minute lessons and breaks from launch,
+    /// quick-last = launched in the last lesson, quick-live = quick plus a lesson 5 hours later (stays live).
     private static let demoAnchor = Date()
     private static func quickDay(_ mode: String) -> [WidgetLesson] {
         let a = demoAnchor.addingTimeInterval(mode == "quick-last" ? -120 : 0)

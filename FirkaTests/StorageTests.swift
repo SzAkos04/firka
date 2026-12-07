@@ -17,7 +17,7 @@ extension Global {
 
         let monday = budapest(2026, 11, 23)
 
-        @Test("the KRÉTA-shaped cache of earlier builds is dropped on the first load; one sync refills the new one")
+        @Test("the old KRÉTA-shaped cache is dropped")
         func oldCacheDropped() throws {
             let old = Shared.containerURL.appendingPathComponent("snapshot.json")
             let saved = try? Data(contentsOf: Snapshot.file)
@@ -42,7 +42,7 @@ extension Global {
             #expect(h.rules.isEmpty && !h.isHidden(l))
         }
 
-        @Test("undoing a hide takes back only the rule just added, not an older one for the same lesson")
+        @Test("undo takes back only the last hide rule")
         func undoOnlyTheNewRule() {
             let h = HiddenLessons.shared
             let saved = h.rules
@@ -159,7 +159,7 @@ struct TextTests {
         #expect(m[2].title == "Kirándulás" && m[2].author == "Kovács Anna")
     }
 
-    @Test("a sync keeps the message texts downloaded while it ran (the app or the background task saved them)")
+    @Test("a sync keeps message texts downloaded meanwhile")
     func keepBodies() {
         var synced = Snapshot()
         synced.messageBodies = ["1": "régi"]
@@ -171,7 +171,7 @@ struct TextTests {
         #expect(synced.messageBodies?.count == 2)
     }
 
-    @Test("messages by source: a failed one keeps its messages and whether it ever loaded; a never-loaded one stays so")
+    @Test("a failed message source keeps its messages")
     func mergeSources() {
         let m = { (id: String, days: Int) in Message(id: id, title: id, date: budapest(2026, 11, 20 + days), html: "") }
         var old = Snapshot()
@@ -183,7 +183,7 @@ struct TextTests {
         #expect(Message.merge(["f": [m("f1", 0)]], old: nil).sources == ["f"])
     }
 
-    @Test("unread: a teacher message KRÉTA hasn't seen read, until its full text is opened here")
+    @Test("unread until the full text is opened")
     func unread() throws {
         var s = Snapshot()
         s.messageList = try notices(#"[{"Uid":"1","Cim":"Kirándulás","ErvenyessegKezdete":"2026-11-10T08:00:00Z"}]"#)
@@ -192,7 +192,7 @@ struct TextTests {
         #expect(Dictionary(uniqueKeysWithValues: s.messages.map { ($0.id, $0.unread) }) == ["p5": true, "p6": false, "p7": false, "n1": false])
     }
 
-    @Test("messages: by source, and a search in the title, sender and text, any case and accent")
+    @Test("message filter by source and search")
     func messageFilter() {
         let m = [Message(id: "p1", title: "Szülői értekezlet", author: "Varga Szabolcs", date: .now, html: "<p>kedden</p>"),
                  Message(id: "n1", title: "Kirándulás", author: "Igazgatóság", date: .now, html: "<p>Hétfőn indulunk</p>"),
@@ -267,7 +267,7 @@ struct NotifierKindsTests {
                 "nothing new, nothing sent")
     }
 
-    @Test("a substitution in a cancelled lesson isn't announced twice; past lessons aren't announced")
+    @Test("no duplicate or past timetable notifications")
     func substitutionRules() {
         let day = budapest(2026, 11, 23)
         var old = base()
@@ -308,7 +308,7 @@ extension Global {
                           accessToken: "a", cookies: [:]).save()
         }
 
-        @Test("the first launch after an install forgets the logins a deleted copy left in the Keychain")
+        @Test("a fresh install forgets old Keychain logins")
         func freshInstall() {
             signIn()
             AppStore.forgetLoginsAfterReinstall(defaults)

@@ -90,8 +90,7 @@ struct MainTabs: View {
     }
 }
 
-/// Taps on the phone's own notifications: a timetable change opens its day, like the server's link does.
-/// Without a link (the other kinds) a tap only opens the app. Not shown while the app is in front, as before.
+/// Taps on the phone's own notifications: a timetable change opens its day; other kinds just open the app.
 @MainActor @Observable final class NotificationTaps: NSObject, UNUserNotificationCenterDelegate {
     static let shared = NotificationTaps()
     /// The last tapped notification's link, until MainTabs opens it (it may not be on screen yet: a launch, the login).

@@ -20,7 +20,7 @@ struct ScreenLogicTests {
         #expect(HomeLogic.greeting(name: name, hour: hour) == text)
     }
 
-    @Test("home: the lesson now, the next one, and today's list (or the next school day's)")
+    @Test("home: current, next and today's lessons")
     func homeDay() {
         let lessons = [lesson("1", day: monday, from: 480), lesson("2", day: monday, from: 535, cancelled: true),
                        lesson("3", day: monday, from: 590), lesson("h", day: monday, from: 645),
@@ -39,7 +39,7 @@ struct ScreenLogicTests {
         #expect(nothing.current == nil && nothing.next == nil && nothing.lessons.isEmpty && nothing.day == monday)
     }
 
-    @Test("Friday evening, next week not loaded yet: Home lists no finished lessons as today's (the timetable has moved on)")
+    @Test("Friday evening without next week lists no lessons")
     func fridayEvening() {
         let friday = monday.adding(days: 4)
         let lessons = [lesson("f1", day: friday, from: 480), lesson("f2", day: friday, from: 535)]
@@ -56,7 +56,7 @@ struct ScreenLogicTests {
         #expect(HomeLogic.minutesLeft(until: monday.addingTimeInterval(seconds), now: monday) == minutes)
     }
 
-    @Test("a lesson's announced test: by KRÉTA's link, else the same day, subject and lesson number")
+    @Test("a lesson's announced test")
     func lessonsTest() {
         let day = budapest(2026, 11, 26)
         let math = Subject(id: "s-matematika", raw: "matematika")
@@ -72,7 +72,7 @@ struct ScreenLogicTests {
         #expect(lesson("l", day: day.adding(days: 1), from: 600, number: 3).announcedTest(in: tests) == nil)
     }
 
-    @Test("day list: a test sits in its lesson's row; one whose lesson isn't shown that day goes under the lessons")
+    @Test("a day's tests sit in their lessons' rows")
     func dayTests() {
         let day = budapest(2026, 11, 26)
         let t = { (uid: String, n: Int?, subject: String, on: Date) in
@@ -103,7 +103,7 @@ struct ScreenLogicTests {
         #expect(HomeLogic.openHomework(all, today: monday).map(\.id) == ["open", "unknown"])
     }
 
-    @Test("homework and tests: upcoming soonest first, past latest first; due today is upcoming")
+    @Test("homework and tests: upcoming and past order")
     func upcomingPast() {
         let dates = [monday.adding(days: -2), monday.adding(days: 3), monday, monday.adding(days: -9), monday.adding(days: 1)]
         let s = HomeLogic.split(dates, today: monday) { $0 }
@@ -122,7 +122,7 @@ struct ScreenLogicTests {
         #expect(s.justified == 2 && s.unjustified == 1 && s.pending == 1 && s.lateMinutes == 17)
     }
 
-    @Test("absences: the filter (unexcused, to excuse) and per-subject totals, most missed first")
+    @Test("absence filter and per-subject totals")
     func absenceFilterAndSubjects() throws {
         func a(_ uid: String, _ state: String, subject: String = subjectJSON, late: Int? = nil) -> String {
             #"{"Uid":"\#(uid)","Tantargy":\#(subject),"Datum":"2025-11-09T23:00:00Z","IgazolasAllapota":"\#(state)","KesesPercben":\#(late.map(String.init) ?? "null"),"Tipus":{"Nev":"\#(late == nil ? "hianyzas" : "keses")"}}"#
@@ -189,7 +189,7 @@ struct ScreenLogicTests {
         #expect(HideRule(.weekly, for: lesson("y", day: monday, from: 480, number: nil)).summary == "Minden hétfő · 08:00")
     }
 
-    @Test("login: the code from KRÉTA's redirect, only for our own login (state), nothing from other pages")
+    @Test("login code only from our own redirect")
     func loginCode() {
         let redirect = "https://mobil.e-kreta.hu/ellenorzo-student/prod/oauthredirect"
         #expect(Kreta.code(fromRedirect: URL(string: redirect + "?code=AB12&state=x")!, state: "x") == "AB12")
@@ -200,7 +200,7 @@ struct ScreenLogicTests {
         #expect(Kreta.isRedirect(URL(string: "https://mobil.e-kreta.hu/ellenorzo-student/prod/oauthredirect?error=x")!))
     }
 
-    @Test("the login page failing to load is an error to show; our own cancelled redirect isn't")
+    @Test("a load failure shows; our cancelled redirect doesn't")
     func loginPageFailure() {
         #expect(LoginWebView.isLoadFailure(URLError(.notConnectedToInternet)))
         #expect(LoginWebView.isLoadFailure(URLError(.secureConnectionFailed)))
@@ -217,7 +217,7 @@ struct ScreenLogicTests {
         #expect(!lesson("b", day: day, from: 8 * 60, cancelled: true).isOn(at: budapest(2026, 11, 23, 8, 10)))
     }
 
-    @Test("rename screen: every subject and teacher once, Hungarian order; search finds own names too")
+    @Test("rename screen lists and search")
     func renameNames() throws {
         var d = Snapshot()
         d.grades = try grades(gradeJSON("a", 5, 100), gradeJSON("b", 4, 100, subject: historyJSON))
@@ -239,7 +239,7 @@ struct ScreenLogicTests {
         #expect(AttachmentList.icon(name) == icon)
     }
 
-    @Test("home: a free day, a first load that failed and yesterday's timetable with today's refresh failing are three things")
+    @Test("home: free day, failed first load, stale timetable")
     func timetableFreshness() {
         let now = budapest(2026, 11, 26).addingTimeInterval(10 * 3600), week = now.startOfWeek
         #expect(HomeLogic.freshness(updated: now.addingTimeInterval(-600), syncedWeeks: [week, week.adding(days: 7)], error: nil, now: now) == .fresh)
@@ -252,7 +252,7 @@ struct ScreenLogicTests {
                 "this morning's is today's")
     }
 
-    @Test("an error from the server isn't called a missing internet; one from the network is")
+    @Test("server errors aren't called a missing connection")
     func errorWords() {
         #expect(!AppStore.message(for: KretaError.http(503)).contains("internet") && AppStore.message(for: KretaError.http(503)).contains("503"))
         #expect(!AppStore.message(for: KretaError.http(503)).contains("KRÉTA"), "a university's server too")

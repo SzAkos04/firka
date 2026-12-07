@@ -86,7 +86,7 @@ struct WidgetScheduleTests {
         #expect(t.count == 7)  // Matek end + 3 lessons × 2
     }
 
-    @Test("Live Activity: one started early, which iOS would end (8 hours) before the last lesson, is restarted when that gains time")
+    @Test("Live Activity restarts when that keeps it longer")
     func liveActivityRestart() {
         let at = { (h: Double) in self.day.addingTimeInterval(h * 3600) }
         let end = at(15)  // the last lesson ends at 15:00
@@ -96,7 +96,7 @@ struct WidgetScheduleTests {
         #expect(!LessonLive.needsRestart(started: nil, lastEnd: end, now: at(9)), "started by an older build: unknown")
     }
 
-    @Test("Live Activity hands itself over to end at the last lesson, once that is within iOS's 4 hours for an ended one")
+    @Test("Live Activity ends itself at the last lesson")
     func liveActivityRemoval() {
         let at = { (h: Double) in self.day.addingTimeInterval(h * 3600) }
         let end = at(14.25)  // the last lesson ends at 14:15
@@ -105,7 +105,7 @@ struct WidgetScheduleTests {
         #expect(LessonLive.removal(lastEnd: end, now: at(10)) == nil, "earlier: iOS would take it away at 14:00, so it stays live")
     }
 
-    @Test("Live Activity handed over (ended) early can't change any more: it shows the self-filling day, not a headline frozen at 0:00")
+    @Test("an ended Live Activity shows the self-filling day")
     func handedOverContent() throws {
         let at = { (h: Double) in self.day.addingTimeInterval(h * 3600) }
         let day = [widgetLesson("Irodalom", at(9.75)), widgetLesson("Német", at(10.75)), widgetLesson("Tesi", at(11.75))]
@@ -119,7 +119,7 @@ struct WidgetScheduleTests {
         #expect(!LessonLive.handOver(third, goes: at(12.5)).sameContent(as: third), "an ended one is replaced once the app can show more")
     }
 
-    @Test("Live Activity still live (the day's end over 4 hours away) shows the self-filling day too: iOS doesn't mark it stale, so a headline would stick at 0:00")
+    @Test("a live Live Activity far from the end shows the day too")
     func liveContent() throws {
         let at = { (h: Double) in self.day.addingTimeInterval(h * 3600) }
         let day = [8, 9, 10, 11, 12, 13].map { widgetLesson("Óra", at(Double($0))) }  // the last one ends at 13:45
@@ -132,7 +132,7 @@ struct WidgetScheduleTests {
         #expect(ending.goes == at(13.75) && !ending.shown.passive, "the last lesson: its headline, gone at its end")
     }
 
-    @Test("Live Activity keeps a headline only if it stays right until the activity goes: not one that ends before an overlapping lesson")
+    @Test("the headline is kept only while it stays right")
     func overlappingHeadline() throws {
         let at = { (h: Double) in self.day.addingTimeInterval(h * 3600) }
         let a = widgetLesson("A", at(9), minutes: 60), b = widgetLesson("B", at(9.5), minutes: 90)  // 9:00–10:00, 9:30–11:00
@@ -165,7 +165,7 @@ struct WidgetScheduleTests {
 
 @Suite("Concentric corners")
 struct ConcentricTests {
-    @Test("an inset surface's corner is the outer one less the gap; where the gap is wider, it keeps its own")
+    @Test("concentric corners")
     func radius() {
         #expect(Concentric.radius(outer: 26, inset: 16) == 10)
         #expect(Concentric.radius(outer: 26, inset: 26) == nil)
@@ -206,7 +206,7 @@ struct SoftFetchTests {
 
 @Suite("Neptun address")
 struct NeptunAddressTests {
-    @Test("a typed address: trimmed, https:// added when it has none; not a web address is nil, before any lookup", arguments: [
+    @Test("typed Neptun address normalization", arguments: [
         ("https://neptun.egyetem.hu/hallgato/", "https://neptun.egyetem.hu/hallgato/"),
         ("  https://neptun.egyetem.hu/hallgato/ \n", "https://neptun.egyetem.hu/hallgato/"),
         ("neptun.egyetem.hu/hallgato/", "https://neptun.egyetem.hu/hallgato/"),
@@ -234,7 +234,7 @@ struct TermNewGradesTests {
 struct SchoolDayTests {
     let lessonStart = budapest(2026, 12, 2, 8)  // Wednesday 08:00 in Budapest: 23:00 on Tuesday in Los Angeles
 
-    @Test("a lesson's day, week and month are Budapest's, also at the Sunday/Monday and month boundaries")
+    @Test("days, weeks and months are Budapest's")
     func days() {
         #expect(lessonStart.startOfDay == budapest(2026, 12, 2))
         #expect(lessonStart.startOfWeek == budapest(2026, 11, 30))
@@ -280,7 +280,7 @@ struct TimetableLoadTests {
         return { await Task.detached { await gate.wait() }.value; return ls }
     }
 
-    @Test("the newest load cancelled with no other after it ends its spinner and keeps the list")
+    @Test("a cancelled newest load ends its spinner")
     func cancelledNewest() async {
         let screen = TimetableLoad()
         await screen.load(held(openGate(), ["old"]), stillShown: { true })
@@ -293,7 +293,7 @@ struct TimetableLoadTests {
         #expect(!screen.loading && screen.lessons.map(\.id) == ["old"])
     }
 
-    @Test("an older load cancelled while a newer one is out doesn't end the newer one's spinner")
+    @Test("an older cancelled load leaves the newer spinner")
     func cancelledOlder() async {
         let screen = TimetableLoad()
         let ga = Gate(), gb = Gate()
@@ -309,7 +309,7 @@ struct TimetableLoadTests {
         #expect(!screen.loading && screen.lessons.map(\.id) == ["b"])
     }
 
-    @Test("the newest load's date no longer on screen: its answer isn't shown, and it isn't left loading")
+    @Test("a load for a day no longer shown is dropped")
     func notShownAnymore() async {
         let screen = TimetableLoad()
         await screen.load(held(openGate(), ["shown"]), stillShown: { true })

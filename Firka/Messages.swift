@@ -1,6 +1,6 @@
 import Foundation
 
-// The messages' rules (Messages screen, Egyebek's badge, notifications): no SwiftUI, so they're testable.
+// The messages' rules (Messages screen, Egyebek's badge, notifications).
 
 extension Message {
     /// A sync's messages, source by source: a source that failed (nil) keeps its old messages, and a source
@@ -66,8 +66,8 @@ enum MessageFilter: String, CaseIterable {
                    : [inbox, notices, notes].filter { !loaded.contains($0.source!) }.map(\.rawValue)
     }
     static func menuTitle(university: Bool) -> String { university ? "Üzenetek" : "Üzenetek, feljegyzések" }
-    /// An empty mailbox, a search with no result and an empty source are told apart. "None starred / unread" only
-    /// when the whole mailbox has none; one elsewhere (another source or sender) makes it the filters': no match.
+    /// Empty mailbox, empty search and empty source are told apart; "none starred / unread" only when the whole
+    /// mailbox has none, otherwise it's the filters' "no match".
     /// - narrowed: a filter besides the source is on (read state, starred, sender).
     /// - loaded: any source ever loaded; none: nothing is known about the mailbox.
     static func emptyTitle(anyMessages: Bool, search: String, starredOnly: Bool = false, anyStarred: Bool = true,
@@ -79,7 +79,6 @@ enum MessageFilter: String, CaseIterable {
         return narrowed ? "Nincs találat" : "Ebben nincs üzenet"
     }
 
-    /// Under the list's title.
     /// The menu badge's spoken label; nil at zero, when there's no badge.
     static func unreadLabel(_ count: Int) -> String? { count == 0 ? nil : "\(count) olvasatlan üzenet" }
     static func unreadLine(_ count: Int) -> String { count == 0 ? "Mind elolvasva" : "\(count) olvasatlan" }

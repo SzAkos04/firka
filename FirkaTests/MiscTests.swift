@@ -72,7 +72,7 @@ struct MiscTests {
 
 @Suite("Background refresh")
 struct BackgroundTests {
-    @Test("its task id follows the app's own id (APP_ID), the same in the code and in Info.plist")
+    @Test("the background task id follows APP_ID")
     func taskID() throws {
         let permitted = try #require(Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String])
         #expect(Background.id == (Bundle.main.bundleIdentifier ?? "") + ".refresh")

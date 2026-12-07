@@ -1,6 +1,5 @@
 import Foundation
 
-// Grade math, kept UI-free so it can be unit tested.
 
 extension Grade {
     var isClassic: Bool { value == .grade }
@@ -53,7 +52,7 @@ extension Array where Element == Grade {
     }
 
     /// The overall average (as the badge counts it) after each moment a grade came, for the overall chart.
-    /// ponytail: recounts every subject per moment, O(n²); fine for a school year's few hundred grades.
+    /// Recounts every subject per moment, O(n²): fine for a school year's grades.
     var overallRunning: [(date: Date, value: Double)] {
         let classic = filter(\.isClassic)
         return Set(classic.map(\.date)).sorted().compactMap { d in classic.filter { $0.date <= d }.overallAverage.map { (d, $0) } }
@@ -222,9 +221,8 @@ struct CreditAverages: Equatable {
     var incomplete = false
 
     /// One grade per subject of the term, with its credits; no grade yet counts as taken, not completed.
-    /// Completed: Neptun's `passed` when it says, else a grade of 2 or more (1, elégtelen, is a fail). A passed text
-    /// result (Aláírva) completes its credits without being in the numeric average. A course without credits is
-    /// left out and makes the summary `incomplete`. (BME's rules UNVERIFIED; the usual Hungarian TVSZ formulas.)
+    /// Completed: Neptun's `passed`, else a grade of 2+; a passed text result (Aláírva) completes its credits outside
+    /// the average. A course without credits is left out and marks the summary `incomplete` (BME's rules UNVERIFIED).
     init(_ grades: [Grade]) {
         var points = 0.0
         for g in grades {
