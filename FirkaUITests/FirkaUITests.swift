@@ -534,16 +534,23 @@ final class FirkaUITests: XCTestCase {
         for _ in 0..<6 where !(all.exists && all.isHittable) { app.swipeUp(velocity: .slow) }
         XCTAssertEqual(all.label, "Összes jegy")
         all.tap()
-        XCTAssertTrue(shows(app.navigationBars["Összes jegy"]), "a list of its own, not the Jegyek tab")
-        XCTAssertTrue(app.tabBars.buttons["Kezdőlap"].isSelected)
-        let row = app.buttons["allGradesRow"].firstMatch
-        XCTAssertTrue(row.exists && row.isHittable, "a grade row right away, no summary to scroll past")
+        let jegyek = app.tabBars.buttons["Jegyek"]
+        XCTAssertTrue(shows(jegyek) && jegyek.isSelected, "the Jegyek tab, not a copy of its list")
+        XCTAssertTrue(app.segmentedControls.buttons["Legutóbbiak"].isSelected)
+        let row = app.buttons["recentGradeRow"].firstMatch
+        XCTAssertTrue(shows(row) && row.isHittable, "a grade row right away, no summary to scroll past")
         row.tap()
         XCTAssertTrue(shows(app.staticTexts["Rögzítve"]), "the grade's detail")
+
+        // a subject left open on the Jegyek tab: the link still shows the list
         app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(shows(app.navigationBars["Összes jegy"]))
-        app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(shows(all) && all.isHittable, "back on Home, scrolled where it was")
+        app.segmentedControls.buttons["Tantárgyak"].tap()
+        app.swipeDown(velocity: .fast)
+        app.tabBars.buttons["Kezdőlap"].tap()
+        for _ in 0..<6 where !(all.exists && all.isHittable) { app.swipeUp(velocity: .slow) }
+        all.tap()
+        XCTAssertTrue(app.segmentedControls.buttons["Legutóbbiak"].isSelected)
+        XCTAssertTrue(shows(row) && row.isHittable)
     }
 
     private func relaunch(_ env: [String: String]) {

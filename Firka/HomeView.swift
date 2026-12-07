@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct HomeView: View {
+    @Environment(\.openURL) private var openURL
     @Environment(AppStore.self) private var store
 
     var body: some View {
@@ -17,7 +18,6 @@ struct HomeView: View {
             .navigationDestination(for: MoreView.Page.self) { page in
                 switch page {
                 case .tests: TestsList()
-                case .grades: AllGradesList()
                 default: HomeworkList()
                 }
             }
@@ -93,7 +93,7 @@ struct HomeView: View {
                 Section("Legutóbbi jegyek") {
                     ForEach(Array(recent)) { g in NavigationLink(value: g) { GradeRow(grade: g) } }
                     if store.visibleGrades.count > recent.count {
-                        NavigationLink("Összes jegy", value: MoreView.Page.grades).accessibilityIdentifier("allGrades")
+                        Button("Összes jegy") { openURL(AppTab.recentGrades) }.accessibilityIdentifier("allGrades")
                     }
                 }
             }

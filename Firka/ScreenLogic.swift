@@ -123,7 +123,7 @@ struct AbsenceStats: Equatable {
 }
 
 enum GradesLogic {
-    /// Grades newest first: the Grades tab's "Legutóbbiak", a subject's list, Home's preview and its "Összes jegy".
+    /// Grades newest first: the Grades tab's "Legutóbbiak" (Home's "Összes jegy" opens it), a subject's list, Home's preview.
     static func newestFirst(_ grades: [Grade]) -> [Grade] { grades.sorted { $0.date > $1.date } }
 
     struct SubjectGrades: Identifiable {

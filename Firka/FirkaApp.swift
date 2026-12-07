@@ -50,6 +50,7 @@ struct MainTabs: View {
     @State private var tab = AppTab.home
     @State private var morePath = NavigationPath()
     @State private var timetableDay: Date?  // a timetable notification's day, until the timetable shows it
+    @State private var recentGrades = false  // Home's "Összes jegy", until the Jegyek tab shows Legutóbbiak
 
     var body: some View {
         TabView(selection: $tab) {
@@ -59,7 +60,7 @@ struct MainTabs: View {
                 Tab("Jegyek", systemImage: "chart.line.uptrend.xyaxis", value: .grades) { UniversityGradesView() }
                 Tab("Vizsgák", systemImage: "pencil.and.list.clipboard", value: .absences) { ExamsView() }
             } else {
-                Tab("Jegyek", systemImage: "chart.line.uptrend.xyaxis", value: .grades) { GradesView() }
+                Tab("Jegyek", systemImage: "chart.line.uptrend.xyaxis", value: .grades) { GradesView(showRecent: $recentGrades) }
                 Tab("Hiányzások", systemImage: "person.badge.clock", value: .absences) { AbsencesView() }
             }
             Tab("Egyebek", systemImage: "ellipsis.circle", value: AppTab.more) { MoreView(path: $morePath) }
@@ -85,6 +86,7 @@ struct MainTabs: View {
         tab = t
         if let page = AppTab.page(url) { morePath = NavigationPath([page]) }  // that list, over whatever was open
         if let day = AppTab.day(url) { timetableDay = day }  // the day whose lesson changed
+        if AppTab.isRecentGrades(url) { recentGrades = true }
     }
 }
 

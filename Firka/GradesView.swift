@@ -4,6 +4,9 @@ import Charts
 struct GradesView: View {
     @Environment(AppStore.self) private var store
     @State private var mode = 0
+    @State private var path = NavigationPath()
+    /// Set by Home's "Összes jegy": show Legutóbbiak, over whatever was open, scrolled to the list.
+    @Binding var showRecent: Bool
 
     private var classOverall: Double? { GradesLogic.classOverall(store.visibleGrades, averages: store.data.classAverages) }
 
@@ -11,7 +14,8 @@ struct GradesView: View {
         let grades = store.visibleGrades
         let subjects = GradesLogic.subjects(grades)
 
-        NavigationStack {
+        NavigationStack(path: $path) {
+          ScrollViewReader { proxy in
             List {
                 NewGradesSection()
 
@@ -50,6 +54,7 @@ struct GradesView: View {
                         .listRowInsets(EdgeInsets())
                     }
                     .listSectionSpacing(.compact)
+                    .id("views")
 
                     if mode == 0 {
                         ForEach(subjects) { s in
@@ -75,7 +80,7 @@ struct GradesView: View {
                         }
                     } else if mode == 1 {
                         ForEach(GradesLogic.newestFirst(grades)) { g in
-                            NavigationLink(value: g) { GradeRow(grade: g) }
+                            NavigationLink(value: g) { GradeRow(grade: g) }.accessibilityIdentifier("recentGradeRow")
                         }
                     } else if hasTermGrades {
                         ReportCardSection(grades: grades)
@@ -102,6 +107,14 @@ struct GradesView: View {
             .refreshable { await store.refresh() }
             .navigationDestination(for: Grade.self) { GradeDetail(grade: $0) }
             .navigationDestination(for: Subject.self) { SubjectView(subject: $0) }
+            .onChange(of: showRecent, initial: true) { _, show in
+                guard show else { return }
+                showRecent = false
+                mode = 1
+                path = NavigationPath()
+                Task { proxy.scrollTo("views", anchor: .top) }  // after the list has its rows
+            }
+          }
         }
     }
 }

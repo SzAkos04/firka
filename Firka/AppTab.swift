@@ -15,6 +15,10 @@ enum AppTab: String {
         return switch url.pathComponents[1] { case "messages": .messages; case "homework": .homework; case "tests": .tests; default: nil }
     }
 
+    /// Home's "Összes jegy": the Jegyek tab on Legutóbbiak, the one list of every grade.
+    static let recentGrades = URL(string: "firka://grades/recent")!
+    static func isRecentGrades(_ url: URL) -> Bool { AppTab(url: url) == .grades && url.pathComponents == ["/", "recent"] }
+
     /// firka://timetable/<yyyy-MM-dd>: the day a timetable notification is about (the server's `day`).
     static func day(_ url: URL) -> Date? {
         guard AppTab(url: url) == .timetable, url.pathComponents.count == 2 else { return nil }

@@ -771,6 +771,14 @@ struct AppLinkTests {
         #expect(AppTab(url: URL(string: "firka://more/messages")!) == .more)
     }
 
+    @Test("firka://grades/recent (Home's \"Összes jegy\") opens the Jegyek tab on Legutóbbiak; firka://grades alone doesn't")
+    func recentGradesLink() {
+        #expect(AppTab(url: AppTab.recentGrades) == .grades)
+        #expect(AppTab.isRecentGrades(AppTab.recentGrades))
+        #expect(!AppTab.isRecentGrades(URL(string: "firka://grades")!))
+        #expect(!AppTab.isRecentGrades(URL(string: "firka://more/recent")!))
+    }
+
     @Test("firka://timetable/<yyyy-MM-dd> opens the timetable on that day (a changed lesson's); anything else, no day")
     func dayLinks() {
         #expect(AppTab.day(URL(string: "firka://timetable/2026-12-02")!) == budapest(2026, 12, 2), "the school's day")
