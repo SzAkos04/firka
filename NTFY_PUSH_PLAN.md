@@ -1,11 +1,12 @@
 # Notifications from the server (ntfy)
 
-Status: steps 1–4 built and running (26 Nov 2026). Addresses, topic and logins live in the server's .env, not here.
+Status: steps 1–4 built and running (26 Nov 2026). Addresses, topic and logins live in the server's .env, not here. Setting it up,
+signing it in and updating it: [`server/README.md`](server/README.md); this page is the design and its history.
 
 ## Why
 
 Firka notices a new grade only when iOS runs its `BGAppRefresh` task. The app already asks for the 15 minutes
-minimum (`Background.schedule`, Store.swift:480), but iOS decides when it really runs. In practice that is
+minimum (`Background.schedule`, Background.swift), but iOS decides when it really runs. In practice that is
 30 minutes to several hours, and it never runs while the app is swiped away or the phone is in Low Power Mode.
 On 26 Nov 2026 the "Irodalom: új jegy" notification arrived more than an hour late.
 
@@ -54,7 +55,7 @@ phone and the server shared one login, whichever refreshed second would be signe
   `BejelentettSzamonkeresek`, `Mulasztasok`, and the inbox. That is 7 requests, fewer than one app
   refresh, which also asks for `TanuloAdatlap`, notices and class averages. At 5 minutes from 06 to 22
   and 30 minutes at night, that comes to about 1 400 requests a day.
-- Diff: a port of `Notifier.changes` (Store.swift:401). It works on ID sets, so the JS is about 60 lines. It
+- Diff: a port of `Notifier.changes` (Notifier.swift). It works on ID sets, so the JS is about 60 lines. It
   keeps the same guards: no first-sync flood, and an empty list followed by a full one is a new baseline.
   Last state goes to `data/state.json`, written temp-then-rename.
 - Refresh: `/connect/token` with `grant_type=refresh_token` when the access token is within 60 s of expiry.
@@ -105,8 +106,8 @@ phone and the server shared one login, whichever refreshed second would be signe
   Taken: `:8444` → 8085 by another app. Used: **`:8445` → local 8086** (topic `firka-<random>`). Check `tailscale serve status` first. Setting it up needs the sudo
   password, so the owner runs it.
 - The topic is long and random, with an access token on ntfy and anonymous access off.
-- Click action: `X-Click: firka://grades` (or `…/timetable`, `…/messages`). Firka registers the `firka`
-  URL scheme and opens that tab.
+- Click action: `X-Click: firka://grades` (or `…/timetable/<day>`, `…/more/messages`; the full table is
+  `server/push/links.json`, checked by both sides' tests). Firka registers the `firka` URL scheme and opens that tab.
 
 ### 4. Firka changes
 

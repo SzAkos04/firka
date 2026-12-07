@@ -54,7 +54,8 @@ Valódi adaton még nem kipróbálva (lásd `NEPTUN_PLAN.md`). Demó adatok: `FI
 - Állítható kerekítési határok, várható tantárgyi jegyek és várható bizonyítványátlag
 - Osztályátlag tantárgyanként és összesítve, a grafikonokon szaggatott vonalként is
 - Meglepetésjegyek: az új jegyek „?”-ként várnak a kezdőlapon; egy koppintás felfedi, és megmutatja, mit tett a tantárgy átlagával. Ha nem vagy felkészülve, nem kell egyszerre szembenézned mindegyikkel
-- Értesítések új jegyről, elmaradt óráról, helyettesítésről, házi feladatról, számonkérésről, hiányzásról és üzenetről (háttérfrissítéssel, vagyis az időzítést az iOS dönti el)
+- Értesítések új jegyről, elmaradt óráról, helyettesítésről, házi feladatról, számonkérésről, hiányzásról és üzenetről (háttérfrissítéssel, vagyis az időzítést az iOS dönti el; KRÉTA-fióknál a saját szerverről perceken belül is: [`server/README.md`](server/README.md))
+- Egyetemek a Neptun Weben (a listából vagy cím alapján): kreditek és kreditindexek, félévválasztó, órarend és üzenetek; valódi adatokon még nincs kipróbálva (lásd fent: Egyetem (Neptun))
 - Widget a kezdőképernyőre és a zárolási képernyőre a következő órával
 - Live Activity tanítási napokon: a mostani vagy következő óra visszaszámlálással a zárolási képernyőn, és óránként egy magától telő sáv (a Beállításokban ki-be kapcsolható)
 - Internet nélkül is működik a legutóbb letöltött adatokkal
@@ -91,12 +92,12 @@ Amire szüksége van: a Mac legyen ébren és bejelentkezve, az iPhone ugyanazon
 
 ## Fejlesztés
 
-- **Tesztek:** Xcode-ban ⌘U, vagy futtasd le mindazt, aminek egy kiadás előtt át kell mennie (unit- és UI-tesztek a szimulátorban, aztán Release build iPhone-ra):
+- **Tesztek:** Xcode-ban ⌘U, vagy futtasd le mindazt, aminek egy kiadás előtt át kell mennie (a push szerver és a scriptek tesztjei, unit- és UI-tesztek a szimulátorban, aztán Release build iPhone-ra):
   ```bash
   scripts/test.sh
   ```
-  Két réteg, mindkettőt a `scripts/test.sh` futtatja (`FAST=1` csak a unit teszteket):
-  - `FirkaTests/` (Swift Testing, unit): minden képernyő, a widget és a Live Activity mögötti logika (`TimetableNav`, `ScreenLogic.swift`, `Notifier.changes`, `Grades.swift` …), és a KRÉTA-kliens egy hamis szerver ellen (`Stub.swift`: egy `URLProtocol`, amely minden `*.e-kreta.hu` kérésre válaszol, így a címek, fejlécek, tokenmegújítás, hibakezelés és az egész szinkron internet nélkül tesztelhető). A kulcstartót, a gyorsítótár-fájlt vagy a UserDefaultst használó tesztek a sorban futó `Global` csomagban vannak, és visszaállítják, amit módosítanak.
+  Két Swift-réteg, mindkettőt a `scripts/test.sh` futtatja (`FAST=1` csak a unit teszteket):
+  - `FirkaTests/` (Swift Testing, unit): minden képernyő, a widget és a Live Activity mögötti logika (`TimetableNav`, `ScreenLogic.swift`, `Messages.swift`, `Notifier.changes`, `Grades.swift` …), és a KRÉTA-kliens egy hamis szerver ellen (`Stub.swift`: egy `URLProtocol`, amely minden `*.e-kreta.hu` kérésre válaszol, így a címek, fejlécek, tokenmegújítás, hibakezelés és az egész szinkron internet nélkül tesztelhető). A kulcstartót, a gyorsítótár-fájlt vagy a UserDefaultst használó tesztek a sorban futó `Global` csomagban vannak, és visszaállítják, amit módosítanak.
   - `FirkaUITests/` (XCUITest): a valódi app demó módban (`FIRKA_DEMO=1`): fülek, hétsáv, meglepetésjegyek, óra elrejtése, üzenetek, kijelentkezés.
 
   Tesztvezérelt fejlesztés: minden változtatás egy bukó teszttel kezdődik, minden hiba egy azt előidéző teszttel (lásd CLAUDE.md).
@@ -125,14 +126,24 @@ Amire szüksége van: a Mac legyen ébren és bejelentkezve, az iPhone ugyanazon
 
 | Fájl | Mit csinál |
 |---|---|
-| `Firka/Kreta.swift` | API-modellek, OAuth + PKCE, token a kulcstartóban, API-kliens |
-| `Firka/Store.swift` | Gyorsítótár, frissítés, értesítési szabályok (`Notifier.changes`), háttérfeladat |
+| `Firka/Domain.swift` | Az app saját modelljei, bármelyik rendszerből jönnek is |
+| `Firka/Kreta.swift`, `KretaModels.swift`, `KretaMapping.swift`, `KretaProvider.swift` | KRÉTA: OAuth + PKCE, token, API-kliens; az API JSON-formái; ezek átalakítása az app modelljeire; a szinkron |
+| `Firka/Neptun.swift`, `NeptunProvider.swift`, `School.swift` | Neptun: munkamenet, kliens, a bejelentkezés átvétele; az egyetemi szinkron és a (még nem ellenőrzött) válaszformák; a `SchoolProvider` protokoll és az egyetemek listája |
+| `Firka/Keychain.swift` | Ahol mindkét bejelentkezés tárolódik |
+| `Firka/Store.swift` | `AppStore`: bejelentkezés, frissítés, hetek letöltése, meglepetésjegyek, üzenetek állapota |
+| `Firka/Snapshot.swift` | A lemezen tárolt adatok, és amit a widget kap belőlük |
+| `Firka/Notifier.swift` | Az értesítések szabályai (`Notifier.changes`) és kiküldése |
+| `Firka/Background.swift` | A háttérfrissítés |
+| `Firka/AppTab.swift` | A fülek és a `firka://` linkek (a szerveréi: `server/push/links.json`) |
+| `Firka/ScreenLogic.swift`, `Messages.swift`, `TermLoads.swift` | Képernyőlogika SwiftUI nélkül: kezdőlap, jegyek, hiányzások; üzenetek; egy egyetem további félévei |
 | `Firka/Grades.swift` | Átlagok, kerekítési határok, bizonyítvány, felfedési megjegyzések (ugyanazok a szabályok, mint a firkában) |
 | `Firka/HiddenLessons.swift` | A meg nem tartott órák elrejtésének szabályai (felület: `HiddenLessonsUI.swift`) |
 | `Firka/Renames.swift` | Saját nevek tantárgyaknak és tanároknak |
 | `Firka/SurpriseGrades.swift` | A meglepetésjegyek rész a kezdőlapon és a Jegyek oldalon |
 | `Firka/LiveActivity.swift` | A Live Activity indítása, frissítése, leállítása (nézetek: `FirkaWidget/LessonLiveActivity.swift`) |
 | `Firka/ServerPush.swift` | Értesítések a saját szerverről (`server/push`): beállítások szinkronja, állapot, tesztgomb |
-| `Firka/*View.swift`, `Rows.swift`, `DetailViews.swift` | A képernyők, mindegyik külön fájlban (logika: `ScreenLogic.swift`); a több helyen használt sorok és részletes oldalak |
+| `Firka/*View.swift`, `Rows.swift`, `DetailViews.swift` | A képernyők, mindegyik külön fájlban; a több helyen használt sorok és részletes oldalak |
+| `Firka/Badges.swift`, `HTMLText.swift`, `Helpers.swift` | Jegy- és átlagjelvények; a KRÉTA HTML-je szövegként; apró közös segédek |
 | `FirkaWidget/FirkaWidget.swift` | A widget |
 | `Shared/` | Az app és a widget közös kódja (órák a widgetnek, színek, dátumok) |
+| `server/` | A push szerver ([`server/README.md`](server/README.md)) |

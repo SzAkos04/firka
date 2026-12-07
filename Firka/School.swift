@@ -1,6 +1,6 @@
 import Foundation
 
-/// A school system the app syncs with: KRÉTA (KretaProvider) now, Neptun next. The store only talks to this.
+/// A school system the app syncs with: KRÉTA (KretaProvider) or a university's Neptun (NeptunProvider). The store only talks to this.
 protocol SchoolProvider: AnyObject, Sendable {
     /// Everything for the app; parts that fail keep what `old` had. Throws `KretaError.reauth` when a login is needed.
     func fetch(old: Snapshot?) async throws -> Snapshot
@@ -9,10 +9,6 @@ protocol SchoolProvider: AnyObject, Sendable {
     /// A message's full text, when the list gave only its start; nil when there is nothing to download.
     func fullMessage(_ id: String) async throws -> String?
     func download(_ a: Attachment) async throws -> Data
-}
-
-enum NeptunError: Error, Equatable {
-    case notNeptun
 }
 
 /// A university on the new Neptun Web; `api` is found from `web` (Institution.discover).
@@ -74,13 +70,3 @@ struct KnownInstitution: Codable, Hashable, Identifiable {
         return q.isEmpty ? list : list.filter { $0.name.localizedStandardContains(q) }
     }
 }
-
-#if DEBUG
-/// FIRKA_DEMO=offline: every download fails as without internet (UI tests of failed and retried loads).
-final class OfflineDemo: SchoolProvider {
-    func fetch(old: Snapshot?) async throws -> Snapshot { throw URLError(.notConnectedToInternet) }
-    func week(_ start: Date) async throws -> [Lesson] { throw URLError(.notConnectedToInternet) }
-    func fullMessage(_ id: String) async throws -> String? { throw URLError(.notConnectedToInternet) }
-    func download(_ a: Attachment) async throws -> Data { throw URLError(.notConnectedToInternet) }
-}
-#endif

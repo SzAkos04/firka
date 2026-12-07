@@ -89,7 +89,8 @@ enum LessonLive {
     /// content: iOS doesn't mark a live one stale at the lesson's end (seen on the simulator), so without the app
     /// running then, its headline would stick at "MOST 0:00".
     static func plan(_ state: LessonActivityAttributes.ContentState, now: Date) -> (shown: LessonActivityAttributes.ContentState, goes: Date?) {
-        (handOver(state), removal(lastEnd: state.held.map(\.end).max() ?? now, now: now))
+        let goes = removal(lastEnd: state.held.map(\.end).max() ?? now, now: now)
+        return (handOver(state, goes: goes), goes)
     }
 
     /// When the activity can go by itself at the last lesson's end: iOS keeps an ended one on screen 4 hours at most,
@@ -99,11 +100,12 @@ enum LessonLive {
         lastEnd.timeIntervalSince(now) <= 4 * 3600 ? lastEnd : nil
     }
 
-    /// What an activity shows when the app may not run again before it changes: the headline only while it stays right until it goes (the last
-    /// lesson in progress); before that the day's bars, which fill themselves. The countdown would stop at 0:00.
-    static func handOver(_ state: LessonActivityAttributes.ContentState) -> LessonActivityAttributes.ContentState {
+    /// What an activity shows when the app may not run again before it changes: the headline only while it stays
+    /// right until the activity goes (a lesson in progress that ends no earlier than that); otherwise the day's bars,
+    /// which fill themselves. A countdown past its lesson's end would read 0:00.
+    static func handOver(_ state: LessonActivityAttributes.ContentState, goes: Date?) -> LessonActivityAttributes.ContentState {
         var s = state
-        s.frozen = !(state.inLesson && state.next == nil)
+        s.frozen = !(state.inLesson && goes.map { state.focused.end >= $0 } == true)
         return s
     }
 

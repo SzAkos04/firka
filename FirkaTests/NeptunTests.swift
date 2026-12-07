@@ -630,17 +630,72 @@ extension Global {
     }
 }
 
-@Suite("University grades: which term's courses show")
-struct TermStateTests {
+@Suite("University grades: another term's screen")
+@MainActor struct TermStateTests {
     let a = Grade(id: "t1/a", date: .now, recorded: .now, subject: Subject(id: "a", raw: "a"), kind: .other, value: .grade, number: 4, credit: 5)
 
-    @Test("the picked term's own answer only: loading, failed (with retry) and really empty are three states; a slow earlier pick never shows under a newer one")
-    func states() {
-        #expect(TermState.of(picked: "t2", current: "t2", currentCourses: [a], loaded: [:]) == .courses([a]))
-        #expect(TermState.of(picked: "t1", current: "t2", currentCourses: [], loaded: [:]) == .loading)
-        #expect(TermState.of(picked: "t1", current: "t2", currentCourses: [], loaded: ["t0": [a]]) == .loading, "t0's late answer isn't t1's")
-        #expect(TermState.of(picked: "t1", current: "t2", currentCourses: [], loaded: ["t1": [Grade]?.none]) == .failed)
-        #expect(TermState.of(picked: "t1", current: "t2", currentCourses: [], loaded: ["t1": []]) == .courses([]))
+    @Test("what the screen shows: loading, failed with retry, courses, really empty; a failed refresh says the courses shown are the last download's, with retry, also when that was empty")
+    func screen() {
+        #expect(TermScreen(.loading, stale: false) == TermScreen(loading: true))
+        #expect(TermScreen(.failed, stale: false) == TermScreen(problem: "Nem sikerült betölteni ezt a félévet."))
+        #expect(TermScreen(.courses([]), stale: false) == TermScreen(empty: "Nincs tárgy ebben a félévben."))
+        #expect(TermScreen(.courses([]), stale: true) == TermScreen(empty: "Nincs tárgy ebben a félévben.", problem: TermScreen.staleText),
+                "an empty term from the last good download isn't shown as verified now")
+        #expect(TermScreen(.courses([a]), stale: true) == TermScreen(courses: [a], problem: TermScreen.staleText))
+        #expect(TermScreen(.courses([a]), stale: false) == TermScreen(courses: [a]))
+    }
+
+    @Test("each term has its own answers: a late one of t0 isn't t1's; a failed one waits for the retry")
+    func ownTerm() async {
+        let loads = TermLoads(account: { "x" })
+        await loads.load("t0") { [self.a] }
+        #expect(loads.screen("t1") == TermScreen(loading: true) && loads.needsLoad("t1"))
+        #expect(loads.screen("t0") == TermScreen(courses: [a]) && !loads.needsLoad("t0"))
+        await loads.load("t1") { nil }
+        #expect(loads.screen("t1") == TermScreen(.failed, stale: false) && !loads.needsLoad("t1"), "the retry button, not a download by itself")
+    }
+
+    /// A download held until its gate opens; cancelling its load doesn't end it early (a request already out).
+    func held(_ gate: Gate, _ courses: [Grade]?) -> () async -> [Grade]? {
+        { await Task.detached { await gate.wait() }.value; return courses }
+    }
+
+    /// What the screen's `.task(id: picked)` does each time the term is picked.
+    func picked(_ loads: TermLoads, _ fetch: @escaping () async -> [Grade]?) -> Task<Void, Never>? {
+        loads.needsLoad("t1") ? Task { await loads.load("t1", fetch) } : nil
+    }
+
+    @Test("the term left while its download is out (cancelled), then picked again before that download ends: a new one starts, no stranded spinner")
+    func backBeforeTheCancelledOneEnds() async {
+        let loads = TermLoads(account: { "x" })
+        let ga = Gate(), gb = Gate()
+        let first = picked(loads, held(ga, [a]))
+        await Task.yield()
+        #expect(loads.screen("t1") == TermScreen(loading: true) && !loads.needsLoad("t1"), "A is out")
+        first?.cancel()  // left the term: SwiftUI cancels the .task
+        let second = picked(loads, held(gb, [a]))  // back again, A still unwinding
+        #expect(second != nil, "a cancelled download isn't one to wait for: the term downloads again")
+        ga.release()
+        await first?.value
+        #expect(loads.screen("t1") == TermScreen(loading: true), "B is still out: loading, with a download behind it")
+        gb.release()
+        await second?.value
+        let shown = loads.screen("t1")
+        #expect(shown == TermScreen(courses: [a]))
+        #expect(CreditAverages(shown.courses).average == 4 && CreditAverages(shown.courses).taken == 5, "the credit summary from B's courses")
+        #expect(!loads.needsLoad("t1"))
+    }
+
+    @Test("picked again while a live (not cancelled) refresh is out: no second download; the refresh's answer is shown")
+    func backWhileALiveOneIsOut() async {
+        let loads = TermLoads(account: { "x" })
+        let g = Gate()
+        let refresh = Task { await loads.load("t1", held(g, [a])) }  // the pull-to-refresh, still running
+        await Task.yield()
+        #expect(picked(loads, held(Gate(), nil)) == nil, "nothing new: the refresh is coming")
+        g.release()
+        await refresh.value
+        #expect(loads.screen("t1") == TermScreen(courses: [a]))
     }
 }
 
@@ -664,10 +719,39 @@ struct NeptunNotYet {
 struct MessageFilterFit {
     @Test("a university's single source needs no source picker and its menu item is just Üzenetek; KRÉTA keeps its sources")
     func choices() {
-        #expect(MessageFilter.choices(sources: ["m"]).isEmpty)
-        #expect(MessageFilter.choices(sources: ["n", "f", "p"]) == MessageFilter.allCases)
+        #expect(MessageFilter.choices(university: true).isEmpty)
+        #expect(MessageFilter.choices(university: false) == MessageFilter.allCases)
         #expect(MessageFilter.menuTitle(university: true) == "Üzenetek")
         #expect(MessageFilter.menuTitle(university: false) == "Üzenetek, feljegyzések")
+    }
+
+    @Test("the account decides the sources, not what loaded: a university whose mailbox never loaded gets no KRÉTA picker; the ones that never loaded are named")
+    func sourcesFromTheAccount() {
+        #expect(MessageFilter.choices(university: true).isEmpty, "nothing loaded yet, still one mailbox")
+        #expect(MessageFilter.unloaded([], university: true) == ["Üzenetek"])
+        #expect(MessageFilter.unloaded(["m"], university: true).isEmpty)
+        #expect(MessageFilter.unloaded(["p", "f"], university: false) == ["Faliújság"], "the notices never loaded")
+        #expect(MessageFilter.unloaded(["p", "n", "f"], university: false).isEmpty)
+        #expect(MessageFilter.unloaded([], university: false) == ["Üzenetek", "Faliújság", "Feljegyzések"])
+        #expect(MessageFilter.emptyTitle(anyMessages: false, search: "", loaded: false) == "Az üzenetek nem töltődtek be",
+                "nothing ever loaded: not \"no messages\"")
+        #expect(MessageFilter.emptyTitle(anyMessages: false, search: "") == "Nincs üzenet", "loaded, and empty")
+    }
+
+    @Test("the unread badge: the snapshot's effective read state, exact, hidden at zero, with a Hungarian label")
+    func unreadBadge() {
+        func m(_ id: String, _ unread: Bool) -> Message { Message(id: id, title: "x", date: .now, html: "", unread: unread) }
+        var s = Snapshot()
+        #expect(s.unreadCount == 0 && MessageFilter.unreadLabel(0) == nil, "none: no badge")
+        s.messageList = [m("a", true)]
+        #expect(s.unreadCount == 1 && MessageFilter.unreadLabel(1) == "1 olvasatlan üzenet")
+        s.messageList += [m("b", true), m("c", true), m("d", false)]
+        #expect(s.unreadCount == 3 && MessageFilter.unreadLabel(3) == "3 olvasatlan üzenet")
+        s.readMessageIDs = ["a"]
+        #expect(s.unreadCount == 2, "opened in the app")
+        s.messageBodies = ["b": "<p>Teljes</p>"]
+        #expect(s.unreadCount == 1, "its full text downloaded counts as read")
+        #expect(MessageFilter.unreadLabel(128) == "128 olvasatlan üzenet", "exact, not 99+")
     }
 
     @Test("an empty mailbox and a search with no result say different things")

@@ -36,6 +36,23 @@ struct ServerPushTests {
         #expect(st.note(current: .init(iss: "klik1", user: "A")) == nil)
     }
 
+    @Test("Settings says who sends the notifications now: the server only while it would (healthy, this account); otherwise the phone, with what stops its own")
+    func deliveryMode() throws {
+        let me = ServerPush.Prefs.Account(iss: "klik1", user: "A")
+        func st(_ healthy: Bool, user: String = "A") throws -> ServerPush.Status {
+            try JSONDecoder().decode(ServerPush.Status.self, from: Data(#"{"loggedIn":true,"healthy":\#(healthy),"account":{"iss":"klik1","user":"\#(user)"}}"#.utf8))
+        }
+        let denied = Notifier.blocker(auth: .denied, refresh: .available, lowPower: false)
+        #expect(ServerPush.delivery(active: true, status: try st(true), current: me, blocker: denied)
+                == .init(mode: "a szerver (ntfy)", blocker: nil), "healthy: the server sends, the phone's permission doesn't matter")
+        let down = ServerPush.delivery(active: true, status: try st(false), current: me, blocker: denied)
+        #expect(down == .init(mode: "ez a telefon", blocker: denied), "unhealthy: the phone sends, so its blocker is told")
+        #expect(down.blocker == "Az értesítések ki vannak kapcsolva a Firkának az iOS Beállításokban.")
+        #expect(ServerPush.delivery(active: true, status: nil, current: me, blocker: nil).mode == "ez a telefon", "unreachable")
+        #expect(ServerPush.delivery(active: true, status: try st(true, user: "B"), current: me, blocker: nil).mode == "ez a telefon", "another account")
+        #expect(ServerPush.delivery(active: false, status: try st(true), current: me, blocker: nil).mode == "ez a telefon", "not confirmed")
+    }
+
     @Test("when the server sends the notifications, the phone sends none")
     func quietWhenTheServerSends() throws {
         var old = Snapshot(), new = Snapshot()
@@ -54,13 +71,165 @@ extension Global {
         let base = URL(string: "https://push.test:8446")!
         deinit { Stub.stop() }
 
+        /// Every server setting, the switches the saves carry and the token, put back by the returned closure. Until
+        /// then the state of an ordinary save: no takeover pending or decided, nothing confirmed, no conflict, logged
+        /// out (each test logs in). Saves still queued from before are drained first, so none of them reaches this test.
+        func serverFixture() async -> () -> Void {
+            await ServerPush.idle()
+            let keys = [Pref.serverPush, Pref.serverAccount, Pref.serverClient, Pref.serverVersion, Pref.serverTakeover,
+                        Pref.serverTakeoverBasis, Pref.serverTakeoverVersion, Pref.serverTakeoverPrefs, Pref.serverConflict,
+                        Pref.surpriseGrades] + Notifier.kinds.map(\.key)
+            let was = keys.map { ($0, UserDefaults.standard.object(forKey: $0)) }, token = Token.load()
+            for k in keys where k != Pref.serverClient && k != Pref.serverVersion { UserDefaults.standard.removeObject(forKey: k) }
+            // written, not only removed: a value in a domain the app reads but can't remove from (the simulator's own
+            // preferences file, say) would still show through and leave a takeover pending
+            UserDefaults.standard.set(false, forKey: Pref.serverTakeover)
+            UserDefaults.standard.set(false, forKey: Pref.serverConflict)
+            UserDefaults.standard.set(false, forKey: Pref.serverPush)
+            Token.delete()
+            return {
+                Token.delete(); token?.save()
+                for (k, v) in was { UserDefaults.standard.set(v, forKey: k) }
+            }
+        }
+
+        /// The requests so far as "METHOD /path": checked before any body is decoded.
+        func trace() -> [String] { Stub.requests.map { "\($0.httpMethod ?? "?") \($0.url?.path ?? "?")" } }
+
+        @Test("the fixture isolates: a takeover left pending by anything before (no basis, no version) would start a save with a body-less status read; inside the fixture it's an ordinary save, and it's back afterwards")
+        func fixtureIsolation() async throws {
+            let wasPending = UserDefaults.standard.object(forKey: Pref.serverTakeover), token = Token.load()
+            let wasOn = UserDefaults.standard.object(forKey: Pref.serverPush)
+            defer {
+                UserDefaults.standard.set(wasPending, forKey: Pref.serverTakeover); UserDefaults.standard.set(wasOn, forKey: Pref.serverPush)
+                Token.delete(); token?.save()
+            }
+            UserDefaults.standard.set(true, forKey: Pref.serverTakeover)  // seeded: what a leak would leave
+            testToken(user: "X").save()
+            UserDefaults.standard.set(true, forKey: Pref.serverPush)
+            Stub.start { _ in .init(status: 204, body: "") }
+            await ServerPush.sync(to: base)
+            #expect(trace() == ["GET /api/status"] && Stub.requests.first?.httpBody == nil, "the trigger: \(trace())")
+            do {
+                let restore = await serverFixture()
+                defer { restore() }
+                testToken(user: "X").save()
+                UserDefaults.standard.set(true, forKey: Pref.serverPush)
+                Stub.start { _ in .init(status: 204, body: "") }
+                await ServerPush.sync(to: base)
+                #expect(trace() == ["PUT /api/prefs"], "an ordinary save: \(trace())")
+                let p = try JSONDecoder().decode(ServerPush.Prefs.self, from: try #require(Stub.requests.first?.httpBody))
+                #expect(p.takeover == nil && p.basis == nil)
+            }
+            #expect(UserDefaults.standard.bool(forKey: Pref.serverTakeover), "the seeded takeover is back after the fixture")
+        }
+
+        @Test("Settings' delivery row follows each save: lessons turned on with a timetable source down make the server unhealthy, the next read shows the phone and its blocker; recovery shows the server again; of two quick saves only the newest read lands")
+        func deliveryFollowsSaves() async throws {
+            let restore = await serverFixture()
+            defer { restore() }
+            testToken(user: "X").save()
+            UserDefaults.standard.set(true, forKey: Pref.serverPush)
+            UserDefaults.standard.set(false, forKey: "notifyLessons")  // the server's timetable source is down, but lessons are off
+            ServerPush.confirmedAccount = ServerPush.currentAccount
+            let healthy = Box([true]), held = Gate(), holdNext = Box(false)
+            Stub.start { (r: URLRequest) -> Stub.Reply in
+                guard r.url?.path == "/api/status" else { return Stub.Reply(status: 204, body: "") }
+                let ok = healthy.value.isEmpty ? true : healthy.value.removeFirst()
+                let body = #"{"loggedIn":true,"healthy":\#(ok),"result":"\#(ok ? "ok" : "partial: ok")","account":{"iss":"klik000000001","user":"X"}}"#
+                if holdNext.value { holdNext.value = false; return Stub.Reply(body: body, until: { held.isOpen }) }
+                return Stub.Reply(body: body)
+            }
+            let denied = Notifier.blocker(auth: .denied, refresh: .available, lowPower: false)
+            let reader = ServerPush.StatusReader()
+            func shown() -> ServerPush.Delivery {
+                ServerPush.delivery(active: ServerPush.isActive(configured: true, switchedOn: true), status: try? reader.status?.get(),
+                                    current: ServerPush.currentAccount, blocker: denied)
+            }
+            await reader.reload(from: base)  // Settings opens
+            #expect(shown() == .init(mode: "a szerver (ntfy)", blocker: nil))
+
+            healthy.value = [false]  // lessons on: the down source now counts
+            UserDefaults.standard.set(true, forKey: "notifyLessons")
+            await reader.reload(from: base, after: ServerPush.changed(base: base))
+            #expect(trace() == ["GET /api/status", "PUT /api/prefs", "GET /api/status"], "read again after the save: \(trace())")
+            #expect(shown() == .init(mode: "ez a telefon", blocker: denied), "the phone sends, and says what stops it")
+
+            healthy.value = [true]  // the source is back; lessons off and on again
+            UserDefaults.standard.set(false, forKey: "notifyLessons")
+            await reader.reload(from: base, after: ServerPush.changed(base: base))
+            #expect(shown().mode == "a szerver (ntfy)", "recovered")
+
+            // two quick toggles: the first one's read answers last (unhealthy, an old verdict), the second one's first
+            healthy.value = [false, true]
+            holdNext.value = true
+            UserDefaults.standard.set(true, forKey: "notifyLessons")
+            let first = Task { await reader.reload(from: base, after: ServerPush.changed(base: base)) }
+            try await Stub.waitForRequest { $0.url?.path == "/api/status" && Stub.requests.filter { $0.url?.path == "/api/status" }.count >= 4 }
+            UserDefaults.standard.set(false, forKey: "notifyLessons")
+            await reader.reload(from: base, after: ServerPush.changed(base: base))
+            held.release()
+            await first.value
+            #expect(shown().mode == "a szerver (ntfy)", "the newest read stands, not the older one answering late")
+        }
+
+        @Test("a save queued behind one in flight starts no request once its on-period is over (switched off, off and on, logged out, another account); the answer in flight doesn't count; the newest valid save still goes")
+        func queuedSaveEndsWithItsPeriod() async throws {
+            for change in ["off", "off and on", "logout", "another account"] {
+                let restore = await serverFixture()
+                defer { restore() }
+                testToken(user: "X").save()
+                UserDefaults.standard.set(true, forKey: Pref.serverPush)
+                let gate = Gate(), n = Counter()
+                Stub.start { (r: URLRequest) -> Stub.Reply in
+                    if r.url?.path == "/api/status" { return Stub.Reply(body: #"{"loggedIn":true,"generation":0}"#) }
+                    if r.httpMethod == "PUT" && n.next() == 0 { return Stub.Reply(status: 204, body: "", until: { gate.isOpen }) }  // PUT 1 held
+                    return Stub.Reply(status: 204, body: "")
+                }
+                let first = Task { await ServerPush.sync(to: base) }
+                try await Stub.waitForRequest { $0.httpMethod == "PUT" }
+                let queued = ServerPush.changed(base: base)  // a category changed while PUT 1 is out
+                #expect(queued != nil)
+                var newer: Task<Void, Never>?
+                switch change {
+                case "logout": Token.delete()
+                case "another account": testToken(user: "Y").save()
+                default:
+                    UserDefaults.standard.set(false, forKey: Pref.serverPush)
+                    ServerPush.toggled(on: false)
+                    await ServerPush.sync()  // the switch's own sync: the off branch
+                    if change == "off and on" {
+                        UserDefaults.standard.set(true, forKey: Pref.serverPush)
+                        ServerPush.toggled(on: true)
+                        newer = Task { await ServerPush.sync(to: base) }  // the switch's sync, as the view starts it
+                    }
+                }
+                #expect(trace() == ["PUT /api/prefs"], "\(change): at the change")
+                gate.release()
+                await first.value; await queued?.value; await newer?.value
+                let after = trace()
+                print("TRACE17", change, after)
+                if change == "off and on" {
+                    #expect(after == ["PUT /api/prefs", "GET /api/status", "PUT /api/prefs"], "the new period's takeover goes, nothing of the old: \(after)")
+                    let last = try JSONDecoder().decode(ServerPush.Prefs.self, from: try #require(Stub.requests.last?.httpBody))
+                    #expect(last.takeover == true && last.account?.user == "X")
+                } else {
+                    #expect(after == ["PUT /api/prefs"], "\(change): the queued save never started: \(after)")
+                    #expect(ServerPush.confirmedAccount == nil, "\(change): the answer in flight doesn't count")
+                }
+                if change == "another account" {  // Y's own save, asked after the change, goes
+                    await ServerPush.sync(to: base)
+                    #expect(trace() == ["PUT /api/prefs", "PUT /api/prefs"])
+                    let y = try JSONDecoder().decode(ServerPush.Prefs.self, from: try #require(Stub.requests.last?.httpBody))
+                    #expect(y.account?.user == "Y" && ServerPush.confirmedAccount?.user == "Y")
+                }
+            }
+        }
+
         @Test("phone on B, server on A: the refused save brings B's own notifications back (B's new grade is announced); the server confirming B quiets them again, so none comes twice")
         func otherAccountOnTheServer() async throws {
-            let saved = Token.load(), wasOn = UserDefaults.standard.object(forKey: Pref.serverPush)
-            defer {
-                Token.delete(); saved?.save(); UserDefaults.standard.removeObject(forKey: Pref.serverAccount)
-                UserDefaults.standard.set(wasOn, forKey: Pref.serverPush)
-            }
+            let restore = await serverFixture()
+            defer { restore() }
             UserDefaults.standard.set(true, forKey: Pref.serverPush)  // the switch on: only then is anything confirmed
             testToken(user: "B").save()
             var old = Snapshot(), new = Snapshot()
@@ -73,25 +242,24 @@ extension Global {
 
             Stub.start { _ in .init(status: 409, body: "") }  // the server polls A
             await ServerPush.sync(to: base)
+            #expect(trace() == ["PUT /api/prefs"], "an ordinary save: \(trace())")
             #expect(alerts().map(\.title) == ["Új jegy érkezett"], "the phone announces B's grade itself")
 
             Stub.start { _ in .init(status: 204, body: "") }  // the server logged in to B
             await ServerPush.sync(to: base)
+            #expect(trace() == ["PUT /api/prefs"], "an ordinary save: \(trace())")
             #expect(alerts().isEmpty, "the server sends it: the phone doesn't, no second one")
 
             Stub.start { _ in .init(status: 500, body: "") }  // the server down for a while: the last word stands
             await ServerPush.sync(to: base)
+            #expect(trace() == ["PUT /api/prefs"], "an ordinary save: \(trace())")
             #expect(alerts().isEmpty)
         }
 
         @Test("settings saves reach the server one at a time, the latest last: an older one can't land after a newer one")
         func savesInOrder() async throws {
-            let saved = Token.load(), wasOn = UserDefaults.standard.object(forKey: Pref.serverPush)
-            let wasSurprise = UserDefaults.standard.object(forKey: Pref.surpriseGrades)
-            defer {
-                Token.delete(); saved?.save(); UserDefaults.standard.removeObject(forKey: Pref.serverAccount)
-                UserDefaults.standard.set(wasOn, forKey: Pref.serverPush); UserDefaults.standard.set(wasSurprise, forKey: Pref.surpriseGrades)
-            }
+            let restore = await serverFixture()
+            defer { restore() }
             UserDefaults.standard.set(true, forKey: Pref.serverPush)
             testToken(user: "B").save()
             let gate = Gate(), first = Gate()
@@ -109,6 +277,7 @@ extension Global {
             #expect(Stub.requests.count == 1, "nothing else sent while one is open")
             gate.release()
             await old.value; await newer.value; await newest.value
+            #expect(trace() == ["PUT /api/prefs", "PUT /api/prefs"], "two ordinary saves, nothing else")
             let bodies = try Stub.requests.map { try JSONDecoder().decode(ServerPush.Prefs.self, from: try #require($0.httpBody)) }
             #expect(bodies.map(\.surprise) == [false, true], "the open one, then only the latest: the server's last write is the latest choice")
             // numbered for the server too, which keeps the newer one if an older save lands late (a slow hop, a restart)
@@ -121,15 +290,11 @@ extension Global {
 
         @Test("another installation is the active one (412): no automatic resend, the server still sends this account's notifications, Settings tells; turning the switch on takes over once")
         func otherInstallation() async throws {
-            let saved = Token.load(), wasOn = UserDefaults.standard.object(forKey: Pref.serverPush)
-            defer {
-                Token.delete(); saved?.save()
-                for k in [Pref.serverAccount, Pref.serverTakeover, Pref.serverConflict] { UserDefaults.standard.removeObject(forKey: k) }
-                UserDefaults.standard.set(wasOn, forKey: Pref.serverPush)
-            }
+            let restore = await serverFixture()
+            defer { restore() }
             testToken(user: "B").save()
             UserDefaults.standard.set(true, forKey: Pref.serverPush)
-            ServerPush.toggled(on: false); ServerPush.toggled(on: true); UserDefaults.standard.removeObject(forKey: Pref.serverTakeover)  // on, no takeover pending
+            ServerPush.toggled(on: false); ServerPush.toggled(on: true); UserDefaults.standard.set(false, forKey: Pref.serverTakeover)  // on, no takeover pending
             var old = Snapshot(), new = Snapshot()
             old.studentName = "x"; new.studentName = "x"; old.updated = budapest(2026, 11, 26)
             new.grades = try grades(gradeJSON("n1", 4, 100))
@@ -162,14 +327,8 @@ extension Global {
 
         @Test("a takeover is bound to the generation read at switch-on; its answer lost, it's sent again as the same operation (also after a restart); refused because another took over since: it ends, Settings tells, the server still sends")
         func takeoverKeepsItsIdentity() async throws {
-            let saved = Token.load(), wasOn = UserDefaults.standard.object(forKey: Pref.serverPush)
-            defer {
-                Token.delete(); saved?.save()
-                for k in [Pref.serverAccount, Pref.serverTakeover, Pref.serverTakeoverBasis, Pref.serverTakeoverVersion, Pref.serverConflict] {
-                    UserDefaults.standard.removeObject(forKey: k)
-                }
-                UserDefaults.standard.set(wasOn, forKey: Pref.serverPush)
-            }
+            let restore = await serverFixture()
+            defer { restore() }
             testToken(user: "X").save()
             UserDefaults.standard.set(true, forKey: Pref.serverPush)
             var old = Snapshot(), new = Snapshot()
@@ -216,16 +375,75 @@ extension Global {
             #expect(!UserDefaults.standard.bool(forKey: Pref.serverTakeover))
         }
 
+        @Test("a takeover whose answer was lost is sent again as it was, settings too; a setting changed since goes right after it as a newer ordinary save")
+        func takeoverRetryKeepsItsPayload() async throws {
+            let restore = await serverFixture()
+            defer { restore() }
+            testToken(user: "X").save()
+            UserDefaults.standard.set(true, forKey: Pref.serverPush)
+            UserDefaults.standard.set(false, forKey: Pref.surpriseGrades)
+            let body = { (r: URLRequest) in try JSONDecoder().decode(ServerPush.Prefs.self, from: try #require(r.httpBody)) }
+            let puts = { try Stub.requests.filter { $0.httpMethod == "PUT" }.map(body) }
+            // as server/push keeps them: the newest version wins, the same one again is already had (204, unchanged)
+            let stored = Box<ServerPush.Prefs?>(nil), lost = Box(true)
+            Stub.start { r in
+                if r.url?.path == "/api/status" { return .init(body: #"{"loggedIn":true,"generation":0}"#) }
+                let p = try! JSONDecoder().decode(ServerPush.Prefs.self, from: r.httpBody!)
+                if (p.version ?? 0) > (stored.value?.version ?? 0) { stored.value = p }
+                return .init(status: lost.value ? 502 : 204, body: "")
+            }
+
+            ServerPush.toggled(on: true)
+            await ServerPush.sync(to: base)  // taken, its answer lost on the way
+            let first = try #require(try puts().first)
+            #expect(first.takeover == true && first.basis == 0 && first.surprise == false)
+
+            UserDefaults.standard.set(true, forKey: Pref.surpriseGrades)  // the user changes a setting meanwhile
+            lost.value = false
+            Stub.start(Stub.route)  // a fresh request log, the same server
+            await ServerPush.sync(to: base)
+            let sent = try puts()
+            #expect(sent.count == 2, "\(sent)")
+            #expect(sent.first == first, "the takeover again, exactly as it went the first time")
+            let after = try #require(sent.last)
+            #expect(after.takeover == nil && after.basis == nil && after.surprise == true && (after.version ?? 0) > (first.version ?? 0),
+                    "then the newer setting, as an ordinary higher-numbered save")
+            #expect(stored.value?.surprise == true && stored.value?.version == after.version, "the server ends with the newer setting")
+            #expect(!UserDefaults.standard.bool(forKey: Pref.serverTakeover) && ServerPush.conflict == nil)
+            #expect(UserDefaults.standard.object(forKey: Pref.serverTakeoverPrefs) == nil, "the operation is over")
+
+            Stub.start(Stub.route)
+            await ServerPush.sync(to: base)
+            #expect(try puts().map(\.takeover) == [nil], "nothing pending: one ordinary save")
+        }
+
+        @Test("a notification category or the surprise switch changed in Settings goes to the server at once, through the one-at-a-time saves")
+        func settingChangedGoesAtOnce() async throws {
+            let restore = await serverFixture()
+            defer { restore() }
+            testToken(user: "X").save()
+            UserDefaults.standard.set(true, forKey: Pref.serverPush)
+            let body = { (r: URLRequest) in try JSONDecoder().decode(ServerPush.Prefs.self, from: try #require(r.httpBody)) }
+            Stub.start { _ in .init(status: 204, body: "") }
+            UserDefaults.standard.set(false, forKey: "notifyGrades")
+            await ServerPush.changed(base: base)?.value
+            #expect(try Stub.requests.map(body).map { $0.kinds["notifyGrades"] } == [false])
+            Stub.start(Stub.route)
+            UserDefaults.standard.set(false, forKey: Pref.surpriseGrades)
+            let a = ServerPush.changed(base: base)
+            UserDefaults.standard.set(true, forKey: Pref.surpriseGrades)  // flipped back at once: the newest goes
+            await ServerPush.changed(base: base)?.value
+            await a?.value
+            #expect(try Stub.requests.map(body).last?.surprise == true)
+            UserDefaults.standard.set(false, forKey: Pref.serverPush)
+            Stub.start(Stub.route)
+            #expect(ServerPush.changed(base: base) == nil && Stub.requests.isEmpty, "switched off: nothing goes")
+        }
+
         @Test("a takeover held before it ever reached the server, released after another took over: refused, nothing taken back")
         func heldTakeover() async throws {
-            let saved = Token.load(), wasOn = UserDefaults.standard.object(forKey: Pref.serverPush)
-            defer {
-                Token.delete(); saved?.save()
-                for k in [Pref.serverAccount, Pref.serverTakeover, Pref.serverTakeoverBasis, Pref.serverTakeoverVersion, Pref.serverConflict] {
-                    UserDefaults.standard.removeObject(forKey: k)
-                }
-                UserDefaults.standard.set(wasOn, forKey: Pref.serverPush)
-            }
+            let restore = await serverFixture()
+            defer { restore() }
             testToken(user: "X").save()
             UserDefaults.standard.set(true, forKey: Pref.serverPush)
             ServerPush.toggled(on: true)
@@ -245,11 +463,8 @@ extension Global {
 
         @Test("off and on again while an old save waits: its 204 (of the earlier on-period) never quiets the phone, before or after the new 409")
         func offOnWithAnOldAnswer() async throws {
-            let saved = Token.load(), wasOn = UserDefaults.standard.object(forKey: Pref.serverPush)
-            defer {
-                Token.delete(); saved?.save(); UserDefaults.standard.removeObject(forKey: Pref.serverAccount)
-                UserDefaults.standard.set(wasOn, forKey: Pref.serverPush)
-            }
+            let restore = await serverFixture()
+            defer { restore() }
             testToken(user: "B").save()
             UserDefaults.standard.set(true, forKey: Pref.serverPush)
             var old = Snapshot(), new = Snapshot()
@@ -277,11 +492,8 @@ extension Global {
 
         @Test("a late answer never undoes a newer one: A's old 409 after B's 204, an old 204 after a newer 409, after logout, after the switch went off")
         func lateAnswers() async throws {
-            let saved = Token.load(), wasOn = UserDefaults.standard.object(forKey: Pref.serverPush)
-            defer {
-                Token.delete(); saved?.save(); UserDefaults.standard.removeObject(forKey: Pref.serverAccount)
-                UserDefaults.standard.set(wasOn, forKey: Pref.serverPush)
-            }
+            let restore = await serverFixture()
+            defer { restore() }
             UserDefaults.standard.set(true, forKey: Pref.serverPush)
             let account = { (u: String) in ServerPush.Prefs.Account(iss: "klik000000001", user: u) }
             var old = Snapshot(), new = Snapshot()
@@ -394,8 +606,8 @@ extension Global {
             Stub.start { _ in .init(status: 503, body: "") }
             #expect(await !ServerPush.servesNow(base: base, active: true), "no answer: the phone's own come back")
             #expect(Stub.paths() == ["/api/status"], "one observation, the authenticated one")
-            let saved = Token.load()
-            defer { Token.delete(); saved?.save() }
+            let restore = await serverFixture()
+            defer { restore() }
             testToken(user: "A").save()
             Stub.start { _ in .init(body: Self.polling("A")) }
             #expect(await ServerPush.servesNow(base: base, active: true), "it polls this account well: the phone stays quiet, no double")
@@ -410,8 +622,8 @@ extension Global {
 
         @Test("confirmed on A, the server since signed in to B and polling well: A's phone announces again before its next settings save")
         func healthyServerOnAnotherAccount() async {
-            let saved = Token.load()
-            defer { Token.delete(); saved?.save() }
+            let restore = await serverFixture()
+            defer { restore() }
             testToken(user: "A").save()
             Stub.start { _ in .init(body: Self.polling("B")) }
             #expect(await !ServerPush.servesNow(base: base, active: true), "its good polls are B's: A's news would be lost")
@@ -419,8 +631,8 @@ extension Global {
 
         @Test("its health and its account come from one answer: a login between two reads can't pair B's good poll with A")
         func oneObservation() async {
-            let saved = Token.load()
-            defer { Token.delete(); saved?.save() }
+            let restore = await serverFixture()
+            defer { restore() }
             testToken(user: "A").save()
             // B polled well (/health ok), then the server was signed in to A, which it hasn't polled yet
             Stub.start { r in r.url?.path == "/health" ? .init(status: 200, body: "ok") : .init(body: Self.polling("A", healthy: false)) }
@@ -442,16 +654,48 @@ extension Global {
             #expect(await ServerPush.servesNow(base: base, active: true), "A confirmed healthy: the server sends")
         }
 
+        /// poll.mjs: an alert ntfy refused or timed out makes /api/status unhealthy until a poll delivers them all.
+        @Test("the server couldn't deliver an alert: the phone announces the grade itself, until the server delivers again")
+        func undeliveredPhoneAnnounces() async throws {
+            let restore = await serverFixture()
+            defer { restore() }
+            testToken(user: "A").save()
+            Stub.start { _ in .init(body: #"{"lastPoll":"2026-11-26T09:05:00.000Z","result":"Error: ntfy: HTTP 500","lastOk":"2026-11-26T09:00:00.000Z","missing":false,"undelivered":true,"loggedIn":true,"account":{"iss":"klik000000001","user":"A"},"generation":0,"healthy":false}"#) }
+            let server = await ServerPush.servesNow(base: base, active: true)
+            #expect(!server)
+            var old = Snapshot(), new = Snapshot()
+            old.studentName = "Teszt Elek"; new.studentName = "Teszt Elek"; old.updated = budapest(2026, 11, 26)
+            new.grades = try grades(gradeJSON("a", 5, 100))
+            let posted = Notifier.toPost(old: old, new: new, server: server, enabled: { _ in true }, surprise: false, isHidden: { _ in false })
+            #expect(posted.map(\.id) == ["grades"])
+            Stub.start { _ in .init(body: Self.polling("A")) }
+            #expect(await ServerPush.servesNow(base: base, active: true), "delivering again: the phone stays quiet")
+        }
+
+        /// poll.mjs: a poll that missed a timetable week makes /api/status unhealthy until a full poll.
+        @Test("the server's last poll missed a timetable week: the phone announces, the week's substitution included")
+        func partialPollPhoneAnnounces() async {
+            let restore = await serverFixture()
+            defer { restore() }
+            testToken(user: "A").save()
+            Stub.start { _ in .init(body: #"{"lastPoll":"2026-11-26T09:05:00.000Z","result":"partial: 1 sent","lastOk":"2026-11-26T09:00:00.000Z","missing":true,"loggedIn":true,"account":{"iss":"klik000000001","user":"A"},"generation":0,"healthy":false}"#) }
+            let server = await ServerPush.servesNow(base: base, active: true)
+            #expect(!server, "a week missed: the server isn't relied on")
+            var old = Snapshot(), new = Snapshot()
+            old.studentName = "Teszt Elek"; new.studentName = "Teszt Elek"; old.updated = Date()
+            let day = Date().startOfDay.adding(days: 7)
+            old.lessons = [lesson("a", day: day, from: 480)]
+            new.lessons = [lesson("a", day: day, from: 480, substitute: "Fekete Lili")]
+            let posted = Notifier.toPost(old: old, new: new, server: server, enabled: { _ in true }, surprise: false, isHidden: { _ in false })
+            #expect(posted.map(\.id) == ["substituted"])
+            Stub.start { _ in .init(body: Self.polling("A")) }
+            #expect(await ServerPush.servesNow(base: base, active: true), "a full poll again: the phone stays quiet")
+        }
+
         @Test("switched off while the takeover's status is being read: no takeover goes, the server keeps its writer")
         func offDuringTakeoverStatus() async throws {
-            let saved = Token.load(), wasOn = UserDefaults.standard.object(forKey: Pref.serverPush)
-            defer {
-                Token.delete(); saved?.save()
-                for k in [Pref.serverAccount, Pref.serverTakeover, Pref.serverTakeoverBasis, Pref.serverTakeoverVersion, Pref.serverConflict] {
-                    UserDefaults.standard.removeObject(forKey: k)
-                }
-                UserDefaults.standard.set(wasOn, forKey: Pref.serverPush)
-            }
+            let restore = await serverFixture()
+            defer { restore() }
             testToken(user: "X").save()
             UserDefaults.standard.set(true, forKey: Pref.serverPush)
             ServerPush.toggled(on: true)
@@ -472,6 +716,50 @@ extension Global {
 
 @Suite("Links into the app")
 struct AppLinkTests {
+    /// server/push/links.json: where each of the server's alerts opens the app (poll.mjs's tests check its side).
+    /// Copied into this test bundle only (FirkaTests' Resources phase), not into the app or the widget.
+    struct Contract: Decodable { var alert: String; var url: String; var tab: String; var page: String?; var day: String? }
+    private final class TestBundle {}
+
+    /// "2026-12-02" → that day's midnight in Budapest, from the digits: not through Shared.dayFormat, which
+    /// AppTab.day itself uses, so a mistake there can't make both sides agree.
+    private func budapestDay(_ text: String) throws -> Date {
+        let p = text.split(separator: "-").compactMap { Int($0) }
+        try #require(p.count == 3, "\(text)")
+        return budapest(p[0], p[1], p[2])
+    }
+
+    @Test("the server's notification links open the tab, list and day links.json says")
+    func serverContract() throws {
+        let file = try #require(Bundle(for: TestBundle.self).url(forResource: "links", withExtension: "json"),
+                                "links.json is in FirkaTests' resources")
+        let cases = try JSONDecoder().decode([Contract].self, from: Data(contentsOf: file))
+        #expect(!cases.isEmpty)
+        for c in cases {
+            let url = try #require(URL(string: c.url))
+            #expect(AppTab(url: url)?.rawValue == c.tab, "\(c.alert)")
+            #expect(AppTab.page(url).map { "\($0)" } == c.page, "\(c.alert)")
+            #expect(AppTab.day(url) == (try c.day.map(budapestDay)), "\(c.alert) \(c.day ?? "")")
+        }
+        // the dated links are Budapest days whose midnight is still the day before west of it (Los Angeles), where
+        // a phone's own calendar would open the wrong day: the reason days go by the school's zone
+        var la = Calendar(identifier: .gregorian)
+        la.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        let dated = try cases.compactMap(\.day).map(budapestDay)
+        #expect(!dated.isEmpty)
+        for d in dated { #expect(la.startOfDay(for: d) != d && la.component(.day, from: d) != Calendar.hu.component(.day, from: d)) }
+    }
+
+    @Test("links.json goes into the tests only: not into the app or its widget")
+    func contractNotShipped() throws {
+        #expect(Bundle(for: TestBundle.self).url(forResource: "links", withExtension: "json") != nil)
+        #expect(Bundle.main.bundleURL.pathExtension == "app", "hosted by Firka.app")
+        #expect(Bundle.main.url(forResource: "links", withExtension: "json") == nil)
+        let widget = try #require(Bundle.main.builtInPlugInsURL?.appendingPathComponent("FirkaWidgetExtension.appex"))
+        #expect(FileManager.default.fileExists(atPath: widget.path))
+        #expect(Bundle(url: widget)?.url(forResource: "links", withExtension: "json") == nil)
+    }
+
     @Test("firka://more/<list> opens that list on the Egyebek tab; firka://more alone stays the tab; an unknown list is just the tab")
     func listLinks() {
         #expect(AppTab.page(URL(string: "firka://more/messages")!) == .messages)

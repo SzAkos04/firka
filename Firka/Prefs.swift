@@ -22,10 +22,14 @@ enum Pref {
     /// The pending takeover as one operation: the takeover generation it was decided on and its save's number.
     static let serverTakeoverBasis = "serverTakeoverBasis"
     static let serverTakeoverVersion = "serverTakeoverVersion"
+    /// ...and the settings it carries, sent again as they were (the server takes a repeated number as already had).
+    static let serverTakeoverPrefs = "serverTakeoverPrefs"
     /// The server kept another installation's settings (412): Settings says so.
     static let serverConflict = "serverConflict"
     /// Changes on every login (the same account's too) and logout: see AppStore.account.
     static let account = "account"
+    /// This installation has launched (AppStore.forgetLoginsAfterReinstall).
+    static let installed = "installed"
     static func rounding(_ n: Int) -> String { "rounding\(n)" }
 
     /// A Bool setting that defaults to on.

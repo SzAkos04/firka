@@ -167,6 +167,33 @@ struct WidgetEdgeTests {
         #expect(!LessonLive.shouldStart(day, now: at(2026, 12, 1, 7)))
     }
 
+    @Test("the widget says 'Nincs több óra' only when it's known: the weeks loaded today; missing, broken, partly loaded or old data is unknown; a known lesson shows anyway")
+    func widgetKnowsWhatItShows() throws {
+        let now = at(2026, 12, 2, 18), week = now.startOfWeek, next = week.adding(days: 7)
+        let tomorrow = l("Fizika", at(2026, 12, 3, 8))
+        let e = JSONEncoder()
+        e.dateEncodingStrategy = .iso8601
+        func shown(_ data: Data?) -> WidgetData.Shown { WidgetData.decode(data).shown(at: now) }
+        func file(_ lessons: [WidgetLesson], synced: Set<Date>, updated: Date?) -> Data? {
+            WidgetData(lessons: lessons, syncedWeeks: synced, updated: updated).encoded()
+        }
+        #expect(shown(nil) == .unknown, "missing file")
+        #expect(shown(Data("{broken".utf8)) == .unknown, "corrupt file")
+        #expect(shown(file([], synced: [week, next], updated: at(2026, 12, 2, 9))) == .noMore, "confirmed empty: loaded today, both weeks")
+        #expect(shown(file([], synced: [week], updated: at(2026, 12, 2, 9))) == .unknown, "next week failed to load")
+        #expect(shown(file([], synced: [week, next], updated: at(2026, 12, 1, 9))) == .unknown, "stale: loaded yesterday")
+        #expect(shown(file([tomorrow], synced: [], updated: at(2026, 11, 20, 9))) == .lessons(current: nil, upcoming: [tomorrow]),
+                "a known upcoming lesson shows, stale or partial")
+        let old = try e.encode([tomorrow])  // a build before this one wrote the lessons alone
+        #expect(shown(old) == .lessons(current: nil, upcoming: [tomorrow]), "an old lessons-only cache still shows its lessons")
+        #expect(shown(try e.encode([WidgetLesson]())) == .unknown, "an old empty cache: coverage unknown")
+        var snap = Snapshot()
+        snap.syncedWeeks = [week, next]; snap.updated = at(2026, 12, 2, 9)
+        #expect(shown(snap.widgetData.encoded()) == .noMore, "the app shares how far its timetable is known")
+        snap.syncedWeeks = [week]
+        #expect(shown(snap.widgetData.encoded()) == .unknown)
+    }
+
     @Test("a working Saturday is a school day like any other")
     func workingSaturday() {
         let sat = l("A", at(2026, 12, 12, 8))

@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct MoreView: View {
-    enum Page: Hashable { case homework, tests, messages, settings, rename, hidden }
+    enum Page: Hashable { case homework, tests, grades, messages, settings, rename, hidden }
     @Environment(AppStore.self) private var store
     @Binding var path: NavigationPath
 
@@ -19,7 +19,19 @@ struct MoreView: View {
                         NavigationLink(value: Page.homework) { Label("Házi feladatok", systemImage: "house") }
                         NavigationLink(value: Page.tests) { Label("Számonkérések", systemImage: "exclamationmark.bubble") }
                     }
-                    NavigationLink(value: Page.messages) { Label(MessageFilter.menuTitle(university: store.data.university), systemImage: "envelope") }
+                    // how many are unread before opening it, as Mail's mailboxes: before the chevron, none at zero
+                    // (the list's .badge draws it after the chevron)
+                    let unread = store.data.unreadCount, title = MessageFilter.menuTitle(university: store.data.university)
+                    NavigationLink(value: Page.messages) {
+                        LabeledContent {
+                            if unread > 0 { Text(unread, format: .number) }
+                        } label: {
+                            Label(title, systemImage: "envelope")
+                        }
+                    }
+                        .accessibilityLabel(title)  // the number once, in words: "3 olvasatlan üzenet"
+                        .accessibilityValue(MessageFilter.unreadLabel(unread) ?? "")
+                        .accessibilityIdentifier("messagesMenu")
                 }
                 Section {
                     NavigationLink(value: Page.rename) { Label("Tantárgyak, tanárok átnevezése", systemImage: "pencil") }
@@ -32,6 +44,7 @@ struct MoreView: View {
                 switch page {
                 case .homework: HomeworkList()
                 case .tests: TestsList()
+                case .grades: AllGradesList()
                 case .messages: MessagesList()
                 case .settings: SettingsView()
                 case .rename: RenameView()
@@ -42,6 +55,18 @@ struct MoreView: View {
             .navigationDestination(for: AnnouncedTest.self) { TestDetail(test: $0) }
             .navigationDestination(for: Message.self) { MessageDetail(message: $0) }
         }
+    }
+}
+
+/// Every grade, newest first: Home's "Összes jegy".
+struct AllGradesList: View {
+    @Environment(AppStore.self) private var store
+
+    var body: some View {
+        List(GradesLogic.newestFirst(store.visibleGrades)) { g in
+            NavigationLink(value: g) { GradeRow(grade: g) }.accessibilityIdentifier("allGradesRow")
+        }
+        .navigationTitle("Összes jegy")
     }
 }
 

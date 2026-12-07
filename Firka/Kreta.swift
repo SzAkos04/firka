@@ -5,182 +5,7 @@ import os
 
 let log = Logger(subsystem: "firka", category: "app")
 
-// MARK: - API models
-// Property names are the KRÉTA JSON keys with the first letter lowercased
-// (see `Kreta.apiDecoder`), so "SzamErtek" -> `szamErtek`.
-
-struct NUD: Codable, Hashable {  // KRÉTA's {Uid, Nev, Leiras} triple
-    var uid: String?
-    var nev: String?
-    var leiras: String?
-}
-
-struct Tantargy: Codable, Hashable {
-    var uid: String
-    var nev: String
-    var kategoria: NUD?
-    var sortIndex: Int?
-}
-
-/// Grade
-struct Ertekeles: Codable, Identifiable, Hashable {
-    var uid: String
-    var rogzitesDatuma: Date
-    var keszitesDatuma: Date
-    var tantargy: Tantargy
-    var tema: String?
-    var tipus: NUD
-    var mod: NUD?
-    var ertekFajta: NUD
-    var ertekeloTanarNeve: String?
-    var szamErtek: Int?
-    var szovegesErtek: String?
-    var sulySzazalekErteke: Int?
-    var szovegesErtekelesRovidNev: String?
-    var id: String { uid }
-}
-
-/// Timetable entry (lesson or school-calendar event)
-struct Ora: Codable, Identifiable, Hashable {
-    var uid: String
-    var datum: Date
-    var kezdetIdopont: Date
-    var vegIdopont: Date
-    var nev: String?
-    var oraszam: Int?
-    var tantargy: Tantargy?
-    var tanarNeve: String?
-    var helyettesTanarNeve: String?
-    var teremNeve: String?
-    var tema: String?
-    var tipus: NUD
-    var allapot: NUD?
-    var tanuloJelenlet: NUD?
-    var bejelentettSzamonkeresUid: String?
-    var haziFeladatUid: String?
-    var id: String { uid }
-}
-
-/// Absence / lateness
-struct Mulasztas: Codable, Identifiable, Hashable {
-    struct OraInfo: Codable, Hashable {
-        var kezdoDatum: Date
-        var vegDatum: Date
-        var oraszam: Int?
-    }
-    var uid: String
-    var tantargy: Tantargy
-    var ora: OraInfo?
-    var datum: Date
-    var rogzitoTanarNeve: String?
-    var tipus: NUD?
-    var kesesPercben: Int?
-    var igazolasAllapota: String
-    var igazolasTipusa: NUD?
-    var id: String { uid }
-}
-
-/// Homework
-struct HaziFeladat: Codable, Identifiable, Hashable {
-    var uid: String
-    var tantargy: Tantargy
-    var rogzitoTanarNeve: String?
-    var szoveg: String?
-    var feladasDatuma: Date
-    var hataridoDatuma: Date
-    var isMegoldva: Bool?
-    var id: String { uid }
-}
-
-extension Ora {
-    /// The lessons starting in [from, to): drops the extra day asked for around a week.
-    static func keep(_ items: [Ora], from: Date, to: Date) -> [Ora] {
-        items.filter { $0.kezdetIdopont >= from && $0.kezdetIdopont < to && ($0.tipus.nev == "TanevRendjeEsemeny" || $0.kezdetIdopont < $0.vegIdopont) }
-    }
-}
-
-/// Announced test
-struct Szamonkeres: Codable, Identifiable, Hashable {
-    var uid: String
-    var datum: Date
-    var bejelentesDatuma: Date
-    var rogzitoTanarNeve: String?
-    var orarendiOraOraszama: Int?
-    var tantargy: Tantargy
-    var temaja: String?
-    var modja: NUD?
-    var id: String { uid }
-}
-
-/// Notice board item
-struct FaliujsagElem: Codable, Identifiable, Hashable {
-    var uid: String
-    var rogzitoNeve: String?
-    var ervenyessegKezdete: Date
-    var cim: String?
-    var tartalom: String?
-    var id: String { uid }
-}
-
-/// Teacher's note
-struct Feljegyzes: Codable, Identifiable, Hashable {
-    var uid: String
-    var cim: String?
-    var datum: Date
-    var keszitoTanarNeve: String?
-    var tartalom: String?
-    var tartalomFormazott: String?
-    var tipus: NUD?
-    var id: String { uid }
-}
-
-/// Class group; its "OktatasNevelesiFeladat" uid is needed for class averages.
-struct OsztalyCsoport: Decodable {
-    var oktatasNevelesiFeladat: NUD?
-    var isAktiv: Bool?
-}
-
-/// Per-subject class average
-struct OsztalyAtlag: Decodable {
-    var tantargy: Tantargy
-    var osztalyCsoportAtlag: Double?
-}
-
-/// Teacher message from the KRÉTA messaging service (eugyintezes.e-kreta.hu), "postaláda".
-struct PostaladaElem: Codable, Identifiable, Hashable {
-    struct Uzenet: Codable, Hashable {
-        var azonosito: Int
-        var kuldesDatum: Date
-        var feladoNev: String?
-        var feladoTitulus: String?
-        var targy: String?
-        var szoveg: String?
-        var csatolmanyok: [Csatolmany]?
-    }
-    struct Tipus: Codable, Hashable { var kod: String? }
-
-    var azonosito: Int
-    var isElolvasva: Bool?
-    var isToroltElem: Bool?
-    var tipus: Tipus?
-    var uzenet: Uzenet
-    var id: String { "p\(azonosito)" }
-}
-
-struct Csatolmany: Codable, Hashable, Identifiable {
-    var azonosito: Int
-    var fajlNev: String
-    var id: Int { azonosito }
-
-    var downloadURL: URL { URL(string: "https://eugyintezes.e-kreta.hu/api/v1/dokumentumok/uzenetek/\(azonosito)")! }
-}
-
-struct TanuloAdatlap: Codable {
-    var nev: String
-    var intezmenyNev: String?
-}
-
-// MARK: - Token + keychain
+// MARK: - Token
 
 struct Token: Codable {
     var loginID: UUID?
@@ -193,34 +18,10 @@ struct Token: Codable {
 
     private static let account = "kreta-token"
 
-    static func load() -> Token? {
-        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
-                                kSecAttrAccount as String: account,
-                                kSecReturnData as String: true]
-        var out: CFTypeRef?
-        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
-        return try? JSONDecoder().decode(Token.self, from: data)
-    }
-
-    /// Replaces the token in place (update, else add): deleting first would leave a moment without one,
-    /// which the app and its background task, reading at the same time, would take as logged out.
-    /// false: the Keychain didn't take it; callers keep the previous session.
-    @discardableResult func save() -> Bool {
-        if TestFault.keychainWrites { return false }
-        let find: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrAccount as String: Token.account]
-        let value: [String: Any] = [// background refresh runs while the phone is locked
-                                    kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
-                                    kSecValueData as String: try! JSONEncoder().encode(self)]
-        var status = SecItemUpdate(find as CFDictionary, value as CFDictionary)
-        if status == errSecItemNotFound { status = SecItemAdd(find.merging(value) { $1 } as CFDictionary, nil) }
-        if status != errSecSuccess { log.error("keychain save failed: \(status, privacy: .public)") }
-        return status == errSecSuccess
-    }
-
-    static func delete() {
-        SecItemDelete([kSecClass as String: kSecClassGenericPassword,
-                       kSecAttrAccount as String: account] as CFDictionary)
-    }
+    static func load() -> Token? { Keychain.load(Token.self, account: account) }
+    /// false: not kept (see Keychain.save); callers keep the previous session.
+    @discardableResult func save() -> Bool { Keychain.save(self, account: Token.account) }
+    static func delete() { Keychain.delete(account: account) }
 }
 
 // MARK: - Auth (OAuth2 + PKCE against idp.e-kreta.hu, same as the official app)
@@ -389,6 +190,18 @@ enum Kreta {
         guard let data = Data(base64Encoded: b64),
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [:] }
         return obj
+    }
+}
+
+extension Kreta {
+    /// KRÉTA's login ends on this page; the web view stops there.
+    static func isRedirect(_ url: URL) -> Bool { url.path == redirectPath }
+
+    /// The authorization code from the redirect page's URL, if it carries our login's `state` (OAuth's CSRF check).
+    static func code(fromRedirect url: URL, state: String) -> String? {
+        guard isRedirect(url), let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+              items.contains(where: { $0.name == "state" && $0.value == state }) else { return nil }
+        return items.first { $0.name == "code" }?.value
     }
 }
 

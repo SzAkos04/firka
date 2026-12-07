@@ -111,12 +111,12 @@ struct WidgetScheduleTests {
         let day = [widgetLesson("Irodalom", at(9.75)), widgetLesson("Német", at(10.75)), widgetLesson("Tesi", at(11.75))]
         let third = try #require(LessonActivityAttributes.ContentState(lessons: day, now: at(10)))
         #expect(!third.passive, "live, the app still updates it")
-        #expect(LessonLive.handOver(third).passive, "in the 1st lesson: the headline would be wrong after 10:30")
+        #expect(LessonLive.handOver(third, goes: at(12.5)).passive, "in the 1st lesson: the headline would be wrong after 10:30")
         let gap = try #require(LessonActivityAttributes.ContentState(lessons: day, now: at(11.6)))
-        #expect(LessonLive.handOver(gap).passive, "in the break before the last lesson")
+        #expect(LessonLive.handOver(gap, goes: at(12.5)).passive, "in the break before the last lesson")
         let last = try #require(LessonActivityAttributes.ContentState(lessons: day, now: at(12)))
-        #expect(!LessonLive.handOver(last).passive, "in the last lesson: right until it goes at its end")
-        #expect(!LessonLive.handOver(third).sameContent(as: third), "an ended one is replaced once the app can show more")
+        #expect(!LessonLive.handOver(last, goes: at(12.5)).passive, "in the last lesson: right until it goes at its end")
+        #expect(!LessonLive.handOver(third, goes: at(12.5)).sameContent(as: third), "an ended one is replaced once the app can show more")
     }
 
     @Test("Live Activity still live (the day's end over 4 hours away) shows the self-filling day too: iOS doesn't mark it stale, so a headline would stick at 0:00")
@@ -130,6 +130,26 @@ struct WidgetScheduleTests {
         let last = try #require(LessonActivityAttributes.ContentState(lessons: day, now: at(13.25)))
         let ending = LessonLive.plan(last, now: at(13.25))
         #expect(ending.goes == at(13.75) && !ending.shown.passive, "the last lesson: its headline, gone at its end")
+    }
+
+    @Test("Live Activity keeps a headline only if it stays right until the activity goes: not one that ends before an overlapping lesson")
+    func overlappingHeadline() throws {
+        let at = { (h: Double) in self.day.addingTimeInterval(h * 3600) }
+        let a = widgetLesson("A", at(9), minutes: 60), b = widgetLesson("B", at(9.5), minutes: 90)  // 9:00–10:00, 9:30–11:00
+        let s = try #require(LessonActivityAttributes.ContentState(lessons: [a, b], now: at(9.75)))
+        #expect(s.focused == a && s.inLesson && s.next == nil, "A in the headline; B already started, so not \"Utána\"")
+        let p = LessonLive.plan(s, now: at(9.75))
+        #expect(p.goes == at(11), "it goes when B ends")
+        #expect(p.shown.passive, "A's headline would read 0:00 from 10:00 to 11:00")
+
+        // the real last lesson keeps it, a cancelled one after it changes nothing
+        let late = widgetLesson("C", at(10.5), cancelled: true)
+        let last = try #require(LessonActivityAttributes.ContentState(lessons: [a, late], now: at(9.75)))
+        let q = LessonLive.plan(last, now: at(9.75))
+        #expect(q.goes == at(10) && !q.shown.passive, "A ends as the activity goes")
+        // B in the headline once A ended: the last to end, so it keeps it
+        let later = try #require(LessonActivityAttributes.ContentState(lessons: [a, b], now: at(10.25)))
+        #expect(later.focused == b && !LessonLive.plan(later, now: at(10.25)).shown.passive)
     }
 
     @Test("Live Activity starts only within 2 hours of the first held lesson")
@@ -238,7 +258,7 @@ struct SchoolDayTests {
         #expect(lessonStart.hu("MMMMd EEEE") == "december 2., szerda")
         let l = lesson("x", day: budapest(2026, 12, 2), from: 8 * 60, number: nil)
         #expect(l.dayKey == "2026-12-02" && l.slotKey == "08:00")
-        #expect(HiddenLessons.calendar.component(.weekday, from: l.start) == 4, "Wednesday")
+        #expect(Calendar.hu.component(.weekday, from: l.start) == 4, "Wednesday")
         #expect(AppTab.timetable(day: budapest(2026, 12, 2)).absoluteString == "firka://timetable/2026-12-02")
         #expect(AppTab.day(URL(string: "firka://timetable/2026-12-02")!) == budapest(2026, 12, 2))
     }
@@ -248,4 +268,54 @@ struct SchoolDayTests {
         #expect(Kreta.parseDate("2026-12-02T08:00:00") == lessonStart)
         #expect(Kreta.parseDate("2026-12-02") == budapest(2026, 12, 2))
     }
+}
+
+/// TimetableLoad: the timetable screens' loads (the overlapping ones through the store: Sync.overlappingScreenLoads).
+@MainActor @Suite("Timetable screen loading")
+struct TimetableLoadTests {
+    let day = budapest(2026, 11, 23)
+    /// A fetch held until its gate opens; cancelling the load doesn't end it early (a download that was already out).
+    func held(_ gate: Gate, _ ids: [String]) -> () async -> [Lesson] {
+        let ls = ids.map { lesson($0, day: day, from: 480) }
+        return { await Task.detached { await gate.wait() }.value; return ls }
+    }
+
+    @Test("the newest load cancelled with no other after it ends its spinner and keeps the list")
+    func cancelledNewest() async {
+        let screen = TimetableLoad()
+        await screen.load(held(openGate(), ["old"]), stillShown: { true })
+        let g = Gate()
+        let load = Task { await screen.load(held(g, ["new"]), stillShown: { true }) }
+        await Task.yield()
+        #expect(screen.loading)
+        load.cancel(); g.release()
+        #expect(await load.value == nil)
+        #expect(!screen.loading && screen.lessons.map(\.id) == ["old"])
+    }
+
+    @Test("an older load cancelled while a newer one is out doesn't end the newer one's spinner")
+    func cancelledOlder() async {
+        let screen = TimetableLoad()
+        let ga = Gate(), gb = Gate()
+        let a = Task { await screen.load(held(ga, ["a"]), stillShown: { true }) }
+        await Task.yield()
+        let b = Task { await screen.load(held(gb, ["b"]), stillShown: { true }) }
+        await Task.yield()
+        a.cancel(); ga.release()
+        #expect(await a.value == nil)
+        #expect(screen.loading && screen.lessons.isEmpty)
+        gb.release()
+        #expect(await b.value?.map(\.id) == ["b"])
+        #expect(!screen.loading && screen.lessons.map(\.id) == ["b"])
+    }
+
+    @Test("the newest load's date no longer on screen: its answer isn't shown, and it isn't left loading")
+    func notShownAnymore() async {
+        let screen = TimetableLoad()
+        await screen.load(held(openGate(), ["shown"]), stillShown: { true })
+        #expect(await screen.load(held(openGate(), ["gone"]), stillShown: { false }) == nil)
+        #expect(!screen.loading && screen.lessons.map(\.id) == ["shown"])
+    }
+
+    func openGate() -> Gate { let g = Gate(); g.release(); return g }
 }

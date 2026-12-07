@@ -154,6 +154,26 @@ extension Global {
             #expect(Snapshot.load()?.starredMessageIDs?.isEmpty == true)
         }
 
+        @Test("the unread badge's count: opening one lowers it, a refresh bringing a new one raises it, another account's never adds")
+        func unreadCount() async throws {
+            var fake = FakeKreta()
+            fake.inbox = [inboxJSON(1, read: false), inboxJSON(2, read: false), inboxJSON(3)]
+            let s = store(cache: nil, fake)
+            await s.refresh()
+            #expect(s.data.unreadCount == 2)
+            s.markMessageRead("p1")
+            #expect(s.data.unreadCount == 1, "opened")
+            fake.inbox.append(inboxJSON(4, read: false))
+            Stub.start(fake.reply)
+            await s.refresh()
+            #expect(s.data.unreadCount == 2, "a new one; the opened one stays read")
+            var other = FakeKreta()
+            other.inbox = [inboxJSON(9, read: false)]
+            Stub.start(other.reply)
+            await s.signedIn(testToken(access: "accB", user: "masik"))
+            #expect(s.data.unreadCount == 1, "only the new account's")
+        }
+
         @Test("a full sync: everything downloaded, saved for the next launch and the widget")
         func refresh() async throws {
             let monday = Date().startOfWeek
@@ -580,6 +600,93 @@ extension Global {
             #expect(!s.needsReauth)
         }
 
+        /// A → A: the first fails with an expired login while the second is still out.
+        @Test("a week's older download failing with an expired login while a newer one is still out: the newer one decides",
+              arguments: [true, false])
+        func olderReauthWhileNewerInFlight(_ newerGood: Bool) async throws {
+            let s = store(cache: Snapshot())
+            let a = Date().startOfWeek.adding(days: 21)
+            let p = ScriptedWeeks([.failure(KretaError.reauth),
+                                   newerGood ? .success([lesson("a-new", day: a, from: 480)]) : .failure(KretaError.reauth)])
+            s.provider = p
+            let first = Task { await s.lessons(week: a) }
+            await p.asked[0].wait()
+            let second = Task { await s.lessons(week: a) }
+            await p.asked[1].wait()
+            p.gates[0].release()
+            _ = await first.value
+            #expect(!s.needsReauth, "not yet: the newer download may still answer")
+            p.gates[1].release()
+            let shown = await second.value
+            if newerGood {
+                #expect(shown.map(\.id) == ["a-new"] && s.isLoaded(week: a))
+                #expect(!s.needsReauth && s.error == nil, "its session was good")
+            } else {
+                #expect(s.needsReauth, "both expired: the login prompt")
+            }
+        }
+
+        /// A → A: the first answers while the second is still out, then the second answers.
+        @Test("a week's superseded download answering first shows nothing of its own: no lessons as loaded, no error, no login prompt",
+              arguments: ["lessons", "error", "reauth"], [true, false])
+        func supersededWeekWhileNewerInFlight(_ older: String, _ newerGood: Bool) async throws {
+            let s = store(cache: Snapshot())
+            let a = Date().startOfWeek.adding(days: 21)
+            let olderAnswer: Result<[Lesson], Error> = switch older {
+            case "lessons": .success([lesson("a-old", day: a, from: 480)])
+            case "error": .failure(KretaError.http(500))
+            default: .failure(KretaError.reauth)
+            }
+            let p = ScriptedWeeks([olderAnswer, newerGood ? .success([lesson("a-new", day: a, from: 480)]) : .failure(KretaError.http(500))])
+            s.provider = p
+            let first = Task { await s.lessons(week: a) }
+            await p.asked[0].wait()
+            let second = Task { await s.lessons(week: a) }
+            await p.asked[1].wait()
+            p.gates[0].release()
+            #expect(await first.value.isEmpty, "the older one's caller gets what was known (nothing), not its own answer")
+            #expect(!s.isLoaded(week: a) && s.error == nil && !s.needsReauth, "still loading: the newer one decides")
+            p.gates[1].release()
+            let shown = await second.value
+            if newerGood {
+                #expect(shown.map(\.id) == ["a-new"] && s.isLoaded(week: a) && s.error == nil)
+            } else {
+                #expect(shown.isEmpty && !s.isLoaded(week: a))
+                #expect(s.error != nil, "the newer one's own failure is said")
+            }
+            if newerGood { #expect(await s.lessons(week: a).map(\.id) == ["a-new"], "the next read: from memory") }
+        }
+
+        /// A screen's two loads of one week (a reload after a sync, and a retry): which answers first is the argument.
+        @Test("the timetable screen: of two overlapping loads of one week only the newer lands, and it's loading until then",
+              arguments: [false, true])
+        func overlappingScreenLoads(_ newerFirst: Bool) async throws {
+            let s = store(cache: Snapshot())
+            let a = Date().startOfWeek.adding(days: 21)
+            let p = ScriptedWeeks([.success([lesson("old", day: a, from: 480)]), .success([lesson("new", day: a, from: 480)])])
+            s.provider = p
+            let screen = TimetableLoad()
+            let first = Task { await screen.load({ await s.lessons(week: a) }, stillShown: { true }) }
+            await p.asked[0].wait()
+            let second = Task { await screen.load({ await s.lessons(week: a) }, stillShown: { true }) }
+            await p.asked[1].wait()
+            #expect(screen.loading && screen.lessons.isEmpty)
+            if newerFirst {
+                p.gates[1].release()
+                _ = await second.value
+                #expect(screen.lessons.map(\.id) == ["new"] && !screen.loading)
+                p.gates[0].release()
+                #expect(await first.value == nil, "the older one doesn't land")
+            } else {
+                p.gates[0].release()
+                #expect(await first.value == nil, "the older one doesn't land")
+                #expect(screen.loading && screen.lessons.isEmpty, "still loading: no empty day shown as free or failed")
+                p.gates[1].release()
+                _ = await second.value
+            }
+            #expect(screen.lessons.map(\.id) == ["new"] && !screen.loading)
+        }
+
         @Test("an attachment downloaded for the previous account isn't written into the cache")
         func lateAttachmentAfterLogout() async throws {
             let gate = Gate()
@@ -632,6 +739,217 @@ extension Global {
             gate.release()
             _ = await late.value
             #expect((await s.courses(semester: earlier) ?? []).compactMap(\.number) == [2])
+        }
+
+        /// A (an earlier term's first download) held while B (a pull-to-refresh of it) is answered: A's answer comes last.
+        @Test("an earlier term's older answer arriving after a newer refresh: the newer stays, as the answer and in the cache",
+              arguments: ["result", "failure", "cancelled"])
+        func termAnswersOutOfOrder(_ late: String) async throws {
+            defer { NeptunSession.delete() }
+            Stub.start(student(grade: 5).reply)
+            let s = AppStore()
+            await s.signedIn(neptun: neptun("a"))
+            let gateA = Gate(), gateB = Gate(), seen = Counter(), old = student(grade: 5), new = student(grade: 2)
+            let isTerm = { @Sendable (r: URLRequest, term: String) in
+                r.url!.path.hasSuffix("/TakenSubjects") && r.url!.query?.contains("request.termId=\(term)") == true
+            }
+            Stub.start { r in
+                if isTerm(r, "t1") {
+                    let n = seen.next()
+                    if n == 0 && late == "failure" { return .init(status: 500, body: "", until: { gateA.isOpen }) }
+                    var reply = FakeNeptun().reply(r)
+                    reply.until = { (n == 0 ? gateA : gateB).isOpen }
+                    return reply
+                }
+                // the results: A's (released last) are the old ones, 5; B's the new ones, 2
+                return (gateA.isOpen ? old : new).reply(r)
+            }
+            let a = Task { await s.courses(semester: earlier) }
+            try await Stub.waitForRequest { isTerm($0, "t1") }
+            let b = Task { await s.courses(semester: earlier, refresh: true) }
+            try await Stub.waitForRequest { r in Stub.requests.filter { isTerm($0, "t1") }.count >= 2 }
+            gateB.release()
+            #expect((await b.value ?? []).compactMap(\.number) == [2], "B: the refresh")
+            if late == "cancelled" { a.cancel() }
+            gateA.release()
+            let shownA = await a.value
+            if late != "cancelled" { #expect((shownA ?? []).compactMap(\.number) == [2], "A answers with the newer result, not its own") }
+            #expect((await s.courses(semester: earlier) ?? []).compactMap(\.number) == [2], "the cache keeps B's")
+            // another term loads on its own meanwhile
+            let other = Semester(id: "t0", name: "2025/26/1", current: false)
+            #expect((await s.courses(semester: other) ?? []).compactMap(\.number) == [5])
+            #expect((await s.courses(semester: earlier) ?? []).compactMap(\.number) == [2])
+        }
+
+        /// Term t1's downloads, call by call: each held until its gate opens, then its grade (nil: HTTP 500; 0: no courses).
+        /// Release one at a time and await its answer: the results asked after it are that call's.
+        private func scriptTerm(_ calls: [(gate: Gate, grade: Int?)]) -> Box<Int> {
+            let seen = Counter(), answering = Box(0)
+            Stub.start { r in
+                if r.url!.path.hasSuffix("/TakenSubjects") && r.url!.query?.contains("request.termId=t1") == true {
+                    let call = calls[seen.next()]
+                    guard call.grade != nil else { return .init(status: 500, body: "", until: { call.gate.isOpen }) }
+                    var f = FakeNeptun()
+                    if call.grade == 0 { f.subjects = "[]" }  // 0: a term with no courses
+                    var reply = f.reply(r)
+                    reply.until = { call.gate.isOpen }
+                    return reply
+                }
+                return Self.studentReply(r, answering.value)
+            }
+            return answering
+        }
+        private nonisolated static func studentReply(_ r: URLRequest, _ grade: Int) -> Stub.Reply {
+            var f = FakeNeptun()
+            f.results = ["s1": #"{"resultValue":\#(grade),"resultName":"x","passed":true}"#]
+            return f.reply(r)
+        }
+        private nonisolated static func t1Requests() -> Int {
+            Stub.requests.filter { $0.url!.path.hasSuffix("/TakenSubjects") && $0.url!.query?.contains("request.termId=t1") == true }.count
+        }
+
+        /// A: the term's older download (a first load, or a refresh); B: a newer refresh of it. The older one answering
+        /// first may stand as the last good until the newer one lands; the newest data that came stays in the cache.
+        @Test("an earlier term's two downloads, the older one answering first or the newer one failing: the newest data stands",
+              arguments: ["older first, newer good", "older first, newer fails", "last good, newer fails, older good"])
+        func termOrderings(_ order: String) async throws {
+            defer { NeptunSession.delete() }
+            Stub.start(student(grade: 5).reply)
+            let s = AppStore()
+            await s.signedIn(neptun: neptun("a"))
+            let lastGood = order.hasPrefix("last good")
+            let seed = Gate(), a = Gate(), b = Gate()
+            seed.release()
+            let newerGrade: Int? = order.hasSuffix("newer good") ? 2 : nil
+            let answering = scriptTerm((lastGood ? [(seed, 3)] : []) + [(a, 4), (b, newerGrade)])
+            if lastGood {
+                answering.value = 3
+                #expect(await s.courses(semester: earlier)?.compactMap(\.number) == [3], "the last good")
+            }
+            let older = Task { await s.courses(semester: earlier, refresh: lastGood) }
+            try await Stub.waitForRequest { _ in Self.t1Requests() == (lastGood ? 2 : 1) }
+            let newer = Task { await s.courses(semester: earlier, refresh: true) }
+            try await Stub.waitForRequest { _ in Self.t1Requests() == (lastGood ? 3 : 2) }
+            func cached() async -> [Int]? { await s.courses(semester: earlier)?.compactMap(\.number) }
+            if lastGood {
+                b.release()
+                #expect(await newer.value == nil, "the newer refresh failed")
+                #expect(await cached() == [3], "the last good stays meanwhile")
+                answering.value = 4; a.release()
+                #expect(await older.value?.compactMap(\.number) == [4], "the older one is newer than the last good: it stands")
+                #expect(await cached() == [4])
+            } else {
+                answering.value = 4; a.release()
+                #expect(await older.value?.compactMap(\.number) == [4], "the older one is the first: it stands as the last good")
+                #expect(await cached() == [4])
+                answering.value = newerGrade ?? 4; b.release()
+                #expect(await newer.value?.compactMap(\.number) == newerGrade.map { [$0] }, "the newer refresh's own answer")
+                #expect(await cached() == [newerGrade ?? 4], "the newer one's data, or the last good when it failed")
+            }
+        }
+
+        @Test("a pending refresh of an earlier term cancelled, or the account logged out meanwhile: the cache keeps the last good, or the next account starts clean",
+              arguments: ["cancelled", "logout"])
+        func termRefreshAbandoned(_ how: String) async throws {
+            defer { NeptunSession.delete() }
+            Stub.start(student(grade: 5).reply)
+            let s = AppStore()
+            await s.signedIn(neptun: neptun("a"))
+            let seed = Gate(), held = Gate(), next = Gate()
+            seed.release(); next.release()
+            let answering = scriptTerm([(seed, 3), (held, 4), (next, 1)])
+            answering.value = 3
+            #expect(await s.courses(semester: earlier)?.compactMap(\.number) == [3])
+            let refresh = Task { await s.courses(semester: earlier, refresh: true) }
+            try await Stub.waitForRequest { _ in Self.t1Requests() == 2 }
+            if how == "cancelled" { refresh.cancel() } else { s.logout() }
+            answering.value = 4; held.release()
+            #expect(await refresh.value == nil, "\(how): no answer to show")
+            if how == "cancelled" {
+                #expect(await s.courses(semester: earlier)?.compactMap(\.number) == [3], "the last good stays")
+            } else {
+                Stub.start(student(grade: 5).reply)
+                await s.signedIn(neptun: neptun("b"))
+                _ = scriptTerm([(next, 1)])
+                let fresh = await s.courses(semester: earlier)?.compactMap(\.number)
+                #expect(fresh != [3] && fresh != [4], "the previous account's term isn't the next one's")
+                #expect(Self.t1Requests() == 1, "downloaded for the new account")
+            }
+        }
+
+        /// The grades screen's other term (TermLoads over the store): what it shows, not just what the store keeps.
+        @Test("an earlier term's screen when a pull-to-refresh fails: the last download stays, said so, with retry; empty too",
+              arguments: ["empty", "courses", "none"])
+        func termScreenRefreshFails(_ before: String) async throws {
+            defer { NeptunSession.delete() }
+            Stub.start(student(grade: 5).reply)
+            let s = AppStore()
+            await s.signedIn(neptun: neptun("a"))
+            let open = Gate()
+            open.release()
+            let answering = scriptTerm((before == "none" ? [] : [(open, before == "empty" ? 0 : 3)]) + [(open, nil)])
+            answering.value = 3
+            let screen = TermLoads()
+            if before != "none" { await screen.load("t1") { await s.courses(semester: self.earlier) } }
+            await screen.load("t1") { await s.courses(semester: self.earlier, refresh: true) }
+            let shown = screen.screen("t1")
+            switch before {
+            case "empty": #expect(shown == TermScreen(empty: "Nincs tárgy ebben a félévben.", problem: TermScreen.staleText))
+            case "courses": #expect(shown.courses.compactMap(\.number) == [3] && shown.empty == nil && shown.problem == TermScreen.staleText)
+            default: #expect(shown == TermScreen(problem: "Nem sikerült betölteni ezt a félévet."))
+            }
+        }
+
+        /// A: the screen's first load of an uncached earlier term; B: a pull-to-refresh while A waits.
+        @Test("an earlier term's screen with two downloads out of order, or another term or account picked while one waits",
+              arguments: ["newer fails, older good", "newer good, older fails", "another term meanwhile", "another account meanwhile"])
+        func termScreenOrderings(_ order: String) async throws {
+            defer { NeptunSession.delete() }
+            Stub.start(student(grade: 5).reply)
+            let s = AppStore()
+            await s.signedIn(neptun: neptun("a"))
+            let a = Gate(), b = Gate()
+            let answering = scriptTerm([(a, order == "newer good, older fails" ? nil : 4), (b, order == "newer good, older fails" ? 2 : nil)])
+            let screen = TermLoads()
+            let older = Task { await screen.load("t1") { await s.courses(semester: self.earlier) } }
+            try await Stub.waitForRequest { _ in Self.t1Requests() == 1 }
+            #expect(screen.screen("t1") == TermScreen(loading: true) && !screen.needsLoad("t1"), "A waits")
+            func numbers(_ id: String = "t1") -> [Int] { screen.screen(id).courses.compactMap(\.number) }
+            switch order {
+            case "newer fails, older good", "newer good, older fails":
+                let newer = Task { await screen.load("t1") { await s.courses(semester: self.earlier, refresh: true) } }
+                try await Stub.waitForRequest { _ in Self.t1Requests() == 2 }
+                if order.hasPrefix("newer fails") {
+                    b.release(); await newer.value
+                    #expect(screen.screen("t1") == TermScreen(problem: "Nem sikerült betölteni ezt a félévet."), "B failed, nothing yet: retry")
+                    answering.value = 4; a.release(); await older.value
+                    #expect(numbers() == [4] && screen.screen("t1").problem == TermScreen.staleText,
+                            "A's courses as the last good, still said that the refresh failed")
+                    #expect(await s.courses(semester: earlier)?.compactMap(\.number) == [4], "returning: from the cache")
+                } else {
+                    answering.value = 2; b.release(); await newer.value
+                    #expect(screen.screen("t1") == TermScreen(courses: screen.screen("t1").courses) && numbers() == [2])
+                    a.release(); await older.value
+                    #expect(numbers() == [2] && screen.screen("t1").problem == nil, "A's late failure leaves B's courses, no problem")
+                    #expect(await s.courses(semester: earlier)?.compactMap(\.number) == [2], "returning: from the cache")
+                }
+                #expect(!screen.needsLoad("t1"), "returning: nothing to download again")
+            case "another term meanwhile":
+                let t0 = Semester(id: "t0", name: "2025/26/1", current: false)
+                answering.value = 3
+                await screen.load("t0") { await s.courses(semester: t0) }
+                #expect(numbers("t0") == [3] && screen.screen("t1") == TermScreen(loading: true))
+                answering.value = 4; a.release(); await older.value
+                #expect(numbers("t1") == [4] && numbers("t0") == [3], "each under its own term")
+                #expect(!screen.needsLoad("t1") && !screen.needsLoad("t0"))
+            default:
+                s.logout()
+                Stub.start(student(grade: 5).reply)
+                await s.signedIn(neptun: neptun("b"))
+                answering.value = 4; a.release(); await older.value
+                #expect(screen.screen("t1") == TermScreen(loading: true) && screen.needsLoad("t1"),
+                        "the previous account's answer isn't shown; the new one downloads its own")
+            }
         }
 
         @Test("another account doesn't get the previous one's renames, hidden lessons or push server; the device's own settings stay")
@@ -824,8 +1142,7 @@ extension Global {
         }
 
         private func widgetSubjects() -> [String] {
-            let d = JSONDecoder(); d.dateDecodingStrategy = .iso8601
-            return (try? d.decode([WidgetLesson].self, from: Data(contentsOf: Shared.widgetFile)))?.map(\.subject) ?? []
+            WidgetData.decode(try? Data(contentsOf: Shared.widgetFile)).lessons.map(\.subject)
         }
 
         @Test("B's login whose save fails keeps A everywhere: screen, Keychain, a restarted store, widget, background",

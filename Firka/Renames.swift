@@ -86,3 +86,22 @@ private struct RenameRow: View {
         }
     }
 }
+
+extension Renames {
+    /// Every subject and teacher in the data, once each, in Hungarian alphabetical order.
+    static func names(in d: Snapshot) -> (subjects: [String], teachers: [String]) {
+        let subjects = Set(d.grades.map(\.subject.raw) + d.lessons.compactMap { $0.subject?.raw } + d.tests.map(\.subject.raw)
+                           + d.homework.map(\.subject.raw) + d.absences.map(\.subject.raw)).map(\.capitalizedFirst)
+        let teachers = Set(d.lessons.flatMap { [$0.teacher, $0.substitute] }
+                           + d.grades.map(\.teacher) + d.tests.map(\.teacher) + d.homework.map(\.teacher)
+                           + d.messageList.filter { $0.source == "f" }.map(\.author)).compactMap { $0 }
+        let hu = Locale(identifier: "hu_HU")
+        let sort = { (a: [String]) in a.sorted { $0.compare($1, locale: hu) == .orderedAscending } }
+        return (sort(Array(subjects)), sort(teachers))
+    }
+
+    /// The search on the rename screen finds the original and the own name.
+    static func matches(_ name: String, search: String, custom: String?) -> Bool {
+        search.isEmpty || name.localizedCaseInsensitiveContains(search) || (custom ?? "").localizedCaseInsensitiveContains(search)
+    }
+}

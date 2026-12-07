@@ -1,0 +1,149 @@
+import Foundation
+import WidgetKit
+
+/// Everything shown in the app; cached to disk so the app opens instantly and works offline.
+struct Snapshot: Codable {
+    var ownerID: UUID?
+    var courseListUnavailable: Bool?
+    var studentName = ""
+    var schoolName: String?
+    var grades: [Grade] = []
+    var lessons: [Lesson] = []       // this week + next week
+    var absences: [Absence] = []
+    var homework: [Homework] = []
+    var tests: [AnnouncedTest] = []
+    /// As the lists give them (teacher messages shortened); `messages` adds the full texts downloaded since.
+    var messageList: [Message] = []
+    /// From a university's Neptun: Grades shows credits and averages, the absences tab shows exams.
+    var university = false
+    /// University only: the current term's courses (a grade where there is a result) and the terms.
+    var courses: [Grade] = []
+    var semesters: [Semester] = []
+    var exams: [Exam] = []
+    /// Message sources (id prefixes) that have loaded at least once: a source's first list is a baseline, not news.
+    var messageSources: Set<String> = []
+    var classAverages: [String: Double]?  // subject id -> class average
+    var messageBodies: [String: String]?  // full message texts by message id
+    var readMessageIDs: Set<String>?
+    var starredMessageIDs: Set<String>?
+    /// The timetable weeks (Mondays) the last sync downloaded; the others are downloaded when shown.
+    var syncedWeeks: Set<Date> = []
+    var updated: Date?
+    /// The ids of a kind that came back empty right after it had items (KRÉTA's stale-session answer): the
+    /// notifications' baseline for it until items arrive. An empty kind without an entry is verified empty.
+    var knownIDs: [String: [String]]?
+
+    /// v2: the app's own models (Domain.swift). The KRÉTA-shaped cache of earlier builds is dropped, one sync refills it.
+    static var file: URL { Shared.containerURL.appendingPathComponent("snapshot-v2.json") }
+    private static var oldFile: URL { Shared.containerURL.appendingPathComponent("snapshot.json") }
+
+    static func load() -> Snapshot? {
+        try? FileManager.default.removeItem(at: oldFile)
+        guard let data = try? Data(contentsOf: file) else { return nil }
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .iso8601
+        guard let snapshot = try? d.decode(Snapshot.self, from: data) else { return nil }
+        let owner: UUID?
+        if let token = Token.load() { owner = token.loginID } else { owner = NeptunSession.load()?.loginID }
+        return snapshot.ownerID == owner ? snapshot : nil
+    }
+
+    /// false: not written (the last good file stays, atomic writes leave no half file); the widget isn't updated then.
+    @discardableResult func save(widget: Bool = true) -> Bool {
+        let e = JSONEncoder()
+        e.dateEncodingStrategy = .iso8601
+        do {
+            if TestFault.cacheWrites { throw CocoaError(.fileWriteOutOfSpace) }
+            try e.encode(self).write(to: Snapshot.file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        } catch {
+            log.error("saving the cache failed: \(String(describing: error), privacy: .public)")
+            return false
+        }
+        if widget { writeWidgetData() }
+        return true
+    }
+
+    static func delete() {
+        try? FileManager.default.removeItem(at: file)
+        try? FileManager.default.removeItem(at: Shared.widgetFile)
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    /// Lessons in the form the widget and the Live Activity use.
+    var widgetLessons: [WidgetLesson] {
+        lessons.filter { $0.start < $0.end && !$0.isEvent && !HiddenLessons.shared.isHidden($0) }.sorted { $0.start < $1.start }.map {
+            WidgetLesson(subject: $0.title, room: $0.room, start: $0.start, end: $0.end,
+                         number: $0.number, cancelled: $0.cancelled, substituted: $0.substitute != nil)
+        }
+    }
+
+    var widgetData: WidgetData { WidgetData(lessons: widgetLessons, syncedWeeks: syncedWeeks, updated: updated) }
+
+    func writeWidgetData() {
+        try? widgetData.encoded()?.write(to: Shared.widgetFile, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+}
+
+extension Snapshot {
+    /// Only the fields the first v2 builds (f87d6f8) didn't write may be missing; any other missing key is a broken file.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        ownerID = try c.decodeIfPresent(UUID.self, forKey: .ownerID)
+        courseListUnavailable = try c.decodeIfPresent(Bool.self, forKey: .courseListUnavailable)
+        studentName = try c.decode(String.self, forKey: .studentName)
+        schoolName = try c.decodeIfPresent(String.self, forKey: .schoolName)
+        grades = try c.decode([Grade].self, forKey: .grades)
+        lessons = try c.decode([Lesson].self, forKey: .lessons).filter { $0.isEvent || $0.start < $0.end }
+        absences = try c.decode([Absence].self, forKey: .absences)
+        homework = try c.decode([Homework].self, forKey: .homework)
+        tests = try c.decode([AnnouncedTest].self, forKey: .tests)
+        messageList = try c.decode([Message].self, forKey: .messageList)
+        university = try c.decodeIfPresent(Bool.self, forKey: .university) ?? false
+        courses = try c.decodeIfPresent([Grade].self, forKey: .courses) ?? []
+        semesters = try c.decodeIfPresent([Semester].self, forKey: .semesters) ?? []
+        exams = try c.decodeIfPresent([Exam].self, forKey: .exams) ?? []
+        messageSources = try c.decode(Set<String>.self, forKey: .messageSources)
+        classAverages = try c.decodeIfPresent([String: Double].self, forKey: .classAverages)
+        messageBodies = try c.decodeIfPresent([String: String].self, forKey: .messageBodies)
+        readMessageIDs = try c.decodeIfPresent(Set<String>.self, forKey: .readMessageIDs)
+        starredMessageIDs = try c.decodeIfPresent(Set<String>.self, forKey: .starredMessageIDs)
+        updated = try c.decodeIfPresent(Date.self, forKey: .updated)
+        syncedWeeks = try c.decodeIfPresent(Set<Date>.self, forKey: .syncedWeeks) ?? []  // newer than any old file: download
+        knownIDs = try c.decodeIfPresent([String: [String]].self, forKey: .knownIDs)
+    }
+}
+
+extension Snapshot {
+    /// A sync's download before it's saved over `previous` (the app's data, or the background's last read): the
+    /// owner stays, and the message state recorded meanwhile and the notifications' baseline come from the file
+    /// saved since (`saved`), or else from `previous`. The foreground and the background sync both go through here.
+    mutating func keepLocalState(previous: Snapshot, saved: Snapshot?) {
+        ownerID = previous.ownerID
+        keepBodies(from: saved)
+        keepBaseline(from: saved ?? previous)
+    }
+
+    /// Retain message texts, read receipts and stars recorded while a sync was running.
+    mutating func keepBodies(from other: Snapshot?) {
+        if let more = other?.messageBodies { messageBodies = more.merging(messageBodies ?? [:]) { _, mine in mine } }
+        if let read = other?.readMessageIDs { readMessageIDs = (readMessageIDs ?? []).union(read) }
+        if let stars = other?.starredMessageIDs { starredMessageIDs = stars }
+    }
+
+    /// Notes a kind that came back empty right after it had items (see knownIDs); an empty kind stays suspect
+    /// until items arrive.
+    mutating func keepBaseline(from old: Snapshot?) {
+        guard let old else { return }
+        func ids(_ s: Snapshot) -> [String: [String]] {
+            ["grades": s.grades.map(\.id), "homework": s.homework.map(\.id), "tests": s.tests.map(\.id),
+             "absences": s.absences.map(\.id), "messages": s.messageList.map(\.id)]
+        }
+        let before = ids(old)
+        var known: [String: [String]] = [:]
+        for (kind, now) in ids(self) where now.isEmpty {
+            if let was = before[kind], !was.isEmpty { known[kind] = was } else if let was = old.knownIDs?[kind] { known[kind] = was }
+        }
+        knownIDs = known.isEmpty ? nil : known
+    }
+}

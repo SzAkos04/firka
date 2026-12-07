@@ -1,6 +1,6 @@
 import Foundation
 
-// The app's own data, whichever school system it comes from (KRÉTA today, Neptun next).
+// The app's own data, whichever school system it comes from (KRÉTA, or a university's Neptun).
 // Screens, the widget, the Live Activity, notifications, hidden lessons and renames read only these;
 // each provider maps its own API's shapes onto them (KretaMapping.swift).
 
@@ -130,6 +130,22 @@ struct Attachment: Codable, Hashable, Identifiable {
     var id: String
     var name: String
     var url: URL
+}
+
+/// Notice-board items, teacher notes and teacher messages in one list. The id's first letter is its source
+/// (KRÉTA: n notice board, f note, p inbox), which the filter and the notifications go by.
+struct Message: Codable, Identifiable, Hashable {
+    var id: String
+    var title: String
+    var author: String?
+    /// The sender's role, shown after the name ("osztályfőnök").
+    var authorRole: String?
+    var date: Date
+    var html: String
+    var attachments: [Attachment] = []
+    var unread = false
+
+    var source: String { String(id.prefix(1)) }
 }
 
 extension Message {

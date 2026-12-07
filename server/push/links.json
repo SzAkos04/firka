@@ -1,0 +1,14 @@
+[
+  { "alert": "test", "url": "firka://home", "tab": "home" },
+  { "alert": "grades", "url": "firka://grades", "tab": "grades" },
+  { "alert": "edited", "url": "firka://grades", "tab": "grades" },
+  { "alert": "cancelled", "url": "firka://timetable", "tab": "timetable" },
+  { "alert": "cancelled", "day": "2026-12-02", "url": "firka://timetable/2026-12-02", "tab": "timetable" },
+  { "alert": "cancelled", "day": "2027-01-01", "url": "firka://timetable/2027-01-01", "tab": "timetable" },
+  { "alert": "substituted", "day": "2026-12-02", "url": "firka://timetable/2026-12-02", "tab": "timetable" },
+  { "alert": "absences", "url": "firka://absences", "tab": "absences" },
+  { "alert": "unexcused", "url": "firka://absences", "tab": "absences" },
+  { "alert": "homework", "url": "firka://more/homework", "tab": "more", "page": "homework" },
+  { "alert": "tests", "url": "firka://more/tests", "tab": "more", "page": "tests" },
+  { "alert": "messages", "url": "firka://more/messages", "tab": "more", "page": "messages" }
+]

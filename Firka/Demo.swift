@@ -107,4 +107,12 @@ extension Snapshot {
         return s
     }
 }
+
+/// FIRKA_DEMO=offline: every download fails as without internet (UI tests of failed and retried loads).
+final class OfflineDemo: SchoolProvider {
+    func fetch(old: Snapshot?) async throws -> Snapshot { throw URLError(.notConnectedToInternet) }
+    func week(_ start: Date) async throws -> [Lesson] { throw URLError(.notConnectedToInternet) }
+    func fullMessage(_ id: String) async throws -> String? { throw URLError(.notConnectedToInternet) }
+    func download(_ a: Attachment) async throws -> Data { throw URLError(.notConnectedToInternet) }
+}
 #endif

@@ -23,15 +23,26 @@ enum TimetableNav {
         isFreeWeekend(today, lessonDays) ? today.startOfWeek.adding(days: 7) : today
     }
 
-    /// On entering, switch to the next school day once today's last class has finished.
-    static func entryDay(now: Date, lessons: [Lesson]) -> Date {
+    /// On entering, switch to the next school day once today's last class has finished (a cancelled one's end
+    /// counts: its card shows until then). A day with none is over only if its week loaded (`synced`: week starts),
+    /// so it's known to be free; a week that failed to load stays on today.
+    static func entryDay(now: Date, lessons: [Lesson], synced: Set<Date>) -> Date {
         let today = now.startOfDay
-        let held = lessons.filter { !$0.isEvent && !$0.cancelled && $0.start < $0.end }
-        let days = lessonDays(held)
-        if let lastEnd = held.filter({ $0.start.startOfDay == today }).map(\.end).max(), lastEnd <= now {
+        let real = lessons.filter { !$0.isEvent && $0.start < $0.end }
+        let days = lessonDays(real)  // a cancelled lesson's day too, as the strip and "Ma" count it: its card shows
+        let lastEnd = real.filter { $0.start.startOfDay == today }.map(\.end).max()
+        if lastEnd.map({ $0 <= now }) ?? synced.contains(today.startOfWeek) {
             return days.filter { $0 > today }.min() ?? openingDay(today: today.adding(days: 1), lessonDays: days)
         }
         return openingDay(today: today, lessonDays: days)
+    }
+
+    /// Why the timetable opened on `shown` and not today: a free day it moved on from (a weekend, or a weekday known
+    /// to have no lesson). Nil when it's today, or today's lessons are over (the usual evening move).
+    static func entryNote(now: Date, shown: Date, lessons: [Lesson]) -> String? {
+        let today = now.startOfDay
+        guard shown != today, !lessons.contains(where: { !$0.isEvent && $0.start < $0.end && $0.start.startOfDay == today }) else { return nil }
+        return Calendar.hu.isDateInWeekend(today) ? "Hétvége van: a következő tanítási nap órái" : "Ma nincs órád: a következő tanítási nap órái"
     }
 
     /// `weeks` weeks forward or back: Monday is selected, or on the week "Ma" leads to, that day.
@@ -73,5 +84,29 @@ enum TimetableNav {
 
     private static func isFreeWeekend(_ day: Date, _ lessonDays: Set<Date>) -> Bool {
         Calendar.hu.isDateInWeekend(day) && !lessonDays.contains(day)
+    }
+}
+
+/// The lessons a timetable screen shows for what it asked (a week, or a month's weeks), and whether it's loading.
+@MainActor @Observable final class TimetableLoad {
+    private(set) var lessons: [Lesson] = []
+    private(set) var loading = false
+    private var latest = 0
+
+    /// Only the newest load lands and ends `loading`: an older one answering late (a reload after a sync
+    /// overtaken by a retry) would show its stale list, or an empty one as a free day, while the newer is pending.
+    /// - stillShown: whether what was asked is still on screen when the answer comes.
+    /// - Returns: the lessons when they landed, nil when they didn't.
+    @discardableResult func load(_ fetch: () async -> [Lesson], stillShown: () -> Bool) async -> [Lesson]? {
+        latest += 1
+        let ticket = latest
+        loading = true
+        let w = await fetch()
+        guard ticket == latest else { return nil }  // a newer load's spinner and list are its own
+        loading = false
+        // cancelled, or its date no longer on screen: the list stays as it was
+        guard !Task.isCancelled, stillShown() else { return nil }
+        lessons = w
+        return w
     }
 }

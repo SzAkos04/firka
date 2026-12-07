@@ -22,7 +22,7 @@ struct HideRule: Codable, Hashable, Identifiable {
         subject = o.subjectKey
         switch kind {
         case .once: day = o.dayKey; slot = o.slotKey
-        case .weekly: weekday = HiddenLessons.calendar.component(.weekday, from: o.start); slot = o.slotKey
+        case .weekly: weekday = Calendar.hu.component(.weekday, from: o.start); slot = o.slotKey
         case .subject: break
         }
     }
@@ -31,7 +31,7 @@ struct HideRule: Codable, Hashable, Identifiable {
         guard !o.isEvent, o.subjectKey == subject else { return false }
         switch kind {
         case .once: return o.dayKey == day && o.slotKey == slot
-        case .weekly: return HiddenLessons.calendar.component(.weekday, from: o.start) == weekday && o.slotKey == slot
+        case .weekly: return Calendar.hu.component(.weekday, from: o.start) == weekday && o.slotKey == slot
         case .subject: return true
         }
     }
@@ -68,19 +68,6 @@ final class HiddenLessons {
     /// Shows the lesson again by dropping every rule that hides it.
     func unhide(_ o: Lesson) { rules.removeAll { $0.matches(o) } }
 
-    static let calendar: Calendar = {
-        var c = Calendar(identifier: .gregorian)
-        c.locale = Locale(identifier: "hu_HU")
-        c.timeZone = .school
-        return c
-    }()
-    static let dayFormat: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = .school
-        f.dateFormat = "yyyy-MM-dd"
-        return f
-    }()
     static let timeFormat: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
@@ -93,5 +80,21 @@ final class HiddenLessons {
 extension Lesson {
     var subjectKey: String { let n = subject?.raw ?? name ?? ""; return n.prefix(1).uppercased() + n.dropFirst() }
     var slotKey: String { number.map(String.init) ?? HiddenLessons.timeFormat.string(from: start) }
-    var dayKey: String { HiddenLessons.dayFormat.string(from: start) }
+    var dayKey: String { Shared.dayFormat.string(from: start) }
+}
+
+extension HideRule {
+    var summary: String {
+        let slot = self.slot.map { Int($0) != nil ? "\($0). óra" : $0 } ?? ""
+        switch kind {
+        case .once:
+            let d = day.flatMap { Shared.dayFormat.date(from: $0) }
+            return "Csak \(d?.hu("MMMd") ?? day ?? "") · \(slot)"
+        case .weekly:
+            let names = ["vasárnap", "hétfő", "kedd", "szerda", "csütörtök", "péntek", "szombat"]
+            return "Minden \(weekday.map { names[($0 - 1) % 7] } ?? "") · \(slot)"
+        case .subject:
+            return "A tantárgy összes órája"
+        }
+    }
 }

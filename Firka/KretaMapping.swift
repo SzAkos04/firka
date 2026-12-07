@@ -1,6 +1,6 @@
 import Foundation
 
-// KRÉTA's API shapes (Kreta.swift) onto the app's own models (Domain.swift). The only place that knows what
+// KRÉTA's API shapes (KretaModels.swift) onto the app's own models (Domain.swift). The only place that knows what
 // KRÉTA's codes mean ("Elmaradt", "UresOra", "felevi_jegy_ertekeles", "Igazolando" …).
 
 extension Subject {

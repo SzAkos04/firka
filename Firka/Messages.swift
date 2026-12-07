@@ -1,0 +1,101 @@
+import Foundation
+
+// The messages' rules (Messages screen, Egyebek's badge, notifications): no SwiftUI, so they're testable.
+
+extension Message {
+    /// A sync's messages, source by source: a source that failed (nil) keeps its old messages, and a source
+    /// counts as loaded once it has loaded (Notifier.changes takes its first list as a baseline).
+    static func merge(_ fresh: [String: [Message]?], old: Snapshot?) -> (messages: [Message], sources: Set<String>) {
+        var out: [Message] = [], sources = Set<String>()
+        for (source, list) in fresh {
+            if let list {
+                out += list
+                sources.insert(source)
+            } else {
+                out += (old?.messageList ?? []).filter { $0.source == source }
+                if old?.messageSources.contains(source) == true { sources.insert(source) }
+            }
+        }
+        return (out.sorted { $0.date > $1.date }, sources)
+    }
+}
+
+extension Snapshot {
+    /// The messages to show: full texts where downloaded (that counts as read; the school system isn't told),
+    /// senders as the user renamed them.
+    var messages: [Message] {
+        messageList.map { m in
+            var m = m
+            if let body = messageBodies?[m.id] { m.html = body; m.unread = false }
+            if readMessageIDs?.contains(m.id) == true { m.unread = false }
+            m.author = [m.author?.renamedTeacher, m.authorRole].compactMap { $0 }.joined(separator: ", ").nilIfEmpty
+            return m
+        }
+    }
+
+    /// Unread messages as the mailbox shows them (opened here or full text downloaded counts as read), whatever its
+    /// filters; Neptun's: of the page downloaded. The mailbox line and the menu badge both count this.
+    var unreadCount: Int { messages.count(where: \.unread) }
+}
+
+/// The messages screen's filter: which source, and a search.
+enum MessageReadFilter: String, CaseIterable {
+    case all = "Összes üzenet", unread = "Olvasatlanok", read = "Olvasottak"
+
+    func includes(_ message: Message) -> Bool {
+        switch self {
+        case .all: true
+        case .unread: message.unread
+        case .read: !message.unread
+        }
+    }
+}
+
+enum MessageFilter: String, CaseIterable {
+    case all = "Mind", inbox = "Üzenetek", notices = "Faliújság", notes = "Feljegyzések"
+
+    /// The sources to pick from, by the account (not by what loaded): none for a university's single mailbox.
+    static func choices(university: Bool) -> [MessageFilter] { university ? [] : allCases }
+
+    /// The message id's first letter of this source (Message.source); nil: all of them.
+    var source: String? { switch self { case .all: nil; case .inbox: "p"; case .notices: "n"; case .notes: "f" } }
+
+    /// The account's sources that never loaded (Snapshot.messageSources), named as the picker names them.
+    static func unloaded(_ loaded: Set<String>, university: Bool) -> [String] {
+        university ? (loaded.contains("m") ? [] : [inbox.rawValue])
+                   : [inbox, notices, notes].filter { !loaded.contains($0.source!) }.map(\.rawValue)
+    }
+    static func menuTitle(university: Bool) -> String { university ? "Üzenetek" : "Üzenetek, feljegyzések" }
+    /// An empty mailbox, a search with no result and an empty source are told apart. "None starred / unread" only
+    /// when the whole mailbox has none; one elsewhere (another source or sender) makes it the filters': no match.
+    /// - narrowed: a filter besides the source is on (read state, starred, sender).
+    /// - loaded: any source ever loaded; none: nothing is known about the mailbox.
+    static func emptyTitle(anyMessages: Bool, search: String, starredOnly: Bool = false, anyStarred: Bool = true,
+                           unreadOnly: Bool = false, anyUnread: Bool = true, narrowed: Bool = false, loaded: Bool = true) -> String {
+        if !anyMessages { return loaded ? "Nincs üzenet" : "Az üzenetek nem töltődtek be" }
+        if !search.trimmingCharacters(in: .whitespaces).isEmpty { return "Nincs találat" }
+        if starredOnly && !anyStarred { return "Nincs csillagozott üzenet" }
+        if unreadOnly && !anyUnread { return "Nincs olvasatlan üzenet" }
+        return narrowed ? "Nincs találat" : "Ebben nincs üzenet"
+    }
+
+    /// Under the list's title.
+    /// The menu badge's spoken label; nil at zero, when there's no badge.
+    static func unreadLabel(_ count: Int) -> String? { count == 0 ? nil : "\(count) olvasatlan üzenet" }
+    static func unreadLine(_ count: Int) -> String { count == 0 ? "Mind elolvasva" : "\(count) olvasatlan" }
+
+    /// The filters on besides the source (sender as shown, renames included), above the list; nil: none.
+    static func summary(read: MessageReadFilter, starred: Bool, sender: String?) -> String? {
+        let on = [read == .all ? nil : read.rawValue, starred ? "Csillagozottak" : nil, sender].compactMap { $0 }
+        return on.isEmpty ? nil : on.joined(separator: " · ")
+    }
+
+    func apply(_ all: [Message], search: String) -> [Message] {
+        let prefix = source
+        let q = search.trimmingCharacters(in: .whitespaces)
+        return all.filter { m in
+            (prefix == nil || m.id.hasPrefix(prefix!))
+                && (q.isEmpty || [m.title, m.author ?? "", m.html.strippingTags].contains { $0.localizedStandardContains(q) })
+        }
+    }
+}

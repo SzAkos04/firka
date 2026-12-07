@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- No tracking, nothing collected by the developer: the data goes only between the phone and KRÉTA. -->
+	<!-- No tracking, nothing collected by the developer: the data goes only between the phone and KRÉTA or Neptun (and, in the owner's build, its own push server). -->
 	<key>NSPrivacyTracking</key>
 	<false/>
 	<key>NSPrivacyTrackingDomains</key>

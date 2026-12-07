@@ -74,7 +74,7 @@ struct GradesView: View {
                             }
                         }
                     } else if mode == 1 {
-                        ForEach(grades.sorted { $0.date > $1.date }) { g in
+                        ForEach(GradesLogic.newestFirst(grades)) { g in
                             NavigationLink(value: g) { GradeRow(grade: g) }
                         }
                     } else if hasTermGrades {
@@ -116,7 +116,7 @@ struct SubjectView: View {
         // from the store, so a refresh while the page is open shows up here too
         let grades = store.visibleGrades.filter { $0.subject.id == subject.id }
         let classAverage = store.data.classAverages?[subject.id]
-        let sorted = grades.sorted { $0.date > $1.date }
+        let sorted = GradesLogic.newestFirst(grades)
         List {
             Section {
                 HStack(spacing: 16) {
@@ -199,8 +199,15 @@ struct AverageChart: View {
     /// Above the line, for the readout: grows with the text size so a large one stays inside the chart.
     @ScaledMetric(relativeTo: .caption) private var readoutRoom = 26.0
 
-    static func points(_ grades: [Grade], overall: Bool) -> [(date: Date, value: Double)] {
+    nonisolated static func points(_ grades: [Grade], overall: Bool) -> [(date: Date, value: Double)] {
         overall ? grades.overallRunning : grades.runningAverage
+    }
+
+    /// The readout's leading edge: centred on the picked point (`point`, in the overlay's coordinates), kept over the
+    /// plot, so at the line's end it never covers the y-axis labels beside it (the top "5" reaches up next to the
+    /// readout). One wider than the plot (very large text) starts at the plot's leading edge.
+    static func readoutX(point: CGFloat, width: CGFloat, plot: CGRect) -> CGFloat {
+        max(min(point - width / 2, plot.maxX - width), plot.minX)
     }
 
     var body: some View {
@@ -246,7 +253,7 @@ struct AverageChart: View {
                             .overlay(Capsule().strokeBorder(Color(.separator), lineWidth: 0.5))
                             .fixedSize()
                             .onGeometryChange(for: CGSize.self) { $0.size } action: { readoutSize = $0 }
-                            .offset(x: min(max(plot.minX + x - readoutSize.width / 2, 0), geo.size.width - readoutSize.width),
+                            .offset(x: Self.readoutX(point: plot.minX + x, width: readoutSize.width, plot: plot),
                                     y: plot.minY - readoutSize.height - 2)
                             .allowsHitTesting(false)
                             .accessibilityIdentifier("chartReadout")

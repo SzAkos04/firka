@@ -10,7 +10,7 @@ struct MessagesList: View {
 
     var body: some View {
         let all = store.data.messages
-        let unread = all.filter(\.unread).count
+        let unread = store.data.unreadCount
         let stars = store.data.starredMessageIDs ?? []
         let authors = Dictionary(store.data.messageList.compactMap { m in m.author.map { (m.id, $0) } },
                                  uniquingKeysWith: { first, _ in first })
@@ -20,7 +20,9 @@ struct MessagesList: View {
             readFilter.includes(m) && (!starredOnly || stars.contains(m.id)) &&
                 (selectedSender == nil || authors[m.id] == selectedSender)
         }
-        let choices = MessageFilter.choices(sources: store.data.messageSources)
+        let choices = MessageFilter.choices(university: store.data.university)
+        let unloaded = MessageFilter.unloaded(store.data.messageSources, university: store.data.university)
+        let loaded = !store.data.messageSources.isEmpty
         let active = MessageFilter.summary(read: readFilter, starred: starredOnly, sender: selectedSender?.renamedTeacher)
         List {
             // its own section: the messages' card keeps all four rounded corners
@@ -58,6 +60,14 @@ struct MessagesList: View {
                     .listRowSeparator(.hidden)
                 }
             }
+            // a source that never loaded: what's shown isn't all there is (none loaded: the empty state says it)
+            if loaded && !unloaded.isEmpty {
+                Section {
+                    Label("Nem töltődött be: \(unloaded.joined(separator: ", "))", systemImage: "exclamationmark.triangle")
+                        .font(.footnote).foregroundStyle(Color.pending)
+                    retry
+                }
+            }
             Section {
                 // in the list, not over it: the source picker and the search stay usable
                 if messages.isEmpty {
@@ -65,8 +75,9 @@ struct MessagesList: View {
                         Text(MessageFilter.emptyTitle(anyMessages: !all.isEmpty, search: search,
                                                       starredOnly: starredOnly, anyStarred: all.contains { stars.contains($0.id) },
                                                       unreadOnly: readFilter == .unread, anyUnread: unread > 0,
-                                                      narrowed: active != nil))
+                                                      narrowed: active != nil, loaded: loaded))
                             .font(.headline)
+                        if !loaded && all.isEmpty { retry }
                         if !search.isEmpty {
                             Button("Keresés törlése") { search = "" }.buttonStyle(.bordered).accessibilityIdentifier("clearMessageSearch")
                         }
@@ -119,6 +130,11 @@ struct MessagesList: View {
             }
         }
         .refreshable { await store.refresh() }
+    }
+
+    private var retry: some View {
+        Button("Újrapróbálás") { Task { await store.refresh() } }
+            .buttonStyle(.bordered).disabled(store.loading).accessibilityIdentifier("messagesRetry")
     }
 }
 

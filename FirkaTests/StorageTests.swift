@@ -100,10 +100,9 @@ extension Global {
             s.lessons = [lesson("1", day: monday, from: 480)]
             s.save()
             #expect(Snapshot.load()?.studentName == "Lemez Elek")
-            let d = JSONDecoder()
-            d.dateDecodingStrategy = .iso8601
-            let widget = try d.decode([WidgetLesson].self, from: Data(contentsOf: Shared.widgetFile))
-            #expect(widget.map(\.subject) == ["Matematika"])
+            let widget = WidgetData.decode(try Data(contentsOf: Shared.widgetFile))
+            #expect(widget.lessons.map(\.subject) == ["Matematika"])
+            #expect(widget.syncedWeeks == s.syncedWeeks && widget.updated == s.updated, "with how far it's known")
             try Data("nem json".utf8).write(to: Snapshot.file)
             #expect(Snapshot.load() == nil, "a broken cache is ignored, not a crash")
         }
@@ -285,5 +284,48 @@ struct NotifierKindsTests {
         var new = base()
         new.lessons = [lesson("a", day: budapest(2026, 11, 23), from: 480, cancelled: true)]
         #expect(Notifier.changes(old: base(), new: new, now: now, enabled: { _ in true }, surprise: false, isHidden: { _ in false }).isEmpty)
+    }
+}
+
+extension Global {
+    /// iOS keeps Keychain items when the app is deleted, but not its settings: without this, deleting Firka and
+    /// installing it again (or a new owner of the phone installing it) would sign in as the previous student.
+    @Suite("Reinstall", .serialized)
+    final class Reinstall {
+        let savedToken = Token.load(), savedSession = NeptunSession.load()
+        let defaults = UserDefaults(suiteName: "firka.tests.reinstall")!
+        init() { defaults.removePersistentDomain(forName: "firka.tests.reinstall") }
+        deinit {
+            defaults.removePersistentDomain(forName: "firka.tests.reinstall")
+            if let savedToken { savedToken.save() } else { Token.delete() }
+            if let savedSession { savedSession.save() } else { NeptunSession.delete() }
+        }
+
+        func signIn() {
+            testToken().save()
+            NeptunSession(institution: Institution(name: "Teszt", web: URL(string: "https://uni.neptun.test/hallgatoi/")!,
+                                                   api: URL(string: "https://uni.neptun.test/hallgatoi/api/")!),
+                          accessToken: "a", cookies: [:]).save()
+        }
+
+        @Test("the first launch after an install forgets the logins a deleted copy left in the Keychain")
+        func freshInstall() {
+            signIn()
+            AppStore.forgetLoginsAfterReinstall(defaults)
+            #expect(Token.load() == nil)
+            #expect(NeptunSession.load() == nil)
+            signIn()
+            AppStore.forgetLoginsAfterReinstall(defaults)
+            #expect(Token.load() != nil, "only the first launch: a login made since stays")
+        }
+
+        @Test("an update of a build from before this keeps the login (its settings are there)")
+        func update() {
+            signIn()
+            defaults.set(Date(), forKey: Pref.lastBackgroundRun)
+            AppStore.forgetLoginsAfterReinstall(defaults)
+            #expect(Token.load() != nil)
+            #expect(NeptunSession.load() != nil)
+        }
     }
 }

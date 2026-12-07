@@ -5,23 +5,24 @@ import SwiftUI
 struct UniversityGradesView: View {
     @Environment(AppStore.self) private var store
     @State private var semester: String?
-    /// Other terms' courses by id; nil inside: the download failed (TermState).
-    @State private var loaded: [String: [Grade]?] = [:]
-    @State private var attempt = 0
+    /// Other terms' downloads, by term.
+    @State private var loads = TermLoads()
 
     var body: some View {
         let data = store.data
         let current = data.semesters.first { $0.current } ?? data.semesters.first
         let picked = semester.flatMap { id in data.semesters.first { $0.id == id } } ?? current
-        let state: TermState = picked == current && data.courseListUnavailable == true && data.courses.isEmpty ? .failed : TermState.of(picked: picked?.id, current: current?.id, currentCourses: data.courses, loaded: loaded)
-        let courses = if case .courses(let c) = state { c } else { [Grade]() }
+        let shown = picked == current
+            ? TermScreen(data.courseListUnavailable == true && data.courses.isEmpty ? .failed : .courses(data.courses), stale: false)
+            : loads.screen(picked?.id ?? "")
+        let courses = shown.courses
         let avg = CreditAverages(store.forSummary(courses))
 
         NavigationStack {
             List {
                 if TermState.showsNewGrades(picked: picked?.id, current: current?.id) { NewGradesSection() }
                 Section {
-                    if case .courses = state {
+                    if !courses.isEmpty || shown.empty != nil {
                         // like the KRÉTA grades screen: the average as a badge, the rest as rows
                         HStack(spacing: 12) {
                             if avg.average == nil, courses.contains(where: store.isHidden) {
@@ -58,21 +59,19 @@ struct UniversityGradesView: View {
                 }
                 Section("Tárgyak") {
                     // in the list, not over it: the term picker stays usable
-                    switch state {
-                    case .loading: ProgressView().frame(maxWidth: .infinity)
-                    case .failed:
+                    if shown.loading { ProgressView().frame(maxWidth: .infinity) }
+                    if let problem = shown.problem {
                         VStack(spacing: 8) {
-                            Text("Nem sikerült betölteni ezt a félévet.").foregroundStyle(.secondary)
+                            Text(problem).foregroundStyle(.secondary).multilineTextAlignment(.center)
                             Button("Újrapróbálás") {
                                 if picked == current { Task { await store.refresh() } }
-                                else if let id = picked?.id { loaded[id] = nil; attempt += 1 }
+                                else if let picked { Task { await loads.load(picked.id) { await store.courses(semester: picked, refresh: true) } } }
                             }
                                 .accessibilityIdentifier("termRetry")
                         }
                         .frame(maxWidth: .infinity)
-                    case .courses([]): Text("Nincs tárgy ebben a félévben.").foregroundStyle(.secondary)
-                    case .courses: EmptyView()
                     }
+                    if let empty = shown.empty { Text(empty).foregroundStyle(.secondary) }
                     ForEach(courses) { c in
                         HStack(spacing: 12) {
                             VStack(alignment: .leading, spacing: 2) {
@@ -96,17 +95,11 @@ struct UniversityGradesView: View {
             .navigationTitle("Jegyek")
             .refreshable {
                 await store.refresh()
-                if let picked, picked != current {
-                    let answer = await store.courses(semester: picked, refresh: true)
-                    loaded[picked.id] = .some(answer)
-                }
-                attempt += 1
+                if let picked, picked != current { await loads.load(picked.id) { await store.courses(semester: picked, refresh: true) } }
             }
-            .task(id: "\(picked?.id ?? "")#\(attempt)") {
-                guard let picked, picked != current, loaded[picked.id] == nil else { return }
-                let answer = await store.courses(semester: picked)
-                guard !Task.isCancelled else { return }
-                loaded[picked.id] = .some(answer)  // under its own term: a late one doesn't show under another
+            .task(id: picked?.id) {
+                guard let picked, picked != current, loads.needsLoad(picked.id) else { return }
+                await loads.load(picked.id) { await store.courses(semester: picked) }  // kept under its own term
             }
         }
     }

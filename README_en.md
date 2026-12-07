@@ -54,7 +54,8 @@ Not yet tested on real data (see `NEPTUN_PLAN.md`). Demo data: `FIRKA_DEMO=neptu
 - Adjustable rounding thresholds, expected subject grades and expected report-card average
 - Class averages per subject and overall, also shown as a dashed line on the charts
 - Surprise grades: new grades sit as "?" on the home screen; a tap reveals one and shows what it did to the subject average
-- Notifications for new grades, cancelled lessons, substitutions, homework, tests, absences and messages (background refresh, so iOS picks the timing)
+- Notifications for new grades, cancelled lessons, substitutions, homework, tests, absences and messages (background refresh, so iOS picks the timing; or, for a KRÉTA account, within minutes from your own server: [`server/README.md`](server/README.md))
+- Universities on Neptun Web (from the list or by address): credits and credit indexes, a term picker, timetable and messages; not yet tested on real data (see University (Neptun) above)
 - Home-screen and lock-screen widget showing the next lesson
 - Live Activity on school days: the current or next lesson with a countdown on the lock screen, and a bar per lesson that fills itself (on/off in Settings)
 - Works offline using the last data it downloaded
@@ -91,12 +92,12 @@ What it needs: the Mac awake and logged in, the iPhone on the same Wi-Fi (or on 
 
 ## Development
 
-- **Tests:** press ⌘U in Xcode, or run everything that should pass before a release (unit and UI tests in the simulator, then a Release build for iPhone):
+- **Tests:** press ⌘U in Xcode, or run everything that should pass before a release (the push server's and the scripts' tests, unit and UI tests in the simulator, then a Release build for iPhone):
   ```bash
   scripts/test.sh
   ```
-  Two layers, both run by `scripts/test.sh` (`FAST=1` runs the unit tests only):
-  - `FirkaTests/` (Swift Testing, unit): the logic behind every screen, the widget and the Live Activity (`TimetableNav`, `ScreenLogic.swift`, `Notifier.changes`, `Grades.swift` …), and the KRÉTA client against a fake server (`Stub.swift`: a `URLProtocol` that answers every `*.e-kreta.hu` request, so URLs, headers, token renewal, error handling and the whole sync are tested without the internet). Tests that share the keychain, the cache file or UserDefaults sit in the serialized `Global` suite and restore what they change.
+  Two Swift layers, both run by `scripts/test.sh` (`FAST=1` runs the unit tests only):
+  - `FirkaTests/` (Swift Testing, unit): the logic behind every screen, the widget and the Live Activity (`TimetableNav`, `ScreenLogic.swift`, `Messages.swift`, `Notifier.changes`, `Grades.swift` …), and the KRÉTA client against a fake server (`Stub.swift`: a `URLProtocol` that answers every `*.e-kreta.hu` request, so URLs, headers, token renewal, error handling and the whole sync are tested without the internet). Tests that share the keychain, the cache file or UserDefaults sit in the serialized `Global` suite and restore what they change.
   - `FirkaUITests/` (XCUITest): the real app in demo mode (`FIRKA_DEMO=1`), tapping through the tabs, the week strip, surprise grades, hiding a lesson, messages and logout.
 
   Test-driven: a change starts with a failing test, a bug with a test that reproduces it (see CLAUDE.md).
@@ -125,14 +126,24 @@ What it needs: the Mac awake and logged in, the iPhone on the same Wi-Fi (or on 
 
 | File | What it does |
 |---|---|
-| `Firka/Kreta.swift` | API models, OAuth + PKCE, token in the Keychain, API client |
-| `Firka/Store.swift` | Data cache, refresh, notification rules (`Notifier.changes`), background task |
+| `Firka/Domain.swift` | The app's own models, whichever school system they come from |
+| `Firka/Kreta.swift`, `KretaModels.swift`, `KretaMapping.swift`, `KretaProvider.swift` | KRÉTA: OAuth + PKCE, token, API client; the API's JSON shapes; mapping them onto the app's models; the sync |
+| `Firka/Neptun.swift`, `NeptunProvider.swift`, `School.swift` | Neptun: session, client, login takeover; the university sync and its (unverified) response shapes; the `SchoolProvider` protocol and the university list |
+| `Firka/Keychain.swift` | Where both logins are kept |
+| `Firka/Store.swift` | `AppStore`: login, refresh, week downloads, surprise grades, message state |
+| `Firka/Snapshot.swift` | The cached data on disk, and what the widget gets from it |
+| `Firka/Notifier.swift` | Notification rules (`Notifier.changes`) and delivery |
+| `Firka/Background.swift` | The background refresh task |
+| `Firka/AppTab.swift` | The tabs and the `firka://` links (the server's: `server/push/links.json`) |
+| `Firka/ScreenLogic.swift`, `Messages.swift`, `TermLoads.swift` | Screen logic without SwiftUI: home, grades, absences; messages; a university's other terms |
 | `Firka/Grades.swift` | Averages, rounding thresholds, report card, reveal notes (same rules as firka) |
 | `Firka/HiddenLessons.swift` | Rules for hiding lessons that aren't held (UI in `HiddenLessonsUI.swift`) |
 | `Firka/Renames.swift` | Own names for subjects and teachers |
 | `Firka/SurpriseGrades.swift` | Surprise grades section on the home and grades screens |
 | `Firka/LiveActivity.swift` | Starts/updates/ends the Live Activity (views in `FirkaWidget/LessonLiveActivity.swift`) |
 | `Firka/ServerPush.swift` | Notifications from the own server (`server/push`): settings sync, status, test button |
-| `Firka/*View.swift`, `Rows.swift`, `DetailViews.swift` | The screens, one file each (logic in `ScreenLogic.swift`); rows and detail pages used on several |
+| `Firka/*View.swift`, `Rows.swift`, `DetailViews.swift` | The screens, one file each; rows and detail pages used on several |
+| `Firka/Badges.swift`, `HTMLText.swift`, `Helpers.swift` | Grade and average badges; KRÉTA's HTML as text; small shared helpers |
 | `FirkaWidget/FirkaWidget.swift` | The widget |
 | `Shared/` | Code used by both the app and the widget (lesson data for the widget, colors, dates) |
+| `server/` | The push server ([`server/README.md`](server/README.md)) |

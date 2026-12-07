@@ -2,23 +2,35 @@ import SwiftUI
 
 struct TimetableView: View {
     @Environment(AppStore.self) private var store
+    @Environment(\.scenePhase) private var phase
     /// A day to open on (a timetable notification's); cleared once shown.
     @Binding var opening: Date?
     @State private var week = TimetableNav.openingDay(today: Date().startOfDay, lessonDays: []).startOfWeek
     @State private var day = TimetableNav.openingDay(today: Date().startOfDay, lessonDays: [])
-    @State private var lessons: [Lesson] = []
-    @State private var loading = false
+    @State private var loader = TimetableLoad()
+    private var lessons: [Lesson] { loader.lessons }
+    private var loading: Bool { loader.loading }
     @AppStorage(Pref.timetableMonth) private var monthMode = false
     @State private var showHidden = false
     @State private var monthLessonDays = Set<Date>()
     @State private var opened = false
     @State private var autoSelected: Date?
+    /// Why it opened on another day than today; shown while that day is still the one it picked.
+    @State private var entryNote: String?
     @State private var path = NavigationPath()
     @ScaledMetric(relativeTo: .headline) private var titleWidth = 140.0  // fixed, so the arrows don't move from week to week
 
     /// Days with real lessons: the cached this/next week plus the loaded one.
     private var lessonDays: Set<Date> { TimetableNav.lessonDays(store.data.lessons + lessons).union(monthLessonDays) }
     private var days: [Date] { TimetableNav.days(week: week, lessonDays: lessonDays) }
+    /// Today, for "Ma", the strip and the notes. UI tests: the day of their clock (FIRKA_TIMETABLE_ENTRY_NOW), so
+    /// these agree with the day it opened on.
+    private var today: Date {
+        #if DEBUG
+        if let s = ProcessInfo.processInfo.environment["FIRKA_TIMETABLE_ENTRY_NOW"], let d = ISO8601DateFormatter().date(from: s) { return d.startOfDay }
+        #endif
+        return Date().startOfDay
+    }
 
     private func show(_ d: Date) {
         day = TimetableNav.openingDay(today: d, lessonDays: lessonDays)
@@ -31,13 +43,16 @@ struct TimetableView: View {
         guard !opened || day == autoSelected else { return }
         var now = Date()
         #if DEBUG
-        if let date = ProcessInfo.processInfo.environment["FIRKA_TIMETABLE_ENTRY_NOW"] {
+        // UI tests: the clock at the first opening, and (FIRKA_TIMETABLE_RETURN_NOW) at any later one
+        let env = ProcessInfo.processInfo.environment
+        if let date = (opened ? env["FIRKA_TIMETABLE_RETURN_NOW"] : nil) ?? env["FIRKA_TIMETABLE_ENTRY_NOW"] {
             now = ISO8601DateFormatter().date(from: date) ?? now
         }
         #endif
-        let initialDay = TimetableNav.entryDay(now: now, lessons: store.data.lessons + lessons)
+        let initialDay = TimetableNav.entryDay(now: now, lessons: store.data.lessons + lessons, synced: store.data.syncedWeeks)
         show(initialDay)
         autoSelected = initialDay
+        entryNote = TimetableNav.entryNote(now: now, shown: initialDay, lessons: store.data.lessons + lessons)
     }
 
     private func openAsked() {
@@ -61,6 +76,8 @@ struct TimetableView: View {
                 opened = true
             }
             .onChange(of: opening) { if opened { openAsked() } }
+            // back from the background with the timetable on screen (no onAppear): the evening rule again
+            .onChange(of: phase) { if phase == .active && opened { openTimetable() } }
             .navigationTitle("Órarend")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -95,12 +112,12 @@ struct TimetableView: View {
                 .font(.title3.weight(.semibold))
                 .padding(.bottom, 4)
 
-                if let note = TimetableNav.weekendNote(today: Date().startOfDay, shown: day, lessonDays: lessonDays) {
-                    Text(note).font(.footnote).foregroundStyle(.secondary).padding(.bottom, 4)
+                if let note = (day == autoSelected ? entryNote : nil)
+                    ?? TimetableNav.weekendNote(today: today, shown: day, lessonDays: lessonDays) {
+                    Text(note).font(.footnote).foregroundStyle(.secondary).padding(.bottom, 4).accessibilityIdentifier("entryNote")
                 }
 
                 let testDays = Set(store.data.tests.map { $0.date.startOfDay })
-                let today = Date().startOfDay
                 HStack(spacing: 0) {
                     ForEach(days, id: \.self) { d in
                         DayButton(date: d, selected: d == day, today: d == today, hasTest: testDays.contains(d)) { day = d }
@@ -120,8 +137,8 @@ struct TimetableView: View {
             }
             .background(Color(.systemGroupedBackground))  // one surface with the list, like the month view
             .toolbar {
-                Button("Ma") { show(TimetableNav.openingDay(today: Date().startOfDay, lessonDays: lessonDays)) }
-                    .disabled(TimetableNav.isAtToday(day: day, today: Date().startOfDay, lessonDays: lessonDays))
+                Button("Ma") { show(TimetableNav.openingDay(today: today, lessonDays: lessonDays)) }
+                    .disabled(TimetableNav.isAtToday(day: day, today: today, lessonDays: lessonDays))
             }
             .task(id: week) { await load() }
             .onChange(of: store.data.updated) { Task { await load() } }
@@ -171,7 +188,7 @@ struct TimetableView: View {
     }
 
     private func move(_ weeks: Int) {
-        (week, day) = TimetableNav.move(week: week, by: weeks, today: Date().startOfDay, lessonDays: lessonDays)
+        (week, day) = TimetableNav.move(week: week, by: weeks, today: today, lessonDays: lessonDays)
     }
 
     /// Swipe to the next/previous school day, crossing weeks.
@@ -181,12 +198,8 @@ struct TimetableView: View {
 
     private func load() async {
         let asked = week
-        loading = true
-        let w = await store.lessons(week: asked)
         // moved on to another week (the .task is cancelled, a reload after a sync isn't): its own load sets the list
-        guard !Task.isCancelled, asked == week else { return }
-        lessons = w
-        loading = false
+        await loader.load({ await store.lessons(week: asked) }, stillShown: { asked == week })
     }
 }
 
@@ -203,8 +216,9 @@ struct MonthTimetable: View {
         _selected = selected
         _month = State(initialValue: selected.wrappedValue.startOfMonth)
     }
-    @State private var lessons: [Lesson] = []
-    @State private var loading = false
+    @State private var loader = TimetableLoad()
+    private var lessons: [Lesson] { loader.lessons }
+    private var loading: Bool { loader.loading }
     @State private var showHidden = false
 
     private var days: [Date] { TimetableNav.monthDays(month) }
@@ -313,19 +327,18 @@ struct MonthTimetable: View {
     /// The month's weeks at once, through the same per-week cache the week view uses.
     private func load() async {
         let month = self.month  // the one asked for: a reload after a sync isn't cancelled when paging on
-        loading = true
-        defer { if month == self.month { loading = false } }
         let end = Calendar.hu.date(byAdding: .month, value: 1, to: month)!
         let weeks = stride(from: 0, to: 6, by: 1).map { month.startOfWeek.adding(days: 7 * $0) }.filter { $0 < end }
-        let all = await withTaskGroup(of: [Lesson].self) { g in
-            for w in weeks { g.addTask { await store.lessons(week: w) } }
-            var all: [Lesson] = []
-            for await w in g { all += w }
-            return all
-        }
-        guard !Task.isCancelled, month == self.month else { return }  // paged on to another month
-        lessons = all.filter { $0.start >= month && $0.start < end }
-        lessonDays = TimetableNav.lessonDays(lessons)
+        let landed = await loader.load({
+            let all = await withTaskGroup(of: [Lesson].self) { g in
+                for w in weeks { g.addTask { await store.lessons(week: w) } }
+                var all: [Lesson] = []
+                for await w in g { all += w }
+                return all
+            }
+            return all.filter { $0.start >= month && $0.start < end }
+        }, stillShown: { month == self.month })  // paged on to another month
+        if let landed { lessonDays = TimetableNav.lessonDays(landed) }
     }
 }
 

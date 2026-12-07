@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 /// Notifications from the owner's server (server/push, NTFY_PUSH_PLAN.md): it polls KRÉTA every few minutes and
 /// sends them through ntfy, much sooner than iOS runs the background refresh. The phone only tells it the settings.
@@ -75,6 +76,7 @@ enum ServerPush {
         UserDefaults.standard.set(on, forKey: Pref.serverTakeover)  // a new intent: decided again on what the server says now
         UserDefaults.standard.removeObject(forKey: Pref.serverTakeoverBasis)
         UserDefaults.standard.removeObject(forKey: Pref.serverTakeoverVersion)
+        UserDefaults.standard.removeObject(forKey: Pref.serverTakeoverPrefs)
         if !on { UserDefaults.standard.removeObject(forKey: Pref.serverConflict) }
     }
 
@@ -105,18 +107,27 @@ enum ServerPush {
     @MainActor private static var queue: Task<Void, Never>?
     @MainActor private static var wanted = 0, period = 0
 
+    /// Waits until no save is queued or out (tests: nothing of one test reaches the next).
+    @MainActor static func idle() async { await queue?.value }
+
     /// One save at a time, so the server takes them in order (its last write is the latest choice); while one is
     /// out, only the newest waiting one goes next, with the settings as they are then.
-    @MainActor static func sync(to base: URL) async {
+    @MainActor static func sync(to base: URL) async { await enqueue(to: base).value }
+
+    /// Queued now (the on-period and account it's asked in are taken here, not when its turn comes); when its turn
+    /// comes it starts only if they still hold: switched off (or off and on), logged out or another account in the
+    /// meantime, that period's save is over and no request goes. An answer already on its way is checked in `send`.
+    @MainActor private static func enqueue(to base: URL) -> Task<Void, Never> {
         wanted += 1
-        let mine = wanted, previous = queue
+        let mine = wanted, previous = queue, since = period, account = currentAccount
         let task = Task { @MainActor in
             await previous?.value
             guard mine == wanted else { return }  // a newer save waits behind this one: it sends the latest
+            guard since == period, UserDefaults.standard.bool(forKey: Pref.serverPush), account != nil, account == currentAccount else { return }
             await send(to: base)
         }
         queue = task
-        await task.value
+        return task
     }
 
     /// Its answer counts only while the same account is in with the server still on since it went out
@@ -131,12 +142,19 @@ enum ServerPush {
             return v
         }
         // A pending takeover is one operation: decided once on the generation the server says then, and sent again
-        // as itself (same number, same basis) after a lost answer or a restart, never re-decided on its own.
+        // as itself (same number, same basis, same settings) after a lost answer or a restart, never re-decided on its
+        // own. The server takes a repeated number as already had, so a setting changed since goes after it (below).
         var takeover: (basis: Int, version: Int)?
         if UserDefaults.standard.bool(forKey: Pref.serverTakeover) {
+            let pending = UserDefaults.standard.data(forKey: Pref.serverTakeoverPrefs).flatMap { try? JSONDecoder().decode(Prefs.self, from: $0) }
+            if pending != nil, pending?.account != prefs.account {
+                // another account logged in since: that account's operation is over, this one is decided anew
+                for k in [Pref.serverTakeoverBasis, Pref.serverTakeoverVersion, Pref.serverTakeoverPrefs] { UserDefaults.standard.removeObject(forKey: k) }
+            }
             if let basis = UserDefaults.standard.object(forKey: Pref.serverTakeoverBasis) as? Int,
                let version = UserDefaults.standard.object(forKey: Pref.serverTakeoverVersion) as? Int {
                 takeover = (basis, version)
+                if let pending { prefs = pending }
             } else {
                 guard let st = try? await status(from: base) else { return }  // can't decide it yet: next time
                 // switched off (or off and on: a new operation) while it was read: this one is over
@@ -150,6 +168,7 @@ enum ServerPush {
         prefs.version = takeover?.version ?? nextVersion()
         prefs.takeover = takeover.map { _ in true }
         prefs.basis = takeover?.basis
+        if takeover != nil { UserDefaults.standard.set(try? JSONEncoder().encode(prefs), forKey: Pref.serverTakeoverPrefs) }
         let confirmed: Prefs.Account??
         var conflict: Bool?
         do {
@@ -179,8 +198,44 @@ enum ServerPush {
             // switch-on (another operation) is left as it is
             if let takeover, UserDefaults.standard.object(forKey: Pref.serverTakeoverVersion) as? Int == takeover.version {
                 UserDefaults.standard.set(false, forKey: Pref.serverTakeover)
+                UserDefaults.standard.removeObject(forKey: Pref.serverTakeoverPrefs)
+                // taken with the settings it was decided with: what changed since goes now, as an ordinary newer save
+                var now = current()
+                (now.client, now.version, now.takeover, now.basis) = (prefs.client, prefs.version, prefs.takeover, prefs.basis)
+                if !conflict, now != prefs { await send(to: base) }
             }
         }
+    }
+
+    /// A setting the server reads changed in Settings: it goes now (one save at a time, the newest last), not when
+    /// Settings closes, so a poll meanwhile already uses it. Nil when nothing goes (no server, switched off, no KRÉTA login).
+    @MainActor @discardableResult static func changed(base: URL? = base) -> Task<Void, Never>? {
+        guard let base, UserDefaults.standard.bool(forKey: Pref.serverPush), currentAccount != nil else { return nil }
+        return enqueue(to: base)
+    }
+
+    /// Settings' copy of the server's status: read when it opens (or the switch changes) and again once each of its
+    /// saves is answered, since a setting can change the server's verdict (a category turned on whose source is down).
+    /// Only the newest read lands: an older one answering late never overwrites it.
+    @MainActor @Observable final class StatusReader {
+        private(set) var status: Result<Status, Error>?
+        private var latest = 0
+
+        func reload(from base: URL, after save: Task<Void, Never>? = nil) async {
+            latest += 1
+            let ticket = latest
+            await save?.value
+            let read: Result<Status, Error>
+            do { read = .success(try await ServerPush.status(from: base)) } catch { read = .failure(error) }
+            if ticket == latest { status = read }
+        }
+    }
+
+    /// Who sends the notifications right now, as Settings tells it, and what stops them when it's the phone (the
+    /// fallback while the server can't: then the phone's own permission and background refresh matter again).
+    struct Delivery: Equatable { var mode: String; var blocker: String? }
+    static func delivery(active: Bool, status: Status?, current: Prefs.Account?, blocker: String?) -> Delivery {
+        active && status?.serves(current) == true ? Delivery(mode: "a szerver (ntfy)", blocker: nil) : Delivery(mode: "ez a telefon", blocker: blocker)
     }
 
     /// Settings' test button: the server sends one notification through ntfy.
@@ -219,6 +274,9 @@ enum ServerPush {
             healthy = try? c.decodeIfPresent(Bool.self, forKey: .healthy)
         }
 
+        /// It polled well lately for the login it holds now, and that's `current`'s account (see servesNow).
+        func serves(_ current: Prefs.Account?) -> Bool { healthy == true && loggedIn && account != nil && account == current }
+
         /// It polls another account than the phone's: told in Settings.
         func note(current: Prefs.Account?) -> String? {
             guard loggedIn, let account, account != current else { return nil }
@@ -233,7 +291,7 @@ enum ServerPush {
     /// the price. The confirmation is only renewed by a settings save, so this is checked every time.
     static func servesNow(base: URL? = base, active: Bool = active) async -> Bool {
         guard active, let base, let st = try? await status(from: base, timeout: 8) else { return false }
-        return st.healthy == true && st.loggedIn && st.account != nil && st.account == currentAccount
+        return st.serves(currentAccount)
     }
 
     static func status(from base: URL, timeout: TimeInterval = 15) async throws -> Status {

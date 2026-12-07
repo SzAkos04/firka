@@ -132,9 +132,24 @@ final class Gate: @unchecked Sendable {
     func wait() async { for _ in 0..<600 where !isOpen { try? await Task.sleep(for: .milliseconds(5)) } }
 }
 
+/// A count shared with a stub's reply closure: 0, 1, 2… one per call.
+final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var n = 0
+    func next() -> Int { lock.withLock { defer { n += 1 }; return n } }
+}
+
 extension Stub {
     /// Until a request has reached the stub (at most 3 s).
     static func waitForRequest(where match: @Sendable (URLRequest) -> Bool = { _ in true }) async throws {
         for _ in 0..<300 where !requests.contains(where: match) { try await Task.sleep(for: .milliseconds(10)) }
     }
+}
+
+/// A value shared with a stub's reply closure.
+final class Box<T>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var v: T
+    init(_ v: T) { self.v = v }
+    var value: T { get { lock.withLock { v } } set { lock.withLock { v = newValue } } }
 }

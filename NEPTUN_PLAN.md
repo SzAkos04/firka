@@ -1,5 +1,10 @@
 # Neptun in Firka: research and design (Phase 1)
 
+> **Now (2026-12-07):** merged into `ios` (82ba146), so the app on `ios` has KRÉTA and Neptun in one. The text
+> below is the research and plan as written on 2026-11-28, kept for its reasoning; file names in it are from then
+> (the Neptun client is now `Neptun.swift`, the provider and its UNVERIFIED response types `NeptunProvider.swift`,
+> `Message` is in `Domain.swift`). What still needs a real login is the list under "Status" below.
+
 Goal: keep using Firka at university with full KRÉTA support kept. Any university on the new Neptun Web can be
 chosen; BME (`neptun.bme.hu/hallgatoi/`) is the one verified first, because that is where real payloads come from.
 Status: research done, **waiting for review**. Nothing here is implemented. Every Neptun response field below is
@@ -28,7 +33,7 @@ Done, with tests (192 unit, 25 UI, contrast audits light and dark; the phone and
 
 Left for when a real login exists (see section 5), each a fixture first, then the code:
 
-- Response bodies: every Neptun type marked UNVERIFIED in `Neptun.swift` (calendar times and titles above all).
+- Response bodies: every Neptun type marked UNVERIFIED in `NeptunProvider.swift` (calendar times and titles above all).
 - Exams are not downloaded yet (`ExamRegisteredExams`, `ExamResults` shapes unknown): the tab says so on a real login
   ("A vizsgák még nem jönnek át a Neptunból") and shows exams only in the demo.
 - A message's full text (`Messages/{id}/Posts`; until then the message says it's readable in Neptun), the student's

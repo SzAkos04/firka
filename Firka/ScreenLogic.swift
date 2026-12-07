@@ -15,6 +15,13 @@ extension Lesson {
                 && ($0.lessonNumber == nil || $0.lessonNumber == number)
         }
     }
+
+    /// Cancelled or substituted, in words (not only by strikethrough and colour).
+    var status: String? { cancelled ? "Elmarad" : substitute != nil ? "Helyettesítés" : nil }
+    /// What VoiceOver reads for a lesson row: subject, state, time, room.
+    var spoken: String {
+        [title, status, "\(start.time)–\(end.time)", room.map { "terem: \($0)" }].compactMap { $0 }.joined(separator: ", ")
+    }
 }
 
 enum HomeLogic {
@@ -34,12 +41,13 @@ enum HomeLogic {
         return first.isEmpty ? "Firka" : "\(hello), \(first)!"
     }
 
-    /// The lesson in progress, the next one, and today's lessons if any are left, otherwise the next school day's.
+    /// The lesson in progress, the next one, and today's lessons if any are left, otherwise the next school day's
+    /// (none when it isn't loaded: today's finished ones aren't listed as today's, the timetable has moved on).
     static func today(_ all: [Lesson], now: Date, isHidden: (Lesson) -> Bool) -> (current: Lesson?, next: Lesson?, day: Date, lessons: [Lesson]) {
         let lessons = all.filter { !$0.isEvent && !isHidden($0) }.sorted { $0.start < $1.start }
         let current = lessons.first { $0.isOn(at: now) }
         let next = lessons.first { $0.start > now && !$0.cancelled }
-        let day = (lessons.first { $0.end > now }?.start ?? now).startOfDay
+        guard let day = lessons.first(where: { $0.end > now })?.start.startOfDay else { return (current, next, now.startOfDay, []) }
         return (current, next, day, lessons.filter { $0.start.startOfDay == day })
     }
 
@@ -115,6 +123,9 @@ struct AbsenceStats: Equatable {
 }
 
 enum GradesLogic {
+    /// Grades newest first: the Grades tab's "Legutóbbiak", a subject's list, Home's preview and its "Összes jegy".
+    static func newestFirst(_ grades: [Grade]) -> [Grade] { grades.sorted { $0.date > $1.date } }
+
     struct SubjectGrades: Identifiable {
         var subject: Subject
         var grades: [Grade]
@@ -146,102 +157,5 @@ extension Grade {
     var details: String {
         let weight = self.weight.flatMap { $0 == 100 || mode?.contains("\($0)%") == true ? nil : "\($0)%" }
         return [topic, mode, weight].compactMap { $0 }.joined(separator: " · ")
-    }
-}
-
-extension HideRule {
-    var summary: String {
-        let slot = self.slot.map { Int($0) != nil ? "\($0). óra" : $0 } ?? ""
-        switch kind {
-        case .once:
-            let d = day.flatMap { HiddenLessons.dayFormat.date(from: $0) }
-            return "Csak \(d?.hu("MMMd") ?? day ?? "") · \(slot)"
-        case .weekly:
-            let names = ["vasárnap", "hétfő", "kedd", "szerda", "csütörtök", "péntek", "szombat"]
-            return "Minden \(weekday.map { names[($0 - 1) % 7] } ?? "") · \(slot)"
-        case .subject:
-            return "A tantárgy összes órája"
-        }
-    }
-}
-
-extension Kreta {
-    /// KRÉTA's login ends on this page; the web view stops there.
-    static func isRedirect(_ url: URL) -> Bool { url.path == redirectPath }
-
-    /// The authorization code from the redirect page's URL, if it carries our login's `state` (OAuth's CSRF check).
-    static func code(fromRedirect url: URL, state: String) -> String? {
-        guard isRedirect(url), let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
-              items.contains(where: { $0.name == "state" && $0.value == state }) else { return nil }
-        return items.first { $0.name == "code" }?.value
-    }
-}
-
-extension Renames {
-    /// Every subject and teacher in the data, once each, in Hungarian alphabetical order.
-    static func names(in d: Snapshot) -> (subjects: [String], teachers: [String]) {
-        let subjects = Set(d.grades.map(\.subject.raw) + d.lessons.compactMap { $0.subject?.raw } + d.tests.map(\.subject.raw)
-                           + d.homework.map(\.subject.raw) + d.absences.map(\.subject.raw)).map(\.capitalizedFirst)
-        let teachers = Set(d.lessons.flatMap { [$0.teacher, $0.substitute] }
-                           + d.grades.map(\.teacher) + d.tests.map(\.teacher) + d.homework.map(\.teacher)
-                           + d.messageList.filter { $0.source == "f" }.map(\.author)).compactMap { $0 }
-        let hu = Locale(identifier: "hu_HU")
-        let sort = { (a: [String]) in a.sorted { $0.compare($1, locale: hu) == .orderedAscending } }
-        return (sort(Array(subjects)), sort(teachers))
-    }
-
-    /// The search on the rename screen finds the original and the own name.
-    static func matches(_ name: String, search: String, custom: String?) -> Bool {
-        search.isEmpty || name.localizedCaseInsensitiveContains(search) || (custom ?? "").localizedCaseInsensitiveContains(search)
-    }
-}
-
-/// The app's tabs, and the links that open them: firka://grades etc. (the server's notifications carry one).
-enum AppTab: String {
-    case home, timetable, grades, absences, more
-
-    init?(url: URL) {
-        guard url.scheme == "firka", let host = url.host() else { return nil }
-        self.init(rawValue: host)
-    }
-
-    /// firka://more/<list>: the list a notification is about (messages, homework, tests); nil leaves the tab as it is.
-    static func page(_ url: URL) -> MoreView.Page? {
-        guard AppTab(url: url) == .more, url.pathComponents.count == 2 else { return nil }
-        return switch url.pathComponents[1] { case "messages": .messages; case "homework": .homework; case "tests": .tests; default: nil }
-    }
-
-    /// firka://timetable/<yyyy-MM-dd>: the day a timetable notification is about (the server's `day`).
-    static func day(_ url: URL) -> Date? {
-        guard AppTab(url: url) == .timetable, url.pathComponents.count == 2 else { return nil }
-        return HiddenLessons.dayFormat.date(from: url.pathComponents[1])
-    }
-
-    /// The link that opens the timetable on `day`, as the server's notifications carry it.
-    static func timetable(day: Date) -> URL { Shared.timetableLink(for: day) }
-}
-
-/// What the university grades screen shows for the picked term.
-enum TermState: Equatable {
-    case loading, failed, courses([Grade])
-
-    /// `loaded`: the other terms' answers by id (nil inside: the download failed). Only the picked term's own answer
-    /// counts, so a slow earlier pick never shows under a newer one.
-    /// The new (surprise) grades are the current term's: another term's screen doesn't show them or reveal them.
-    static func showsNewGrades(picked: String?, current: String?) -> Bool { picked == current }
-
-    static func of(picked: String?, current: String?, currentCourses: [Grade], loaded: [String: [Grade]?]) -> TermState {
-        guard let picked, picked != current else { return .courses(currentCourses) }
-        guard let answer = loaded[picked] else { return .loading }
-        return answer.map(TermState.courses) ?? .failed
-    }
-}
-
-extension Lesson {
-    /// Cancelled or substituted, in words (not only by strikethrough and colour).
-    var status: String? { cancelled ? "Elmarad" : substitute != nil ? "Helyettesítés" : nil }
-    /// What VoiceOver reads for a lesson row: subject, state, time, room.
-    var spoken: String {
-        [title, status, "\(start.time)–\(end.time)", room.map { "terem: \($0)" }].compactMap { $0 }.joined(separator: ", ")
     }
 }

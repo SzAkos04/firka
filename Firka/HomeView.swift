@@ -2,7 +2,6 @@ import SwiftUI
 
 struct HomeView: View {
     @Environment(AppStore.self) private var store
-    @Environment(\.openURL) private var openURL
 
     var body: some View {
         NavigationStack {
@@ -16,7 +15,11 @@ struct HomeView: View {
             .navigationDestination(for: Homework.self) { HomeworkDetail(hw: $0) }
             .navigationDestination(for: AnnouncedTest.self) { TestDetail(test: $0) }
             .navigationDestination(for: MoreView.Page.self) { page in
-                if page == .tests { TestsList() } else { HomeworkList() }
+                switch page {
+                case .tests: TestsList()
+                case .grades: AllGradesList()
+                default: HomeworkList()
+                }
             }
         }
     }
@@ -27,7 +30,7 @@ struct HomeView: View {
         let (current, next, day, dayLessons) = HomeLogic.today(data.lessons, now: now, isHidden: HiddenLessons.shared.isHidden)
         let tests = HomeLogic.split(data.tests, today: now.startOfDay, date: \.date).upcoming
         let homework = HomeLogic.openHomework(data.homework, today: now.startOfDay)
-        let recent = store.visibleGrades.sorted { $0.date > $1.date }.prefix(5)
+        let recent = GradesLogic.newestFirst(store.visibleGrades).prefix(5)
         let freshness = HomeLogic.freshness(updated: data.updated, syncedWeeks: data.syncedWeeks, error: store.error, now: now)
 
         List {
@@ -90,8 +93,7 @@ struct HomeView: View {
                 Section("Legutóbbi jegyek") {
                     ForEach(Array(recent)) { g in NavigationLink(value: g) { GradeRow(grade: g) } }
                     if store.visibleGrades.count > recent.count {
-                        Button("Összes megtekintése") { openURL(URL(string: "firka://grades")!) }  // the Jegyek tab
-                            .accessibilityIdentifier("allGrades")
+                        NavigationLink("Összes jegy", value: MoreView.Page.grades).accessibilityIdentifier("allGrades")
                     }
                 }
             }

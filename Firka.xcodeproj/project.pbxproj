@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		F1000000000000000000B010 /* links.json in Resources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000A010 /* links.json */; };
 		F1000000000000000000B001 /* FirkaWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = F1000000000000000000A002 /* FirkaWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
@@ -49,6 +50,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		F1000000000000000000A010 /* links.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = links.json; path = server/push/links.json; sourceTree = SOURCE_ROOT; };
 		F1000000000000000000A004 /* FirkaUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FirkaUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		F1000000000000000000A003 /* FirkaTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FirkaTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		F1000000000000000000A001 /* Firka.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Firka.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -121,6 +123,7 @@
 				F1000000000000000000G004 /* Config */,
 				F1000000000000000000G005 /* FirkaTests */,
 				F1000000000000000000G006 /* FirkaUITests */,
+				F1000000000000000000A010 /* links.json */,
 				F1000000000000000000J002 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -269,6 +272,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F1000000000000000000B010 /* links.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

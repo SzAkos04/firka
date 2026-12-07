@@ -170,3 +170,26 @@ struct RevealFeelTests {
         #expect(RevealFeel.of([]) == nil)
     }
 }
+
+@Suite("The chart's readout")
+struct ChartReadoutTests {
+    // a 300-pt plot; the y-axis labels (1…5) sit beside it on the trailing side
+    let plot = CGRect(x: 0, y: 26, width: 300, height: 120)
+
+    @Test("at the line's end the readout stops at the plot's edge: it never covers the axis labels (the top 5 beside it)")
+    func lastPoint() {
+        let x = AverageChart.readoutX(point: 300, width: 90, plot: plot)
+        #expect(x + 90 <= plot.maxX)
+    }
+
+    @Test("in the middle it is centred on the point; at the start it stops at the plot's leading edge")
+    func middleAndStart() {
+        #expect(AverageChart.readoutX(point: 150, width: 90, plot: plot) == 105)
+        #expect(AverageChart.readoutX(point: 0, width: 90, plot: plot.offsetBy(dx: 10, dy: 0)) == 10)
+    }
+
+    @Test("a readout wider than the plot (very large text) starts at the plot's leading edge")
+    func widerThanPlot() {
+        #expect(AverageChart.readoutX(point: 280, width: 320, plot: plot) == plot.minX)
+    }
+}

@@ -39,6 +39,16 @@ struct ScreenLogicTests {
         #expect(nothing.current == nil && nothing.next == nil && nothing.lessons.isEmpty && nothing.day == monday)
     }
 
+    @Test("Friday evening, next week not loaded yet: Home lists no finished lessons as today's (the timetable has moved on)")
+    func fridayEvening() {
+        let friday = monday.adding(days: 4)
+        let lessons = [lesson("f1", day: friday, from: 480), lesson("f2", day: friday, from: 535)]
+        let now = friday.addingTimeInterval(18 * 3600)
+        let home = HomeLogic.today(lessons, now: now, isHidden: { _ in false })
+        #expect(home.lessons.isEmpty, "today's are over and the next school day isn't known")
+        #expect(TimetableNav.entryDay(now: now, lessons: lessons, synced: [monday]) != friday, "the timetable doesn't open on Friday")
+    }
+
     @Test("minutes left in a lesson, rounded up: 45:00 is 45, 44:59 is 45, 30 seconds is 1", arguments: [
         (2700.0, 45), (2699, 45), (2640, 44), (30, 1),
     ])

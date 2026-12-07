@@ -8,12 +8,29 @@ struct SettingsView: View {
     @Environment(\.scenePhase) private var phase
     @AppStorage(Pref.liveActivity) private var liveActivity = true
     @AppStorage(Pref.serverPush) private var serverPush = false
-    @State private var serverStatus: Result<ServerPush.Status, Error>?
+    @State private var reader = ServerPush.StatusReader()
+    private var serverStatus: Result<ServerPush.Status, Error>? { reader.status }
     @State private var testSent: Bool?  // the test button's outcome
     /// The push server polls KRÉTA only: a university account doesn't see it.
     private var server: URL? { store.data.university ? nil : ServerPush.base }
 
+    /// Settings' own blocker check, for whoever sends: the phone, unless the server does right now.
+    private var delivery: ServerPush.Delivery? {
+        guard let notifStatus else { return nil }
+        let blocker = Notifier.blocker(auth: notifStatus, refresh: UIApplication.shared.backgroundRefreshStatus,
+                                       lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled)
+        guard serverPush, server != nil else { return .init(mode: "ez a telefon", blocker: blocker) }
+        return ServerPush.delivery(active: ServerPush.active, status: try? serverStatus?.get(), current: ServerPush.currentAccount, blocker: blocker)
+    }
+
+    /// A setting the server reads changed: it goes at once, and the status is read again once it's answered.
+    private func settingChanged() {
+        guard let save = ServerPush.changed(), serverPush, let base = server else { return }
+        Task { await reader.reload(from: base, after: save) }
+    }
+
     var body: some View {
+        let delivery = delivery
         Form {
             Section {
                 if server != nil {
@@ -24,7 +41,10 @@ struct SettingsView: View {
                             Task { await ServerPush.sync() }
                         }
                 }
-                ForEach(Notifier.kinds, id: \.key) { k in NotifToggle(key: k.key, label: k.label) }
+                ForEach(Notifier.kinds, id: \.key) { k in NotifToggle(key: k.key, label: k.label, changed: settingChanged) }
+                if serverPush, server != nil, let delivery {
+                    LabeledContent("Értesítéseket küld", value: delivery.mode).accessibilityIdentifier("deliveryMode")
+                }
                 if serverPush, server != nil {
                     switch serverStatus {
                     case .success where ServerPush.conflict != nil:
@@ -50,8 +70,8 @@ struct SettingsView: View {
                         Text(testSent ? "Elküldve: pár másodpercen belül meg kell jönnie." : "Nem sikerült elküldeni (Tailscale be van kapcsolva?)")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
-                } else if let notifStatus, let why = Notifier.blocker(auth: notifStatus, refresh: UIApplication.shared.backgroundRefreshStatus,
-                                                               lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled) {
+                }
+                if let notifStatus, let why = delivery?.blocker {
                     Label { Text(why) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
                         .accessibilityIdentifier("notificationBlocker")
                     Button(notifStatus == .notDetermined ? "Értesítések engedélyezése" : "Megnyitás a Beállításokban") {
@@ -65,7 +85,7 @@ struct SettingsView: View {
                         }
                     }
                 }
-                if !serverPush {
+                if delivery?.mode != "a szerver (ntfy)" {
                     LabeledContent("Utolsó háttérfrissítés",
                                    value: (UserDefaults.standard.object(forKey: Pref.lastBackgroundRun) as? Date)?.hu("MMMd. HH:mm") ?? "még nem volt")
                 }
@@ -89,7 +109,7 @@ struct SettingsView: View {
             }
 
             Section {
-                Toggle("Meglepetés jegyek", isOn: Binding(get: { store.surpriseGrades }, set: { store.surpriseGrades = $0 }))
+                Toggle("Meglepetés jegyek", isOn: Binding(get: { store.surpriseGrades }, set: { store.surpriseGrades = $0; settingChanged() }))
             } header: {
                 Text("Jegyek")
             } footer: {
@@ -131,7 +151,7 @@ struct SettingsView: View {
         .task(id: phase) { notifStatus = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus }
         .task(id: serverPush) {
             guard serverPush, let base = server else { return }
-            do { serverStatus = .success(try await ServerPush.status(from: base)) } catch { serverStatus = .failure(error) }
+            await reader.reload(from: base)
         }
         .onDisappear { Task { await ServerPush.sync() } }  // renames, toggles: the server should know before the next poll
         .alert("Biztosan kijelentkezel?", isPresented: $confirmLogout) {
@@ -145,12 +165,14 @@ struct SettingsView: View {
 
 private struct NotifToggle: View {
     let label: String
+    let changed: () -> Void
     @AppStorage private var on: Bool
 
-    init(key: String, label: String) {
+    init(key: String, label: String, changed: @escaping () -> Void) {
         self.label = label
+        self.changed = changed
         _on = AppStorage(wrappedValue: true, key)
     }
 
-    var body: some View { Toggle(label, isOn: $on) }
+    var body: some View { Toggle(label, isOn: $on).onChange(of: on) { changed() } }
 }
