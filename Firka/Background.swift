@@ -8,9 +8,10 @@ enum Background {
     static let id = (Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String])?.first ?? ""
 
     static func register() {
-        BGTaskScheduler.shared.register(forTaskWithIdentifier: id, using: nil) { task in
+        // on the main queue: scheduling reads the hidden lessons and renames the UI edits (not thread-safe)
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: id, using: .main) { task in
             nonisolated(unsafe) let task = task  // iOS hands it to this handler alone
-            schedule()
+            MainActor.assumeIsolated { schedule() }
             let work = Task {
                 let ok = await run()
                 task.setTaskCompleted(success: ok)
@@ -19,7 +20,15 @@ enum Background {
         }
     }
 
-    static func schedule() {
+    #if DEBUG
+    /// Tests: whether the last schedule() ran on the main thread (it reads the UI's hidden lessons and renames).
+    @MainActor static var lastScheduleOnMain: Bool?
+    #endif
+
+    @MainActor static func schedule() {
+        #if DEBUG
+        lastScheduleOnMain = Thread.isMainThread
+        #endif
         let r = BGAppRefreshTaskRequest(identifier: id)
         // iOS decides the real timing; ask for the next lesson change so the Live Activity headline keeps up
         let next = Snapshot.load().flatMap { LessonLive.nextChange($0.widgetLessons) }
@@ -40,7 +49,7 @@ enum Background {
             // another login or a newer sync: no effect; a later sync announces it.
             guard !Task.isCancelled, account == AppStore.account, SyncOrder.accepts(order) else { return false }
             let disk = Snapshot.load()
-            new.keepLocalState(previous: old, saved: disk)
+            new.keepLocalState(previous: old, saved: disk, base: old)
             guard new.save() else { return false }
             SyncOrder.commit(order)
             Notifier.post(old: disk ?? old, new: new, server: server)

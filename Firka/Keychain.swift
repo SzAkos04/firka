@@ -30,7 +30,11 @@ enum Keychain {
         return status == errSecSuccess
     }
 
-    static func delete(account: String) {
-        SecItemDelete([kSecClass as String: kSecClassGenericPassword, kSecAttrAccount as String: account] as CFDictionary)
+    /// false: the item is still there (e.g. errSecInteractionNotAllowed while locked).
+    @discardableResult static func delete(account: String) -> Bool {
+        if TestFault.keychainDeletes || TestFault.failingDeletes.contains(account) { return false }
+        let status = SecItemDelete([kSecClass as String: kSecClassGenericPassword, kSecAttrAccount as String: account] as CFDictionary)
+        if status != errSecSuccess && status != errSecItemNotFound { log.error("keychain delete (\(account, privacy: .public)) failed: \(status, privacy: .public)") }
+        return status == errSecSuccess || status == errSecItemNotFound
     }
 }

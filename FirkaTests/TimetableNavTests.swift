@@ -46,6 +46,14 @@ struct TimetableNavTests {
         #expect(!TimetableNav.isAtToday(day: budapest(2026, 11, 30), today: sunday, lessonDays: schoolWeek))
     }
 
+    @Test("sideways, \"Ma\" is off on the week it leads to: there is no day to pick there")
+    func atTodayWeek() {
+        let wednesday = budapest(2026, 11, 25)
+        #expect(TimetableNav.isAtToday(week: wednesday.startOfWeek, today: wednesday, lessonDays: schoolWeek))
+        #expect(!TimetableNav.isAtToday(week: wednesday.startOfWeek.adding(days: 7), today: wednesday, lessonDays: schoolWeek))
+        #expect(TimetableNav.isAtToday(week: monday, today: sunday, lessonDays: schoolWeek), "free Sunday: the next week")
+    }
+
     @Test("a working Saturday is a school day: it opens on it and the strip shows it")
     func workingSaturday() {
         let saturday = budapest(2026, 11, 21)
@@ -113,7 +121,9 @@ struct TimetableNavTests {
         let saturdayClass = [lesson("s", day: saturday, from: 8 * 60)]
         let evening = budapest(2026, 11, 27, 18)
         #expect(TimetableNav.entryDay(now: evening, lessons: saturdayClass, synced: [monday]) == saturday)
-        #expect(TimetableNav.entryDay(now: evening, lessons: [], synced: [monday, nextMonday]) == nextMonday, "nothing on Saturday: Monday")
+        #expect(TimetableNav.entryDay(now: evening, lessons: [], synced: [monday]) == nextMonday, "nothing on Saturday: Monday")
+        #expect(TimetableNav.entryDay(now: evening, lessons: [], synced: [monday, nextMonday]) == friday,
+                "next week known and empty (a break): no next school day to show, so today (audit #37)")
         #expect(TimetableNav.entryDay(now: evening, lessons: saturdayClass, synced: []) == friday, "not loaded: not known to be free")
         #expect(TimetableNav.entryDay(now: evening, lessons: [lesson("e", day: friday, from: 8 * 60, event: true)] + saturdayClass,
                                       synced: [monday]) == saturday, "a school event isn't a lesson")
@@ -175,6 +185,30 @@ struct TimetableNavTests {
         #expect(TimetableNav.entryNote(now: at(4, 8), shown: opens(4, 8), lessons: lessons) == "Ma nincs órád: a következő tanítási nap órái")
     }
 
+    @Test("sideways pages: a year either side of today and of the anchor, without gaps")
+    func weekPages() {
+        let today = budapest(2026, 12, 9), monday = budapest(2026, 12, 7)
+        let pages = TimetableNav.weekPages(anchor: monday, today: today)
+        #expect(pages.count == 105 && pages.first == monday.adding(days: -364) && pages.last == monday.adding(days: 364))
+        #expect(zip(pages, pages.dropFirst()).allSatisfy { $0.adding(days: 7) == $1 }, "a week apart each, across DST")
+        let far = monday.adding(days: 7 * 60)  // a notification's week past the year
+        let both = TimetableNav.weekPages(anchor: far, today: today)
+        #expect(both.first == pages.first && both.last == far.adding(days: 364), "today's year and the far week's, joined")
+    }
+
+    @Test("sideways: a week at an edge or off the pages re-centres them on it; one with neighbours keeps them")
+    func pagerAnchor() {
+        let today = budapest(2026, 12, 9), monday = budapest(2026, 12, 7)
+        let pages = TimetableNav.weekPages(anchor: monday, today: today)
+        #expect(TimetableNav.anchor(week: monday.adding(days: 7), anchor: monday, today: today) == monday)
+        for edge in [pages.first!, pages.last!, monday.adding(days: 7 * 80)] {
+            let a = TimetableNav.anchor(week: edge, anchor: monday, today: today)
+            let again = TimetableNav.weekPages(anchor: a, today: today)
+            let i = again.firstIndex(of: edge)
+            #expect(a == edge && i != nil && i! > 0 && i! < again.count - 1, "neighbours both sides of \(edge)")
+        }
+    }
+
     @Test("swiping crosses weeks at the ends")
     func stepAcrossWeeks() {
         let friday = budapest(2026, 11, 27)
@@ -193,5 +227,10 @@ struct TimetableNavTests {
     func stepBackToSaturday() {
         let saturday = budapest(2026, 11, 21)
         #expect(TimetableNav.step(day: monday, week: monday, lessonDays: schoolWeek.union([saturday]), by: -1) == (lastMonday, saturday))
+    }
+
+    @Test("day letters tell Wednesday and Saturday apart", arguments: zip(7...13, ["H", "K", "Sz", "Cs", "P", "Szo", "V"]))
+    func dayLetter(_ day: Int, _ letter: String) {
+        #expect(budapest(2026, 12, day).dayLetter == letter)
     }
 }

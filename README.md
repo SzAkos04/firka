@@ -96,27 +96,43 @@ Amire szüksége van: a Mac legyen ébren és bejelentkezve, az iPhone ugyanazon
   ```bash
   scripts/test.sh
   ```
-  Egy képernyőn dolgozva elég a hozzá tartozó UI-teszt, egy gyors válogatás vagy az összes UI-teszt (mind előbb lefordítja,
-  ami változott; az eredmény a `build/ui/` mappában):
+  Fejlesztés közben csak az, amit a változtatás érinthet (melyik változáshoz mi kell: AGENTS.md › Testing). Ezek
+  nem helyettesítik a teljes `scripts/test.sh`-t, és a végén ki is írják:
   ```bash
-  scripts/ui.sh testChartReadoutReadable
+  ONLY="ScreenLogicTests,TimetableNavTests" scripts/test.sh
+  ```
+  ```bash
+  FAST=1 scripts/test.sh
+  ```
+  ```bash
+  scripts/ui.sh testFinishedTestLeavesHome testAnnouncedTestInTheDayList
   ```
   ```bash
   scripts/ui.sh smoke
   ```
-  ```bash
-  scripts/ui.sh
-  ```
-  A `smoke` a `scripts/ui-smoke.txt`: fülenként egy teszt, egy hivatkozás és mindkét bejelentkezés. A kontraszt, a
-  nagy betűméret és a dátumszabályok az összesben vannak. Másik szimulátorhoz: `SIM="…"`.
+  Az `ONLY` a tesztcsomagok típusnevei (a `Global`-ba ágyazottak `Global.Sync` vagy csak `Sync`), egyes tesztek
+  `Csomag/teszt` alakban; mindet a csomag saját `@Test` függvényeihez méri, a nem létezőt elutasítja, és a végén
+  ellenőrzi, hogy mind tényleg lefutott (nem csak kihagyva). Az üres `ONLY` hiba, sosem a teljes futás. `LA=1`: ugyanezek még egyszer
+  Los Angeles-i időzónában, újrafordítás nélkül. A `smoke` a `scripts/ui-smoke.txt`: fülenként egy teszt, egy hivatkozás
+  és mindkét bejelentkezés; `scripts/ui.sh all` az összes UI-teszt. Az eredmények a `build/results/` és a `build/ui/`
+  mappában vannak.
 
-  Két Swift-réteg, mindkettőt a `scripts/test.sh` futtatja (`FAST=1` csak a unit teszteket):
+  Kímélik a gépet: `nice -n 15`, alapból 2 párhuzamos fordítás (`JOBS=1` a leghűvösebb), futásonként egyetlen fordítás,
+  és ha a macOS szerint a Mac túlmelegedett, a lépések előtt vár (`THERMAL_WAIT`, legfeljebb 600 másodperc), utána
+  megáll (3-as kilépési kód), és később újrafuttatható. A leállított szimulátort maga indítja és a végén leállítja
+  (több egymás utáni futásnál `KEEP_SIM=1` az utolsó kivételével; csak sikeres futás adja tovább, a hibás leállítja);
+  a már futót nem állítja le. A beállítások a parancs elé kerülnek: a `scripts/test.sh` nem kap argumentumot (`--help`). A
+  szimulátort meg kell nevezni (`SIM="…"`, vagy a gitben nem lévő `scripts/simulator.local.sh`-ban, a `SIM_UDID`-del
+  együtt, ami egy másik eszközre feloldódó név esetén megállítja a futást). Egyszerre egy szimulátor és egy futás: ha
+  másik szimulátor fut, vagy egy másik `test.sh`/`ui.sh` még tart, a szkript megáll és megmondja, miért.
+
+  Két Swift-réteg, mindkettőt a `scripts/test.sh` futtatja:
   - `FirkaTests/` (Swift Testing): a képernyők, a widget és a Live Activity logikája, és a KRÉTA-kliens egy hamis szerver ellen (`Stub.swift`), internet nélkül. A kulcstartót, a gyorsítótárat vagy a UserDefaultst használó tesztek a sorban futó `Global` csomagban vannak.
   - `FirkaUITests/` (XCUITest): a valódi app demó módban (`FIRKA_DEMO=1`): fülek, hétsáv, meglepetésjegyek, óra elrejtése, üzenetek, kijelentkezés.
 
   **CI** (`.github/workflows/ios.yml`, GitHub-gépeken, titkos adatok nélkül): minden push után lefutnak a Node-tesztek, a scriptek tesztjei és egy aláíratlan Release build Xcode 27.2-vel. A szimulátoros tesztek (unit tesztek, Los Angeles-i időzónában is, és ha kéred, UI-tesztek iPhone 17-en, iOS 27.2-vel) az Actions › iOS › Run workflow gombbal indulnak; az `.xcresult` csomagok 14 napig `xcresults` néven letölthetők. Friss klónból `Config/Local.xcconfig` nélkül is fordul: `hu.firkaios.app` azonosító, szervercím nélkül.
 
-  Tesztvezérelt fejlesztés: minden változtatás egy bukó teszttel kezdődik, minden hiba egy azt előidéző teszttel (lásd CLAUDE.md).
+  Tesztvezérelt fejlesztés: minden változtatás egy bukó teszttel kezdődik, minden hiba egy azt előidéző teszttel (lásd AGENTS.md).
 - A debug buildekben a bejelentkező képernyőn van egy **Demó mód** gomb kitalált adatokkal, így KRÉTA-fiók nélkül is kipróbálhatod az appot.
 - Az app naplója (hibák, frissítések összegzése, osztályátlagok letöltése), amíg a szimulátorban fut:
   ```bash

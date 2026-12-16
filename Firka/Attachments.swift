@@ -45,6 +45,8 @@ struct AttachmentList: View {
             preview = try await store.download(a)
         } catch KretaError.http(let code) where code == 404 || code == 500 {
             error = "Ez a fájl már nem érhető el a KRÉTA-ban (a régi csatolmányokat a KRÉTA törli)."
+        } catch KretaError.badAnswer {
+            error = "A KRÉTA nem a fájlt küldte. Próbáld újra később."
         } catch {
             self.error = "Nem sikerült letölteni a fájlt. Van internet?"
         }
@@ -65,6 +67,34 @@ struct AttachmentList: View {
 }
 
 extension Attachment {
+    /// An answer worth keeping as the file: not empty, and not an HTML page (a login or error page) unless an HTML file was asked for.
+    /// - type: the answer's MIME type, when known: a page (text/html) for another kind of file is the server's own.
+    static func isFile(_ data: Data, name: String, type: String? = nil) -> Bool {
+        guard !data.isEmpty else { return false }
+        let kind = (name as NSString).pathExtension.lowercased()
+        if ["html", "htm"].contains(kind) { return true }
+        if type?.lowercased().hasPrefix("text/html") == true { return false }
+        // a kind with a known start must start so (a PDF within its first KB, as readers accept)
+        if kind == "pdf" { return data.prefix(1024).range(of: Data("%PDF-".utf8)) != nil }
+        if let starts = signatures[kind] { return starts.contains { data.starts(with: $0) } }
+        return !looksLikeHTML(data)
+    }
+
+    private static let zip: [[UInt8]] = [[0x50, 0x4B, 0x03, 0x04], [0x50, 0x4B, 0x05, 0x06]]
+    private static let ole: [[UInt8]] = [[0xD0, 0xCF, 0x11, 0xE0]]
+    private static let signatures: [String: [[UInt8]]] = [
+        "png": [[0x89, 0x50, 0x4E, 0x47]], "jpg": [[0xFF, 0xD8, 0xFF]], "jpeg": [[0xFF, 0xD8, 0xFF]], "gif": [Array("GIF8".utf8)],
+        "zip": zip, "docx": zip, "xlsx": zip, "pptx": zip, "odt": zip, "ods": zip, "odp": zip,
+        "doc": ole, "xls": ole, "ppt": ole, "rtf": [Array("{\\rtf".utf8)],
+    ]
+
+    /// Markup first (after a BOM, spaces, comments or declarations) and a page's tags: an error or login page.
+    static func looksLikeHTML(_ data: Data) -> Bool {
+        let head = String(decoding: data.prefix(1024), as: UTF8.self).lowercased()
+            .trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{FEFF}")))
+        return head.hasPrefix("<") && ["<html", "<!doctype html", "<head", "<body", "<title"].contains { head.contains($0) }
+    }
+
     /// The original name (Quick Look and sharing use it), minus anything path-like.
     var safeFileName: String {
         let name = self.name.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: ":", with: "_")
@@ -78,11 +108,18 @@ extension AppStore {
         let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("attachments/\(a.id)")
         let file = dir.appendingPathComponent(a.safeFileName)
-        if FileManager.default.fileExists(atPath: file.path) { return file }
+        if FileManager.default.fileExists(atPath: file.path) {
+            // an earlier build may have kept an empty file or an error page: checked again, and downloaded anew if so
+            let head = (try? FileHandle(forReadingFrom: file)).flatMap { h in defer { try? h.close() }; return try? h.read(upToCount: 1024) }
+            if let head, Attachment.isFile(head, name: a.name) { return file }
+            try? FileManager.default.removeItem(at: file)
+        }
         guard let provider else { throw KretaError.reauth }
         let account = Self.account
-        let data = try await provider.download(a)
+        let data: Data
+        do { data = try await provider.download(a) } catch { reauthIfExpired(error, account: account); throw error }
         guard Self.account == account else { throw CancellationError() }  // not into the next account's cache
+        guard Attachment.isFile(data, name: a.name) else { throw KretaError.badAnswer }  // not cached: tried again next time
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         try data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         return file

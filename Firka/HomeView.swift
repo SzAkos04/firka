@@ -7,8 +7,9 @@ struct HomeView: View {
     var body: some View {
         NavigationStack {
             TimelineView(.periodic(from: .now, by: 30)) { ctx in
-                list(now: ctx.date)
-                    .navigationTitle(HomeLogic.greeting(name: store.data.studentName, hour: Calendar.hu.component(.hour, from: ctx.date)))
+                let now = HomeLogic.now(ctx.date)
+                list(now: now)
+                    .navigationTitle(HomeLogic.greeting(name: store.data.studentName, hour: Calendar.hu.component(.hour, from: now)))
             }
             .refreshable { await store.refresh() }
             .navigationDestination(for: Lesson.self) { LessonDetail(lesson: $0) }
@@ -28,7 +29,8 @@ struct HomeView: View {
     private func list(now: Date) -> some View {
         let data = store.data
         let (current, next, day, dayLessons) = HomeLogic.today(data.lessons, now: now, isHidden: HiddenLessons.shared.isHidden)
-        let tests = HomeLogic.split(data.tests, today: now.startOfDay, date: \.date).upcoming
+        let tests = HomeLogic.upcomingTests(data.tests, lessons: data.lessons, now: now)
+        let rowTests = HomeLogic.rowTests(tests, lessons: data.lessons)
         let homework = HomeLogic.openHomework(data.homework, today: now.startOfDay)
         let recent = GradesLogic.newestFirst(store.visibleGrades).prefix(5)
         let freshness = HomeLogic.freshness(updated: data.updated, syncedWeeks: data.syncedWeeks, error: store.error, now: now)
@@ -68,7 +70,10 @@ struct HomeView: View {
             if !dayLessons.isEmpty {
                 Section(day == now.startOfDay ? "Mai órák" : day.hu("EEEE, MMMM d.").capitalizedFirst) {
                     ForEach(dayLessons) { l in
-                        NavigationLink(value: l) { LessonRow(lesson: l, active: l.id == current?.id, test: l.announcedTest(in: store.data.tests)) }
+                        let over = l.end <= now
+                        NavigationLink(value: l) {
+                            LessonRow(lesson: l, active: l.id == current?.id, test: over ? nil : rowTests[l], testOver: over)
+                        }
                     }
                 }
             }

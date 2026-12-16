@@ -45,7 +45,8 @@ struct Token: Codable {
     static func load() -> Token? { Keychain.load(Token.self, account: account) }
     /// false: not kept (see Keychain.save); callers keep the previous session.
     @discardableResult func save() -> Bool { Keychain.save(self, account: Token.account) }
-    static func delete() { Keychain.delete(account: account) }
+    /// false: still in the Keychain (locked, say); gone or never there is true.
+    @discardableResult static func delete() -> Bool { Keychain.delete(account: account) }
 }
 
 // MARK: - Auth (OAuth2 + PKCE against idp.e-kreta.hu, same as the official app)
@@ -100,6 +101,10 @@ enum KretaError: LocalizedError, Equatable {
         case .badAnswer: "A szerver váratlan választ adott."
         }
     }
+}
+
+struct LoginRefused: LocalizedError {
+    var errorDescription: String? { "A bejelentkezés nem sikerült vagy megszakadt. Próbáld újra." }
 }
 
 enum Kreta {
@@ -197,13 +202,16 @@ enum Kreta {
         guard !g.access_token.isEmpty else { throw KretaError.badAnswer }  // not a new login: keep the old token
         let idToken = g.id_token ?? old?.idToken ?? ""
         let claims = jwtPayload(idToken)
-        return Token(
+        let token = Token(
             loginID: old?.loginID, iss: claims["kreta:institute_code"] as? String ?? old?.iss ?? "",
             username: claims["kreta:user_name"] as? String ?? old?.username ?? "",
             accessToken: g.access_token,
             refreshToken: g.refresh_token ?? old?.refreshToken ?? "",
             idToken: idToken,
             expiry: Date().addingTimeInterval(g.expires_in - 60))
+        // without the school, the user or a way to renew it the login is unusable: keep the saved one
+        guard !token.iss.isEmpty, !token.username.isEmpty, !token.refreshToken.isEmpty else { throw KretaError.badAnswer }
+        return token
     }
 
     static func jwtPayload(_ jwt: String) -> [String: Any] {
@@ -227,6 +235,18 @@ extension Kreta {
               items.contains(where: { $0.name == "state" && $0.value == state }) else { return nil }
         return items.first { $0.name == "code" }?.value
     }
+
+    /// What the redirect page ends the login with: nil when `url` isn't it; else its code, or a failure (refused,
+    /// e.g. `error=access_denied`, no code, or another login's state) so the login screen isn't left waiting.
+    static func redirectOutcome(_ url: URL, state: String) -> Result<String, Error>? {
+        guard isRedirect(url) else { return nil }
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        func values(_ name: String) -> [String] { items.filter { $0.name == name }.map { $0.value ?? "" } }
+        // exactly one state (ours), one non-blank code, and no error: anything else is refused, not guessed at
+        guard values("error").isEmpty, values("state") == [state], values("code").count == 1, let code = values("code").first,
+              !code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return .failure(LoginRefused()) }
+        return .success(code)
+    }
 }
 
 // MARK: - API client
@@ -240,10 +260,11 @@ actor TokenRefresher {
     private var running: [Key: Task<Token, Error>] = [:]
 
     func fresh(_ token: Token, force: Bool) async throws -> Token {
-        let key = Key(login: token.loginID, institution: token.iss, user: token.username, refresh: token.refreshToken)
-        if let running = running[key] { return try await running.value }
         // The keychain is the source of truth: another client (e.g. the background task) may have renewed it already.
         let current = Token.load().flatMap { $0.loginID == token.loginID && $0.iss == token.iss && $0.username == token.username ? $0 : nil } ?? token
+        // by the refresh token about to be redeemed, so clients holding older generations share one renewal
+        let key = Key(login: token.loginID, institution: token.iss, user: token.username, refresh: current.refreshToken)
+        if let running = running[key] { return try await running.value }
         if current.accessToken != token.accessToken, current.expiry > Date() { return current }
         if !force, current.expiry > Date() { return current }
         let task = Task { @MainActor in
@@ -295,11 +316,21 @@ actor KretaClient {
     /// One Monday–Sunday week of the timetable. KRÉTA filters `datumTol` by the UTC date, so an all-day
     /// event at local midnight on Monday (23:00 UTC on Sunday) would fall out of every week: ask from the
     /// day before and keep the week's own (local) days.
+    /// All or nothing: a row that can't be read may be one of the week's lessons, so the week isn't known (its cached
+    /// lessons and calendar events stay) rather than known without it.
     func week(_ start: Date) async throws -> [Ora] {
         let cal = Calendar.hu
         let end = cal.date(byAdding: .day, value: 7, to: start)!
-        let items: [Ora] = try await list("OrarendElemek", from: cal.date(byAdding: .day, value: -1, to: start)!,
-                                          to: cal.date(byAdding: .day, value: 6, to: start)!)
+        let rows: [Lossy<Ora>] = try await get("OrarendElemek", from: cal.date(byAdding: .day, value: -1, to: start)!,
+                                               to: cal.date(byAdding: .day, value: 6, to: start)!)
+        let items = rows.compactMap(\.value)
+        // a lesson of the week that ends before it starts is as unreadable (school-calendar events may have no length)
+        let broken = items.filter { $0.kezdetIdopont >= start && $0.kezdetIdopont < end && $0.tipus.nev != "TanevRendjeEsemeny"
+                                    && $0.kezdetIdopont >= $0.vegIdopont }
+        guard items.count == rows.count, broken.isEmpty else {
+            log.error("OrarendElemek: \(rows.count - items.count + broken.count, privacy: .public) malformed rows, the week stays unloaded")
+            throw KretaError.badAnswer
+        }
         return Ora.keep(items, from: start, to: end)
     }
 
@@ -330,7 +361,10 @@ actor KretaClient {
     }
 
     /// Any KRÉTA URL with the user's token (also the messaging service and file downloads).
-    func raw(_ url: URL, timeout: TimeInterval = 20) async throws -> Data {
+    func raw(_ url: URL, timeout: TimeInterval = 20) async throws -> Data { try await response(url, timeout: timeout).data }
+
+    /// `raw` with the answer's MIME type (a file download checks it).
+    func response(_ url: URL, timeout: TimeInterval = 20) async throws -> (data: Data, type: String?) {
         var turnedAway: Token?
         for attempt in 0..<2 {
             let t = try await freshToken(turnedAway: turnedAway)
@@ -349,7 +383,7 @@ actor KretaClient {
                 log.error("HTTP \(status, privacy: .public) (\(url.path, privacy: .private))")
                 throw KretaError.http(status)
             }
-            return data
+            return (data, resp.mimeType)
         }
         throw KretaError.reauth
     }
@@ -370,8 +404,13 @@ enum TestFault {
     #if DEBUG
     nonisolated(unsafe) static var keychainWrites = false
     nonisolated(unsafe) static var cacheWrites = false
+    nonisolated(unsafe) static var keychainDeletes = false
+    /// Only these Keychain accounts ("kreta-token", "neptun") refuse deletion.
+    nonisolated(unsafe) static var failingDeletes: Set<String> = []
     #else
     static let keychainWrites = false
     static let cacheWrites = false
+    static let keychainDeletes = false
+    static let failingDeletes: Set<String> = []
     #endif
 }

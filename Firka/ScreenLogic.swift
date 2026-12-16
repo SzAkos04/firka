@@ -33,6 +33,14 @@ enum HomeLogic {
         return (inLesson, today.filter { !used.contains($0.id) })
     }
 
+    /// Home's now: the timeline's; in debug builds FIRKA_HOME_NOW (UI tests), fixed, which the finishedTest demo uses too.
+    static func now(_ timeline: Date) -> Date {
+        #if DEBUG
+        if let s = ProcessInfo.processInfo.environment["FIRKA_HOME_NOW"], let d = ISO8601DateFormatter().date(from: s) { return d }
+        #endif
+        return timeline
+    }
+
     /// Hungarian order: family name first, so the first given name is the 2nd word.
     static func greeting(name: String, hour: Int) -> String {
         let parts = name.split(separator: " ").map(String.init)
@@ -49,6 +57,28 @@ enum HomeLogic {
         let next = lessons.first { $0.start > now && !$0.cancelled }
         guard let day = lessons.first(where: { $0.end > now })?.start.startOfDay else { return (current, next, now.startOfDay, []) }
         return (current, next, day, lessons.filter { $0.start.startOfDay == day })
+    }
+
+    /// Home's upcoming tests: from today on, without the ones whose lesson has ended (KRÉTA's times). `lessons` is the
+    /// whole timetable, ended and hidden lessons too; a test whose lesson isn't certain stays for its whole day.
+    static func upcomingTests(_ tests: [AnnouncedTest], lessons: [Lesson], now: Date) -> [AnnouncedTest] {
+        split(tests, today: now.startOfDay, date: \.date).upcoming.filter { t in lesson(of: t, in: lessons).map { $0.end > now } ?? true }
+    }
+
+    /// A test's lesson, only when certain: KRÉTA's link (on one lesson only; on several, none), else the day's only
+    /// lesson of its subject (with its number, if it has one).
+    static func lesson(of test: AnnouncedTest, in lessons: [Lesson]) -> Lesson? {
+        let day = lessons.filter { !$0.isEvent && $0.start.startOfDay == test.date.startOfDay }
+        let linked = day.filter { $0.testID == test.id }
+        if !linked.isEmpty { return linked.count == 1 ? linked[0] : nil }
+        let same = day.filter { $0.subject?.id == test.subject.id && (test.lessonNumber == nil || $0.number == test.lessonNumber) }
+        return same.count == 1 ? same[0] : nil
+    }
+
+    /// Home's lesson rows: each test in the row of its lesson only when that is certain (`lesson(of:in:)`, as its
+    /// expiry); an unsure one stays in the tests section alone. `lessons` is the whole timetable.
+    static func rowTests(_ tests: [AnnouncedTest], lessons: [Lesson]) -> [Lesson: AnnouncedTest] {
+        Dictionary(tests.compactMap { t in lesson(of: t, in: lessons).map { ($0, t) } }) { a, _ in a }
     }
 
     /// A home section's preview: five, and whether a link to the whole list is needed (only with a sixth).
@@ -79,10 +109,22 @@ enum HomeLogic {
 
 /// Wording for a list whose last download failed (`Snapshot.failed`), so "Nincs…" never stands in for an error.
 enum ListState {
+    enum Status: Equatable { case loading, failed, loaded }
+    /// A list's state: never loaded (the first sync still running, or failed) is not an empty list.
+    static func status(_ kind: String, data: Snapshot, loading: Bool) -> Status {
+        if data.updated == nil { return loading ? .loading : .failed }
+        return data.failed.contains(kind) ? .failed : .loaded
+    }
     static func emptyTitle(_ empty: String, failed: Bool) -> String { failed ? "Nem sikerült betölteni" : empty }
     static func staleNote(failed: Bool, isEmpty: Bool) -> String? {
         failed && !isEmpty ? "Nem sikerült frissíteni; a legutóbb letöltöttek látszanak." : nil
     }
+}
+
+extension Absence {
+    /// Lateness in minutes as the screens may count it: 0…a day, else unknown (nil), so no sum can overflow whatever
+    /// a server or an old cache holds.
+    static func validLateMinutes(_ m: Int?) -> Int? { m.flatMap { (0...24 * 60).contains($0) ? $0 : nil } }
 }
 
 /// The absences screen's filter.
@@ -108,7 +150,7 @@ enum AbsenceFilter: String, CaseIterable {
     /// Per subject: absences (lateness apart, in minutes), the most missed first, to keep an eye on the limits.
     static func bySubject(_ all: [Absence]) -> [(subject: Subject, absences: Int, lateMinutes: Int)] {
         Dictionary(grouping: all, by: \.subject.id).values.map { items in
-            (items[0].subject, items.filter { !$0.late }.count, items.filter(\.late).reduce(0) { $0 + ($1.lateMinutes ?? 0) })
+            (items[0].subject, items.filter { !$0.late }.count, items.filter(\.late).reduce(0) { $0 + (Absence.validLateMinutes($1.lateMinutes) ?? 0) })
         }
         .sorted { ($0.absences, $1.subject.name) > ($1.absences, $0.subject.name) }
     }
@@ -120,7 +162,7 @@ struct AbsenceStats: Equatable {
 
     init(_ all: [Absence]) {
         for a in all {
-            if a.late { lateMinutes += a.lateMinutes ?? 0; continue }
+            if a.late { lateMinutes += Absence.validLateMinutes(a.lateMinutes) ?? 0; continue }
             switch a.state {
             case .excused: justified += 1
             case .unexcused: unjustified += 1

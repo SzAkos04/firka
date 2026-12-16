@@ -45,7 +45,7 @@ struct CalendarPlanTests {
     func removed() {
         let have = exported([l("a"), l("b", from: 540), l("c", from: 600)])
         let want = CalendarPlan.wanted([l("a"), l("b", from: 540, cancelled: true)], hidden: { $0.id == "a" })
-        #expect(CalendarPlan.plan(want: want, have: have, verified: verified).remove == ["e0", "e1", "e2"])
+        #expect(CalendarPlan.plan(want: want, have: have, verified: verified).remove.map(\.id) == ["e0", "e1", "e2"])
     }
 
     @Test("the user's own events in the calendar are never touched")
@@ -61,11 +61,30 @@ struct CalendarPlanTests {
         #expect(p.isEmpty, "only the loaded week is reconciled")
     }
 
-    @Test("two events of one lesson (an interrupted export): one stays")
+    /// Which one is Firka's can't be told (the user's copy carries the same marker), so neither is changed or removed,
+    /// and no third one is added; Settings says so and the user deletes the extra one.
+    @Test("two events with one lesson's marker (a copy the user made, or an interrupted export): neither is touched")
     func duplicate() {
         var have = exported([l("a")])
         have.append(CalendarPlan.Event(id: "dup", key: have[0].key, title: have[0].title, start: have[0].start, end: have[0].end, room: "107"))
-        #expect(CalendarPlan.plan(want: CalendarPlan.wanted([l("a")]), have: have, verified: verified).remove == ["dup"])
+        for want in [CalendarPlan.wanted([l("a", room: "214")]), []] {
+            let p = CalendarPlan.plan(want: want, have: have, verified: verified)
+            #expect(p.isEmpty && p.ambiguous == 2, "\(p)")
+        }
+    }
+
+    /// Format only: a well-formed marker says "perhaps Firka's"; whether it still is gets checked again at the write.
+    @Test("only a marker of Firka's exact shape is read as one")
+    func markerShape() {
+        let k = CalendarPlan.key(l("a"))
+        #expect(CalendarPlan.key(from: CalendarPlan.marker(k)) == k)
+        for bad in ["firka-orarend:", "firka-orarend:\(k)0", "firka-orarend:\(k.dropLast())", "firka-orarend:\(k.uppercased())",
+                    "firka-orarend:\(k)/x", "firka-orarend:\(k)?x=1", "firka-orarend:\(k.dropLast(2))zz", "firka-orarend://\(k)"] {
+            #expect(CalendarPlan.key(from: URL(string: bad)) == nil, "\(bad)")
+        }
+        let mine = CalendarPlan.Event(id: "u", key: CalendarPlan.key(from: URL(string: "firka-orarend:\(k)x")), title: "Saját",
+                                      start: week.adding(days: 1), end: week.adding(days: 1).addingTimeInterval(60), room: nil)
+        #expect(CalendarPlan.plan(want: [], have: [mine], verified: verified).isEmpty, "a malformed one is the user's")
     }
 
     @Test("the occurrence key: the same lesson on another day is another event; nothing personal in it")

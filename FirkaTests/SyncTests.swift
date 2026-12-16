@@ -61,7 +61,12 @@ final class ScriptedWeeks: SchoolProvider, @unchecked Sendable {
         gates = answers.map { _ in Gate() }
         asked = answers.map { _ in Gate() }
     }
-    func fetch(old: Snapshot?) async throws -> Snapshot { throw URLError(.notConnectedToInternet) }
+    /// What a sync brings; nil: it fails as offline.
+    var snapshot: Snapshot?
+    func fetch(old: Snapshot?) async throws -> Snapshot {
+        guard let snapshot else { throw URLError(.notConnectedToInternet) }
+        return snapshot
+    }
     func week(_ start: Date) async throws -> [Lesson] {
         let n = calls
         calls += 1
@@ -231,7 +236,7 @@ extension Global {
             #expect(s.error == nil)
             #expect(s.data.absences.map(\.id) == ["77"] && s.data.classAverages == ["1,MAT": 4.1])
             #expect(s.data.grades.count == 2)
-            #expect(s.data.failed == ["absences"], "the absences shown are the cached ones")
+            #expect(s.data.failed == ["absences", "classAverages"], "the absences and class averages shown are the cached ones")
         }
 
         @Test("a list that failed on the first sync is marked failed, not empty; a later good sync clears it")
@@ -583,6 +588,45 @@ extension Global {
             held.release()
             #expect(await asked.value.map(\.id) == ["new"], "the waiting caller")
             #expect(await s.lessons(week: next).map(\.id) == ["new"], "the next read")
+        }
+
+        /// Beállítások › Naptár through the real store. Week 0 comes with the last sync, week 1 downloads first, then a
+        /// sync (the app back in the foreground) brings it changed while week 2 is still downloading; week 2 fails,
+        /// week 3 loads empty. Each week goes in as the store has it when the calendar is written.
+        @Test("the calendar gets each week's lessons and coverage as the store has them at the write")
+        func calendarExportMatchesTheStore() async throws {
+            let w = (0..<4).map { Date().startOfWeek.adding(days: 7 * $0) }
+            var cache = Snapshot()
+            cache.lessons = [lesson("c0", day: w[0], from: 480)]
+            cache.syncedWeeks = [w[0]]
+            cache.updated = Date()
+            let s = store(cache: cache)
+            UserDefaults.standard.set("A", forKey: Pref.account)
+            let p = ScriptedWeeks([.success([lesson("a-old", day: w[1], from: 480)]), .failure(KretaError.http(500)), .success([])])
+            s.provider = p
+            let cal = FakeCalendars(), export = CalendarExport(backend: cal, defaults: UserDefaults(suiteName: "calendar-\(UUID())")!)
+            let keep2 = lesson("keep2", day: w[2], from: 480), old3 = lesson("old3", day: w[3], from: 480)
+            _ = export.refresh([.init(start: w[2], lessons: [keep2], loaded: true), .init(start: w[3], lessons: [old3], loaded: true)])
+
+            let run = Task { await export.refresh(store: s, starts: w, hidden: { _ in false }) }
+            await p.asked[0].wait()
+            p.gates[0].release()  // week 1: "a-old"
+            await p.asked[1].wait()  // week 2 waits
+            var synced = Snapshot()
+            synced.lessons = [lesson("c0", day: w[0], from: 480), lesson("a-new", day: w[1], from: 600)]
+            synced.syncedWeeks = [w[0], w[1]]
+            synced.updated = Date()
+            p.snapshot = synced
+            await s.refresh()
+            p.gates[1].release()  // week 2 fails
+            await p.asked[2].wait()
+            p.gates[2].release()  // week 3: verified empty
+            let out = try #require(await run.value)
+
+            let written = Set(cal.events.values.flatMap { $0 }.compactMap(\.key))
+            let want = [lesson("c0", day: w[0], from: 480), lesson("a-new", day: w[1], from: 600), keep2]
+            #expect(written == Set(want.map(CalendarPlan.key)), "week 1 as the sync brought it, week 2 kept, week 3 emptied")
+            #expect(out.skipped == [w[2]] && out.removed == 1, "\(out)")
         }
 
         /// A → B → A: the first A answers last.
@@ -1120,16 +1164,6 @@ extension Global {
             #expect(CreditAverages(s.forSummary(s.data.courses)).average == 3.5)
         }
 
-        @Test("a failed first university sync shows university tabs")
-        func universityTabsBeforeFirstSync() async {
-            defer { NeptunSession.delete() }
-            Token.delete()
-            Stub.start { _ in .init(status: 503, body: "") }
-            let s = AppStore()
-            await s.signedIn(neptun: neptun("a"))
-            #expect(s.data.updated == nil && s.data.university)
-        }
-
         // MARK: Release check: a failed save on B's login keeps A whole, for both school systems
 
         enum Kind: String, CaseIterable { case kreta, neptun }
@@ -1213,14 +1247,14 @@ extension Global {
             #expect(Token.load() == nil && !s.loggedIn)
         }
 
-        @Test("a failed university login survives a restart")
+        @Test("a failed first university sync shows university tabs, and the login survives a restart")
         func neptunRestartAfterFailedFirstSync() async {
             defer { NeptunSession.delete() }
             Token.delete()
             Stub.start { _ in .init(status: 503, body: "") }
             let s = AppStore()
             #expect(await s.signedIn(neptun: neptun("a")))
-            #expect(s.data.updated == nil)
+            #expect(s.data.updated == nil && s.data.university, "university tabs before any sync succeeded")
             let restarted = AppStore()
             #expect(restarted.provider is NeptunProvider && restarted.data.university && restarted.loggedIn)
         }

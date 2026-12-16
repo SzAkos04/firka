@@ -4,9 +4,19 @@
 set -u
 SCRIPT=${0:A:h}/renew-on-iphone.sh
 fails=0
+[[ -n ${TEST_FORCE_FAIL:-} ]] && fails=1   # test-sh.test.sh's cleanup checks: a failing run
+# this run's own folder under TMPDIR, one case folder per setup; removed on exit with the background processes this run
+# started (the lock holder below), and nothing else is
+BG=() n=0
+ROOT=$(mktemp -d "${TMPDIR:-/tmp}/firka-renew-test.XXXXXX" 2>/dev/null) && [[ -n $ROOT && -d $ROOT ]] \
+  || { print "Can't create a temporary folder in ${TMPDIR:-/tmp}: set TMPDIR to a writable folder."; exit 2; }
+trap '(( $#BG )) && kill $BG 2>/dev/null; rm -rf -- "$ROOT"' EXIT
+trap 'exit 130' INT TERM
 
 setup() {
-  T=$(mktemp -d)
+  n=$((n + 1))
+  T=$ROOT/case$n
+  mkdir -p "$T"
   export HOME=$T/home
   P="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
   mkdir -p "$P" "$T/proj/scripts" "$T/bin" "$HOME/Library/Logs"
@@ -65,7 +75,9 @@ run
 check 'both far from expiry: nothing to do' 'logged "nothing to do"'
 
 setup; profile a app.id 1; profile w app.id.widget 1
-mkdir -p "$HOME/Library/Caches/firka-renew"; sleep 30 & print $! > "$HOME/Library/Caches/firka-renew/lock"
+mkdir -p "$HOME/Library/Caches/firka-renew"; sleep 30 & BG+=($!); print $! > "$HOME/Library/Caches/firka-renew/lock"
+# test-sh.test.sh: stopped mid-run, while this background process holds the lock (its pid in the marker)
+[[ -n ${TEST_HANG:-} ]] && { print $BG[-1] > "$ROOT/hanging"; /bin/sleep 30 & BG+=($!); wait $! }
 run
 check 'another run going: this one waits it out' 'logged "already running" && ! logged "renewing"'
 kill %1 2>/dev/null

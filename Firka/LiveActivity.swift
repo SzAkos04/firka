@@ -9,6 +9,8 @@ enum LessonLive {
     #if DEBUG
     /// Tests: the lessons each sync was given, in order.
     @MainActor static var asked: [[WidgetLesson]] = []
+    /// The newest this many: the foreground loop calls sync every 30 s for as long as the app is open.
+    static let askedLimit = 100
     #endif
 
     /// - canStart: iOS only lets an app start an activity while it's in the foreground.
@@ -16,6 +18,7 @@ enum LessonLive {
     @MainActor static func sync(_ all: [WidgetLesson], now: Date = Date(), canStart: Bool) async {
         #if DEBUG
         asked.append(all)
+        if asked.count > askedLimit { asked.removeFirst(asked.count - askedLimit) }
         #endif
         let account = AppStore.account
         let previous = queue

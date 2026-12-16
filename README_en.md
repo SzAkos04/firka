@@ -96,27 +96,42 @@ What it needs: the Mac awake and logged in, the iPhone on the same Wi-Fi (or on 
   ```bash
   scripts/test.sh
   ```
-  While working on a screen, run its UI tests alone, a smoke set, or the whole UI suite (each builds what changed first;
-  results in `build/ui/`):
+  While working, run only what a change can break (which tests for which change: AGENTS.md › Testing). These never
+  stand in for the complete `scripts/test.sh`, and they say so at the end:
   ```bash
-  scripts/ui.sh testChartReadoutReadable
+  ONLY="ScreenLogicTests,TimetableNavTests" scripts/test.sh
+  ```
+  ```bash
+  FAST=1 scripts/test.sh
+  ```
+  ```bash
+  scripts/ui.sh testFinishedTestLeavesHome testAnnouncedTestInTheDayList
   ```
   ```bash
   scripts/ui.sh smoke
   ```
-  ```bash
-  scripts/ui.sh
-  ```
-  `smoke` is `scripts/ui-smoke.txt`: one test per tab, a route and both logins. Contrast, Dynamic Type and the date rules
-  are in the whole suite. Set `SIM="…"` for a simulator other than the first iPhone.
+  `ONLY` takes suite type names (the ones nested in `Global` as `Global.Sync` or just `Sync`) and single tests as
+  `Suite/test`, each checked against that suite's own `@Test` functions; an unknown one is refused, and afterwards
+  every requested one must have run (not only been skipped). An empty `ONLY` is an error, never the complete run. `LA=1` runs the same tests once more in
+  Los Angeles time, without rebuilding. `smoke` is `scripts/ui-smoke.txt`: one test per tab, a route and both logins;
+  `scripts/ui.sh all` is the whole UI suite. Results go to `build/results/` and `build/ui/`.
 
-  Two Swift layers, both run by `scripts/test.sh` (`FAST=1` runs the unit tests only):
+  Easy on the Mac: `nice -n 15`, 2 parallel build jobs by default (`JOBS=1` is the coolest), one build per run, and a
+  wait before each step while macOS reports the Mac as hot (`THERMAL_WAIT`, at most 600 seconds), after which the run
+  stops (exit 3) to be retried later. A shut-down simulator is booted by the run and shut down at its end (several runs
+  in a row: `KEEP_SIM=1` on all but the last; only a passing run hands it on, a failing one shuts it down); one already
+  running is left alone. Settings go before the command: `scripts/test.sh` takes no arguments (`--help`). The simulator must be
+  named (`SIM="…"`, or in `scripts/simulator.local.sh`, not in git, with `SIM_UDID`, which stops a run whose name
+  resolves to another device). One simulator and one run at a time: if another simulator is running, or another
+  `test.sh`/`ui.sh` is still going, the script stops and says why.
+
+  Two Swift layers, both run by `scripts/test.sh`:
   - `FirkaTests/` (Swift Testing): the logic behind the screens, the widget and the Live Activity, and the KRÉTA client against a fake server (`Stub.swift`), offline. Tests touching the keychain, the cache or UserDefaults sit in the serialized `Global` suite.
   - `FirkaUITests/` (XCUITest): the real app in demo mode (`FIRKA_DEMO=1`), tapping through the tabs, the week strip, surprise grades, hiding a lesson, messages and logout.
 
   **CI** (`.github/workflows/ios.yml`, GitHub-hosted runners, no secrets): every push runs the Node tests, the script tests and an unsigned Release build on Xcode 27.2. The simulator tests (unit tests, again in Los Angeles time, and optionally the UI tests on an iPhone 17 with iOS 27.2) run from Actions › iOS › Run workflow; their `.xcresult` bundles are kept as the `xcresults` artifact for 14 days. A fresh checkout builds without `Config/Local.xcconfig`: bundle id `hu.firkaios.app`, no server address.
 
-  Test-driven: a change starts with a failing test, a bug with a test that reproduces it (see CLAUDE.md).
+  Test-driven: a change starts with a failing test, a bug with a test that reproduces it (see AGENTS.md).
 - Debug builds have a **Demo mode** button on the login screen with fake data, so you can try the app without a KRÉTA account.
 - Watch the app's log (errors, refresh summaries, class-average fetch) while it runs in the simulator:
   ```bash

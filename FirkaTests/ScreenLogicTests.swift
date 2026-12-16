@@ -288,4 +288,169 @@ struct ScreenLogicTests {
         #expect(HomeLogic.preview(Array(1...5)) == ([1, 2, 3, 4, 5], false))
         #expect(HomeLogic.preview(Array(1...6)) == ([1, 2, 3, 4, 5], true))
     }
+
+    // #71: Home's upcoming tests leave once their lesson ends (2026-12-15, maths in the 4th lesson, 10:45–11:30).
+    static let examDay = budapest(2026, 12, 15)
+    static func test(_ uid: String, _ n: Int?, _ subject: String = "matematika", on: Date = examDay) -> AnnouncedTest {
+        AnnouncedTest(id: uid, date: on, announced: on.adding(days: -5), subject: Subject(id: "s-\(subject)", raw: subject),
+                      lessonNumber: n, topic: "5-ös tétel", mode: "Szóbeli felelet")
+    }
+    static func upcoming(_ tests: [AnnouncedTest], _ lessons: [Lesson], at minutes: Double) -> [String] {
+        HomeLogic.upcomingTests(tests, lessons: lessons, now: examDay.addingTimeInterval(minutes * 60)).map(\.id)
+    }
+
+    @Test("home tests: shown until their lesson ends, by KRÉTA's times", arguments: [
+        644,      // 10:44, before it
+        645,      // 10:45, it starts
+        660,      // 11:00, during it
+        689.9833, // 11:29:59
+    ] as [Double])
+    func testBeforeItsEnd(_ at: Double) {
+        let math = [lesson("4", day: Self.examDay, from: 645, number: 4)]
+        #expect(Self.upcoming([Self.test("t", 4)], math, at: at) == ["t"])
+    }
+
+    @Test("home tests: gone from the lesson's end on, until midnight and after", arguments: [690, 691, 1385, 1439.9833] as [Double])  // 11:30, 11:31, 23:05, 23:59:59
+    func testAfterItsEnd(_ at: Double) {
+        let math = [lesson("4", day: Self.examDay, from: 645, number: 4)]
+        #expect(Self.upcoming([Self.test("t", 4)], math, at: at) == [])
+    }
+
+    @Test("home tests: tomorrow's stay, yesterday's go, the day's others keep their own lessons")
+    func testOtherDays() {
+        let day = Self.examDay
+        let lessons = [lesson("4", day: day, from: 645, number: 4), lesson("6", day: day, from: 755, number: 6, subject: "fizika"),
+                       lesson("y", day: day.adding(days: -1), from: 645, number: 4), lesson("n", day: day.adding(days: 1), from: 480, number: 1)]
+        let tests = [Self.test("phys", 6, "fizika"), Self.test("maths", 4), Self.test("tomorrow", 1, on: day.adding(days: 1)),
+                     Self.test("yesterday", 4, on: day.adding(days: -1))]
+        #expect(Self.upcoming(tests, lessons, at: 600) == ["phys", "maths", "tomorrow"])
+        #expect(Self.upcoming(tests, lessons, at: 720) == ["phys", "tomorrow"], "12:00: only the maths one is over")
+        #expect(Self.upcoming(tests, lessons, at: 23 * 60 + 5) == ["tomorrow"])
+    }
+
+    @Test("home tests: two maths lessons in a row, each test goes with its own")
+    func testConsecutiveLessons() {
+        let lessons = [lesson("4", day: Self.examDay, from: 645, number: 4), lesson("5", day: Self.examDay, from: 700, number: 5)]
+        let tests = [Self.test("fourth", 4), Self.test("fifth", 5)]
+        #expect(Self.upcoming(tests, lessons, at: 690) == ["fifth"], "11:30, though maths starts again at 11:40")
+        #expect(Self.upcoming(tests, lessons, at: 744) == ["fifth"])
+        #expect(Self.upcoming(tests, lessons, at: 745) == [])
+    }
+
+    @Test("home tests: KRÉTA's link wins over the subject and lesson number")
+    func testExplicitLink() {
+        var fifth = lesson("5", day: Self.examDay, from: 700, number: 5)
+        fifth.testID = "t"
+        let lessons = [lesson("4", day: Self.examDay, from: 645, number: 4), fifth]
+        #expect(Self.upcoming([Self.test("t", 4)], lessons, at: 700) == ["t"], "linked to the 5th, which runs till 12:25")
+        #expect(Self.upcoming([Self.test("t", 4)], lessons, at: 745) == [])
+    }
+
+    @Test("home tests: no lesson number, the day's only lesson of the subject decides; with two, the day does")
+    func testWithoutNumber() {
+        let fourth = lesson("4", day: Self.examDay, from: 645, number: 4)
+        let other = lesson("6", day: Self.examDay, from: 755, number: 6, subject: "fizika")
+        #expect(Self.upcoming([Self.test("t", nil)], [fourth, other], at: 690) == [])
+        let both = [fourth, lesson("5", day: Self.examDay, from: 700, number: 5)]
+        #expect(Self.upcoming([Self.test("t", nil)], both, at: 23 * 60 + 5) == ["t"], "which one is unsure: kept till midnight")
+    }
+
+    @Test("home tests: no timetable, or not the test's lesson in it, keeps the day's test till midnight")
+    func testWithoutTimetable() {
+        let late = 23 * 60 + 5.0
+        #expect(Self.upcoming([Self.test("t", 4)], [], at: late) == ["t"])
+        #expect(Self.upcoming([Self.test("t", 4)], [lesson("3", day: Self.examDay, from: 590, number: 3)], at: late) == ["t"])
+        #expect(Self.upcoming([Self.test("t", 4)], [lesson("4", day: Self.examDay.adding(days: 7), from: 645, number: 4)], at: late) == ["t"])
+        #expect(Self.upcoming([Self.test("t", 4)], [lesson("4", day: Self.examDay, from: 645, number: 4, subject: "fizika")], at: late) == ["t"])
+        let twice = [lesson("a", day: Self.examDay, from: 645, number: 4), lesson("b", day: Self.examDay, from: 700, number: 4)]
+        #expect(Self.upcoming([Self.test("t", 4)], twice, at: late) == ["t"], "two 4th maths lessons: unsure")
+    }
+
+    @Test("home tests: a hidden lesson still ends its test; a school-calendar event never does")
+    func testHiddenLessonsAndEvents() {
+        // the whole timetable is passed: hiding a lesson (HiddenLessons) only hides its row
+        let hiddenOne = lesson("4", day: Self.examDay, from: 645, number: 4)
+        #expect(Self.upcoming([Self.test("t", 4)], [hiddenOne], at: 700) == [])
+        var event = lesson("e", day: Self.examDay, from: 480, event: true)
+        event.testID = "t"
+        #expect(Self.upcoming([Self.test("t", 4)], [event], at: 700) == ["t"])
+    }
+
+    @Test("home tests: a lesson made longer by a timetable update keeps its test longer")
+    func testLessonChanged() {
+        let single = lesson("4", day: Self.examDay, from: 645, number: 4)
+        let double = lesson("4", day: Self.examDay, from: 645, minutes: 90, number: 4)
+        #expect(Self.upcoming([Self.test("t", 4)], [single], at: 700) == [])
+        #expect(Self.upcoming([Self.test("t", 4)], [double], at: 700) == ["t"])
+        #expect(Self.upcoming([Self.test("t", 4)], [double], at: 735) == [])
+    }
+
+    @Test("home tests: Budapest's day, whatever the phone's time zone (also run in America/Los_Angeles by scripts/test.sh)")
+    func testSchoolTimeZone() {
+        // 10:45 in Budapest is 01:45 in Los Angeles, a day later than the test's date (00:00 Budapest, 15:00 there)
+        let lessons = [lesson("4", day: Self.examDay, from: 645, number: 4)]
+        #expect(Self.upcoming([Self.test("t", 4)], lessons, at: 600) == ["t"])
+        #expect(Self.upcoming([Self.test("t", 4)], lessons, at: 690) == [])
+        #expect(Self.upcoming([Self.test("t", 4, on: Self.examDay.adding(days: 1))], lessons, at: 23 * 60 + 5) == ["t"])
+    }
+
+    @Test("home tests: ended ones don't take the preview's five places; none left, no section and no row marks")
+    func testPreviewAndRows() {
+        let day = Self.examDay
+        let early = (1...2).map { lesson("e\($0)", day: day, from: 420 + $0 * 50, number: $0) }
+        let tests = early.map { Self.test("done\($0.number!)", $0.number) } + (1...5).map { Self.test("next\($0)", 1, on: day.adding(days: $0)) }
+        let left = HomeLogic.upcomingTests(tests, lessons: early, now: day.addingTimeInterval(600 * 60))
+        let (shown, more) = HomeLogic.preview(left)
+        #expect(shown.map(\.id) == (1...5).map { "next\($0)" } && !more, "no \"Összes megtekintése\" for a sixth that's over")
+
+        let none = HomeLogic.upcomingTests(Array(tests.prefix(2)), lessons: early, now: day.addingTimeInterval(600 * 60))
+        #expect(none.isEmpty, "the section goes")
+        #expect(early[0].announcedTest(in: none) == nil, "nor does Home's row keep its mark")
+        #expect(early[0].announcedTest(in: tests)?.id == "done1", "Órarend's row keeps it")
+    }
+
+    @Test("#72 home tests: one testID on two lessons is unsure, kept till midnight whatever their order")
+    func testDuplicateLink() {
+        var fourth = lesson("4", day: Self.examDay, from: 645, number: 4), fifth = lesson("5", day: Self.examDay, from: 700, number: 5)
+        fourth.testID = "t"
+        fifth.testID = "t"
+        for lessons in [[fourth, fifth], [fifth, fourth]] {
+            #expect(Self.upcoming([Self.test("t", 4)], lessons, at: 695) == ["t"], "11:35, order \(lessons.map(\.id))")
+            #expect(Self.upcoming([Self.test("t", nil)], lessons, at: 23 * 60 + 5) == ["t"])
+            #expect(HomeLogic.rowTests([Self.test("t", 4)], lessons: lessons).isEmpty, "in neither row")
+        }
+    }
+
+    @Test("#73 home rows: a test only in the row of its certain lesson, as its expiry; an unsure one in no row")
+    func testRowsMatchExpiry() {
+        let fourth = lesson("4", day: Self.examDay, from: 645, number: 4), fifth = lesson("5", day: Self.examDay, from: 700, number: 5)
+        let both = [fourth, fifth]
+        #expect(HomeLogic.rowTests([Self.test("t", nil)], lessons: both).isEmpty, "no number, two maths lessons: neither row")
+        #expect(Self.upcoming([Self.test("t", nil)], both, at: 750) == ["t"], "but still in the tests section")
+        #expect(HomeLogic.rowTests([Self.test("t", 5)], lessons: both).mapValues(\.id) == [fifth: "t"])
+        #expect(HomeLogic.rowTests([Self.test("t", nil)], lessons: [fourth]).mapValues(\.id) == [fourth: "t"])
+        var linked = fourth
+        linked.testID = "t"
+        #expect(HomeLogic.rowTests([Self.test("t", 5)], lessons: [linked, fifth]).mapValues(\.id) == [linked: "t"], "KRÉTA's link first")
+        // a hidden maths lesson makes it unsure too, as for the expiry (both get the whole timetable)
+        let hidden = lesson("h", day: Self.examDay, from: 755, number: nil)
+        #expect(HomeLogic.rowTests([Self.test("t", nil)], lessons: [fourth, hidden]).isEmpty)
+        // Órarend's rows keep their own matching
+        #expect(fourth.announcedTest(in: [Self.test("t", nil)])?.id == "t" && fifth.announcedTest(in: [Self.test("t", nil)])?.id == "t")
+    }
+
+    @Test("#74 finishedTest fixture: valid lessons on the clock's school day, even at midnight", arguments: [
+        (0, 0, 0), (0, 0, 1), (11, 45, 0), (23, 59, 59),
+    ])
+    func finishedTestFixture(_ h: Int, _ m: Int, _ sec: Int) {
+        let now = Self.examDay.addingTimeInterval(Double(h * 3600 + m * 60 + sec))
+        let s = Snapshot.finishedTestDemo(Snapshot(), now: now)
+        for l in s.lessons { #expect(l.start < l.end && l.start.startOfDay == Self.examDay && l.end.startOfDay == Self.examDay, "\(l.id)") }
+        #expect(s.tests.map(\.date) == [Self.examDay])
+        // the UI test's clock (11:45): the test's lesson is over, the other one on, both listed for today
+        let at = Self.examDay.addingTimeInterval(11 * 3600 + 45 * 60)
+        #expect(HomeLogic.upcomingTests(s.tests, lessons: s.lessons, now: at).isEmpty)
+        let home = HomeLogic.today(s.lessons, now: at, isHidden: { _ in false })
+        #expect(home.current?.id == "running" && home.day == Self.examDay && Set(home.lessons.map(\.id)) == ["finished", "running"])
+    }
 }

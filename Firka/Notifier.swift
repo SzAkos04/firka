@@ -64,9 +64,12 @@ enum Notifier {
             Dictionary(grouping: ls) { $0.start.startOfDay }.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }
         }
 
-        // a kind that came back empty after a stale session is compared with the ids it had (knownIDs)
+        // a kind that came back empty after a stale session is compared with the ids it had (knownIDs; messages also
+        // by source, "messages.p"); a list that never loaded has no baseline yet: its first download is one
         func diff<T: Identifiable>(_ kind: String, _ a: [T], _ b: [T]) -> [T] where T.ID == String {
-            let seen = Set(a.map(\.id)).union(old.knownIDs?[kind] ?? [])
+            if ["absences", "homework", "tests"].contains(kind) && !old.loadedHistory.contains(kind) { return [] }
+            let known = (old.knownIDs ?? [:]).filter { $0.key == kind || $0.key.hasPrefix(kind + ".") }.values.joined()
+            let seen = Set(a.map(\.id)).union(known)
             return b.filter { !seen.contains($0.id) }
         }
 
@@ -82,13 +85,15 @@ enum Notifier {
             })
         }
         if enabled("notifyLessons"), !old.lessons.isEmpty {
-            let wasCancelled = Set(old.lessons.filter(\.cancelled).map(\.id))
-            let wasSubst = Dictionary(old.lessons.map { ($0.id, $0.substitute) }, uniquingKeysWith: { a, _ in a })
+            // by occurrence: KRÉTA can use one id for a lesson on several days
+            func occurrence(_ l: Lesson) -> String { "\(l.id)|\(l.start.startOfDay.timeIntervalSince1970)" }
+            let wasCancelled = Set(old.lessons.filter(\.cancelled).map(occurrence))
+            let wasSubst = Dictionary(old.lessons.map { (occurrence($0), $0.substitute) }, uniquingKeysWith: { a, _ in a })
             let future = new.lessons.filter { !$0.isEvent && $0.end > now && !isHidden($0) }
-            for (day, ls) in byDay(future.filter { $0.cancelled && !wasCancelled.contains($0.id) }) {
+            for (day, ls) in byDay(future.filter { $0.cancelled && !wasCancelled.contains(occurrence($0)) }) {
                 add("cancelled", "Elmaradt óra", { "\($0) elmaradt óra" }, ls.map { "\($0.title) – \($0.start.hu("EEEE HH:mm"))" }, day: day)
             }
-            for (day, ls) in byDay(future.filter { !$0.cancelled && $0.substitute != nil && wasSubst[$0.id] != $0.substitute }) {
+            for (day, ls) in byDay(future.filter { !$0.cancelled && $0.substitute != nil && wasSubst[occurrence($0)] != $0.substitute }) {
                 add("substituted", "Helyettesítés", { "\($0) helyettesítés" },
                     ls.map { "\($0.title): \($0.substitute?.renamedTeacher ?? "") (\($0.start.hu("EEEE HH:mm")))" }, day: day)
             }

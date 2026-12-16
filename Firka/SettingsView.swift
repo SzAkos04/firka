@@ -4,6 +4,7 @@ import UserNotifications
 struct SettingsView: View {
     @Environment(AppStore.self) private var store
     @State private var confirmLogout = false
+    @State private var logoutFailed = false
     @State private var notifStatus: UNAuthorizationStatus?
     @Environment(\.scenePhase) private var phase
     @AppStorage(Pref.liveActivity) private var liveActivity = true
@@ -158,10 +159,11 @@ struct SettingsView: View {
         .onDisappear { Task { await ServerPush.sync() } }  // renames, toggles: the server should know before the next poll
         .alert("Biztosan kijelentkezel?", isPresented: $confirmLogout) {
             Button("Mégse", role: .cancel) {}
-            Button("Kijelentkezés", role: .destructive) { store.logout() }
+            Button("Kijelentkezés", role: .destructive) { logoutFailed = !store.logout() }
         } message: {
             Text("A letöltött adatok törlődnek erről a telefonról.")
         }
+        .alert(store.error ?? "", isPresented: $logoutFailed) { Button("OK", role: .cancel) {} }
     }
 }
 

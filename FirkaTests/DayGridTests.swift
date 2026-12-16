@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import Firka
 
-/// The day timeline's layout: where each lesson goes, side by side when they overlap, and the free time between.
-@Suite("Day timeline")
+/// The sideways week's layout: where each lesson goes, side by side when they overlap.
+@Suite("Week grid")
 struct DayGridTests {
     let day = budapest(2026, 12, 7)
     func at(_ id: String, _ h: Int, _ m: Int, minutes: Int = 45) -> Lesson { lesson(id, day: day, from: h * 60 + m, minutes: minutes) }
@@ -47,12 +47,6 @@ struct DayGridTests {
         #expect(g.blocks.map { [$0.from, $0.to] } == [[540, 540 + DayGrid.shortest], [600, 600 + DayGrid.shortest], [1410, 1440]])
     }
 
-    @Test("a gap of half an hour or more between lessons is free time; a break isn't")
-    func free() {
-        let g = DayGrid.layout([at("a", 8, 0), at("b", 8, 55), at("c", 11, 0), at("d", 11, 30, minutes: 45)])
-        #expect(g.free.map { [$0.from, $0.to] } == [[580, 660]])
-    }
-
     /// The school's wall clock, whatever the phone's zone (the suite runs in two), on a clock-change day too.
     @Test("8:00 is 8:00 on the days the clocks change", arguments: [(2026, 3, 29), (2026, 10, 25)])
     func clockChange(_ d: (Int, Int, Int)) {
@@ -61,14 +55,42 @@ struct DayGridTests {
         #expect(DayGrid.layout([l]).blocks.map { [$0.from, $0.to] } == [[480, 525]])
     }
 
-    @Test("free time's length, as the pill says it", arguments: [(30, "30 p"), (60, "1 ó"), (135, "2 ó 15 p")])
-    func length(_ c: (Int, String)) {
-        #expect(DayGrid.length(c.0) == c.1)
+    @Test("a tapped lesson's group: every lesson sharing time with it, chained through the others")
+    func group() {
+        let g = DayGrid.layout([at("a", 10, 0, minutes: 90), at("b", 10, 0, minutes: 90), at("c", 11, 0, minutes: 90),
+                                at("d", 12, 15), at("e", 14, 0)])
+        #expect(g.group(of: "c").map(\.lesson.id) == ["a", "b", "c", "d"], "d shares time with c only")
+        #expect(g.group(of: "e").map(\.lesson.id) == ["e"])
+        #expect(g.group(of: "none").isEmpty)
+    }
+
+    @Test("a week on one axis: the earliest whole hour of any day to the latest end of any day")
+    func weekSpan() {
+        let g = DayGrid.layout([at("mon", 8, 15, minutes: 90), lesson("wed", day: day.adding(days: 2), from: 16 * 60, minutes: 90)])
+        #expect(g.span == 480...1050)
+    }
+
+    @Test("the week's hours fill the height, but never get shorter than readable",
+          arguments: [(300.0, 480...1050, 300 / 9.5), (300.0, 480...1200, 26.0), (300.0, 480...480, 26.0)])
+    func perHour(_ c: (Double, ClosedRange<Int>, Double)) {
+        #expect(DayGrid.perHour(height: c.0, span: c.1, least: 26) == c.2)
+    }
+
+    @Test("a long day keeps a 45-minute lesson tall enough for its subject and room: the week scrolls instead")
+    func longDay() {
+        #expect(DayGrid.perHour(height: 300, span: 480...1020, least: DayGrid.leastPerHour) * 0.75 >= 40)
+    }
+
+    @Test("10:15 sits a quarter of the way from 10:00 to 11:00")
+    func nowLine() {
+        let y = { DayGrid.offset($0, top: 480, perHour: 31) }
+        #expect(y(615) == 69.75)
+        #expect((y(615) - y(600)) / (y(660) - y(600)) == 0.25)
     }
 
     @Test("nothing to lay out")
     func empty() {
         let g = DayGrid.layout([])
-        #expect(g.blocks.isEmpty && g.free.isEmpty)
+        #expect(g.blocks.isEmpty)
     }
 }

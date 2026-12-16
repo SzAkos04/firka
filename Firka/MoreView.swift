@@ -94,12 +94,20 @@ private struct ListStateModifier: ViewModifier {
     let kind: String, isEmpty: Bool, empty: String, image: String
 
     func body(content: Content) -> some View {
-        let failed = store.data.failed.contains(kind)
+        let status = ListState.status(kind, data: store.data, loading: store.loading)
+        let failed = status == .failed
         content
             .overlay {
-                if isEmpty {
-                    ContentUnavailableView(ListState.emptyTitle(empty, failed: failed),
-                                           systemImage: failed ? "exclamationmark.icloud" : image)
+                if isEmpty && status == .loading { ProgressView() }
+                else if isEmpty {
+                    ContentUnavailableView {
+                        Label(ListState.emptyTitle(empty, failed: failed), systemImage: failed ? "exclamationmark.icloud" : image)
+                    } actions: {
+                        if failed {
+                            Button("Újrapróbálás") { Task { await store.refresh() } }
+                                .buttonStyle(.bordered).disabled(store.loading).accessibilityIdentifier("listRetry")
+                        }
+                    }
                 }
             }
             .safeAreaInset(edge: .top) {

@@ -9,6 +9,8 @@ struct LoginScreen: View {
     @State private var error: String?
 
     var body: some View {
+        // scrolls when the text is too big for one screen (accessibility sizes); otherwise fills it as before
+        GeometryReader { screen in ScrollView {
         VStack(spacing: 20) {
             Spacer()
             Image("Logo")
@@ -20,31 +22,38 @@ struct LoginScreen: View {
                         : "Nem hivatalos KRÉTA- és Neptun-kliens. Jelentkezz be az iskolád KRÉTA vagy az egyetemed Neptun fiókjával.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)  // wraps whole, never "…"
                 .padding(.horizontal)
             if let error {
                 Text(error).foregroundStyle(.red).font(.footnote).multilineTextAlignment(.center)
             }
             Spacer()
             Button { showWeb = true } label: {
-                Text("KRÉTA (középiskola)").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
+                Text("KRÉTA (középiskola)").font(.headline).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity).padding(.vertical, 6)
                     .foregroundStyle(.white)
             }
             .buttonStyle(.borderedProminent)
             .tint(.firkaLogo)  // exactly the logo's background
             .accessibilityIdentifier("loginKreta")
             Button { showUniversity = true } label: {
-                Text("Neptun (egyetem)").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
+                Text("Neptun (egyetem)").font(.headline).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity).padding(.vertical, 6)
             }
             .buttonStyle(.bordered)
             .accessibilityIdentifier("loginNeptun")
             if reauth {
-                Button("Kijelentkezés", role: .destructive) { store.needsReauth = false; store.logout() }
+                Button("Kijelentkezés", role: .destructive) {
+                    if store.logout() { store.needsReauth = false } else { error = store.error }  // the login is still there: said
+                }
             }
             #if DEBUG
             if !reauth { Button("Demó mód (teszt adatok)") { store.startDemo() }.font(.footnote) }
             #endif
         }
         .padding(24)
+        .frame(minHeight: screen.size.height)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        }
         .sheet(isPresented: $showUniversity) { UniversityPicker { showUniversity = false } }
         .sheet(isPresented: $showWeb) {
             LoginSheet { result in
@@ -71,7 +80,7 @@ struct LoginSheet: View {
     var body: some View {
         NavigationStack {
             LoginWebView(url: pkce.loginURL, state: pkce.state, onLoaded: { pageLoaded = true },
-                         onFailed: { _ in done(.failure(LoginPageError())) }) { code in
+                         onFailed: { e in done(.failure(e is LoginRefused ? e : LoginPageError())) }) { code in
                 exchanging = true
                 loginTask = Task {
                     do {
@@ -144,11 +153,13 @@ struct LoginWebView: UIViewRepresentable {
 
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                      decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
-            guard let url = action.request.url, Kreta.isRedirect(url) else { return decisionHandler(.allow) }
+            guard let url = action.request.url, let outcome = Kreta.redirectOutcome(url, state: state) else { return decisionHandler(.allow) }
             decisionHandler(.cancel)
-            if !handled, let code = Kreta.code(fromRedirect: url, state: state) {
-                handled = true
-                onCode(code)
+            guard !handled else { return }
+            handled = true
+            switch outcome {
+            case .success(let code): onCode(code)
+            case .failure(let error): onFailed(error)  // refused or broken: said, not left on a blank page
             }
         }
     }

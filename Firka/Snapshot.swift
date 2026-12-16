@@ -35,6 +35,12 @@ struct Snapshot: Codable {
     /// Lists ("absences", "homework", "tests") whose download failed in the last sync: what's shown is the cached
     /// list, or nothing if there never was one. Each sync sets it anew.
     var failed: Set<String> = []
+    /// Which sync this is, counting up with every sync saved: orders two syncs where `updated` can't (the file keeps
+    /// whole seconds). 0: a file from before it.
+    var generation = 0
+    /// The optional lists ("absences", "homework", "tests") that have loaded at least once, an empty answer included:
+    /// before that, a list's first download is a notification baseline, not news. nil: a file from before it.
+    var loadedKinds: Set<String>?
 
     /// v2: the app's own models (Domain.swift). The KRÉTA-shaped cache of earlier builds is dropped, one sync refills it.
     static var file: URL { Shared.containerURL.appendingPathComponent("snapshot-v2.json") }
@@ -98,7 +104,11 @@ extension Snapshot {
         schoolName = try c.decodeIfPresent(String.self, forKey: .schoolName)
         grades = try c.decode([Grade].self, forKey: .grades)
         lessons = try c.decode([Lesson].self, forKey: .lessons).filter { $0.isEvent || $0.start < $0.end }
-        absences = try c.decode([Absence].self, forKey: .absences)
+        absences = try c.decode([Absence].self, forKey: .absences).map { a in  // an older build's cache: no impossible lateness
+            var a = a
+            a.lateMinutes = Absence.validLateMinutes(a.lateMinutes)
+            return a
+        }
         homework = try c.decode([Homework].self, forKey: .homework)
         tests = try c.decode([AnnouncedTest].self, forKey: .tests)
         messageList = try c.decode([Message].self, forKey: .messageList)
@@ -115,16 +125,57 @@ extension Snapshot {
         syncedWeeks = try c.decodeIfPresent(Set<Date>.self, forKey: .syncedWeeks) ?? []  // newer than any old file: download
         knownIDs = try c.decodeIfPresent([String: [String]].self, forKey: .knownIDs)
         failed = try c.decodeIfPresent(Set<String>.self, forKey: .failed) ?? []
+        generation = try c.decodeIfPresent(Int.self, forKey: .generation) ?? 0
+        loadedKinds = try c.decodeIfPresent(Set<String>.self, forKey: .loadedKinds)
     }
 }
 
 extension Snapshot {
     /// Before a sync's download is saved: the owner, message state and notification baseline come from the file saved
     /// meanwhile (`saved`), else from `previous`. Foreground and background syncs both go through here.
-    mutating func keepLocalState(previous: Snapshot, saved: Snapshot?) {
+    /// - base: the snapshot this download fell back on. A file saved by a later sync (another one finished meanwhile)
+    ///   is newer than that fallback: the lists, sources and weeks this download failed take that file's copy.
+    mutating func keepLocalState(previous: Snapshot, saved: Snapshot?, base: Snapshot?) {
         ownerID = previous.ownerID
+        if let saved, saved.isNewer(than: base) { refill(from: saved) }
+        generation = max(previous.generation, saved?.generation ?? 0, base?.generation ?? 0) + 1
         keepBodies(from: saved)
         keepBaseline(from: saved ?? previous)
+    }
+
+    /// Saved by a later sync than `base`: by generation; between two files from before generations, by time.
+    func isNewer(than base: Snapshot?) -> Bool {
+        guard let base else { return true }
+        if generation != base.generation { return generation > base.generation }
+        return (updated ?? .distantPast) > (base.updated ?? .distantPast)
+    }
+
+    /// Which optional lists have loaded at least once (a file from before `loadedKinds`: the ones its last sync didn't fail).
+    var loadedHistory: Set<String> {
+        loadedKinds ?? (updated == nil ? [] : Set(["absences", "homework", "tests"]).subtracting(failed))
+    }
+
+    /// The parts that failed to download, from a newer sync's copy.
+    private mutating func refill(from newer: Snapshot) {
+        if failed.contains("absences") { absences = newer.absences }
+        if failed.contains("homework") { homework = newer.homework }
+        if failed.contains("tests") { tests = newer.tests }
+        if failed.contains("classAverages") { classAverages = newer.classAverages }
+        if failed.contains("courses") { (courses, grades, courseListUnavailable) = (newer.courses, newer.grades, newer.courseListUnavailable) }
+        for kind in failed where kind.hasPrefix("messages.") {
+            let source = String(kind.dropFirst("messages.".count))
+            messageList = (messageList.filter { $0.source != source } + newer.messageList.filter { $0.source == source }).sorted { $0.date > $1.date }
+            if newer.messageSources.contains(source) { messageSources.insert(source) }
+        }
+        if let had = newer.loadedKinds { loadedKinds = (loadedKinds ?? []).union(had) }
+        failed = failed.filter { newer.failed.contains($0) }  // the newer copy is itself a fallback only where it failed too
+        // this sync's weeks that failed, where the newer one downloaded them
+        let mine = updated.map { [$0.startOfWeek, $0.startOfWeek.adding(days: 7)] } ?? []
+        for w in mine where !syncedWeeks.contains(w) && newer.syncedWeeks.contains(w) {
+            let inWeek = { (l: Lesson) in l.start >= w && l.start < w.adding(days: 7) }
+            lessons = lessons.filter { !inWeek($0) } + newer.lessons.filter(inWeek)
+            syncedWeeks.insert(w)
+        }
     }
 
     /// Retain message texts, read receipts and stars recorded while a sync was running.
@@ -138,8 +189,13 @@ extension Snapshot {
     mutating func keepBaseline(from old: Snapshot?) {
         guard let old else { return }
         func ids(_ s: Snapshot) -> [String: [String]] {
-            ["grades": s.grades.map(\.id), "homework": s.homework.map(\.id), "tests": s.tests.map(\.id),
-             "absences": s.absences.map(\.id), "messages": s.messageList.map(\.id)]
+            var all = ["grades": s.grades.map(\.id), "homework": s.homework.map(\.id), "tests": s.tests.map(\.id),
+                       "absences": s.absences.map(\.id), "messages": s.messageList.map(\.id)]
+            // each message source too: one can come back empty while the others still have messages
+            for source in old.messageSources.union(s.messageSources) {
+                all["messages." + source] = s.messageList.filter { $0.source == source }.map(\.id)
+            }
+            return all
         }
         let before = ids(old)
         var known: [String: [String]] = [:]

@@ -20,7 +20,7 @@ struct CalendarSection: View {
         Section {
             Toggle("Órarend az Apple Naptárban", isOn: Binding(get: { on }, set: { want in
                 note = nil
-                if want && access == .notAsked { explaining = true } else { on = want }
+                if want && access == .notAsked { explaining = true } else { export.enabled = want }  // a new period: see CalendarExport.enabled
             }))
             .accessibilityIdentifier("calendarToggle")
             if on && access != .full {
@@ -41,47 +41,40 @@ struct CalendarSection: View {
             }
             if let note { Text(note).font(.footnote).foregroundStyle(.secondary).accessibilityIdentifier("calendarNote") }
             if calendar != nil {
-                Button("A Firka naptárának eltávolítása", role: .destructive) { confirmRemove = true }
+                Button("A Firka óráinak törlése a naptárból", role: .destructive) { confirmRemove = true }
             }
         } header: {
             Text("Naptár")
         } footer: {
-            Text("A következő \(Self.weeks) hét órái (tantárgy, kezdés, vége, terem) a „\(CalendarExport.title)” naptárba kerülnek; a Firka csak ezt a naptárat olvassa és írja. Magától nem frissül: a gombbal frissítsd.")
+            Text("A következő \(Self.weeks) hét órái (tantárgy, kezdés, vége, terem) a „\(CalendarExport.title)” naptárba kerülnek; a Firka csak ezt a naptárat olvassa és írja. A naptár a fiókjával a többi eszközödre is szinkronizálódhat, és kijelentkezés után is megmarad, amíg itt nem törlöd. Magától nem frissül: a gombbal frissítsd.")
         }
         .alert("Hozzáférés a naptárhoz", isPresented: $explaining) {
             Button("Tovább") {
                 Task {
-                    on = await export.backend.requestAccess()
-                    if !on { note = CalendarExport.noAccess }
+                    note = await export.askAndEnable()
                     seen += 1
                 }
             }
             Button("Mégse", role: .cancel) {}
         } message: {
-            Text("Az iOS most teljes hozzáférést kér a naptáradhoz. Erre azért van szükség, hogy a Firka a saját bejegyzéseit később módosítani és törölni tudja. Csak a „\(CalendarExport.title)” naptárat olvassa és írja, a többihez nem nyúl.")
+            Text("Az iOS most teljes hozzáférést kér a naptáradhoz. Erre azért van szükség, hogy a Firka a saját bejegyzéseit később módosítani és törölni tudja. Csak a „\(CalendarExport.title)” naptárat olvassa és írja, a többihez nem nyúl.\n\nAz órák (tantárgy, kezdés, vége, terem) a választott naptárfiókkal (például iCloud) a többi eszközödre is szinkronizálódhatnak, és a Firkából kijelentkezve is megmaradnak, amíg itt nem törlöd őket.")
         }
-        .confirmationDialog("A Firka naptárának eltávolítása", isPresented: $confirmRemove, titleVisibility: .visible) {
-            Button("Eltávolítás", role: .destructive) {
-                note = export.remove() ?? "Eltávolítva."
+        .confirmationDialog("A Firka óráinak törlése", isPresented: $confirmRemove, titleVisibility: .visible) {
+            Button("Törlés", role: .destructive) {
+                note = export.remove() ?? "A Firka órái törölve."
                 seen += 1
             }
             Button("Mégse", role: .cancel) {}
         } message: {
-            Text("A Firka órái törlődnek a „\(CalendarExport.title)” naptárból. Ha te is tettél bele valamit, a naptár azzal együtt megmarad.")
+            Text("A Firka órái törlődnek a „\(CalendarExport.title)” naptárból, a te bejegyzéseid megmaradnak. Magát a naptárat a Naptár appban törölheted.")
         }
     }
 
     private func refresh() async {
         running = true
         defer { running = false; seen += 1 }
-        await store.refreshIfStale()
         let monday = Date().startOfWeek
-        var weeks: [CalendarExport.Week] = []
-        for i in 0..<Self.weeks {
-            let w = monday.adding(days: 7 * i)
-            let lessons = await store.lessons(week: w)
-            weeks.append(.init(start: w, lessons: lessons, loaded: store.isLoaded(week: w)))
-        }
-        note = export.refresh(weeks, hidden: HiddenLessons.shared.isHidden).text
+        note = await export.refresh(store: store, starts: (0..<Self.weeks).map { monday.adding(days: 7 * $0) },
+                                    hidden: HiddenLessons.shared.isHidden)?.text
     }
 }

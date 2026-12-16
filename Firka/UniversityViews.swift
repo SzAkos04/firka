@@ -13,7 +13,7 @@ struct UniversityGradesView: View {
         let current = data.semesters.first { $0.current } ?? data.semesters.first
         let picked = semester.flatMap { id in data.semesters.first { $0.id == id } } ?? current
         let shown = picked == current
-            ? TermScreen(data.courseListUnavailable == true && data.courses.isEmpty ? .failed : .courses(data.courses), stale: false)
+            ? TermScreen(TermState.current(data, loading: store.loading), stale: false)
             : loads.screen(picked?.id ?? "")
         let courses = shown.courses
         let avg = CreditAverages(store.forSummary(courses))

@@ -11,7 +11,7 @@ struct AbsencesView: View {
 
         NavigationStack {
             List {
-                Section {
+                if store.data.updated != nil { Section {
                     HStack(spacing: 8) {
                         Stat(value: stats.justified, label: "Igazolt", color: .justified)
                         Stat(value: stats.unjustified, label: "Igazolatlan", color: .unjustified)
@@ -20,7 +20,7 @@ struct AbsencesView: View {
                     }
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
-                }
+                } }  // never loaded: no zero counters
 
                 if !all.isEmpty {
                     Picker("Szűrő", selection: $filter) {

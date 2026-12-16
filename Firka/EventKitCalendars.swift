@@ -3,8 +3,8 @@ import EventKit
 /// The export's calendar database: EventKit, kept to the dedicated calendar (it never lists or reads other calendars'
 /// events). Full access: with write-only access EventKit sees no events, not even its own, so it couldn't update or
 /// remove them.
-final class EventKitCalendars: CalendarBackend {
-    private let store = EKEventStore()
+@MainActor final class EventKitCalendars: CalendarBackend {
+    let store = EKEventStore()  // internal: the adapter test edits events as the user would
 
     var access: CalendarAccess {
         switch EKEventStore.authorizationStatus(for: .event) {
@@ -55,13 +55,15 @@ final class EventKitCalendars: CalendarBackend {
         return c.calendarIdentifier
     }
 
+    /// The adapter test's cleanup; the export never removes a calendar (see `CalendarExport.remove`).
     func removeCalendar(_ id: String) throws {
         guard let c = writable(id) else { return }
         try store.removeCalendar(c, commit: true)
     }
 
-    func events(in calendar: String, from: Date, to: Date) -> [CalendarPlan.Event] {
-        guard let c = writable(calendar) else { return [] }
+    /// Throws when the calendar can't be read (gone, read-only, access taken away): that is not an empty calendar.
+    func events(in calendar: String, from: Date, to: Date) throws -> [CalendarPlan.Event] {
+        guard access == .full, let c = writable(calendar) else { throw CocoaError(.fileReadNoPermission) }
         return store.events(matching: store.predicateForEvents(withStart: from, end: to, calendars: [c])).map {
             CalendarPlan.Event(id: $0.eventIdentifier, key: CalendarPlan.key(from: $0.url), title: $0.title ?? "",
                                start: $0.startDate, end: $0.endDate, room: $0.location)
@@ -70,8 +72,9 @@ final class EventKitCalendars: CalendarBackend {
 
     /// Batched and committed once; on a failure the batch is dropped (`reset`), and a partly committed one is finished
     /// by the next refresh (the plan removes a second copy).
-    func apply(_ plan: CalendarPlan.Plan, to calendar: String) throws {
-        guard !plan.isEmpty else { return }
+    @discardableResult func apply(_ plan: CalendarPlan.Plan, to calendar: String) throws -> CalendarPlan.Applied {
+        guard access == .full else { throw CocoaError(.fileWriteNoPermission) }
+        guard !plan.isEmpty else { return .init() }
         guard let c = writable(calendar) else { throw CocoaError(.fileNoSuchFile) }
         func fill(_ e: EKEvent, _ w: CalendarPlan.Want) {
             e.calendar = c
@@ -82,22 +85,34 @@ final class EventKitCalendars: CalendarBackend {
             e.timeZone = .school
             e.url = CalendarPlan.marker(w.key)
         }
+        // checked now, not at the read: an event the user deleted, moved or re-marked meanwhile is theirs; not removed,
+        // and one to update is made again
+        func mine(_ id: String, _ key: String) -> EKEvent? {
+            store.event(withIdentifier: id).flatMap {
+                $0.calendar?.calendarIdentifier == c.calendarIdentifier && CalendarPlan.key(from: $0.url) == key ? $0 : nil
+            }
+        }
+        var done = CalendarPlan.Applied()
         do {
-            for w in plan.add {
+            for w in plan.add + plan.update.filter({ mine($0.event, $0.to.key) == nil }).map(\.to) {
                 let e = EKEvent(eventStore: store)
                 fill(e, w)
                 try store.save(e, span: .thisEvent, commit: false)
+                done.added += 1
             }
             for u in plan.update {
-                guard let e = store.event(withIdentifier: u.event), e.calendar.calendarIdentifier == c.calendarIdentifier else { continue }
+                guard let e = mine(u.event, u.to.key) else { continue }
                 fill(e, u.to)
                 try store.save(e, span: .thisEvent, commit: false)
+                done.updated += 1
             }
-            for id in plan.remove {
-                guard let e = store.event(withIdentifier: id), e.calendar.calendarIdentifier == c.calendarIdentifier else { continue }
+            for r in plan.remove {
+                guard let e = mine(r.id, r.key) else { continue }
                 try store.remove(e, span: .thisEvent, commit: false)
+                done.removed += 1
             }
             try store.commit()
+            return done
         } catch {
             store.reset()
             throw error

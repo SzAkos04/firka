@@ -3,6 +3,7 @@ import UserNotifications
 
 @main
 struct FirkaApp: App {
+    @UIApplicationDelegateAdaptor(Orientation.self) private var orientation
     @State private var store = AppStore()
     @Environment(\.scenePhase) private var phase
 
@@ -65,6 +66,14 @@ struct MainTabs: View {
             }
             Tab("Egyebek", systemImage: "ellipsis.circle", value: AppTab.more) { MoreView(path: $morePath) }
         }
+        // another account (a reauthentication included): every screen starts over, no previous student's page stays
+        // (on the tabs, not MainTabs: its onOpenURL must stay in place)
+        .id(store.accountGeneration)
+        .onChange(of: store.accountGeneration) {
+            (tab, morePath, timetableDay, recentGrades) = (.home, NavigationPath(), nil, false)
+        }
+        .onChange(of: tab, initial: true) { Orientation.sideways(tab == .timetable) }
+        .onDisappear { Orientation.sideways(false) }  // logged out
         .onOpenURL(perform: open)  // a tapped server notification, the widget, the Live Activity
         .onChange(of: NotificationTaps.shared.link, initial: true) { _, url in  // a tapped local one, also the one that launched the app
             guard let url else { return }
@@ -82,11 +91,37 @@ struct MainTabs: View {
     }
 
     private func open(_ url: URL) {
+        #if DEBUG
+        if url.absoluteString == "firka://debug/switch-account" { store.demoSwitchAccount(); return }
+        #endif
         guard let t = AppTab(url: url) else { return }
         tab = t
         if let page = AppTab.page(url) { morePath = NavigationPath([page]) }  // that list, over whatever was open
         if let day = AppTab.day(url) { timetableDay = day }  // the day whose lesson changed
         if AppTab.isRecentGrades(url) { recentGrades = true }
+    }
+}
+
+/// Only the Órarend tab turns sideways (to its week view); every other screen stays upright.
+final class Orientation: NSObject, UIApplicationDelegate {
+    @MainActor static var allowed: UIInterfaceOrientationMask = .portrait
+
+    func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        Self.allowed
+    }
+
+    /// Leaving the tab sideways (a notification's link) turns the screen back upright; opening it sideways turns it.
+    @MainActor static func sideways(_ on: Bool) {
+        allowed = on ? .allButUpsideDown : .portrait
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            scene.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+            // the phone already held sideways turns the screen now, not at its next move
+            let device = UIDevice.current.orientation
+            if on, device.isLandscape {
+                scene.requestGeometryUpdate(.iOS(interfaceOrientations: device == .landscapeLeft ? .landscapeRight : .landscapeLeft))
+            }
+            if !on { scene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait)) }
+        }
     }
 }
 

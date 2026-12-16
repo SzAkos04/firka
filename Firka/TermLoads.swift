@@ -6,6 +6,12 @@ enum TermState: Equatable {
     case loading, failed, courses([Grade])
 
     /// The new (surprise) grades are the current term's: another term's screen doesn't show them or reveal them.
+    /// The current term: nothing ever loaded is loading or failed, never an empty term.
+    static func current(_ data: Snapshot, loading: Bool) -> TermState {
+        if data.updated == nil { return loading ? .loading : .failed }
+        return data.courseListUnavailable == true && data.courses.isEmpty ? .failed : .courses(data.courses)
+    }
+
     static func showsNewGrades(picked: String?, current: String?) -> Bool { picked == current }
 }
 

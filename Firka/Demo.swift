@@ -19,6 +19,22 @@ extension Snapshot {
         return s
     }
 
+    /// FIRKA_DEMO=finishedTest: on `now`'s school day a maths lesson 10:45–11:30 (room F9) with an oral test in it, and
+    /// another 11:40–12:25. Fixed times, so with Home's clock at 11:45 (FIRKA_HOME_NOW, the UI test) the test is over
+    /// (gone from Home, still in Órarend and the test list) and Home lists today.
+    static func finishedTestDemo(_ s: Snapshot, now: Date) -> Snapshot {
+        var s = s
+        let at = { (h: Int, m: Int) in Calendar.hu.date(bySettingHour: h, minute: m, second: 0, of: now)! }
+        let maths = Subject(id: "s0", raw: "matematika", order: 0)
+        s.lessons.append(Lesson(id: "finished", start: at(10, 45), end: at(11, 30), subject: maths, name: maths.raw, number: 9,
+                                teacher: "Kovács Anna", room: "F9", stateText: "Naplózott", testID: "tf"))
+        s.lessons.append(Lesson(id: "running", start: at(11, 40), end: at(12, 25), subject: maths, name: maths.raw, number: 10,
+                                teacher: "Kovács Anna", room: "F10", stateText: "Naplózott"))
+        s.tests.append(AnnouncedTest(id: "tf", date: now.startOfDay, announced: now.adding(days: -2), subject: maths, lessonNumber: 9,
+                                     topic: "5-ös tétel", mode: "Szóbeli felelet", teacher: "Kovács Anna"))
+        return s
+    }
+
     static var demo: Snapshot {
         let names = ["matematika", "magyar nyelv és irodalom", "történelem", "angol nyelv", "fizika", "biológia", "informatika", "testnevelés"]
         let subjects = names.enumerated().map { i, n in Subject(id: "s\(i)", raw: n, order: i) }
@@ -122,6 +138,33 @@ extension Snapshot {
         s.updated = now
         return s
     }
+}
+
+/// FIRKA_DEMO=slowWeeks: only this week is synced; every other week answers after `delay`, with this week's lessons
+/// moved to it (UI tests of what shows while a week loads).
+final class SlowDemo: SchoolProvider {
+    let thisWeek: [Lesson], delay: Duration
+    init(thisWeek: [Lesson], delay: Duration = .seconds(3)) { self.thisWeek = thisWeek; self.delay = delay }
+    func fetch(old: Snapshot?) async throws -> Snapshot { try await Task.sleep(for: delay); return old ?? Snapshot() }
+    func week(_ start: Date) async throws -> [Lesson] {
+        try await Task.sleep(for: delay)
+        let weeks = Calendar.hu.dateComponents([.weekOfYear], from: Date().startOfWeek, to: start).weekOfYear ?? 0
+        let moved = thisWeek.map { l in
+            var m = l
+            m.id += "-w\(weeks)"
+            m.start = l.start.adding(days: 7 * weeks)
+            m.end = l.end.adding(days: 7 * weeks)
+            return m
+        }
+        // last week had a working Saturday: known only once its download answers
+        guard weeks == -1, var saturday = moved.first(where: { $0.start.startOfDay == start }) else { return moved }
+        saturday.id += "-szombat"
+        saturday.start = saturday.start.adding(days: 5)
+        saturday.end = saturday.end.adding(days: 5)
+        return moved + [saturday]
+    }
+    func fullMessage(_ id: String) async throws -> String? { nil }
+    func download(_ a: Attachment) async throws -> Data { Data() }
 }
 
 /// FIRKA_DEMO=offline: every download fails as without internet (UI tests of failed and retried loads).

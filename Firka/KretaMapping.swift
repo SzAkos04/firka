@@ -37,7 +37,8 @@ extension Absence {
         let state: State = switch a.igazolasAllapota { case "Igazolt": .excused; case "Igazolatlan": .unexcused; default: .pending }
         self.init(id: a.uid, subject: Subject(kreta: a.tantargy), date: a.datum, lessonStart: a.ora?.kezdoDatum,
                   lessonEnd: a.ora?.vegDatum, lessonNumber: a.ora?.oraszam,
-                  late: a.tipus?.nev?.lowercased() == "keses" || (a.kesesPercben ?? 0) > 0, lateMinutes: a.kesesPercben,
+                  late: a.tipus?.nev?.lowercased() == "keses" || (a.kesesPercben ?? 0) > 0,
+                  lateMinutes: Absence.validLateMinutes(a.kesesPercben),
                   state: state, excuse: a.igazolasTipusa?.leiras, recordedBy: a.rogzitoTanarNeve)
     }
 }

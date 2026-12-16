@@ -59,6 +59,7 @@ final class NeptunProvider: SchoolProvider {
         s.messageBodies = old?.messageBodies
         s.university = true
         s.updated = Date()
+        s.failed = Set((courseListUnavailable ? ["courses"] : []) + (fetchedMessages == nil ? ["messages.m"] : []))
         return s
     }
 
@@ -128,14 +129,22 @@ final class NeptunProvider: SchoolProvider {
         f.locale = Locale(identifier: "en_US_POSIX")
         f.timeZone = Calendar.hu.timeZone
         f.dateFormat = "yyyy-MM-dd'T'HH:mm:ss.000"
-        let list: NeptunList<NeptunCalendarEvent> = try await client.get("Calendar/GetCalendarEvents", query: [
+        let list: NeptunList<Lossy<NeptunCalendarEvent>> = try await client.get("Calendar/GetCalendarEvents", query: [
             .init(name: "startDate", value: f.string(from: start)), .init(name: "endDate", value: f.string(from: start.adding(days: 7))),
             .init(name: "displayClasses", value: "true"), .init(name: "displayExams", value: "false"),
             .init(name: "displayPeriods", value: "false"), .init(name: "displayTasks", value: "false"),
             .init(name: "displayOnlineMeetings", value: "false"), .init(name: "displayOtherEvents", value: "false"),
         ])
         // only the week's own days, like KRÉTA's (a server that answers more doesn't double them)
-        let lessons = list.items.compactMap(Lesson.init(neptun:))
+        // all or nothing, like KRÉTA's weeks: an unreadable row, or a class without both times or of no length, may be
+        // one of the week's lessons. Only a row that is no class at all (no id, no times) is left out.
+        var lessons: [Lesson] = []
+        for row in list.items {
+            guard let e = row.value else { throw KretaError.badAnswer }
+            if e.classInstanceId == nil && e.start == nil && e.end == nil { continue }
+            guard let lesson = Lesson(neptun: e) else { throw KretaError.badAnswer }
+            lessons.append(lesson)
+        }
         guard list.items.isEmpty || !lessons.isEmpty else { throw KretaError.badAnswer }
         return lessons.filter { $0.start >= start && $0.start < start.adding(days: 7) }
     }

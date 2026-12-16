@@ -181,6 +181,8 @@ extension Date {
     func hu(_ template: String) -> String { HUFormat.formatter(template).string(from: self) }
 
     var time: String { hu("HH:mm") }
+    /// H, K, Sz, Cs, P, Szo, V: the system's one letter is "Sz" for both Wednesday and Saturday.
+    var dayLetter: String { Calendar.hu.component(.weekday, from: self) == 7 ? "Szo" : hu("EEEEE") }
     var startOfDay: Date { Calendar.hu.startOfDay(for: self) }
     var startOfWeek: Date { Calendar.hu.dateInterval(of: .weekOfYear, for: self)!.start }
     var startOfMonth: Date { Calendar.hu.dateInterval(of: .month, for: self)!.start }

@@ -61,9 +61,12 @@ final class AppStore {
             return body
         } catch {
             log.error("message \(id, privacy: .private) failed: \(logSummary(error), privacy: .public)")
+            reauthIfExpired(error, account: account)
             throw error
         }
     }
+    /// New with every account change: the screens start over (MainTabs' id), keeping no previous student's page.
+    private(set) var accountGeneration = 0
     var isDemo: Bool { UserDefaults.standard.bool(forKey: Pref.demo) }
 
     var rounding = Rounding.load() { didSet { rounding.save() } }
@@ -112,9 +115,17 @@ final class AppStore {
         return !seen.contains(g.id) && data.grades.contains { $0.id == g.id }
     }
 
-    /// Revealed this session; they stay in the "új jegyek" section with their note until the next launch.
-    private(set) var revealed: [Grade] = []
-    private(set) var revealNotes: [String: RevealNote] = [:]
+    /// Revealed this session, as they were then; they stay in the "új jegyek" section with their note until the next
+    /// launch, as the data has them now: a grade deleted since goes, a corrected one loses the note that no longer fits.
+    private var revealedAs: [Grade] = []
+    private var notesAtReveal: [String: RevealNote] = [:]
+    var revealed: [Grade] { revealedAs.compactMap { r in data.grades.first { $0.id == r.id } } }
+    var revealNotes: [String: RevealNote] {
+        notesAtReveal.filter { id, _ in
+            guard let then = revealedAs.first(where: { $0.id == id }), let now = data.grades.first(where: { $0.id == id }) else { return false }
+            return (then.number, then.text, then.weight, then.value) == (now.number, now.text, now.weight, now.value)
+        }
+    }
 
     var newGradeRows: [Grade] {
         (revealed + hiddenGrades).sorted { $0.date < $1.date }
@@ -123,8 +134,8 @@ final class AppStore {
     func reveal(_ g: Grade) {
         guard isHidden(g) else { return }
         let previous = visibleGrades.filter { $0.subject.id == g.subject.id }
-        revealNotes[g.id] = g.revealNote(previous: previous, rounding: rounding)
-        revealed.append(g)
+        notesAtReveal[g.id] = g.revealNote(previous: previous, rounding: rounding)
+        revealedAs.append(g)
         seenGrades?.insert(g.id)
     }
 
@@ -133,17 +144,23 @@ final class AppStore {
     }
 
     /// The Keychain outlives a deleted app, settings don't: a fresh install forgets old logins, an update keeps them.
-    nonisolated static func forgetLoginsAfterReinstall(_ defaults: UserDefaults = .standard) {
-        guard defaults.object(forKey: Pref.installed) == nil else { return }
+    /// - Returns: false while an old login couldn't be removed: not marked done (tried again next launch), and no one
+    ///   may be signed in from the Keychain meanwhile.
+    @discardableResult nonisolated static func forgetLoginsAfterReinstall(_ defaults: UserDefaults = .standard) -> Bool {
+        guard defaults.object(forKey: Pref.installed) == nil else { return true }
+        if [Pref.account, Pref.seenGrades, Pref.lastBackgroundRun].contains(where: { defaults.object(forKey: $0) != nil }) {
+            defaults.set(true, forKey: Pref.installed)
+            return true
+        }
+        guard Token.delete(), NeptunSession.delete() else { return false }
         defaults.set(true, forKey: Pref.installed)
-        if [Pref.account, Pref.seenGrades, Pref.lastBackgroundRun].contains(where: { defaults.object(forKey: $0) != nil }) { return }
-        Token.delete()
-        NeptunSession.delete()
+        return true
     }
 
     init() {
-        Self.forgetLoginsAfterReinstall()
-        var token = Token.load()
+        let clean = Self.forgetLoginsAfterReinstall()
+        var token = clean ? Token.load() : nil
+        if !clean { data = Snapshot() }  // the previous install's student isn't shown either
         #if DEBUG
         // Dev hooks, set via `SIMCTL_CHILD_<name>=… xcrun simctl launch`:
         //   FIRKA_FORCE_REFRESH=1  pretend the access token expired (tests token renewal)
@@ -159,6 +176,12 @@ final class AppStore {
         //                               Saturday whose only lesson (09:00–10:00) is cancelled
         //   FIRKA_DEMO=noMessages       the demo with every message source loaded and empty
         //   FIRKA_DEMO=partialMessages  the demo whose notices (Faliújság) never loaded
+        //   FIRKA_DEMO=slowWeeks        only this week synced; every other week answers after 3 s (see SlowDemo), last week
+        //                               with a working Saturday
+        //   FIRKA_DEMO=finishedTest     the demo with today's test in a maths lesson 10:45–11:30 (FIRKA_HOME_NOW's day)
+        //   FIRKA_HOME_NOW=<ISO 8601>   Home's clock, fixed
+        //   FIRKA_DEMO=reauth           the demo with its login expired (the re-login screen)
+        //   FIRKA_FAIL_KEYCHAIN_DELETE=1  the Keychain refuses deletions (a failed logout)
         let env = ProcessInfo.processInfo.environment
         if env["FIRKA_FORCE_REFRESH"] != nil { token?.expiry = .distantPast }
         if env["FIRKA_DEMO"] != nil {
@@ -172,16 +195,15 @@ final class AppStore {
             Renames.shared.teachers = [:]
             UserDefaults.standard.removeObject(forKey: Pref.surpriseGrades)
             UserDefaults.standard.removeObject(forKey: Pref.timetableMonth)
-            UserDefaults.standard.removeObject(forKey: Pref.dayTimeline)
             UserDefaults.standard.removeObject(forKey: Pref.calendarSync)
         }
         #endif
-        let saved: SchoolProvider? = token.map(KretaProvider.init(token:)) ?? NeptunSession.load().map(NeptunProvider.init(session:))
+        let saved: SchoolProvider? = token.map(KretaProvider.init(token:)) ?? (clean ? NeptunSession.load().map(NeptunProvider.init(session:)) : nil)
         provider = saved
         loggedIn = saved != nil || UserDefaults.standard.bool(forKey: Pref.demo)
         if saved is NeptunProvider { data.university = true }
         if let token { data.ownerID = token.loginID }
-        else if let session = NeptunSession.load() { data.ownerID = session.loginID }
+        else if clean, let session = NeptunSession.load() { data.ownerID = session.loginID }
         seedSeenGrades()
         // an old debug build's raw KRÉTA dumps (personal data)
         try? FileManager.default.removeItem(at: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -199,9 +221,20 @@ final class AppStore {
             data = .freeDaysDemo(data, monday: Date().startOfWeek)
             data.save()
         }
+        if env["FIRKA_DEMO"] == "finishedTest" {
+            data = .finishedTestDemo(data, now: HomeLogic.now(Date()))
+            data.save()
+        }
         if env["FIRKA_DEMO"] == "offline" {
             provider = OfflineDemo()
             data.syncedWeeks = [Date().startOfWeek]
+            data.save()
+        }
+        if env["FIRKA_DEMO"] == "slowWeeks" {
+            let monday = Date().startOfWeek
+            data.lessons.removeAll { $0.start >= monday.adding(days: 7) }
+            provider = SlowDemo(thisWeek: data.lessons.filter { $0.start >= monday })
+            data.syncedWeeks = [monday]
             data.save()
         }
         if env["FIRKA_DEMO"] == "offlineFirst" {
@@ -222,6 +255,8 @@ final class AppStore {
             seenGrades?.formUnion(half.map(\.id))
             data.save()
         }
+        if env["FIRKA_DEMO"] == "reauth" { needsReauth = true }
+        if env["FIRKA_FAIL_KEYCHAIN_DELETE"] != nil { TestFault.keychainDeletes = true }  // after the demo's own clean-up
         if let n = env["FIRKA_HIDE_NEWEST"].flatMap(Int.init) {
             seenGrades = Set(data.grades.sorted { $0.date < $1.date }.dropLast(n).map(\.id))
         }
@@ -246,19 +281,21 @@ final class AppStore {
         var token = incoming
         let same = previous?.iss == token.iss && previous?.username == token.username && !token.username.isEmpty
         token.loginID = same ? previous?.loginID : UUID()
-        guard token.save() else { error = Self.notSaved; return false }
+        guard token.save() else { error = Self.notSaved; return false }  // the previous login stays as it was
+        // one account at a time. A Neptun login that can't go is taken back with this one; if this one can't go either,
+        // it's what every launch restores, and only logout or a reinstall remove it, both of them the Neptun one too
+        if !NeptunSession.delete(), Token.delete() { error = Self.switchFailed; return false }
         if !same {
             clearAccountData()  // another account (or none before): don't mix data or "seen" grades
         } else {
             Self.newAccount()  // the same account: the previous login's work is still dropped
         }
         data.ownerID = token.loginID
-        NeptunSession.delete()  // one account at a time
         UserDefaults.standard.set(false, forKey: Pref.demo)
         provider = KretaProvider(token: token)
         needsReauth = false
         loggedIn = true
-        await refresh()
+        await Task { await refresh() }.value  // not the caller's: the login sheet closing cancels its task
         return true
     }
 
@@ -271,6 +308,7 @@ final class AppStore {
     }
 
     static let notSaved = "A bejelentkezést nem sikerült elmenteni. Próbáld újra."
+    static let switchFailed = "A korábbi fiók bejelentkezését nem sikerült törölni, ezért nem történt fiókváltás. Próbáld újra."
 
     /// After hiding/renaming lessons: the widget and the Live Activity read the saved data.
     func lessonsChanged() {
@@ -285,17 +323,18 @@ final class AppStore {
         var session = incoming
         session.loginID = UUID()
         guard session.save() else { error = Self.notSaved; return false }
+        // the KRÉTA token comes first at launch: still there, the switch didn't happen (the new login is taken back)
+        guard Token.delete() else { NeptunSession.delete(); error = Self.switchFailed; return false }
         // Neptun gives no verified user id, so every login starts clean (two students of one university
         // share the institution); keep the offline data on a re-login once the session proves the same student
         clearAccountData()
         data.university = true  // known from the login: the university tabs even before the first sync lands
-        Token.delete()  // one account at a time
         data.ownerID = session.loginID
         UserDefaults.standard.set(false, forKey: Pref.demo)
         provider = NeptunProvider(session: session)
         needsReauth = false
         loggedIn = true
-        await refresh()
+        await Task { await refresh() }.value  // not the caller's: the login sheet closing cancels its task
         return true
     }
 
@@ -309,18 +348,26 @@ final class AppStore {
         // a newer request's answer already there stands; an older one's (the last good) is replaced by this one's
         let newer = { self.otherTerms[semester.id].flatMap { $0.ticket > ticket ? $0.courses : nil } }
         do {
-            let c = try await neptun.courses(term: NeptunTerm(value: semester.id, text: semester.name), old: data)
+            var old = data  // a failed subject keeps this term's last result, not only the current term's
+            old.courses = (otherTerms[semester.id]?.courses ?? []) + data.courses
+            let c = try await neptun.courses(term: NeptunTerm(value: semester.id, text: semester.name), old: old)
             guard Self.account == account else { return nil }  // another account's by now
             if let newer = newer() { return newer }
             otherTerms[semester.id] = (ticket, c)
             return c
         } catch {
             guard Self.account == account else { return nil }
+            reauthIfExpired(error, account: account)
             if let newer = newer() { return newer }
             log.error("term \(semester.id, privacy: .private) failed: \(logSummary(error), privacy: .public)")
             return nil
         }
     }
+    /// A download for this account was refused for an expired login: ask for the login again.
+    func reauthIfExpired(_ error: Error, account: String?) {
+        if case KretaError.reauth = error, Self.account == account, provider != nil { needsReauth = true }
+    }
+
     /// Other terms' courses, with the request they came from (`termAsked`'s count).
     private var otherTerms: [String: (ticket: Int, courses: [Grade])] = [:]
     private var termAsked: [String: Int] = [:]
@@ -329,14 +376,18 @@ final class AppStore {
         Token.load().map(KretaProvider.init(token:)) ?? NeptunSession.load().map(NeptunProvider.init(session:))
     }
 
-    func logout() {
-        Token.delete()
-        NeptunSession.delete()
+    /// false: the login couldn't be removed from the Keychain (the next launch would restore it), so nothing changes.
+    @discardableResult func logout() -> Bool {
+        guard Token.delete(), NeptunSession.delete() else {
+            error = "Nem sikerült kijelentkezni (a bejelentkezést nem sikerült törölni). Próbáld újra."
+            return false
+        }
         BGTaskScheduler.shared.cancelAllTaskRequests()
         UserDefaults.standard.set(false, forKey: Pref.demo)
         provider = nil
         clearAccountData()
         loggedIn = false
+        return true
     }
 
     /// The account the saved data belongs to (new on every login and logout); background work writes only while it matches.
@@ -352,6 +403,7 @@ final class AppStore {
         weeks = [:]
         otherTerms = [:]
         Self.newAccount()
+        accountGeneration += 1
         // the account's data goes, the device's settings stay
         HiddenLessons.shared.rules = []
         Renames.shared.subjects = [:]
@@ -359,10 +411,11 @@ final class AppStore {
         UserDefaults.standard.set(false, forKey: Pref.serverPush)  // the server polls the previous account
         UserDefaults.standard.set(false, forKey: Pref.calendarSync)  // its calendar stays until removed in Settings
         UserDefaults.standard.removeObject(forKey: Pref.serverAccount)
+        ServerPush.toggled(on: false)  // a takeover still pending carries the previous account's names and rules
         UNUserNotificationCenter.current().removeAllDeliveredNotifications()  // the previous account's grades and messages
         seenGrades = nil
-        revealed = []
-        revealNotes = [:]
+        revealedAs = []
+        notesAtReveal = [:]
         error = nil
     }
 
@@ -373,6 +426,7 @@ final class AppStore {
         refreshing = provider
         loading = true
         defer { if refreshing === provider { refreshing = nil; loading = false } }
+        let base = data  // what the download falls back on
         do {
             var new = try await provider.fetch(old: data)
             guard self.provider === provider else { return }  // logged out (or switched) while downloading
@@ -384,7 +438,7 @@ final class AppStore {
             appliedOrder = order
             SyncOrder.commit(order)
             log.info("refresh ok: \(new.grades.count, privacy: .public) grades, \(new.lessons.count, privacy: .public) lessons, \(new.absences.count, privacy: .public) absences")
-            new.keepLocalState(previous: data, saved: Snapshot.load())
+            new.keepLocalState(previous: data, saved: Snapshot.load(), base: base)
             new.keepBodies(from: data)  // a message opened while it downloaded
             data = new
             let saved = data.save()
@@ -403,8 +457,8 @@ final class AppStore {
     }
 
     private func adoptBackgroundSnapshot() {
-        guard let disk = Snapshot.load(), let updated = disk.updated,
-              SyncOrder.committed > appliedOrder || updated > (data.updated ?? .distantPast) else { return }
+        guard let disk = Snapshot.load(), disk.updated != nil,
+              SyncOrder.committed > appliedOrder || disk.isNewer(than: data) else { return }
         data = disk
         appliedOrder = SyncOrder.committed
         weeks = [:]
@@ -418,6 +472,31 @@ final class AppStore {
     }
 
     private static let timetableError = "Nem sikerült betölteni az órarendet."
+    /// When each of this session's downloaded weeks (`weeks`) came.
+    @ObservationIgnored private var weekFetched: [Date: Date] = [:]
+
+    /// A week the last sync failed (this or next week), downloaded now: into the saved data too, so Home, the widget,
+    /// the Live Activity and the next offline launch have it, not only the timetable.
+    private func keepWeek(_ week: Date, _ lessons: [Lesson]) async {
+        guard let u = data.updated, [u.startOfWeek, u.startOfWeek.adding(days: 7)].contains(week), !data.syncedWeeks.contains(week) else { return }
+        let inWeek = { (l: Lesson) in l.start >= week && l.start < week.adding(days: 7) }
+        data.lessons = data.lessons.filter { !inWeek($0) } + lessons
+        data.syncedWeeks.insert(week)
+        var disk = Snapshot.load() ?? data
+        // the same sync's file (by generation: the file keeps whole seconds); a newer sync's stands
+        guard disk.generation == data.generation, disk.ownerID == data.ownerID else { return }
+        (disk.lessons, disk.syncedWeeks) = (data.lessons, data.syncedWeeks)  // the rest as saved (message state kept meanwhile)
+        guard disk.save() else { error = Self.cacheNotSaved; return }
+        await LessonLive.sync(data.widgetLessons, canStart: true)
+    }
+
+    /// Whether the week's lessons were downloaded since `since` (Settings' calendar export writes only those): by a sync
+    /// that finished since, or on their own. A cached week from an older sync isn't. The demo's always are.
+    func isVerified(week: Date, since: Date) -> Bool {
+        if provider == nil { return isLoaded(week: week) }
+        if data.syncedWeeks.contains(week), let u = data.updated, u >= since { return true }
+        return weeks[week] != nil && (weekFetched[week] ?? .distantPast) >= since
+    }
 
     /// Whether a week's lessons are known, so an empty day there is free rather than failed (the demo: always).
     func isLoaded(week: Date) -> Bool { data.syncedWeeks.contains(week) || weeks[week] != nil || provider == nil }
@@ -447,7 +526,9 @@ final class AppStore {
             if let newer = overtaken { return newer }
             if weekAsked[week] != ticket { return cached }  // a newer request for the week is still out: its answer decides
             weeks[week] = w
+            weekFetched[week] = Date()
             if error == Self.timetableError { error = nil }
+            await keepWeek(week, w)
             return w
         } catch _ where Self.account != account {
             return []  // the previous account's failure, expired login included, isn't this one's
@@ -466,6 +547,14 @@ final class AppStore {
     }
 
     #if DEBUG
+    /// UI tests (firka://debug/switch-account): another account replaces this one, as a reauthentication can.
+    func demoSwitchAccount() {
+        clearAccountData()
+        startDemo()
+        data.studentName = "Másik Diák"
+        data.save()
+    }
+
     func startDemo(university: Bool = false) {
         UserDefaults.standard.set(true, forKey: Pref.demo)
         data = university ? .universityDemo : .demo

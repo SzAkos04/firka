@@ -74,9 +74,11 @@ struct NeptunLoginPage: View {
     @Environment(AppStore.self) private var store
     @State private var signingIn = false
     @State private var saveFailed = false
+    @State private var loadFailed = false
+    @State private var attempt = 0  // a new web view for "Újra"
 
     var body: some View {
-        NeptunLoginWebView(institution: institution) { session in
+        NeptunLoginWebView(institution: institution, onFailed: { _ in loadFailed = true }) { session in
             guard !signingIn else { return }
             signingIn = true
             Task {
@@ -86,7 +88,12 @@ struct NeptunLoginPage: View {
             }
         }
         .overlay { if signingIn { ProgressView("Bejelentkezés…").padding().background(.regularMaterial, in: .rect(cornerRadius: 12)) } }
+        .id(attempt)
         .alert(AppStore.notSaved, isPresented: $saveFailed) { Button("Bezárás", action: done) }
+        .alert("Nem sikerült betölteni a Neptun bejelentkezési oldalát. Van internet?", isPresented: $loadFailed) {
+            Button("Újra") { attempt += 1 }
+            Button("Bezárás", role: .cancel, action: done)
+        }
         .navigationTitle(institution.web.host ?? institution.name)
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -96,9 +103,10 @@ struct NeptunLoginPage: View {
 /// then hands over that token and the university's cookies (NeptunLogin.session).
 struct NeptunLoginWebView: UIViewRepresentable {
     let institution: Institution
+    let onFailed: (Error) -> Void
     let onSession: (NeptunSession) -> Void
 
-    func makeCoordinator() -> Coordinator { Coordinator(institution: institution, onSession: onSession) }
+    func makeCoordinator() -> Coordinator { Coordinator(institution: institution, onSession: onSession, onFailed: onFailed) }
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
@@ -117,12 +125,14 @@ struct NeptunLoginWebView: UIViewRepresentable {
     @MainActor final class Coordinator: NSObject, WKNavigationDelegate {
         let institution: Institution
         let onSession: (NeptunSession) -> Void
+        let onFailed: (Error) -> Void
         private var timer: Timer?
         private var handed = false
 
-        init(institution: Institution, onSession: @escaping (NeptunSession) -> Void) {
+        init(institution: Institution, onSession: @escaping (NeptunSession) -> Void, onFailed: @escaping (Error) -> Void = { _ in }) {
             self.institution = institution
             self.onSession = onSession
+            self.onFailed = onFailed
         }
 
         /// The Angular app logs in without a page load, so look every second too.
@@ -139,6 +149,15 @@ struct NeptunLoginWebView: UIViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { check(webView) }
+        // offline, DNS, TLS: said, with a retry, instead of watching a page that never comes
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { failed(error) }
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { failed(error) }
+
+        private func failed(_ error: Error) {
+            guard !handed, LoginWebView.isLoadFailure(error) else { return }
+            log.error("Neptun login page: \(logSummary(error), privacy: .public)")
+            onFailed(error)
+        }
 
         private func check(_ web: WKWebView) {
             guard !handed, NeptunLogin.canRead(web.url, institution: institution) else { return }

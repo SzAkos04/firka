@@ -16,10 +16,19 @@ final class KretaProvider: SchoolProvider {
     func fullMessage(_ id: String) async throws -> String? {
         guard id.hasPrefix("p"), let n = Int(id.dropFirst()),
               let url = URL(string: "https://eugyintezes.e-kreta.hu/api/v1/kommunikacio/postaladaelemek/\(n)") else { return nil }
-        return try Kreta.apiDecoder.decode(PostaladaElem.self, from: try await client.raw(url)).uzenet.szoveg ?? ""
+        // no text (null) isn't an empty message: the list's start stays and it's asked for again next time
+        guard let text = try Kreta.apiDecoder.decode(PostaladaElem.self, from: try await client.raw(url)).uzenet.szoveg else {
+            throw KretaError.badAnswer
+        }
+        return text
     }
 
-    func download(_ a: Attachment) async throws -> Data { try await client.raw(a.url, timeout: 120) }
+    /// The file, if the answer is one: a page the server sent instead (by its type or its content) isn't.
+    func download(_ a: Attachment) async throws -> Data {
+        let (data, type) = try await client.response(a.url, timeout: 120)
+        guard Attachment.isFile(data, name: a.name, type: type) else { throw KretaError.badAnswer }
+        return data
+    }
 }
 
 extension Snapshot {
@@ -52,7 +61,9 @@ extension Snapshot {
         async let classAvg = classAverages(c)
 
         let s = try await student
-        let (messages, sources) = try await Message.merge(["n": notices, "f": notes, "p": inbox], old: old)
+        let fresh: [String: [Message]?] = ["n": try await notices, "f": try await notes, "p": try await inbox]
+        let (messages, sources) = Message.merge(fresh, old: old)
+        let averages = await classAvg
         let weeks: [(start: Date, lessons: [Lesson]?)] = try await [(week, w1?.map(Lesson.init(kreta:))),
                                                                     (week.adding(days: 7), w2?.map(Lesson.init(kreta:)))]
         let (a, h, t) = try await (absences, homework, tests)
@@ -62,9 +73,13 @@ extension Snapshot {
                                   }, absences: a ?? old?.absences ?? [],
                                   homework: h ?? old?.homework ?? [], tests: t ?? old?.tests ?? [],
                                   messageList: messages, messageSources: sources,
-                                  classAverages: classAvg ?? old?.classAverages,  // keep the last known ones on failure
+                                  classAverages: averages ?? old?.classAverages,  // keep the last known ones on failure
                                   messageBodies: old?.messageBodies, syncedWeeks: Set(weeks.compactMap { $0.lessons == nil ? nil : $0.start }), updated: now)
-        snapshot.failed = Set([("absences", a == nil), ("homework", h == nil), ("tests", t == nil)].filter(\.1).map(\.0))
+        // what fell back on `old` (a newer sync saved meanwhile replaces it: keepLocalState), and what has ever loaded
+        snapshot.failed = Set([("absences", a == nil), ("homework", h == nil), ("tests", t == nil), ("classAverages", averages == nil)]
+            .filter(\.1).map(\.0) + fresh.filter { $0.value == nil }.map { "messages." + $0.key })
+        snapshot.loadedKinds = (old?.loadedHistory ?? []).union([("absences", a != nil), ("homework", h != nil), ("tests", t != nil)]
+            .filter(\.1).map(\.0))
         return snapshot
     }
 

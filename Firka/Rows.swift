@@ -7,6 +7,8 @@ struct LessonRow: View {
     var active = false
     /// The test announced for it, shown as a line of its own.
     var test: AnnouncedTest?
+    /// Home: the lesson is over, so is its test; no mark for it.
+    var testOver = false
 
     var body: some View {
         HStack(spacing: 12) {
@@ -31,7 +33,7 @@ struct LessonRow: View {
                 }
             }
             Spacer()
-            if test == nil, lesson.testID != nil { Image(systemName: "exclamationmark.bubble.fill").foregroundStyle(.red) }
+            if test == nil, lesson.testID != nil, !testOver { Image(systemName: "exclamationmark.bubble.fill").foregroundStyle(.red) }
             if lesson.homeworkID != nil { Image(systemName: "house.fill").foregroundStyle(.blue) }
             VStack(alignment: .trailing) {
                 Text(lesson.start.time)
@@ -42,7 +44,7 @@ struct LessonRow: View {
         .accessibilityElement(children: .combine)
         // subject, state, time, room, then the test shown in the row; the icons as their own words
         .accessibilityLabel([lesson.spoken, test?.line].compactMap { $0 }.joined(separator: ", "))
-        .accessibilityValue([test == nil && lesson.testID != nil ? "számonkérés" : nil, lesson.homeworkID != nil ? "házi feladat" : nil]
+        .accessibilityValue([test == nil && lesson.testID != nil && !testOver ? "számonkérés" : nil, lesson.homeworkID != nil ? "házi feladat" : nil]
             .compactMap { $0 }.joined(separator: ", "))
     }
 }

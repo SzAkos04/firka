@@ -3,12 +3,17 @@ import Foundation
 
 extension Grade {
     var isClassic: Bool { value == .grade }
-    /// firka/KRÉTA rule: only weighted 1–5 grades count towards averages.
-    var countsInAverage: Bool { weight != nil && isClassic && number != nil }
+    /// A classic grade's value when it is one (1–5); anything else from the server stays out of every average.
+    var classicNumber: Int? { isClassic ? number.flatMap { (1...5).contains($0) ? $0 : nil } : nil }
+    /// firka/KRÉTA rule: only weighted 1–5 grades count towards averages (a negative weight is no weight).
+    var countsInAverage: Bool { (weight ?? -1) >= 0 && classicNumber != nil }
+    /// The value a subject falls back on without counted grades (a weightless half-year grade, a 0% one), unless its
+    /// weight is negative (malformed).
+    var fallbackNumber: Int? { (weight ?? 0) >= 0 ? classicNumber : nil }
     var isMidYear: Bool { kind == .midYear }
     /// 1–5 for coloring; nil for text grades.
     var level: Int? {
-        if isClassic, let n = number { return n }
+        if isClassic { return classicNumber }
         if value == .percent, let n = number { return n >= 90 ? 5 : n >= 75 ? 4 : n >= 60 ? 3 : n >= 50 ? 2 : 1 }
         return nil
     }
@@ -20,7 +25,7 @@ extension Array where Element == Grade {
         var sum = 0.0, weights = 0.0
         var fallback: Int?
         for g in self.sorted(by: { $0.date < $1.date }) {
-            if g.isClassic, let n = g.number { fallback = n }
+            if let n = g.fallbackNumber { fallback = n }
             guard g.countsInAverage else { continue }
             let w = Double(g.weight!) / 100
             sum += Double(g.number!) * w
@@ -36,7 +41,7 @@ extension Array where Element == Grade {
     /// The weighted average with some made-up 100% grades added ("mi lenne, ha…").
     func average(adding extra: [WhatIf]) -> Double? {
         guard !extra.isEmpty else { return average }
-        var sum = extra.reduce(0.0) { $0 + Double($1.grade * $1.weight) / 100 }, weights = extra.reduce(0.0) { $0 + Double($1.weight) / 100 }
+        var sum = extra.reduce(0.0) { $0 + Double($1.grade) * Double($1.weight) / 100 }, weights = extra.reduce(0.0) { $0 + Double($1.weight) / 100 }
         for g in self where g.countsInAverage {
             let w = Double(g.weight!) / 100
             sum += Double(g.number!) * w
@@ -59,7 +64,7 @@ extension Array where Element == Grade {
         var out: [(date: Date, value: Double)] = []
         for g in filter(\.isClassic).sorted(by: { $0.date < $1.date }) {
             var s = subjects[g.subject.id] ?? (0, 0, nil)
-            if let n = g.number { s.fallback = n }
+            if let n = g.fallbackNumber { s.fallback = n }
             if g.countsInAverage {
                 let w = Double(g.weight!) / 100
                 s.sum += Double(g.number!) * w
@@ -145,7 +150,8 @@ extension Grade {
             let before = previous.filter { $0.value == .percent }.compactMap(\.number)
             let good = (level ?? 0) >= 4
             guard !before.isEmpty else { return RevealNote(text: "Eredmény: \(n)%", good: good) }
-            let pct = { (xs: [Int]) in Int((Double(xs.reduce(0, +)) / Double(xs.count)).rounded()) }
+            // in Double, clamped: an odd value from the server mustn't trap on Int overflow
+            let pct = { (xs: [Int]) in Int(min(max((xs.reduce(0.0) { $0 + Double($1) } / Double(xs.count)).rounded(), -1e15), 1e15)) }
             return RevealNote(text: "Átlag \(pct(before))% → \(pct(before + [n]))%", good: good)
         }
         guard countsInAverage, let n = number else {
@@ -171,7 +177,7 @@ extension Grade {
         let was = r.grade(b)
         if r.grade(a) < was, was >= 2 {
             let target = Double(was - 1) + r.t[was - 2]
-            var sum = counted.reduce(0.0) { $0 + Double($1.number! * $1.weight!) / 100 }
+            var sum = counted.reduce(0.0) { $0 + Double($1.number!) * Double($1.weight!) / 100 }
             var weight = counted.reduce(0.0) { $0 + Double($1.weight!) / 100 }
             for k in 1...10 {
                 sum += 5; weight += 1

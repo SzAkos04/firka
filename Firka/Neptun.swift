@@ -30,7 +30,7 @@ struct NeptunSession: Codable, Equatable {
     static func load() -> NeptunSession? { Keychain.load(NeptunSession.self, account: account) }
     /// In place, like Token.save. false: the Keychain didn't take it.
     @discardableResult func save() -> Bool { Keychain.save(self, account: Self.account) }
-    static func delete() { Keychain.delete(account: account) }
+    @discardableResult static func delete() -> Bool { Keychain.delete(account: account) }
 }
 
 /// Neptun's API with one session: renews it before it runs out (one renewal at a time) and after a 401.
@@ -140,11 +140,13 @@ actor NeptunRenewals {
     private struct Key: Hashable { let login: UUID?; let institution: Institution; let token: String; let persisted: Bool }
     private var running: [Key: Task<NeptunSession, Error>] = [:]
 
-    func renew(_ s: NeptunSession, store: NeptunClient.Store?) async throws -> NeptunSession {
+    func renew(_ asked: NeptunSession, store: NeptunClient.Store?) async throws -> NeptunSession {
+        var s = asked
         if let store {
             guard let stored = store.load(), stored.loginID == s.loginID,
                   stored.institution == s.institution else { throw KretaError.reauth }
             if stored.accessToken != s.accessToken { return stored }
+            s = stored  // the same token, perhaps with newer (rotated) cookies: those carry the refresh token
         }
         let key = Key(login: s.loginID, institution: s.institution, token: s.accessToken, persisted: store != nil)
         if let t = running[key] { return try await t.value }
@@ -186,8 +188,13 @@ enum NeptunLogin {
     static func session(storage: [String: String], cookies: [HTTPCookie], institution: Institution) -> NeptunSession? {
         guard let token = storage["access_token"], !token.isEmpty, let host = institution.api.host else { return nil }
         let domain = { (c: HTTPCookie) in c.domain.hasPrefix(".") ? String(c.domain.dropFirst()) : c.domain }
+        let path = institution.api.path.hasSuffix("/") ? institution.api.path : institution.api.path + "/"  // URL.path drops it
+        // RFC 6265 path-match: the cookie's path is the API path or a directory above it
+        let onPath = { (c: HTTPCookie) in
+            path == c.path || (path.hasPrefix(c.path) && (c.path.hasSuffix("/") || path.dropFirst(c.path.count).hasPrefix("/")))
+        }
         let own = cookies.filter { c in
-            (host == domain(c) || host.hasSuffix("." + domain(c))) && (c.expiresDate ?? .distantFuture) > Date()  // expired = deleted
+            (host == domain(c) || host.hasSuffix("." + domain(c))) && onPath(c) && (c.expiresDate ?? .distantFuture) > Date()  // expired = deleted
         }
         // one value per name: the most specific (own host over parent domain, longer path), as a browser would send first
         let byName = Dictionary(grouping: own, by: \.name).compactMapValues { same in

@@ -92,7 +92,7 @@ extension HideRule {
             return "Csak \(d?.hu("MMMd") ?? day ?? "") · \(slot)"
         case .weekly:
             let names = ["vasárnap", "hétfő", "kedd", "szerda", "csütörtök", "péntek", "szombat"]
-            return "Minden \(weekday.map { names[($0 - 1) % 7] } ?? "") · \(slot)"
+            return "Minden \(weekday.flatMap { (1...7).contains($0) ? names[$0 - 1] : nil } ?? "") · \(slot)"
         case .subject:
             return "A tantárgy összes órája"
         }

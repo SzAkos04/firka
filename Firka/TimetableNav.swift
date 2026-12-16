@@ -8,9 +8,17 @@ enum TimetableNav {
         Set(lessons.filter { !$0.isEvent }.map { $0.start.startOfDay })
     }
 
-    /// Monday–Friday of `week`, plus a weekend day when it has lessons.
-    static func days(week: Date, lessonDays: Set<Date>) -> [Date] {
-        (0..<7).map { week.adding(days: $0) }.filter { $0 < week.adding(days: 5) || lessonDays.contains($0) }
+    /// Monday–Friday of `week`, plus a weekend day when it has lessons, or when it's `keep` (the selected day: a linked
+    /// Saturday stays in the strip even with no lesson known on it).
+    static func days(week: Date, lessonDays: Set<Date>, keep: Date? = nil) -> [Date] {
+        (0..<7).map { week.adding(days: $0) }.filter { $0 < week.adding(days: 5) || lessonDays.contains($0) || $0 == keep }
+    }
+
+    /// Stepping back into a week picks its last known school day before the week has loaded: once it has, that is the
+    /// week's real last day (a working Saturday). `asked`: where the step landed; a day picked since stays.
+    static func landing(asked: (week: Date, day: Date)?, week: Date, day: Date, lessonDays: Set<Date>) -> Date {
+        guard let asked, asked.week == week, asked.day == day else { return day }
+        return days(week: week, lessonDays: lessonDays).last ?? day
     }
 
     /// The week whose strip shows `day`; a free weekend day goes with the coming week.
@@ -19,8 +27,13 @@ enum TimetableNav {
     }
 
     /// Where the timetable opens and "Ma" jumps: today, or on a free weekend the next Monday.
-    static func openingDay(today: Date, lessonDays: Set<Date>) -> Date {
-        isFreeWeekend(today, lessonDays) ? today.startOfWeek.adding(days: 7) : today
+    /// - synced: weeks known to be downloaded. A free weekend before a coming week known to be lesson-free (a break)
+    ///   has no next school day to show: it stays on the day itself.
+    static func openingDay(today: Date, lessonDays: Set<Date>, synced: Set<Date> = []) -> Date {
+        guard isFreeWeekend(today, lessonDays) else { return today }
+        let monday = today.startOfWeek.adding(days: 7)
+        let knownFree = synced.contains(monday) && !lessonDays.contains { $0 >= monday && $0 < monday.adding(days: 7) }
+        return knownFree ? today : monday
     }
 
     /// After today's last lesson ends (a cancelled one's too), open on the next school day. A day without lessons is
@@ -31,9 +44,13 @@ enum TimetableNav {
         let days = lessonDays(real)  // a cancelled lesson's day too, as the strip and "Ma" count it: its card shows
         let lastEnd = real.filter { $0.start.startOfDay == today }.map(\.end).max()
         if lastEnd.map({ $0 <= now }) ?? synced.contains(today.startOfWeek) {
-            return days.filter { $0 > today }.min() ?? openingDay(today: today.adding(days: 1), lessonDays: days)
+            if let next = days.filter({ $0 > today }).min() { return next }
+            let next = openingDay(today: today.adding(days: 1), lessonDays: days, synced: synced)
+            // a day known to be free isn't the next school day: with no lesson ahead in the loaded weeks, stay
+            if synced.contains(next.startOfWeek) { return openingDay(today: today, lessonDays: days, synced: synced) }
+            return next
         }
-        return openingDay(today: today, lessonDays: days)
+        return openingDay(today: today, lessonDays: days, synced: synced)
     }
 
     /// Why it opened on `shown` instead of today (a free weekend or weekday); nil for today or the usual evening move.
@@ -44,21 +61,41 @@ enum TimetableNav {
     }
 
     /// `weeks` weeks forward or back: Monday is selected, or on the week "Ma" leads to, that day.
-    static func move(week: Date, by weeks: Int, today: Date, lessonDays: Set<Date>) -> (week: Date, day: Date) {
+    static func move(week: Date, by weeks: Int, today: Date, lessonDays: Set<Date>, synced: Set<Date> = []) -> (week: Date, day: Date) {
         let w = week.adding(days: 7 * weeks)
-        let opening = openingDay(today: today, lessonDays: lessonDays)
+        let opening = openingDay(today: today, lessonDays: lessonDays, synced: synced)
         return (w, opening.startOfWeek == w ? opening : w)
     }
 
     /// Whether `day` is where "Ma" leads, so the button has nothing to do.
-    static func isAtToday(day: Date, today: Date, lessonDays: Set<Date>) -> Bool {
-        day == openingDay(today: today, lessonDays: lessonDays)
+    static func isAtToday(day: Date, today: Date, lessonDays: Set<Date>, synced: Set<Date> = []) -> Bool {
+        day == openingDay(today: today, lessonDays: lessonDays, synced: synced)
+    }
+
+    /// The sideways week has no day to pick: "Ma" has nothing to do on the week it leads to.
+    static func isAtToday(week: Date, today: Date, lessonDays: Set<Date>, synced: Set<Date> = []) -> Bool {
+        week == openingDay(today: today, lessonDays: lessonDays, synced: synced).startOfWeek
+    }
+
+    /// The sideways week's pages: a year either side of today and of `anchor` (the week it opened on, or was last
+    /// re-centred on), every week between them, so the week shown always has a page to either side.
+    static func weekPages(anchor: Date, today: Date) -> [Date] {
+        let a = anchor.startOfWeek, t = today.startOfWeek
+        let first = min(a, t).adding(days: -364), last = max(a, t).adding(days: 364)
+        return Array(sequence(first: first) { $0 < last ? $0.adding(days: 7) : nil })
+    }
+    /// The anchor for `week`: kept while `week` has a page either side, else `week` itself (it reached an edge, or came
+    /// from far away: a notification, the month view).
+    static func anchor(week: Date, anchor: Date, today: Date) -> Date {
+        let pages = weekPages(anchor: anchor, today: today)
+        guard let i = pages.firstIndex(of: week), i > 0, i < pages.count - 1 else { return week }
+        return anchor
     }
 
     /// One school day forward or back, crossing weeks (back lands on a week's last school day, working Saturdays too).
     /// From a day outside the strip: forward is the strip's first day, back the previous week.
     static func step(day: Date, week: Date, lessonDays: Set<Date>, by dir: Int) -> (week: Date, day: Date) {
-        let days = days(week: week, lessonDays: lessonDays)
+        let days = days(week: week, lessonDays: lessonDays, keep: day)
         let j = (days.firstIndex(of: day) ?? (dir > 0 ? -1 : 0)) + dir
         if days.indices.contains(j) { return (week, days[j]) }
         let w = week.adding(days: 7 * dir)
@@ -75,8 +112,8 @@ enum TimetableNav {
     static func leadingBlanks(month: Date) -> Int { (Calendar.hu.component(.weekday, from: month) + 5) % 7 }
 
     /// On a free weekend the timetable shows the next school day: says so, so "Ma" leading there isn't a surprise.
-    static func weekendNote(today: Date, shown: Date, lessonDays: Set<Date>) -> String? {
-        guard isFreeWeekend(today, lessonDays), shown == openingDay(today: today, lessonDays: lessonDays) else { return nil }
+    static func weekendNote(today: Date, shown: Date, lessonDays: Set<Date>, synced: Set<Date> = []) -> String? {
+        guard isFreeWeekend(today, lessonDays), shown != today, shown == openingDay(today: today, lessonDays: lessonDays, synced: synced) else { return nil }
         return "Hétvége van: a következő tanítási nap órái"
     }
 
@@ -149,30 +186,37 @@ enum TimetableNav {
     }
 }
 
-/// The day timeline: each lesson placed by its real start and end on the school's clock, overlapping ones side by
-/// side, and the free time between lessons.
+/// The sideways week's days: each lesson placed by its real start and end on the school's clock, overlapping ones side
+/// by side.
 enum DayGrid {
     /// Minutes since the day's 0:00 in Budapest.
-    struct Block: Equatable { let lesson: Lesson; let from: Int; let to: Int; let lane: Int; let lanes: Int }
-    struct Free: Equatable { let from: Int; let to: Int }
+    /// `run`: which group of lessons sharing time it belongs to (they share `lanes`).
+    struct Block: Equatable { let lesson: Lesson; let from: Int; let to: Int; let lane: Int; let lanes: Int; var run = 0 }
     struct Layout: Equatable {
         var blocks: [Block] = []
-        var free: [Free] = []
         /// From the first lesson's whole hour to the last one's end (no empty hour after it).
         var span: ClosedRange<Int> { (blocks.map(\.from).min() ?? 0) / 60 * 60...max(blocks.map(\.to).max() ?? 0, (blocks.map(\.from).min() ?? 0) / 60 * 60) }
+        /// The lesson's group: every lesson sharing time with it, chained through the others (what a tap lists).
+        func group(of id: String) -> [Block] {
+            guard let run = blocks.first(where: { $0.lesson.id == id })?.run else { return [] }
+            return blocks.filter { $0.run == run }
+        }
     }
     /// A block's least length in minutes: an end at or before its start (bad data) or a very short lesson still shows.
     static let shortest = 10
-    /// A gap this long between lessons is free time; a shorter one is a break.
-    static let minFree = 30
 
     /// Minutes since 0:00 on the school's clock.
     static func minute(_ d: Date) -> Int { let c = Calendar.hu.dateComponents([.hour, .minute], from: d); return c.hour! * 60 + c.minute! }
-    /// "45 p", "1 ó", "2 ó 15 p".
-    static func length(_ minutes: Int) -> String {
-        let h = minutes / 60, m = minutes % 60
-        return [h > 0 ? "\(h) ó" : nil, m > 0 || h == 0 ? "\(m) p" : nil].compactMap { $0 }.joined(separator: " ")
+
+    /// The least points per hour: a 45-minute lesson keeps its subject and room; a longer day scrolls.
+    static let leastPerHour = 56.0
+
+    /// Points per hour so `span` fills `height`, but at least `least` (then the grid scrolls).
+    static func perHour(height: Double, span: ClosedRange<Int>, least: Double) -> Double {
+        span.count > 1 ? max(least, height / (Double(span.upperBound - span.lowerBound) / 60)) : least
     }
+    /// Where `minute` is on a grid starting at `top`.
+    static func offset(_ minute: Int, top: Int, perHour: Double) -> Double { Double(minute - top) / 60 * perHour }
 
     static func layout(_ lessons: [Lesson]) -> Layout {
         let timed = lessons.map { l in
@@ -184,14 +228,12 @@ enum DayGrid {
 
         var out = Layout(), run: [(Lesson, Int, Int, Int)] = [], laneEnds: [Int] = [], runEnd = 0
         func close() {
-            out.blocks += run.map { Block(lesson: $0.0, from: $0.1, to: $0.2, lane: $0.3, lanes: laneEnds.count) }
+            let id = out.blocks.last.map { $0.run + 1 } ?? 0
+            out.blocks += run.map { Block(lesson: $0.0, from: $0.1, to: $0.2, lane: $0.3, lanes: laneEnds.count, run: id) }
             run = []; laneEnds = []
         }
         for (l, from, to) in timed {
-            if !run.isEmpty && from >= runEnd {
-                close()
-                if from - runEnd >= minFree { out.free.append(Free(from: runEnd, to: from)) }
-            }
+            if !run.isEmpty && from >= runEnd { close() }
             let lane = laneEnds.firstIndex { $0 <= from } ?? laneEnds.count
             if lane == laneEnds.count { laneEnds.append(to) } else { laneEnds[lane] = to }
             run.append((l, from, to, lane))
