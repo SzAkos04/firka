@@ -49,18 +49,23 @@ enum ServerPush {
         struct Account: Codable, Equatable { var iss: String; var user: String }
     }
 
+
     static func current() -> Prefs {
         Prefs(kinds: Dictionary(uniqueKeysWithValues: Notifier.kinds.map { ($0.key, Notifier.enabled($0.key)) }),
               surprise: Pref.on(Pref.surpriseGrades), subjects: Renames.shared.subjects, teachers: Renames.shared.teachers,
               hidden: HiddenLessons.shared.rules, account: Token.load().map { Prefs.Account(iss: $0.iss, user: $0.username) })
     }
 
+    /// Taken only with the server's 204: any other 2xx (a proxy's page, a 202) is no acknowledgement, an error like
+    /// no answer at all; 409 and 412 keep their meaning (send).
     static func upload(_ p: Prefs, to base: URL) async throws {
         var req = URLRequest(url: base.appendingPathComponent("api/prefs"), timeoutInterval: 15)
         req.httpMethod = "PUT"
         req.setValue("application/json", forHTTPHeaderField: "content-type")
         req.httpBody = try JSONEncoder().encode(p)
-        _ = try await send(req)
+        let (_, resp) = try await URLSession.shared.data(for: req)
+        let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 204 else { throw KretaError.http(status) }
     }
 
     /// The Settings switch. On: send the settings, this phone takes over writing them. Off: nothing pending or confirmed.
@@ -209,7 +214,9 @@ enum ServerPush {
             await save?.value
             let read: Result<Status, Error>
             do { read = .success(try await ServerPush.status(from: base)) } catch { read = .failure(error) }
-            if ticket == latest { status = read }
+            // only the newest read counts (an older one landing late changes nothing)
+            guard ticket == latest else { return }
+            status = read
         }
     }
 

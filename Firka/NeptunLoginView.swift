@@ -24,7 +24,7 @@ struct UniversityPicker: View {
                     Text("A Neptun új webes felületét használó intézmények.")
                 }
                 Section {
-                    Button("Cím megadása") { typing = true }.accessibilityIdentifier("neptunAddress")
+                    Button("Cím megadása") { typing = true }.accentAction().accessibilityIdentifier("neptunAddress")
                 } header: { Text("Nincs a listán?") } footer: {
                     Text("A Neptun webes címe, ahol be szoktál lépni, pl. https://neptun.egyetem.hu/hallgato/")
                 }

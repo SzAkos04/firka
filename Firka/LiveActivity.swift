@@ -33,7 +33,8 @@ enum LessonLive {
 
     /// Off the main actor (the queue keeps one at a time): an Activity isn't Sendable, so it stays where it's used.
     private static func syncNow(_ all: [WidgetLesson], now: Date, canStart: Bool) async {
-        var lessons = all.filter { Calendar.hu.isDate($0.start, inSameDayAs: now) }
+        let hide = Personalization.shared.hideLiveDetails  // Adatvédelem: "Óra", no room, on the lock screen
+        var lessons = all.filter { Calendar.hu.isDate($0.start, inSameDayAs: now) }.map { $0.masked(subject: hide, room: hide) }
         #if DEBUG
         if ProcessInfo.processInfo.environment["FIRKA_ACTIVITY_DEMO"] != nil { lessons = demoDay(now) }
         #endif

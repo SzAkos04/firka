@@ -1261,8 +1261,11 @@ final class FirkaUITests: XCTestCase {
         launch()
         tab("Egyebek")
         app.buttons["Beállítások"].tap()
+        keepScreenshot("settings")
         app.swipeUp()
         app.buttons["Kijelentkezés"].firstMatch.tap()
+        XCTAssertTrue(shows(app.alerts.firstMatch))
+        keepScreenshot("logout-alert")
         app.alerts.buttons["Kijelentkezés"].tap()
         XCTAssertTrue(shows(app.buttons["loginKreta"]))
     }
@@ -1401,6 +1404,140 @@ final class FirkaUITests: XCTestCase {
         tab("Egyebek")
         app.buttons["Számonkérések"].tap()
         XCTAssertTrue(shows(app.staticTexts["Szóbeli felelet · 5-ös tétel"]), "and the full list keeps it")
+    }
+
+    // MARK: - Személyre szabás
+
+    private func openPersonalization() {
+        tab("Egyebek")
+        if !shows(app.buttons["Beállítások"], timeout: 1) { tab("Egyebek") }  // a second tap goes back to the tab's start
+        app.buttons["Beállítások"].tap()
+        app.buttons["personalizationLink"].tap()
+        XCTAssertTrue(shows(app.navigationBars["Személyre szabás"]))
+    }
+
+    /// A row further down a long form: rows appear only once scrolled onto the screen.
+    private func reveal(_ e: XCUIElement) -> XCUIElement {
+        for _ in 0..<5 where !e.isHittable { app.swipeUp() }
+        return e
+    }
+
+    /// Home's sections follow the settings at once. The reset is a native, centred alert with both actions (light and
+    /// dark): Mégse leaves everything as it was, Visszaállítás brings back the defaults.
+    func testPersonalizationHomeSections() {
+        launch()
+        XCTAssertTrue(shows(app.buttons["nowCard"]))
+        keepScreenshot("home-light")
+        tab("Órarend")
+        XCTAssertTrue(shows(weekTitle))
+        keepScreenshot("timetable-light")
+        openPersonalization()
+        let removed = ["subjectColorsLink", "useSubjectColors", "appIconLink", "hideNotificationContent", "serverPrivacyNote"]
+        func noneOfTheRemoved() -> Bool { removed.allSatisfy { !app.descendants(matching: .any)[$0].exists } }
+        XCTAssertTrue(noneOfTheRemoved())
+        app.buttons["homeLayoutLink"].tap()
+        let now = app.switches["homeSection-now"]
+        XCTAssertTrue(shows(now))
+        now.switches.firstMatch.tap()
+        XCTAssertEqual(now.value as? String, "0")
+        tab("Kezdőlap")
+        XCTAssertTrue(app.buttons["nowCard"].waitForNonExistence(timeout: 3), "hidden at once, no relaunch")
+
+        openPersonalization()
+        let alert = app.alerts["Személyre szabás visszaállítása?"]
+        // by its identifier (XCUITest then won't find it by its label); iOS nests a second element with it: the first one
+        let confirm = alert.buttons["confirmResetPersonalization"].firstMatch
+        func openAlert(_ shot: String) {
+            reveal(app.buttons["resetPersonalization"]).tap()
+            XCTAssertTrue(shows(alert), "a native alert, not a popover")
+            XCTAssertTrue(alert.staticTexts["Az összes személyre szabási beállítás visszaáll az alapértékére. Adataid megmaradnak."].exists)
+            // both actions, once the alert has settled (its buttons animate in after it appears)
+            let cancel = alert.buttons["Mégse"]
+            let settled = NSPredicate { _, _ in cancel.isHittable && confirm.isHittable }
+            _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: settled, object: nil)], timeout: 3)
+            XCTAssertTrue(cancel.isHittable && confirm.isHittable && confirm.label == "Visszaállítás", "both actions")
+            keepScreenshot(shot)
+        }
+        openAlert("reset-alert-light")
+        XCTAssertTrue(noneOfTheRemoved(), "not further down either")
+        alert.buttons["Mégse"].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
+
+        // dark: picked here, which Mégse must keep too
+        for _ in 0..<4 { app.swipeDown() }
+        app.buttons["appearancePicker"].tap()
+        app.buttons["Sötét"].tap()
+        openAlert("reset-alert-dark")
+        alert.buttons["Mégse"].tap()
+        tab("Órarend")
+        keepScreenshot("timetable-dark")
+        tab("Kezdőlap")
+        XCTAssertFalse(shows(app.buttons["nowCard"], timeout: 1), "Mégse changed nothing")
+        keepScreenshot("home-dark")
+
+        openPersonalization()
+        reveal(app.buttons["resetPersonalization"]).tap()
+        XCTAssertTrue(shows(alert))
+        confirm.tap()
+        tab("Kezdőlap")
+        XCTAssertTrue(shows(app.buttons["nowCard"]), "the default Home again")
+    }
+
+    /// #101: with "Terem megjelenítése" off, no room in what VoiceOver reads or the landscape popover shows either.
+    func testHiddenRoomStaysHidden() {
+        addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
+        launch()
+        openPersonalization()
+        let room = reveal(app.switches["showRoom"])
+        room.switches.firstMatch.tap()
+        XCTAssertEqual(room.value as? String, "0")
+        let rooms = (1...6).map { "\(100 + $0 * 7)" }  // the demo's rooms
+        func noRoom(_ e: XCUIElement) -> Bool { !e.label.contains("terem") && !rooms.contains { e.label.contains($0) } }
+
+        tab("Órarend")
+        let rows = app.buttons.matching(identifier: "lessonRow")
+        if !shows(rows.firstMatch) { app.buttons["nextWeek"].tap() }
+        XCTAssertTrue(shows(rows.firstMatch))
+        XCTAssertTrue(noRoom(rows.firstMatch), rows.firstMatch.label)
+
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let blocks = app.buttons.matching(identifier: "weekBlock")
+        XCTAssertTrue(shows(blocks.firstMatch))
+        let window = app.windows.firstMatch.frame
+        let block = blocks.allElementsBoundByIndex.first { window.contains($0.frame) }!
+        XCTAssertTrue(noRoom(block), block.label)
+        block.tap()
+        let popoverRow = app.buttons.matching(identifier: "weekPopoverRow").firstMatch
+        XCTAssertTrue(shows(popoverRow))
+        XCTAssertTrue(noRoom(popoverRow), popoverRow.label)
+    }
+
+    /// An accent: picked at once, marked as picked to VoiceOver too (not by colour alone), kept when the screen reopens.
+    func testPersonalizationAccent() {
+        launch()
+        openPersonalization()
+        let purple = app.buttons["accent-purple"]
+        XCTAssertTrue(shows(purple))
+        XCTAssertTrue(app.buttons["accent-green"].isSelected, "Firka green by default")
+        purple.tap()
+        XCTAssertTrue(purple.isSelected)
+        XCTAssertFalse(app.buttons["accent-green"].isSelected)
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["personalizationLink"].tap()
+        XCTAssertTrue(shows(app.buttons["accent-purple"]) && app.buttons["accent-purple"].isSelected, "kept")
+        keepScreenshot("personalization-purple")
+        // the alert with a non-green accent: Mégse neutral, Visszaállítás red, whatever the accent
+        reveal(app.buttons["resetPersonalization"]).tap()
+        let alert = app.alerts["Személyre szabás visszaállítása?"]
+        XCTAssertTrue(shows(alert))
+        keepScreenshot("reset-alert-purple")
+        alert.buttons["Mégse"].tap()
+        tab("Kezdőlap")
+        XCTAssertTrue(shows(app.buttons["nowCard"]))
+        keepScreenshot("home-purple")
+        tab("Órarend")
+        XCTAssertTrue(shows(weekTitle))
+        keepScreenshot("timetable-purple")
     }
 
     private func keepScreenshot(_ name: String) {

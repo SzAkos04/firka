@@ -22,6 +22,7 @@ struct NewGradesSection: View {
                 }
                 if !expanded, rows.count > Self.shown {
                     Button("További \(rows.count - Self.shown) új jegy") { withAnimation { expanded = true } }
+                        .accentAction()
                         .accessibilityIdentifier("moreNewGrades")
                 }
             } header: {
@@ -30,6 +31,7 @@ struct NewGradesSection: View {
                     Spacer()
                     if hidden > 1 {
                         Button("Mind felfedése") { revealAll() }
+                            .accentAction()
                             .disabled(revealingAll)  // a second tap doesn't start another run over this one
                             .font(.subheadline)
                             .textCase(nil)
@@ -105,7 +107,7 @@ private struct NewGradeRow: View {
                     if !hidden && good {
                         Image(systemName: "sparkle")
                             .font(.footnote)
-                            .foregroundStyle(.tint)
+                            .foregroundStyle(Color.accent)
                             .transition(.scale.combined(with: .opacity))
                     }
                 }
@@ -113,7 +115,7 @@ private struct NewGradeRow: View {
                 if !hidden, let note {
                     Text(note.text)
                         .font(.caption)
-                        .foregroundStyle(note.good ? Color.accentColor : .secondary)
+                        .foregroundStyle(note.good ? AccentChoice.green.color : .secondary)  // "better": Firka green, whatever the accent
                         .transition(.opacity)
                 }
             }

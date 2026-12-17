@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct MoreView: View {
-    enum Page: Hashable { case homework, tests, messages, settings, rename, hidden }
+    enum Page: Hashable { case homework, tests, messages, settings, rename, hidden, personalization }
     @Environment(AppStore.self) private var store
     @Binding var path: NavigationPath
 
@@ -47,6 +47,7 @@ struct MoreView: View {
                 case .settings: SettingsView()
                 case .rename: RenameView()
                 case .hidden: HiddenLessonsView()
+                case .personalization: PersonalizationView()
                 }
             }
             .navigationDestination(for: Homework.self) { HomeworkDetail(hw: $0) }

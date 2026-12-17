@@ -191,6 +191,7 @@ final class AppStore {
             token = nil
             if env["FIRKA_DEMO"] == "loggedOut" { UserDefaults.standard.set(false, forKey: Pref.demo); Snapshot.delete() }
             HiddenLessons.shared.rules = []
+            Personalization.shared.resetAll()
             Renames.shared.subjects = [:]
             Renames.shared.teachers = [:]
             UserDefaults.standard.removeObject(forKey: Pref.surpriseGrades)

@@ -17,7 +17,7 @@ struct AttachmentList: View {
                     HStack(spacing: 12) {
                         Image(systemName: Self.icon(a.name))
                             .font(.title3)
-                            .foregroundStyle(.tint)
+                            .foregroundStyle(Color.accent)
                             .frame(width: 32)
                         Text(a.name).lineLimit(2).multilineTextAlignment(.leading)
                         Spacer()

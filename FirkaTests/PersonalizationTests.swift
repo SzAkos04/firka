@@ -1,0 +1,204 @@
+import Foundation
+import SwiftUI
+import Testing
+@testable import Firka
+
+/// Személyre szabás: defaults as before, safe decoding, migration, resets that touch nothing else, per-account colours,
+/// and the privacy masks. Each test has its own UserDefaults suite (no shared state).
+@Suite("Personalization")
+struct PersonalizationTests {
+    func fresh() -> UserDefaults {
+        let name = "personalization-\(UUID().uuidString)"
+        let d = UserDefaults(suiteName: name)!
+        d.removePersistentDomain(forName: name)
+        return d
+    }
+
+    @Test("every default is the app as it was")
+    func defaults() {
+        let p = Personalization(defaults: fresh())
+        #expect(p.appearance == .system && p.accent == .green && p.density == .normal)
+        #expect(p.home == .standard)
+        #expect(p.home.order == [.now, .surprise, .today, .tests, .homework, .grades, .messages, .absences])
+        #expect(p.home.visible(university: false) == [.now, .surprise, .today, .tests, .homework, .grades], "the two new ones start hidden")
+        #expect([HomeSection.tests, .homework, .grades].allSatisfy { p.home.limit($0) == 5 }, "the old previews were five")
+        #expect(!p.alwaysWeekends && p.showTeacher && p.showRoom)
+        #expect(!p.hideWidgetSubject && !p.hideWidgetRoom && !p.hideLiveDetails)
+    }
+
+    @Test("a saved layout is made safe: unknown ids, repeats, bad limits")
+    func layoutDecoding() throws {
+        let json = #"{"order":["grades","bogus","now","grades","today"],"hidden":["today","nope"],"limits":{"grades":10,"tests":7,"now":3,"x":5}}"#
+        let l = HomeLayout.decode(Data(json.utf8))
+        #expect(l.order.count == HomeSection.allCases.count && Set(l.order) == Set(HomeSection.allCases), "every section once")
+        #expect(l.order.filter { [.grades, .now, .today].contains($0) } == [.grades, .now, .today], "the saved order kept")
+        #expect(l.order.first == .grades)
+        #expect(l.hidden.contains(.today) && !l.hidden.contains(.grades))
+        #expect(l.limit(.grades) == 10 && l.limit(.tests) == 5 && l.limits[.now] == nil, "7 isn't a choice; Now has no list")
+        #expect(HomeLayout.decode(Data("garbage".utf8)) == .standard)
+        #expect(HomeLayout.decode(nil) == .standard)
+        #expect(HomeLayout.decode(Data(#"{"order":42}"#.utf8)) == .standard, "a wrong type is no layout")
+    }
+
+    @Test("a section added by a later version lands at its default place, with its default visibility")
+    func layoutMigration() {
+        // saved by a version that had no messages/absences sections, with grades moved up and homework hidden
+        let old = #"{"order":["now","grades","surprise","today","tests","homework"],"hidden":["homework"]}"#
+        let l = HomeLayout.decode(Data(old.utf8))
+        #expect(l.order == [.now, .grades, .messages, .absences, .surprise, .today, .tests, .homework], "after the section before it by default")
+        #expect(l.hidden == [.homework, .messages, .absences], "new ones hidden as by default; the saved choice kept")
+        #expect(l.visible(university: false) == [.now, .grades, .surprise, .today, .tests])
+    }
+
+    @Test("Neptun accounts never get KRÉTA-only sections")
+    func neptunSections() {
+        var l = HomeLayout.standard
+        l.hidden = []
+        #expect(l.visible(university: true) == [.now, .surprise, .today, .grades, .messages])
+        #expect(l.visible(university: false).count == HomeSection.allCases.count)
+    }
+
+    @Test("settings survive a relaunch; corrupted values fall back to the defaults")
+    func persistence() {
+        let d = fresh()
+        let p = Personalization(defaults: d)
+        p.appearance = .dark; p.accent = .purple; p.density = .compact
+        p.home.hidden.insert(.today); p.home.limits[.grades] = 10
+        p.alwaysWeekends = true; p.showRoom = false; p.hideWidgetRoom = true
+        let again = Personalization(defaults: d)
+        #expect(again.appearance == .dark && again.accent == .purple && again.density == .compact)
+        #expect(again.home == p.home && again.alwaysWeekends && !again.showRoom && again.hideWidgetRoom)
+
+        d.set("neon", forKey: Pref.accent); d.set(7, forKey: Pref.appearance); d.set(Data([0xFF]), forKey: Pref.homeLayout)
+        d.set("yes", forKey: Pref.timetableWeekends)
+        let broken = Personalization(defaults: d)
+        #expect(broken.accent == .green && broken.appearance == .system && broken.home == .standard && !broken.alwaysWeekends)
+    }
+
+    @Test("reset touches these settings only")
+    func resetIsolation() {
+        let d = fresh()
+        let others: [String: Any] = [Pref.renameSubjects: ["matematika": "Matek"], Pref.hiddenLessons: Data([1, 2]),
+                                     Pref.rounding(2): 0.6, Pref.calendarSync: true, Pref.seenGrades: ["g1"], Pref.account: "acc",
+                                     Pref.surpriseGrades: false, "notifyGrades": false, Pref.liveActivity: false]
+        for (k, v) in others { d.set(v, forKey: k) }
+        let p = Personalization(defaults: d)
+        p.accent = .red; p.home.hidden = []; p.hideWidgetRoom = true; p.showTeacher = false; p.density = .compact
+        p.resetAll()
+        #expect(p.accent == .green && p.home == .standard && !p.hideWidgetRoom && p.showTeacher && p.density == .normal)
+        #expect(Personalization(defaults: d).accent == .green, "saved too")
+        #expect(d.dictionary(forKey: Pref.renameSubjects) as? [String: String] == ["matematika": "Matek"])
+        #expect(d.data(forKey: Pref.hiddenLessons) == Data([1, 2]) && d.double(forKey: Pref.rounding(2)) == 0.6)
+        #expect(d.bool(forKey: Pref.calendarSync) && d.stringArray(forKey: Pref.seenGrades) == ["g1"] && d.string(forKey: Pref.account) == "acc")
+        #expect(d.object(forKey: Pref.surpriseGrades) as? Bool == false && d.object(forKey: "notifyGrades") as? Bool == false)
+        #expect(d.object(forKey: Pref.liveActivity) as? Bool == false)
+    }
+
+    @Test("section resets reset their own section")
+    func sectionResets() {
+        let p = Personalization(defaults: fresh())
+        p.accent = .teal; p.home.hidden = []; p.alwaysWeekends = true; p.hideLiveDetails = true
+        p.resetHome()
+        #expect(p.home == .standard && p.accent == .teal && p.alwaysWeekends && p.hideLiveDetails)
+        p.resetTimetable(); p.resetPrivacy(); p.resetAppearance()
+        #expect(!p.alwaysWeekends && !p.hideLiveDetails && p.accent == .green)
+    }
+
+    @Test("#101 a lesson read aloud leaves the room out when the timetable hides it; subject, state and time stay")
+    func spokenRoom() {
+        var l = lesson("l", day: ScreenLogicTests.examDay, from: 645, number: 4, substitute: "Kiss Anna")
+        l.room = "21"
+        #expect(l.spoken(showRoom: true).contains("terem: 21"))
+        let hidden = l.spoken(showRoom: false)
+        #expect(!hidden.contains("21") && hidden.contains("Matematika") && hidden.contains("Helyettesítés") && hidden.contains("10:45"))
+    }
+
+    @Test("#102 the widget file: replaced when it can be; on a failed write the old one goes, never kept unmasked")
+    func widgetWrite() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("widget-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("widget.json"), other = dir.appendingPathComponent("cache.json")
+        try Data("Matematika · 21".utf8).write(to: file)
+        try Data("keep".utf8).write(to: other)
+        let masked = Data("Óra".utf8)
+
+        #expect(Snapshot.writeWidget(masked, to: file) == .written)
+        #expect(try Data(contentsOf: file) == masked)
+
+        try Data("Matematika · 21".utf8).write(to: file)
+        struct Full: Error {}
+        let failing: (Data, URL) throws -> Void = { _, _ in throw Full() }
+        #expect(Snapshot.writeWidget(masked, to: file, write: failing) == .removed, "the stale details go")
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        #expect(try Data(contentsOf: other) == Data("keep".utf8), "nothing else is touched")
+        #expect(Snapshot.writeWidget(nil, to: file) == .removed, "nothing to write (encoding failed): the old file goes too")
+
+        try Data("Matematika · 21".utf8).write(to: file)
+        #expect(Snapshot.writeWidget(masked, to: file, write: failing, remove: { _ in throw Full() }) == .failed, "said, not hidden")
+        #expect(Snapshot.writeWidget(masked, to: file) == .written, "the next good write recovers")
+    }
+
+    @Test("compact spacing gives way at accessibility sizes; nothing gets a fixed height")
+    func density() {
+        #expect(Density.compact.rowPadding(accessibilitySize: true) == 0)
+        #expect(Density.compact.rowPadding(accessibilitySize: false) < 0 && Density.spacious.rowPadding(accessibilitySize: false) > 0)
+        #expect(Density.normal.rowPadding(accessibilitySize: false) == 0, "normal: as before")
+    }
+
+    @Test("Home's absence summary: the kinds there are, in words")
+    func absenceSummary() {
+        var s = AbsenceStats([])
+        #expect(AbsenceStats.summary(s) == "Nincs hiányzásod")
+        (s.justified, s.pending, s.lateMinutes) = (3, 2, 15)
+        #expect(AbsenceStats.summary(s) == "3 igazolt · 2 igazolandó · 15 perc késés")
+    }
+
+    // MARK: Privacy
+
+    @Test("widget and Live Activity masks: the subject becomes Óra, the room goes, the rest stays")
+    func lessonMask() {
+        let l = WidgetLesson(subject: "Matematika", room: "21", start: .now, end: .now.addingTimeInterval(2700), number: 4, cancelled: true, substituted: true)
+        #expect(l.masked(subject: false, room: false) == l)
+        let both = l.masked(subject: true, room: true)
+        #expect(both.subject == "Óra" && both.room == nil)
+        #expect(both.start == l.start && both.end == l.end && both.number == 4 && both.cancelled && both.substituted, "times and state stay")
+        #expect(l.masked(subject: false, room: true).subject == "Matematika")
+    }
+}
+
+extension Global {
+    /// What a background sync posts: Meglepetés jegyek alone decides a grade notification's content; no other setting
+    /// (an old notification-privacy switch included) turns it into a placeholder.
+    @MainActor @Suite("Personalization: notifications", .serialized)
+    final class PersonalizationNotifications {
+        func snapshot(_ g: [Grade]) -> Snapshot {
+            var s = Snapshot()
+            s.studentName = "Teszt Elek"
+            s.grades = g
+            s.messageSources = ["n", "f", "p"]
+            s.updated = Date()
+            return s
+        }
+
+        @Test("grade notifications as posted: surprise on hides the value, off shows it; corrections alike")
+        func postedGradeContent() throws {
+            let surpriseWas = UserDefaults.standard.object(forKey: Pref.surpriseGrades), sentWas = Notifier.sent
+            defer { UserDefaults.standard.set(surpriseWas, forKey: Pref.surpriseGrades); Notifier.sent = sentWas }
+            // an earlier build's notification-privacy switch, still saved: nothing reads it any more
+            let legacyWas = UserDefaults.standard.object(forKey: "privacyNotifications")
+            UserDefaults.standard.set(true, forKey: "privacyNotifications")
+            defer { UserDefaults.standard.set(legacyWas, forKey: "privacyNotifications") }
+            let old = snapshot(try grades(gradeJSON("a", 3, 100)))
+            let new = snapshot(try grades(gradeJSON("a", 4, 100), gradeJSON("b", 5, 100)))
+            func posted(surprise: Bool) -> [[String]] {
+                UserDefaults.standard.set(surprise, forKey: Pref.surpriseGrades)
+                Notifier.sent = []
+                Notifier.post(old: old, new: new, server: false)
+                return Notifier.sent.map { [$0.title] + $0.lines }
+            }
+            #expect(posted(surprise: true) == [["Új jegy érkezett", "Matematika: új jegy"], ["Módosult egy jegy", "Matematika: módosult"]])
+            #expect(posted(surprise: false) == [["Új jegy érkezett", "Matematika: 5"], ["Módosult egy jegy", "Matematika: 3 → 4"]])
+        }
+    }
+}

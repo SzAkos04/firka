@@ -233,4 +233,14 @@ struct TimetableNavTests {
     func dayLetter(_ day: Int, _ letter: String) {
         #expect(budapest(2026, 12, day).dayLetter == letter)
     }
+
+    @Test("Hétvégék: Mindig shows Saturday and Sunday every week; Automatikus as before; a working weekend always")
+    func alwaysWeekends() {
+        let week = budapest(2026, 12, 14), saturday = week.adding(days: 5), sunday = week.adding(days: 6)
+        let weekdays = (0..<5).map { week.adding(days: $0) }
+        #expect(TimetableNav.days(week: week, lessonDays: []) == weekdays, "Automatikus: Monday to Friday")
+        #expect(TimetableNav.days(week: week, lessonDays: [], alwaysWeekends: true) == weekdays + [saturday, sunday])
+        #expect(TimetableNav.days(week: week, lessonDays: [saturday]) == weekdays + [saturday], "a working Saturday shows anyway")
+        #expect(TimetableNav.days(week: week, lessonDays: [], keep: sunday) == weekdays + [sunday], "a linked Sunday stays")
+    }
 }

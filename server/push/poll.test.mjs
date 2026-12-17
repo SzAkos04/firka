@@ -292,6 +292,13 @@ test('the logout alert survives ntfy being down: the session stays until the ale
   assert.equal(existsSync(join(d, 'token.json')), false)
 })
 
+test('a saved "private" from an earlier build changes nothing: Meglepetés jegyek alone decides what a grade alert says', () => {
+  const { state } = changes(null, data({ grades: [grade('g1')] }), now)
+  const d = data({ grades: [grade('g1'), grade('g2', 'irodalom', 4)] })
+  assert.deepEqual(lines(changes(state, d, now, { surprise: true, private: true }).alerts), ['Új jegy érkezett', 'Irodalom: új jegy'])
+  assert.deepEqual(lines(changes(state, d, now, { surprise: false, private: true }).alerts), ['Új jegy érkezett', 'Irodalom: 4'])
+})
+
 // --- the phone's settings, over the tailnet ---
 
 test('the phone sends its settings; only the owner, as Tailscale names them', async (t) => {

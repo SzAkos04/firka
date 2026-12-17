@@ -68,7 +68,7 @@ struct UniversityGradesView: View {
                                 if picked == current { Task { await store.refresh() } }
                                 else if let picked { Task { await loads.load(picked.id) { await store.courses(semester: picked, refresh: true) } } }
                             }
-                                .accessibilityIdentifier("termRetry")
+                                .accentAction().accessibilityIdentifier("termRetry")
                         }
                         .frame(maxWidth: .infinity)
                     }

@@ -26,6 +26,7 @@ struct CalendarSection: View {
             if on && access != .full {
                 Label(CalendarExport.noAccess, systemImage: "exclamationmark.triangle.fill")
                 Button("Megnyitás a Beállításokban") { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) }
+                    .accentAction()
             } else if on {
                 let sources = export.backend.sources
                 if calendar == nil && sources.count > 1 {

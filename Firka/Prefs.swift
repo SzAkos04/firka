@@ -40,6 +40,18 @@ enum Pref {
     static let installed = "installed"
     static func rounding(_ n: Int) -> String { "rounding\(n)" }
 
+    // Személyre szabás (Personalization.swift), device-wide.
+    static let appearance = "appearance"
+    static let accent = "accentColor"
+    static let density = "density"
+    static let homeLayout = "homeLayout"
+    static let timetableWeekends = "timetableWeekends"
+    static let timetableTeacher = "timetableTeacher"
+    static let timetableRoom = "timetableRoom"
+    static let privacyWidgetSubject = "privacyWidgetSubject"
+    static let privacyWidgetRoom = "privacyWidgetRoom"
+    static let privacyLive = "privacyLive"
+
     /// A Bool setting that defaults to on.
     static func on(_ key: String) -> Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
 }

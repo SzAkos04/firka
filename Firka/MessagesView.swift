@@ -109,18 +109,22 @@ struct MessagesList: View {
             if !all.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
-                        Picker("Olvasottság", selection: $readFilter) {
-                            ForEach(MessageReadFilter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                        }
-                        .pickerStyle(.inline)
-                        Toggle("Csillagozottak", isOn: $starredOnly)
-                        if !senders.isEmpty {
-                            Picker("Küldő", selection: Binding(get: { selectedSender }, set: { sender = $0 })) {
-                                Text("Mindegyik").tag(nil as String?)
-                                ForEach(senders, id: \.self) { Text($0.renamedTeacher).tag(Optional($0)) }
+                        Group {
+                            Picker("Olvasottság", selection: $readFilter) {
+                                ForEach(MessageReadFilter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                             }
-                            .pickerStyle(.menu)
+                            .pickerStyle(.inline)
+                            Toggle("Csillagozottak", isOn: $starredOnly)
+                            if !senders.isEmpty {
+                                Picker("Küldő", selection: Binding(get: { selectedSender }, set: { sender = $0 })) {
+                                    Text("Mindegyik").tag(nil as String?)
+                                    ForEach(senders, id: \.self) { Text($0.renamedTeacher).tag(Optional($0)) }
+                                }
+                                .pickerStyle(.menu)
+                            }
                         }
+                        // the app-wide AccentSwitch would make the menu's toggle and pickers dead switches: native here
+                        .toggleStyle(.automatic)
                     } label: {
                         Label("Szűrés", systemImage: active == nil ? "line.3.horizontal.decrease.circle"
                                                                     : "line.3.horizontal.decrease.circle.fill")
@@ -139,7 +143,7 @@ struct MessagesList: View {
 }
 
 /// Like Mail: who sent it (named as in the sender filter, the role after it), the title, the start of the text.
-private struct MessageRow: View {
+struct MessageRow: View {
     let message: Message
     let sender: String?
     let starred: Bool
@@ -149,7 +153,7 @@ private struct MessageRow: View {
         VStack(alignment: .leading, spacing: 1) {
             HStack(spacing: 5) {
                 if m.unread {
-                    Circle().fill(Color.accentColor).frame(width: 8, height: 8).accessibilityLabel("Olvasatlan")
+                    Circle().fill(Color.accent).frame(width: 8, height: 8).accessibilityLabel("Olvasatlan")
                 }
                 Group {
                     if let sender {
@@ -162,7 +166,7 @@ private struct MessageRow: View {
                 .lineLimit(1)
                 Spacer(minLength: 4)
                 if starred {
-                    Image(systemName: "star.fill").font(.caption).foregroundStyle(.tint).accessibilityLabel("Csillagozva")
+                    Image(systemName: "star.fill").font(.caption).foregroundStyle(Color.accent).accessibilityLabel("Csillagozva")
                 }
                 if !m.attachments.isEmpty {
                     Image(systemName: "paperclip").font(.caption).foregroundStyle(.secondary).accessibilityLabel("Csatolmány")
@@ -201,7 +205,7 @@ struct MessageDetail: View {
                 if failed {
                     Label("Nem sikerült letölteni a teljes üzenetet; ez csak az eleje.", systemImage: "exclamationmark.triangle")
                         .font(.footnote).foregroundStyle(Color.pending)
-                    Button("Újra") { Task { await load() } }.font(.footnote)
+                    Button("Újra") { Task { await load() } }.font(.footnote).accentAction()
                 }
                 HTMLText(html: html ?? message.shownHTML)
                 if !message.attachments.isEmpty {

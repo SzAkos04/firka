@@ -9,9 +9,9 @@ enum TimetableNav {
     }
 
     /// Monday–Friday of `week`, plus a weekend day when it has lessons, or when it's `keep` (the selected day: a linked
-    /// Saturday stays in the strip even with no lesson known on it).
-    static func days(week: Date, lessonDays: Set<Date>, keep: Date? = nil) -> [Date] {
-        (0..<7).map { week.adding(days: $0) }.filter { $0 < week.adding(days: 5) || lessonDays.contains($0) || $0 == keep }
+    /// Saturday stays in the strip even with no lesson known on it), or every weekend day (Hétvégék: Mindig).
+    static func days(week: Date, lessonDays: Set<Date>, keep: Date? = nil, alwaysWeekends: Bool = false) -> [Date] {
+        (0..<7).map { week.adding(days: $0) }.filter { alwaysWeekends || $0 < week.adding(days: 5) || lessonDays.contains($0) || $0 == keep }
     }
 
     /// Stepping back into a week picks its last known school day before the week has loaded: once it has, that is the

@@ -38,4 +38,27 @@ struct ColorTests {
             #expect(contrast(c, Color(.secondarySystemGroupedBackground), style) >= 4.5)
         }
     }
+
+    @Test("accents: readable as text on the screen, and the screen's colour readable on them (a picked date)",
+          arguments: [UIUserInterfaceStyle.light, .dark])
+    func accents(_ style: UIUserInterfaceStyle) {
+        for a in AccentChoice.allCases {
+            #expect(contrast(a.color, Color(.systemBackground), style) >= 4.5, "\(a.title) on the background")
+            #expect(contrast(a.color, Color(.secondarySystemGroupedBackground), style) >= 4.5, "\(a.title) on a list row")
+        }
+    }
+
+    @Test("the app's global accent is neutral: AccentColor (UIKit's and any untinted control's) is the label colour",
+          arguments: [UIUserInterfaceStyle.light, .dark])
+    func neutralGlobalAccent(_ style: UIUserInterfaceStyle) throws {
+        let trait = UITraitCollection(userInterfaceStyle: style)
+        let asset = try #require(UIColor(named: "AccentColor")).resolvedColor(with: trait)
+        #expect(asset == UIColor.label.resolvedColor(with: trait), "a cancel button or toolbar item must not turn green")
+    }
+
+    @Test("Firka green keeps exactly its values, now that it isn't the asset", arguments: [UIUserInterfaceStyle.light, .dark])
+    func firkaGreen(_ style: UIUserInterfaceStyle) {
+        let want = Color(hex: style == .light ? 0x3A7A0C : 0xA7DC22)
+        #expect(contrast(AccentChoice.green.color, want, style) < 1.01, "the same green as before, in \(style == .light ? "light" : "dark")")
+    }
 }

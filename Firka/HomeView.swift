@@ -16,9 +16,11 @@ struct HomeView: View {
             .navigationDestination(for: Grade.self) { GradeDetail(grade: $0) }
             .navigationDestination(for: Homework.self) { HomeworkDetail(hw: $0) }
             .navigationDestination(for: AnnouncedTest.self) { TestDetail(test: $0) }
+            .navigationDestination(for: Message.self) { MessageDetail(message: $0) }
             .navigationDestination(for: MoreView.Page.self) { page in
                 switch page {
                 case .tests: TestsList()
+                case .messages: MessagesList()
                 default: HomeworkList()
                 }
             }
@@ -28,78 +30,41 @@ struct HomeView: View {
     @ViewBuilder
     private func list(now: Date) -> some View {
         let data = store.data
+        let p = Personalization.shared
+        let sections = p.home.visible(university: data.university)
         let (current, next, day, dayLessons) = HomeLogic.today(data.lessons, now: now, isHidden: HiddenLessons.shared.isHidden)
-        let tests = HomeLogic.upcomingTests(data.tests, lessons: data.lessons, now: now)
-        let rowTests = HomeLogic.rowTests(tests, lessons: data.lessons)
-        let homework = HomeLogic.openHomework(data.homework, today: now.startOfDay)
-        let recent = GradesLogic.newestFirst(store.visibleGrades).prefix(5)
         let freshness = HomeLogic.freshness(updated: data.updated, syncedWeeks: data.syncedWeeks, error: store.error, now: now)
+        // only worked out for a section that shows them (today's rows mark their tests too)
+        let tests = sections.contains(.tests) || sections.contains(.today)
+            ? HomeLogic.upcomingTests(data.tests, lessons: data.lessons, now: now) : []
 
         List {
             if let err = store.error {
                 Label(err, systemImage: "exclamationmark.triangle").foregroundStyle(Color.pending).font(.footnote)
             }
+            // the timetable's state and the retry are never hidden along with the lesson card
+            if !sections.contains(.now) { Section { FreshnessNotes(freshness: freshness) } }
 
-            // arriving at the lesson comes first: what and where, then the new grades
-            Section {
-                if let lesson = current ?? next {
-                    NavigationLink(value: lesson) {
-                        NowCard(title: current != nil ? "Most" : lesson.start.startOfDay == now.startOfDay ? "Következő óra"
-                                    : "Következő óra – \(lesson.start.hu("EEEE"))", lesson: lesson, now: now)
+            ForEach(sections) { section in
+                switch section {
+                case .now: nowSection(current: current, next: next, now: now, freshness: freshness)
+                case .surprise: NewGradesSection()
+                case .today: todaySection(day: day, lessons: dayLessons, current: current, tests: tests, now: now)
+                case .tests: testsSection(tests, limit: p.home.limit(.tests))
+                case .homework: homeworkSection(now: now, limit: p.home.limit(.homework))
+                case .grades: gradesSection(limit: p.home.limit(.grades))
+                case .messages: messagesSection(limit: p.home.limit(.messages))
+                case .absences: absencesSection()
+                }
+            }
+
+            if sections.isEmpty {
+                Section {
+                    Button { openURL(AppTab.personalization) } label: {
+                        Label("Minden szakasz el van rejtve. Kezdőlap testreszabása", systemImage: "slider.horizontal.3")
                     }
-                    .accessibilityIdentifier("nowCard")
-                } else if freshness == .fresh {
-                    Text("Nincs több óra a következő két hétben 🎉").foregroundStyle(.secondary)
-                } else if freshness == .neverLoaded && !store.loading {
-                    Text("Nem sikerült betölteni az órarendet.").foregroundStyle(.secondary)
-                }
-                // the timetable at hand isn't today's: say since when, and offer to try again, by the lessons
-                if case .stale(let since) = freshness {
-                    Text("Az órarend legutóbbi sikeres frissítése: \(since.hu("MMMd HH:mm"))").font(.footnote).foregroundStyle(.secondary)
-                }
-                if freshness == .incomplete {
-                    Text("Az órarend egy részét még nem sikerült letölteni.").font(.footnote).foregroundStyle(.secondary)
-                }
-                if freshness != .fresh && !store.loading {
-                    Button("Újrapróbálás") { Task { await store.refresh() } }.accessibilityIdentifier("homeRetry")
-                }
-            }
-
-            NewGradesSection()
-
-            if !dayLessons.isEmpty {
-                Section(day == now.startOfDay ? "Mai órák" : day.hu("EEEE, MMMM d.").capitalizedFirst) {
-                    ForEach(dayLessons) { l in
-                        let over = l.end <= now
-                        NavigationLink(value: l) {
-                            LessonRow(lesson: l, active: l.id == current?.id, test: over ? nil : rowTests[l], testOver: over)
-                        }
-                    }
-                }
-            }
-
-            if !tests.isEmpty {
-                let (shown, more) = HomeLogic.preview(tests)
-                Section("Közelgő számonkérések") {
-                    ForEach(shown) { t in NavigationLink(value: t) { TestRow(test: t) } }
-                    if more { NavigationLink("Összes megtekintése", value: MoreView.Page.tests).accessibilityIdentifier("allTests") }
-                }
-            }
-
-            if !homework.isEmpty {
-                let (shown, more) = HomeLogic.preview(homework)
-                Section("Házi feladatok") {
-                    ForEach(shown) { h in NavigationLink(value: h) { HomeworkRow(hw: h) } }
-                    if more { NavigationLink("Összes megtekintése", value: MoreView.Page.homework).accessibilityIdentifier("allHomework") }
-                }
-            }
-
-            if !recent.isEmpty {
-                Section("Legutóbbi jegyek") {
-                    ForEach(Array(recent)) { g in NavigationLink(value: g) { GradeRow(grade: g) } }
-                    if store.visibleGrades.count > recent.count {
-                        Button("Összes jegy") { openURL(AppTab.recentGrades) }.accessibilityIdentifier("allGrades")
-                    }
+                    .accentAction()
+                    .accessibilityIdentifier("customizeHome")
                 }
             }
 
@@ -108,7 +73,125 @@ struct HomeView: View {
                     .frame(maxWidth: .infinity).listRowBackground(Color.clear)
             }
         }
+        .listSectionSpacing(p.density.sectionSpacing)
         .overlay { if store.loading && data.updated == nil { ProgressView("Betöltés…") } }
+    }
+
+    /// Arriving at the lesson comes first: what and where.
+    @ViewBuilder
+    private func nowSection(current: Lesson?, next: Lesson?, now: Date, freshness: HomeLogic.Freshness) -> some View {
+        Section {
+            if let lesson = current ?? next {
+                NavigationLink(value: lesson) {
+                    NowCard(title: current != nil ? "Most" : lesson.start.startOfDay == now.startOfDay ? "Következő óra"
+                                : "Következő óra – \(lesson.start.hu("EEEE"))", lesson: lesson, now: now)
+                }
+                .accessibilityIdentifier("nowCard")
+            } else if freshness == .fresh {
+                Text("Nincs több óra a következő két hétben 🎉").foregroundStyle(.secondary)
+            } else if freshness == .neverLoaded && !store.loading {
+                Text("Nem sikerült betölteni az órarendet.").foregroundStyle(.secondary)
+            }
+            FreshnessNotes(freshness: freshness)
+        }
+    }
+
+    @ViewBuilder
+    private func todaySection(day: Date, lessons: [Lesson], current: Lesson?, tests: [AnnouncedTest], now: Date) -> some View {
+        if !lessons.isEmpty {
+            let rowTests = HomeLogic.rowTests(tests, lessons: store.data.lessons)
+            Section(day == now.startOfDay ? "Mai órák" : day.hu("EEEE, MMMM d.").capitalizedFirst) {
+                ForEach(lessons) { l in
+                    let over = l.end <= now
+                    NavigationLink(value: l) {
+                        LessonRow(lesson: l, active: l.id == current?.id, test: over ? nil : rowTests[l], testOver: over)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func testsSection(_ tests: [AnnouncedTest], limit: Int) -> some View {
+        if !tests.isEmpty {
+            let (shown, more) = HomeLogic.preview(tests, limit: limit)
+            Section("Közelgő számonkérések") {
+                ForEach(shown) { t in NavigationLink(value: t) { TestRow(test: t) } }
+                if more { NavigationLink("Összes megtekintése", value: MoreView.Page.tests).accessibilityIdentifier("allTests") }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func homeworkSection(now: Date, limit: Int) -> some View {
+        let homework = HomeLogic.openHomework(store.data.homework, today: now.startOfDay)
+        if !homework.isEmpty {
+            let (shown, more) = HomeLogic.preview(homework, limit: limit)
+            Section("Házi feladatok") {
+                ForEach(shown) { h in NavigationLink(value: h) { HomeworkRow(hw: h) } }
+                if more { NavigationLink("Összes megtekintése", value: MoreView.Page.homework).accessibilityIdentifier("allHomework") }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func gradesSection(limit: Int) -> some View {
+        let recent = GradesLogic.newestFirst(store.visibleGrades).prefix(limit)
+        if !recent.isEmpty {
+            Section("Legutóbbi jegyek") {
+                ForEach(Array(recent)) { g in NavigationLink(value: g) { GradeRow(grade: g) } }
+                if store.visibleGrades.count > recent.count {
+                    Button("Összes jegy") { openURL(AppTab.recentGrades) }.accentAction().accessibilityIdentifier("allGrades")
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func messagesSection(limit: Int) -> some View {
+        let messages = store.data.messages.sorted { $0.date > $1.date }
+        if !messages.isEmpty {
+            let (shown, more) = HomeLogic.preview(messages, limit: limit)
+            Section("Legutóbbi üzenetek") {
+                ForEach(shown) { m in NavigationLink(value: m) { MessageRow(message: m, sender: nil, starred: false) } }
+                if more { NavigationLink("Összes megtekintése", value: MoreView.Page.messages).accessibilityIdentifier("allMessages") }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func absencesSection() -> some View {
+        if !store.data.absences.isEmpty {
+            let stats = AbsenceStats(store.data.absences)
+            Section("Hiányzások") {
+                Button { openURL(URL(string: "firka://absences")!) } label: {
+                    LabeledContent {
+                        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                    } label: {
+                        Text(AbsenceStats.summary(stats)).foregroundStyle(.primary)
+                    }
+                }
+                .accessibilityIdentifier("homeAbsences")
+            }
+        }
+    }
+}
+
+/// The timetable's state on Home: since when it's out of date, or that part of it didn't load, and a retry.
+private struct FreshnessNotes: View {
+    @Environment(AppStore.self) private var store
+    let freshness: HomeLogic.Freshness
+
+    var body: some View {
+        if case .stale(let since) = freshness {
+            Text("Az órarend legutóbbi sikeres frissítése: \(since.hu("MMMd HH:mm"))").font(.footnote).foregroundStyle(.secondary)
+        }
+        if freshness == .incomplete {
+            Text("Az órarend egy részét még nem sikerült letölteni.").font(.footnote).foregroundStyle(.secondary)
+        }
+        if freshness != .fresh && !store.loading {
+            Button("Újrapróbálás") { Task { await store.refresh() } }.accentAction().accessibilityIdentifier("homeRetry")
+        }
     }
 }
 
@@ -119,7 +202,7 @@ struct NowCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title.uppercased()).font(.caption.bold()).foregroundStyle(.tint)
+            Text(title.uppercased()).font(.caption.bold()).foregroundStyle(Color.accent)
             // a long name (or large text) wraps and the room beside it is never cut (ViewThatFits can keep a List row from
             // settling); the room sits centred beside the name and the substitute
             HStack {
@@ -142,10 +225,11 @@ struct NowCard: View {
                     .font(.subheadline).foregroundStyle(.secondary)
             }
         }
+        .densityRow()
         .padding(.vertical, 4)
     }
 
     @ViewBuilder private var room: some View {
-        if let room = lesson.room { Text(room).font(.headline).foregroundStyle(.secondary).fixedSize() }
+        if Personalization.shared.showRoom, let room = lesson.room { Text(room).font(.headline).foregroundStyle(.secondary).fixedSize() }
     }
 }

@@ -12,8 +12,17 @@ enum AppTab: String {
     /// firka://more/<list>: the list a notification is about (messages, homework, tests); nil leaves the tab as it is.
     static func page(_ url: URL) -> MoreView.Page? {
         guard AppTab(url: url) == .more, url.pathComponents.count == 2 else { return nil }
-        return switch url.pathComponents[1] { case "messages": .messages; case "homework": .homework; case "tests": .tests; default: nil }
+        return switch url.pathComponents[1] {
+        case "messages": .messages
+        case "homework": .homework
+        case "tests": .tests
+        case "personalization": .personalization
+        default: nil
+        }
     }
+
+    /// Home's "every section hidden" shortcut: Személyre szabás.
+    static let personalization = URL(string: "firka://more/personalization")!
 
     /// Home's "Összes jegy": the Jegyek tab on Legutóbbiak, the one list of every grade.
     static let recentGrades = URL(string: "firka://grades/recent")!

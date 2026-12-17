@@ -27,7 +27,9 @@ struct TimetableView: View {
 
     /// Days with real lessons: the cached this/next week plus the loaded one.
     private var lessonDays: Set<Date> { TimetableNav.lessonDays(store.data.lessons + lessons).union(monthLessonDays) }
-    private var days: [Date] { TimetableNav.days(week: week, lessonDays: lessonDays, keep: day) }
+    private var days: [Date] {
+        TimetableNav.days(week: week, lessonDays: lessonDays, keep: day, alwaysWeekends: Personalization.shared.alwaysWeekends)
+    }
     /// Today, for "Ma", the strip and the notes (UI tests: FIRKA_TIMETABLE_ENTRY_NOW's day).
     private var today: Date {
         #if DEBUG
@@ -155,7 +157,7 @@ struct TimetableView: View {
 
     private var landscapeWeek: some View {
         WeekLandscape(week: week, today: today,
-                      days: { TimetableNav.days(week: $0, lessonDays: lessonDays) },
+                      days: { TimetableNav.days(week: $0, lessonDays: lessonDays, alwaysWeekends: Personalization.shared.alwaysWeekends) },
                       // the shown week as loaded; its neighbours as cached, to be seen while a swipe drags them in
                       lessons: { w in (w == week ? lessons : store.cachedLessons(week: w))
                           .filter { !$0.isEvent && $0.start.startOfWeek == w && !HiddenLessons.shared.isHidden($0) } },
@@ -214,6 +216,7 @@ struct TimetableView: View {
             else if real.isEmpty && events.isEmpty && tests.rest.isEmpty { noLessons }
         }
         .scrollContentBackground(.hidden)  // the strip's grey all the way down, also with nothing in the list
+        .listSectionSpacing(Personalization.shared.density.sectionSpacing)
         .onChange(of: day) { showHidden = false }
         .refreshable { await store.refresh(); await load() }
     }
@@ -225,7 +228,7 @@ struct TimetableView: View {
                 .accessibilityIdentifier("timetableStale")
             Spacer()
             Button("Újrapróbálás") { Task { await store.refresh(); await load() } }
-                .font(.footnote).buttonStyle(.borderless).accessibilityIdentifier("timetableStaleRetry")
+                .font(.footnote).buttonStyle(.borderless).accentAction().accessibilityIdentifier("timetableStaleRetry")
         }
     }
 
@@ -318,7 +321,7 @@ struct MonthTimetable: View {
                             .accessibilityIdentifier("timetableStale")
                         Spacer()
                         Button("Újrapróbálás") { Task { await store.refresh(); await load() } }
-                            .font(.footnote).buttonStyle(.borderless).accessibilityIdentifier("timetableStaleRetry")
+                            .font(.footnote).buttonStyle(.borderless).accentAction().accessibilityIdentifier("timetableStaleRetry")
                     }
                 }
                 ForEach(items.filter(\.isEvent)) { e in
@@ -344,7 +347,7 @@ struct MonthTimetable: View {
                         if failed {
                             Spacer()
                             Button("Újrapróbálás") { Task { await store.refresh(); await load() } }
-                                .accessibilityIdentifier("timetableRetry")
+                                .accentAction().accessibilityIdentifier("timetableRetry")
                         }
                     }
                 }
@@ -352,7 +355,7 @@ struct MonthTimetable: View {
 
             Section {
                 HStack(spacing: 14) {
-                    Legend(color: .accentColor, text: "óra")
+                    Legend(color: .accent, text: "óra")
                     Legend(color: .red, text: "dolgozat")
                     Legend(color: .orange, text: "változás")
                     Legend(color: .purple, text: "esemény")
@@ -412,10 +415,10 @@ private struct DayCell: View {
                 .font(.callout.monospacedDigit().weight(today ? .bold : .regular))
                 .frame(width: 32, height: 32)
                 // today in the accent colour, no tinted circle (it failed the contrast audit)
-                .background(selected ? Color.accentColor : .clear, in: Circle())
-                .foregroundStyle(selected ? Color(.systemBackground) : today ? Color.accentColor : real.isEmpty ? .secondary : .primary)
+                .background(selected ? Color.accent : .clear, in: Circle())
+                .foregroundStyle(selected ? Color(.systemBackground) : today ? Color.accent : real.isEmpty ? .secondary : .primary)
             HStack(spacing: 3) {
-                if !real.isEmpty { Dot(color: .accentColor) }
+                if !real.isEmpty { Dot(color: .accent) }
                 if hasTest { Dot(color: .red) }
                 if changed { Dot(color: .orange) }
                 if event { Dot(color: .purple) }
@@ -459,11 +462,11 @@ private struct DayButton: View {
                 Text(date.hu("d"))
                     .font(.title3.weight(.semibold).monospacedDigit())
                     .lineLimit(1).minimumScaleFactor(0.4)  // the largest text shrinks into the circle instead of "…"
-                    .foregroundStyle(selected ? Color(.systemBackground) : today ? Color.accentColor : .primary)  // white would vanish on the dark-mode lime circle
+                    .foregroundStyle(selected ? Color(.systemBackground) : today ? Color.accent : .primary)  // white would vanish on the dark-mode lime circle
                     .frame(width: 36, height: 36)
                     .background {
-                        if selected { Circle().fill(today ? Color.accentColor : .primary) }
-                        else if today { Circle().fill(Color.accentColor.opacity(0.18)) }
+                        if selected { Circle().fill(today ? Color.accent : .primary) }
+                        else if today { Circle().fill(Color.accent.opacity(0.18)) }
                     }
                 Circle()
                     .fill(hasTest ? Color.red : .clear)

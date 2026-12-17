@@ -46,7 +46,7 @@ struct LoginScreen: View {
                 }
             }
             #if DEBUG
-            if !reauth { Button("Demó mód (teszt adatok)") { store.startDemo() }.font(.footnote) }
+            if !reauth { Button("Demó mód (teszt adatok)") { store.startDemo() }.font(.footnote).accentAction() }
             #endif
         }
         .padding(24)

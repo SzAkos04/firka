@@ -16,6 +16,7 @@ struct FirkaApp: App {
             Renames.shared.subjects = [:]
             Renames.shared.teachers = [:]
             HiddenLessons.shared.rules = []
+            Personalization.shared.resetAll()  // ...nor their personalization (hidden widget subjects, a reordered Home)
         }
         Background.register()
         UNUserNotificationCenter.current().delegate = NotificationTaps.shared  // here: a tap that launched the app arrives right after
@@ -35,6 +36,7 @@ struct FirkaApp: App {
             .fullScreenCover(isPresented: Binding(get: { store.needsReauth }, set: { store.needsReauth = $0 })) {
                 LoginScreen(reauth: true).environment(store)
             }
+            .personalized()
         }
         .onChange(of: phase, initial: true) { _, p in
             guard !Self.underUnitTests else { return }
@@ -55,17 +57,20 @@ struct MainTabs: View {
 
     var body: some View {
         TabView(selection: $tab) {
-            Tab("Kezdőlap", systemImage: "house", value: .home) { HomeView() }
-            Tab("Órarend", systemImage: "calendar", value: .timetable) { TimetableView(opening: $timetableDay) }
+            Tab("Kezdőlap", systemImage: "house", value: .home) { HomeView().tint(.primary) }
+            Tab("Órarend", systemImage: "calendar", value: .timetable) { TimetableView(opening: $timetableDay).tint(.primary) }
             if store.data.university {
-                Tab("Jegyek", systemImage: "chart.line.uptrend.xyaxis", value: .grades) { UniversityGradesView() }
-                Tab("Vizsgák", systemImage: "pencil.and.list.clipboard", value: .absences) { ExamsView() }
+                Tab("Jegyek", systemImage: "chart.line.uptrend.xyaxis", value: .grades) { UniversityGradesView().tint(.primary) }
+                Tab("Vizsgák", systemImage: "pencil.and.list.clipboard", value: .absences) { ExamsView().tint(.primary) }
             } else {
-                Tab("Jegyek", systemImage: "chart.line.uptrend.xyaxis", value: .grades) { GradesView(showRecent: $recentGrades) }
-                Tab("Hiányzások", systemImage: "person.badge.clock", value: .absences) { AbsencesView() }
+                Tab("Jegyek", systemImage: "chart.line.uptrend.xyaxis", value: .grades) { GradesView(showRecent: $recentGrades).tint(.primary) }
+                Tab("Hiányzások", systemImage: "person.badge.clock", value: .absences) { AbsencesView().tint(.primary) }
             }
-            Tab("Egyebek", systemImage: "ellipsis.circle", value: AppTab.more) { MoreView(path: $morePath) }
+            Tab("Egyebek", systemImage: "ellipsis.circle", value: AppTab.more) { MoreView(path: $morePath).tint(.primary) }
         }
+        // the selected tab in the accent; each tab's own content (set above) is neutral again, so its toolbars, alerts and
+        // bordered buttons don't take it
+        .tint(Color.accent)
         // another account (a reauthentication included): every screen starts over, no previous student's page stays
         // (on the tabs, not MainTabs: its onOpenURL must stay in place)
         .id(store.accountGeneration)
@@ -100,6 +105,18 @@ struct MainTabs: View {
         if let day = AppTab.day(url) { timetableDay = day }  // the day whose lesson changed
         if AppTab.isRecentGrades(url) { recentGrades = true }
     }
+}
+
+/// Személyre szabás at the root: the appearance, and the accent on switches. Everything else is neutral unless it marks
+/// something (see `accentAction`). A view of its own, so a change shows at once.
+private struct Personalized: ViewModifier {
+    func body(content: Content) -> some View {
+        content.toggleStyle(AccentSwitch()).preferredColorScheme(Personalization.shared.appearance.scheme)
+    }
+}
+
+extension View {
+    func personalized() -> some View { modifier(Personalized()) }
 }
 
 /// Only the Órarend tab turns sideways (to its week view); every other screen stays upright.

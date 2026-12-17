@@ -11,6 +11,19 @@ struct LessonRow: View {
     var testOver = false
 
     var body: some View {
+        // Személyre szabás can leave out the teacher and the room; a substitute is always named
+        let p = Personalization.shared
+        let teacher: String? = lesson.substitute ?? (p.showTeacher ? lesson.teacher : nil)
+        let room: String? = p.showRoom ? lesson.room : nil
+        let details: String = [lesson.status, teacher?.renamedTeacher, room].compactMap { $0 }.joined(separator: " · ")
+        let titleColor: Color = lesson.cancelled ? .cancelled : lesson.substitute != nil ? .substituted : .primary
+        let numberBackground: Color = (active ? Color.accent : Color.secondary).opacity(0.18)
+        // a test is linked but not loaded (and not over): a mark of its own
+        let bareTestMark: Bool = test == nil && lesson.testID != nil && !testOver
+        // subject, state, time, room, then the test shown in the row; the icons as their own words
+        let spokenLabel: String = [lesson.spoken, test?.line].compactMap { $0 }.joined(separator: ", ")
+        let spokenValue: String = [bareTestMark ? "számonkérés" : nil, lesson.homeworkID != nil ? "házi feladat" : nil]
+            .compactMap { $0 }.joined(separator: ", ")
         HStack(spacing: 12) {
             Group {
                 // a university class has no lesson number: an icon instead of an empty circle
@@ -18,14 +31,13 @@ struct LessonRow: View {
             }
                 .font(.headline.monospacedDigit())
                 .frame(width: 28, height: 28)
-                .background((active ? Color.accentColor : Color.secondary).opacity(0.18), in: Circle())
+                .background(numberBackground, in: Circle())
             VStack(alignment: .leading, spacing: 2) {
                 Text(lesson.title)
                     .font(.body.weight(active ? .bold : .regular))
                     .strikethrough(lesson.cancelled)
-                    .foregroundStyle(lesson.cancelled ? Color.cancelled : lesson.substitute != nil ? Color.substituted : .primary)
-                Text([lesson.status, (lesson.substitute ?? lesson.teacher)?.renamedTeacher, lesson.room].compactMap { $0 }.joined(separator: " · "))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .foregroundStyle(titleColor)
+                Text(details).font(.caption).foregroundStyle(.secondary)
                 if let t = test {
                     // an inline image, not a Label: in a List row a Label's icon moves the row's separator
                     Text("\(Image(systemName: "exclamationmark.bubble.fill")) \(t.line)")
@@ -33,7 +45,7 @@ struct LessonRow: View {
                 }
             }
             Spacer()
-            if test == nil, lesson.testID != nil, !testOver { Image(systemName: "exclamationmark.bubble.fill").foregroundStyle(.red) }
+            if bareTestMark { Image(systemName: "exclamationmark.bubble.fill").foregroundStyle(.red) }
             if lesson.homeworkID != nil { Image(systemName: "house.fill").foregroundStyle(.blue) }
             VStack(alignment: .trailing) {
                 Text(lesson.start.time)
@@ -41,11 +53,10 @@ struct LessonRow: View {
             }
             .font(.caption.monospacedDigit())
         }
+        .densityRow()
         .accessibilityElement(children: .combine)
-        // subject, state, time, room, then the test shown in the row; the icons as their own words
-        .accessibilityLabel([lesson.spoken, test?.line].compactMap { $0 }.joined(separator: ", "))
-        .accessibilityValue([test == nil && lesson.testID != nil && !testOver ? "számonkérés" : nil, lesson.homeworkID != nil ? "házi feladat" : nil]
-            .compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel(spokenLabel)
+        .accessibilityValue(spokenValue)
     }
 }
 
@@ -71,6 +82,7 @@ struct GradeRow: View {
             .font(.caption)
             .foregroundStyle(.secondary)
         }
+        .densityRow()
     }
 }
 
@@ -86,6 +98,7 @@ struct TestRow: View {
             Spacer()
             Text(test.date.hu("MMMd EEE")).font(.caption)
         }
+        .densityRow()
     }
 }
 
@@ -105,7 +118,22 @@ struct HomeworkRow: View {
                 Text("Határidő: \(hw.due.hu("MMMd"))").font(.caption)
             }
         }
+        .densityRow()
     }
+}
+
+/// A list row with the chosen density's spacing (Személyre szabás): never a fixed height, and compact gives way at
+/// accessibility text sizes.
+private struct DensityRow: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var size
+
+    func body(content: Content) -> some View {
+        content.padding(.vertical, Personalization.shared.density.rowPadding(accessibilitySize: size.isAccessibilitySize))
+    }
+}
+
+extension View {
+    func densityRow() -> some View { modifier(DensityRow()) }
 }
 
 extension AnnouncedTest {

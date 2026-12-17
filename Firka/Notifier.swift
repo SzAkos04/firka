@@ -38,6 +38,7 @@ enum Notifier {
 
     /// Background refresh only: in the foreground the user sees the changes on screen.
     static func post(old: Snapshot, new: Snapshot, server: Bool) {
+        // Meglepetés jegyek alone decides what a grade alert says (Notifier.changes); nothing else masks it
         for a in toPost(old: old, new: new, server: server, enabled: enabled, surprise: Pref.on(Pref.surpriseGrades),
                         isHidden: HiddenLessons.shared.isHidden) {
             send(a)

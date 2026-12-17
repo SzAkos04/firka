@@ -34,6 +34,15 @@ struct SettingsView: View {
         let delivery = delivery
         Form {
             Section {
+                NavigationLink(value: MoreView.Page.personalization) {
+                    Label("Személyre szabás", systemImage: "paintbrush.pointed")
+                }
+                .accessibilityIdentifier("personalizationLink")
+            } footer: {
+                Text("Kezdőlap, megjelenés, órarend és adatvédelem.")
+            }
+
+            Section {
                 if server != nil {
                     Toggle("Értesítések a szerverről", isOn: $serverPush)
                         .accessibilityIdentifier("serverPushToggle")
@@ -66,6 +75,7 @@ struct SettingsView: View {
                         testSent = nil
                         Task { testSent = (try? await ServerPush.sendTest(to: base)) != nil }
                     }
+                    .accentAction()
                     .accessibilityIdentifier("serverPushTest")
                     if let testSent {
                         Text(testSent ? "Elküldve: pár másodpercen belül meg kell jönnie." : "Nem sikerült elküldeni (Tailscale be van kapcsolva?)")
@@ -85,6 +95,7 @@ struct SettingsView: View {
                             }
                         }
                     }
+                    .accentAction()
                 }
                 if delivery?.mode != "a szerver (ntfy)" {
                     LabeledContent("Utolsó háttérfrissítés",
@@ -129,7 +140,7 @@ struct SettingsView: View {
                     }
                 }
                 if store.rounding != Rounding() {
-                    Button("Visszaállítás (x,50)") { store.rounding = Rounding() }
+                    Button("Visszaállítás (x,50)") { store.rounding = Rounding() }.accentAction()
                 }
             } header: {
                 Text("Kerekítés")
@@ -144,7 +155,7 @@ struct SettingsView: View {
             Section("Névjegy") {
                 // the build number is the install time (scripts/renew-on-iphone.sh), so it shows which build is on the phone
                 LabeledContent("Verzió", value: "\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))")
-                Link("Az eredeti Firka (QwIT Development)", destination: URL(string: "https://github.com/QwIT-Development/firka")!)
+                Link("Az eredeti Firka (QwIT Development)", destination: URL(string: "https://github.com/QwIT-Development/firka")!).accentAction()
                 Text("Ez a Firka iOS-re átírt, nem hivatalos változata. Licenc: CC BY-NC-SA 4.0. Nem áll kapcsolatban az eKRÉTA Informatikai Zrt.-vel.")
                     .font(.caption).foregroundStyle(.secondary)
             }

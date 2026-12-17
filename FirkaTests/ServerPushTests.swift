@@ -171,6 +171,23 @@ extension Global {
             #expect(shown().mode == "a szerver (ntfy)", "the newest read stands, not the older one answering late")
         }
 
+        @Test("#104 only a 204 takes a settings save: a 200 page (a proxy, say) or a 202 confirms nothing")
+        func onlyNoContentConfirms() async throws {
+            let restore = await serverFixture()
+            defer { restore() }
+            testToken(user: "P").save()
+            UserDefaults.standard.set(true, forKey: Pref.serverPush)
+            ServerPush.toggled(on: false); ServerPush.toggled(on: true); UserDefaults.standard.set(false, forKey: Pref.serverTakeover)
+            for (status, body) in [(200, "<html><body>Bad gateway page</body></html>"), (202, "")] {
+                Stub.start { _ in .init(status: status, body: body) }
+                await ServerPush.sync(to: base)
+                #expect(ServerPush.confirmedAccount == nil, "HTTP \(status) is no acknowledgement: the phone keeps notifying")
+            }
+            Stub.start { _ in .init(status: 204, body: "") }
+            await ServerPush.sync(to: base)
+            #expect(ServerPush.confirmedAccount == ServerPush.Prefs.Account(iss: "klik000000001", user: "P"), "a real 204 confirms")
+        }
+
         @Test("a queued save is dropped once its on-period ends")
         func queuedSaveEndsWithItsPeriod() async throws {
             for change in ["off", "off and on", "logout", "another account"] {

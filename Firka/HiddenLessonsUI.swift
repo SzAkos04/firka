@@ -12,7 +12,7 @@ struct HideLessonActions: ViewModifier {
             .swipeActions(edge: .trailing) {
                 if hidden {
                     Button { set { HiddenLessons.shared.unhide(lesson) } } label: { Label("Visszaállítás", systemImage: "eye") }
-                        .tint(.accentColor)
+                        .tint(Color.accent)
                 } else {
                     Button { asking = true } label: { Label("Elrejtés", systemImage: "eye.slash") }
                         .tint(.gray)
@@ -80,6 +80,7 @@ struct UndoHideBanner: View {
                     withAnimation { HiddenLessons.shared.undo(rule) }
                     store.lessonsChanged()
                 }
+                .accentAction()
                 .bold()
             }
             .padding(.horizontal).padding(.vertical, 10)
@@ -106,8 +107,9 @@ struct HideLessonButton: View {
                 withAnimation { HiddenLessons.shared.unhide(lesson) }
                 store.lessonsChanged()
             }
+            .accentAction()
         } else {
-            Button("Óra elrejtése…") { asking = true }
+            Button("Óra elrejtése…") { asking = true }.accentAction()
                 .hideLessonDialog(lesson, isPresented: $asking)
         }
     }
@@ -122,7 +124,7 @@ struct HiddenFooter: View {
         if count > 0 {
             Button { withAnimation { showing.toggle() } } label: {
                 (Text("\(count) elrejtett óra · ").foregroundStyle(.secondary)
-                 + Text(showing ? "Bezárás" : "Mutasd").foregroundStyle(.tint))
+                 + Text(showing ? "Bezárás" : "Mutasd").foregroundStyle(Color.accent))
                     .font(.footnote)
                     .frame(maxWidth: .infinity)
             }

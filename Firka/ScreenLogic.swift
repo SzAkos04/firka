@@ -19,8 +19,10 @@ extension Lesson {
     /// Cancelled or substituted, in words (not only by strikethrough and colour).
     var status: String? { cancelled ? "Elmarad" : substitute != nil ? "Helyettesítés" : nil }
     /// What VoiceOver reads for a lesson row: subject, state, time, room.
-    var spoken: String {
-        [title, status, "\(start.time)–\(end.time)", room.map { "terem: \($0)" }].compactMap { $0 }.joined(separator: ", ")
+    /// As the timetable shows it: the room only when "Terem megjelenítése" is on (the lesson's detail page always has it).
+    var spoken: String { spoken(showRoom: Personalization.shared.showRoom) }
+    func spoken(showRoom: Bool) -> String {
+        [title, status, "\(start.time)–\(end.time)", showRoom ? room.map { "terem: \($0)" } : nil].compactMap { $0 }.joined(separator: ", ")
     }
 }
 
@@ -159,6 +161,14 @@ enum AbsenceFilter: String, CaseIterable {
 /// The counters on top of the absences screen. Lateness isn't an absence; its minutes add up.
 struct AbsenceStats: Equatable {
     var justified = 0, unjustified = 0, pending = 0, lateMinutes = 0
+
+    /// Home's one line: "3 igazolt · 1 igazolatlan · 2 igazolandó · 15 perc késés", the empty kinds left out.
+    static func summary(_ s: AbsenceStats) -> String {
+        let parts = [s.justified > 0 ? "\(s.justified) igazolt" : nil, s.unjustified > 0 ? "\(s.unjustified) igazolatlan" : nil,
+                     s.pending > 0 ? "\(s.pending) igazolandó" : nil, s.lateMinutes > 0 ? "\(s.lateMinutes) perc késés" : nil]
+        let text = parts.compactMap { $0 }.joined(separator: " · ")
+        return text.isEmpty ? "Nincs hiányzásod" : text
+    }
 
     init(_ all: [Absence]) {
         for a in all {

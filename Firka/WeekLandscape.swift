@@ -144,7 +144,7 @@ private struct WeekPage<Empty: View>: View {
                     .font(.subheadline.weight(.semibold).monospacedDigit()).lineLimit(1).fixedSize()
                     .foregroundStyle(d == today ? Color(.systemBackground) : .primary)
                     .frame(minWidth: dot, minHeight: dot)  // grows with the digits: they stay inside today's circle
-                    .background { if d == today { Circle().fill(Color.accentColor) } }
+                    .background { if d == today { Circle().fill(Color.accent) } }
                 let letter = Text(d.dayLetter).font(.caption).foregroundStyle(.secondary).lineLimit(1).fixedSize()
                 let working = Text("munkanap").font(.caption2).foregroundStyle(.secondary).lineLimit(1).fixedSize()
                 // large text in a narrow column: the letter, then "munkanap" give way; the date always shows
@@ -188,7 +188,7 @@ private struct WeekPage<Empty: View>: View {
                     }
                     if nowShown {  // under the lessons: it never crosses their text
                         Rectangle().fill(Color.primary.opacity(0.25)).frame(width: size.width - gutter, height: 1).offset(x: gutter, y: y(now))
-                        Rectangle().fill(Color.accentColor).frame(width: column, height: 2).offset(x: x(today), y: y(now) - 0.5)
+                        Rectangle().fill(Color.accent).frame(width: column, height: 2).offset(x: x(today), y: y(now) - 0.5)
                     }
                     ForEach(days, id: \.self) { d in
                         let layout = DayGrid.layout(byDay[d] ?? [])
@@ -204,7 +204,7 @@ private struct WeekPage<Empty: View>: View {
                         // sized by its text (large text too), centred on the line by a zero-height frame
                         Text(clock.time).font(.caption2.weight(.bold).monospacedDigit()).foregroundStyle(Color(.systemBackground))
                             .fixedSize().padding(.horizontal, 4).padding(.vertical, 1)
-                            .background(Color.accentColor, in: Capsule())
+                            .background(Color.accent, in: Capsule())
                             .frame(width: gutter, height: 0, alignment: .trailing).offset(y: y(now))
                             .accessibilityHidden(true)
                     }
@@ -230,16 +230,18 @@ private struct WeekBlock: View {
 
     var body: some View {
         let l = block.lesson
+        let p = Personalization.shared
+        let room = p.showRoom ? l.room : nil
         Button { showing = true } label: {
             GeometryReader { geo in
                 let narrow = geo.size.width < 60, short = geo.size.height < 30
                 VStack(alignment: .leading, spacing: 0) {
                     if short {
-                        (Text(l.title).fontWeight(.semibold) + Text(narrow ? "" : l.room.map { " · \($0)" } ?? "").foregroundStyle(.secondary))
+                        (Text(l.title).fontWeight(.semibold) + Text(narrow ? "" : room.map { " · \($0)" } ?? "").foregroundStyle(.secondary))
                             .font(.caption).lineLimit(1)
                     } else {
                         Text(l.title).font(narrow ? .caption2.weight(.semibold) : .caption.weight(.semibold)).lineLimit(2)
-                        if !narrow, let room = l.room { Text(room).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
+                        if !narrow, let room { Text(room).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
                     }
                 }
                 .strikethrough(l.cancelled)
@@ -249,7 +251,7 @@ private struct WeekBlock: View {
                 .background(alignment: .leading) {
                     ZStack(alignment: .top) {
                         Rectangle().fill(l.cancelled ? Color.cancelled : l.substitute != nil ? Color.substituted : Color(.systemGray3))
-                        if let elapsed { Rectangle().fill(Color.accentColor).frame(height: elapsed) }
+                        if let elapsed { Rectangle().fill(Color.accent).frame(height: elapsed) }
                     }
                     .frame(width: 3)
                 }
@@ -272,7 +274,7 @@ private struct WeekBlock: View {
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(b.lesson.title).font(.subheadline.weight(.semibold))
                                     .strikethrough(b.lesson.cancelled).foregroundStyle(b.lesson.cancelled ? Color.cancelled : .primary)
-                                Text([b.lesson.status, b.lesson.room].compactMap { $0 }.joined(separator: " · "))
+                                Text([b.lesson.status, p.showRoom ? b.lesson.room : nil].compactMap { $0 }.joined(separator: " · "))
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer(minLength: 8)
