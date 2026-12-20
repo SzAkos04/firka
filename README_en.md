@@ -56,10 +56,10 @@ is Hungarian.
 ### Personalization and school breaks
 
 <p>
-  <img src="docs/screenshots/personalization.png" width="200" alt="Personalization: appearance, accent colour, density, timetable">
+  <img src="docs/screenshots/personalization.png" width="200" alt="Personalization: appearance, original or custom accent colour, timetable">
   <img src="docs/screenshots/home-sections.png" width="200" alt="Home sections: switches and handles to reorder">
-  <img src="docs/screenshots/break-timetable.png" width="200" alt="Timetable on the weekend before a break: 'It's the weekend' and how far the timetable is known">
-  <img src="docs/screenshots/break-home.png" width="200" alt="Home during a break: until when there are no lessons">
+  <img src="docs/screenshots/break-timetable.png" width="200" alt="Timetable on the weekend before a break: 'It's the weekend' and the next school day">
+  <img src="docs/screenshots/break-home.png" width="200" alt="Home during a break: the next school day">
 </p>
 
 ### University (Neptun)
@@ -83,8 +83,9 @@ available in Neptun for now.
 - The current lesson with a countdown, or the next one; today's lessons (in the evening, the next school day's).
 - Upcoming tests, homework and recent grades; optionally recent messages and an absence summary.
 - An announced test leaves the list once its lesson has ended.
-- During a break it says until when you have no lessons, but only up to the end of the downloaded timetable: it claims
-  nothing beyond that.
+- During a break it says the next school day. When the downloaded timetable has no lesson left, it downloads up to four
+  more weeks, one at a time, until it finds one; if it still doesn't, it only says how far the timetable is known. The
+  end of the downloaded timetable is never presented as the end of the break.
 - An outdated or incomplete timetable is pointed out, with a retry.
 
 **Timetable**
@@ -92,8 +93,9 @@ available in Neptun for now.
   time grid.
 - Cancelled lessons in red, substitutions in orange, tests as red dots on the day strip.
 - Working Saturdays appear; a free weekend takes no column in the Automatic setting.
-- During a break: "Hétvége van" (it's the weekend) or "Ezen a héten nincs órád" (no lessons this week), and how far the
-  timetable is known. A week that failed to download is never shown as free.
+- During a break: "Hétvége van" (it's the weekend) or "Ezen a héten nincs órád" (no lessons this week), and the next
+  school day, the same as on Home (when it isn't known, how far the timetable is known). A week that failed to download
+  is never shown as free, and nothing is inferred past it.
 - Lessons that don't take place can be hidden (swipe left): just that one, every week, or the whole subject. Restore
   them under Egyebek › Elrejtett órák, or at the bottom of the day.
 - Export to Apple Calendar (Beállítások › Órarend az Apple Naptárban): the current week and the three after it go into
@@ -118,7 +120,8 @@ available in Neptun for now.
 - A Home Screen and Lock Screen widget with the next lesson; a Live Activity on school days.
 
 **Personalization** (Beállítások › Személyre szabás)
-- System, light or dark appearance, eight accent colours, compact, normal or spacious density.
+- System, light or dark appearance. Accent colour: the original Firka green, or a custom colour from the iOS colour
+  picker; Firka adjusts a custom colour's shade so it stays readable in light and dark mode.
 - Home section visibility and order (with the handle at each row's right edge), preview lengths of 3, 5 or 10 items.
 - Weekends: Automatic or Always; the teacher's name and the room can be hidden.
 - Privacy: the subject and the room can be hidden on widgets, the details in the Live Activity.
@@ -236,7 +239,8 @@ it deletes the saved logins, hidden lessons, renames, personalization and a few 
 |---|---|
 | `FIRKA_DEMO=1` | demo mode with fictional data (what the UI tests use) |
 | `FIRKA_DEMO=neptun` | university demo data |
-| `FIRKA_DEMO=schoolBreak` | a break at the end of `FIRKA_HOME_NOW`'s week: lessons that week, the next week empty, nothing known after |
+| `FIRKA_DEMO=schoolBreak` | a break at the end of `FIRKA_HOME_NOW`'s week: lessons that week, the next week empty; later weeks download in 1 s: one more empty, then lessons again |
+| `FIRKA_CUSTOM_ACCENT=<RRGGBB>` | the custom accent colour, as if picked before (Eredeti stays chosen) |
 | `FIRKA_DEMO=freeDays`, `finishedTest`, `reportCard`, `noClassAverages` | free days and a working Saturday; a finished test; half-year grades; no class averages |
 | `FIRKA_DEMO=offline`, `offlineFirst`, `slowWeeks`, `noMessages`, `partialMessages`, `reauth`, `loggedOut` | network and loading states, an expired login, signed out |
 | `FIRKA_HOME_NOW`, `FIRKA_TIMETABLE_ENTRY_NOW`, `FIRKA_TIMETABLE_RETURN_NOW` | the clock of Home and the timetable (ISO 8601) |

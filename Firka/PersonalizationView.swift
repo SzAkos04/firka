@@ -26,16 +26,30 @@ struct PersonalizationView: View {
                     ForEach(AppearanceChoice.allCases) { Text($0.title).tag($0) }
                 } label: { Label("Megjelenés", systemImage: "circle.lefthalf.filled") }
                     .accessibilityIdentifier("appearancePicker")
-                AccentSwatches(selection: $p.accent)
-                Picker(selection: $p.density) {
-                    ForEach(Density.allCases) { Text($0.title).tag($0) }
-                } label: { Label("Megjelenítés sűrűsége", systemImage: "line.3.horizontal") }
-                    .accessibilityIdentifier("densityPicker")
-                AccentPreview()
+                // #119 Firka green, or the student's own colour from the system picker (only shown with Egyéni)
+                Picker(selection: $p.accent) {
+                    Text("Eredeti").tag(AccentMode.original)
+                    Text("Egyéni").tag(AccentMode.custom)
+                } label: { Label("Kiemelőszín", systemImage: "paintbrush") }
+                    .accessibilityIdentifier("accentPicker")
+                if p.accent == .custom {
+                    // the whole row opens the system colour picker (SwiftUI's ColorPicker answers only on its 28 pt well)
+                    Button { SystemColorPicker.shared.open(p.customAccent) { Personalization.shared.customAccent = $0 } } label: {
+                        LabeledContent {
+                            Circle().fill(Color.accent).frame(width: 28, height: 28)  // the colour in use, its readable shade
+                                .overlay { Circle().strokeBorder(.quaternary) }
+                        } label: {
+                            Label { Text("Egyéni szín") } icon: { Image(systemName: "paintbrush").hidden() }  // under Kiemelőszín's text
+                        }
+                    }
+                    .accessibilityValue(UIColor(Color(hex: p.customAccent)).accessibilityName)
+                    .accessibilityIdentifier("customAccent")
+                }
             } header: {
                 Text("Megjelenés")
             } footer: {
-                Text("A kiemelőszín a kiválasztott elemeken, a kapcsolókon és egyes hivatkozásokon jelenik meg. A jegyek és az órarendi változások színe nem változik. Nagy betűméretnél a kompakt nézet sem sűríti a sorokat.")
+                Text("A kiemelőszín a kiválasztott elemeken, a kapcsolókon és egyes hivatkozásokon jelenik meg. A jegyek és az órarendi változások színe nem változik."
+                     + (p.accent == .custom ? " Az egyéni színből világos és sötét módban is jól olvasható árnyalat lesz." : ""))
             }
 
             Section {
@@ -79,46 +93,26 @@ struct PersonalizationView: View {
     }
 }
 
-/// The accent colours as circles; the picked one has a check mark (not colour alone), VoiceOver reads the name.
-private struct AccentSwatches: View {
-    @Binding var selection: AccentChoice
+/// The system colour picker for Egyéni (#119), presented as ColorPicker presents it (its own sheet), from a whole row:
+/// no opacity; the accent follows the colour as it is picked.
+@MainActor private final class SystemColorPicker: NSObject, UIColorPickerViewControllerDelegate {
+    static let shared = SystemColorPicker()
+    private var picked: ((UInt32) -> Void)?
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label("Kiemelőszín", systemImage: "paintbrush")
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 12)], spacing: 12) {
-                ForEach(AccentChoice.allCases) { c in
-                    Button { selection = c } label: {
-                        Circle().fill(c.color)
-                            .frame(width: 34, height: 34)
-                            .overlay { if selection == c { Image(systemName: "checkmark").font(.body.bold()).foregroundStyle(Color(.systemBackground)) } }
-                            .padding(3)
-                            .overlay { if selection == c { Circle().strokeBorder(c.color, lineWidth: 2) } }
-                            .frame(minWidth: 44, minHeight: 44)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(c.title)
-                    .accessibilityAddTraits(selection == c ? .isSelected : [])
-                    .accessibilityIdentifier("accent-\(c.rawValue)")
-                }
-            }
-        }
-        .padding(.vertical, 4)
+    func open(_ rgb: UInt32, picked: @escaping (UInt32) -> Void) {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
+        guard var top = scene?.keyWindow?.rootViewController else { return }
+        while let shown = top.presentedViewController { top = shown }
+        let picker = UIColorPickerViewController()
+        picker.supportsAlpha = false
+        picker.selectedColor = UIColor(Color(hex: rgb))
+        picker.delegate = self
+        self.picked = picked
+        top.present(picker, animated: true)
     }
-}
 
-/// A small live sample: a button, a picked date and a link in the current accent.
-private struct AccentPreview: View {
-    var body: some View {
-        HStack(spacing: 14) {
-            Text("12").font(.headline.monospacedDigit()).frame(width: 34, height: 34)
-                .background(Color.accent, in: Circle()).foregroundStyle(Color(.systemBackground))
-            Text("Összes megtekintése").foregroundStyle(Color.accent)
-            Spacer()
-            Toggle("", isOn: .constant(true)).labelsHidden().allowsHitTesting(false)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Előnézet: kiválasztott nap, hivatkozás és kapcsoló a kiemelőszínnel")
+    func colorPickerViewController(_ picker: UIColorPickerViewController, didSelect color: UIColor, continuously: Bool) {
+        picked?(AccentColor.rgb(Color(uiColor: color)))
     }
 }
 

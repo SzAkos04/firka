@@ -45,6 +45,18 @@ critical or high blocker remains, known limits are stated honestly, and more cha
 no bug exists is not required. Say plainly when a task is done; don't manufacture follow-up work or propose another
 audit by default.
 
+## Token efficiency and audit quality
+
+Applies to Claude and Codex alike.
+
+- Minimize token consumption without compromising correctness, implementation quality or audit thoroughness.
+- Read relevant code and dependencies completely. Avoid redundant reads, unnecessary tool output and repeated explanations.
+- Prefer concise communication, compact reports and precise, actionable findings.
+- Never sacrifice verification, regression coverage, edge-case analysis or data safety to save tokens.
+- Prioritize accuracy over token savings whenever they conflict.
+- Avoid unnecessary audit cycles and speculative improvements.
+- Preserve all existing testing, thermal, simulator and safety policies.
+
 ## Test-driven (the owner's rule)
 
 Every change starts with a test, so anything that breaks shows up as a failing test:

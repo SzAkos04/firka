@@ -187,6 +187,27 @@ final class SlowDemo: SchoolProvider {
     func download(_ a: Attachment) async throws -> Data { Data() }
 }
 
+/// FIRKA_DEMO=schoolBreak (#117): the weeks past the synced two download for real, after `delay`. The week after the
+/// empty one is empty too, then school starts again with the break week's lessons; earlier weeks are empty.
+final class BreakDemo: SchoolProvider {
+    let breakWeek: [Lesson], monday: Date, delay: Duration
+    init(breakWeek: [Lesson], monday: Date, delay: Duration = .seconds(1)) { (self.breakWeek, self.monday, self.delay) = (breakWeek, monday, delay) }
+    func fetch(old: Snapshot?) async throws -> Snapshot { old ?? Snapshot() }
+    func week(_ start: Date) async throws -> [Lesson] {
+        try await Task.sleep(for: delay)
+        let n = Calendar.hu.dateComponents([.weekOfYear], from: monday, to: start).weekOfYear ?? 0
+        guard n >= 3 else { return [] }
+        return breakWeek.map { l in
+            var m = l
+            m.id += "-w\(n)"
+            (m.start, m.end) = (l.start.adding(days: 7 * n), l.end.adding(days: 7 * n))
+            return m
+        }
+    }
+    func fullMessage(_ id: String) async throws -> String? { nil }
+    func download(_ a: Attachment) async throws -> Data { Data() }
+}
+
 /// FIRKA_DEMO=offline: every download fails as without internet (UI tests of failed and retried loads).
 final class OfflineDemo: SchoolProvider {
     func fetch(old: Snapshot?) async throws -> Snapshot { throw URLError(.notConnectedToInternet) }

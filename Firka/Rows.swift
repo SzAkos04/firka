@@ -53,7 +53,6 @@ struct LessonRow: View {
             }
             .font(.caption.monospacedDigit())
         }
-        .densityRow()
         .accessibilityElement(children: .combine)
         .accessibilityLabel(spokenLabel)
         .accessibilityValue(spokenValue)
@@ -82,7 +81,6 @@ struct GradeRow: View {
             .font(.caption)
             .foregroundStyle(.secondary)
         }
-        .densityRow()
     }
 }
 
@@ -98,7 +96,6 @@ struct TestRow: View {
             Spacer()
             Text(test.date.hu("MMMd EEE")).font(.caption)
         }
-        .densityRow()
     }
 }
 
@@ -118,22 +115,7 @@ struct HomeworkRow: View {
                 Text("Határidő: \(hw.due.hu("MMMd"))").font(.caption)
             }
         }
-        .densityRow()
     }
-}
-
-/// A list row with the chosen density's spacing (Személyre szabás): never a fixed height, and compact gives way at
-/// accessibility text sizes.
-private struct DensityRow: ViewModifier {
-    @Environment(\.dynamicTypeSize) private var size
-
-    func body(content: Content) -> some View {
-        content.padding(.vertical, Personalization.shared.density.rowPadding(accessibilitySize: size.isAccessibilitySize))
-    }
-}
-
-extension View {
-    func densityRow() -> some View { modifier(DensityRow()) }
 }
 
 extension AnnouncedTest {

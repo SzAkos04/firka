@@ -196,17 +196,15 @@ struct TimetableView: View {
             .onChange(of: store.data.updated) { Task { await load() } }
     }
 
-    /// Nothing to show (#107): the break's free weekend, a whole week, or one day without lessons, by what the loaded
-    /// timetable says (never a holiday's name or a return date); or a week that didn't load.
+    /// Nothing to show (#107): the break's free weekend, a whole week, or one day without lessons, by what the downloaded
+    /// timetable says (never a holiday's name, never the end of the downloaded weeks as a return date); or a week that
+    /// didn't load.
     @ViewBuilder private func noLessons(weekLevel: Bool = false) -> some View {
         if store.isLoaded(week: week) {
-            let loaded = store.loadedWeeks
             if !weekLevel && kept == nil {
-                FreeTime(symbol: "sun.max", title: "Hétvége van", detail: store.freeUntil(from: day)
-                    .map { "Az órarended szerint \(TimetableNav.untilText($0)) nincs több órád." })
+                FreeTime(symbol: "sun.max", title: "Hétvége van", detail: store.ahead(after: day).map(Self.pastBreak))
             } else if weekLevel || (weekEmpty && !picked) {
-                FreeTime(symbol: "calendar", title: "Ezen a héten nincs órád",
-                         detail: TimetableNav.loadedUntil(week: week, loaded: loaded.union([week])).map { "Az órarended \(TimetableNav.untilText($0)) érhető el." })
+                FreeTime(symbol: "calendar", title: "Ezen a héten nincs órád", detail: store.ahead(after: week).map(Self.pastBreak))
             } else {
                 FreeTime(symbol: "calendar", title: "Ezen a napon nincs órád", detail: nil)
             }
@@ -217,6 +215,17 @@ struct TimetableView: View {
                 Button("Újrapróbálás") { Task { await store.refresh(); await load() } }
                     .buttonStyle(.bordered).accessibilityIdentifier("timetableRetry")
             }
+        }
+    }
+
+    /// #117 what is known past the free time: the next school day, or only how far the timetable is known.
+    private static func pastBreak(_ ahead: TimetableNav.Ahead) -> String {
+        switch ahead {
+        case .lesson(let start): "Következő tanítási nap: \(TimetableNav.dayText(start))."
+        case .searching: "A következő tanítási nap keresése…"
+        case .unknown(let end): "Nincs több ismert órád. Az órarended \(TimetableNav.untilText(end)) érhető el."
+        case .failed(let end): "Az órarended \(TimetableNav.untilText(end)) érhető el, a további heteket nem sikerült letölteni."
+        case .onlyHidden: "A hátralévő óráidat elrejtetted."
         }
     }
 
@@ -252,7 +261,6 @@ struct TimetableView: View {
             else if real.isEmpty && events.isEmpty && tests.rest.isEmpty { noLessons() }
         }
         .scrollContentBackground(.hidden)  // the strip's grey all the way down, also with nothing in the list
-        .listSectionSpacing(Personalization.shared.density.sectionSpacing)
         .onChange(of: day) { showHidden = false }
         .refreshable { await store.refresh(); await load() }
     }
@@ -284,6 +292,7 @@ struct TimetableView: View {
     private func load() async {
         let asked = week
         // paged to another week meanwhile: its own load sets the list
+        store.searchAhead(from: today)  // past a break, the next school day (#117): once per sync, as on Home
         guard await loader.load({ await store.lessons(week: asked) }, stillShown: { asked == week }) != nil else { return }
         day = TimetableNav.landing(asked: steppedBack, week: week, day: day, lessonDays: lessonDays,
                                    alwaysWeekends: Personalization.shared.alwaysWeekends)  // a working Saturday found

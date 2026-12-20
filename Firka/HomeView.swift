@@ -12,6 +12,8 @@ struct HomeView: View {
                     .navigationTitle(HomeLogic.greeting(name: store.data.studentName, hour: Calendar.hu.component(.hour, from: now)))
             }
             .refreshable { await store.refresh() }
+            // past a break, the next school day (#117): once per sync, whichever of Home and Órarend asks first
+            .task(id: store.data.updated) { store.searchAhead(from: HomeLogic.now(Date())) }
             .navigationDestination(for: Lesson.self) { LessonDetail(lesson: $0) }
             .navigationDestination(for: Grade.self) { GradeDetail(grade: $0) }
             .navigationDestination(for: Homework.self) { HomeworkDetail(hw: $0) }
@@ -36,7 +38,7 @@ struct HomeView: View {
         let freshness = HomeLogic.freshness(updated: data.updated, syncedWeeks: data.syncedWeeks, error: store.error, now: now)
         // only told from a timetable that is today's, and once: in the lesson card's place, else in Mai órák (#108)
         let free = freshness == .fresh
-            ? HomeLogic.lessonFree(data.lessons, synced: data.syncedWeeks, now: now, isHidden: HiddenLessons.shared.isHidden) : nil
+            ? HomeLogic.lessonFree(data.lessons, now: now, isHidden: HiddenLessons.shared.isHidden, ahead: store.ahead(after: now)) : nil
         // only worked out for a section that shows them (today's rows mark their tests too)
         let tests = sections.contains(.tests) || sections.contains(.today)
             ? HomeLogic.upcomingTests(data.tests, lessons: data.lessons, now: now) : []
@@ -77,13 +79,12 @@ struct HomeView: View {
                     .frame(maxWidth: .infinity).listRowBackground(Color.clear)
             }
         }
-        .listSectionSpacing(p.density.sectionSpacing)
         .overlay { if store.loading && data.updated == nil { ProgressView("Betöltés…") } }
     }
 
     /// Arriving at the lesson comes first: what and where.
     @ViewBuilder
-    private func nowSection(current: Lesson?, next: Lesson?, now: Date, freshness: HomeLogic.Freshness, free: HomeLogic.LessonFree?) -> some View {
+    private func nowSection(current: Lesson?, next: Lesson?, now: Date, freshness: HomeLogic.Freshness, free: TimetableNav.Ahead?) -> some View {
         Section {
             if let lesson = current ?? next {
                 NavigationLink(value: lesson) {
@@ -102,7 +103,7 @@ struct HomeView: View {
 
     @ViewBuilder
     private func todaySection(day: Date, lessons: [Lesson], current: Lesson?, tests: [AnnouncedTest], now: Date,
-                              free: HomeLogic.LessonFree?) -> some View {
+                              free: TimetableNav.Ahead?) -> some View {
         if lessons.isEmpty, let free {
             Section("Mai órák") { FreeRow(free: free) }
         } else if !lessons.isEmpty {
@@ -202,15 +203,18 @@ private struct FreshnessNotes: View {
     }
 }
 
-/// No lesson ahead (#108): until when the loaded timetable says so (never past it), or that the rest are hidden.
-/// A tap opens Órarend.
+/// No lesson ahead (#108, #117): the next school day when a downloaded week has it, otherwise how far the timetable is
+/// known (never as the end of the break), or that the rest are hidden. A tap opens Órarend.
 private struct FreeRow: View {
-    let free: HomeLogic.LessonFree
+    let free: TimetableNav.Ahead
     @Environment(\.openURL) private var openURL
 
     var body: some View {
         let (title, detail) = switch free {
-        case .until(let end): ("\(TimetableNav.untilText(end).capitalizedFirst) nincs órád", "Eddig érhető el az órarended.")
+        case .lesson(let start): ("Következő tanítási nap", TimetableNav.dayText(start).capitalizedFirst)
+        case .searching: ("Következő tanítási nap", "Keresés…")
+        case .unknown(let end): ("Nincs több ismert órád", "Az órarended \(TimetableNav.untilText(end)) érhető el.")
+        case .failed(let end): ("Nincs több ismert órád", "Az órarended \(TimetableNav.untilText(end)) érhető el, a további heteket nem sikerült letölteni.")
         case .onlyHidden: ("Nincs több látható órád", "A hátralévő óráidat elrejtetted.")
         }
         Button { openURL(URL(string: "firka://timetable")!) } label: {
@@ -227,7 +231,6 @@ private struct FreeRow: View {
                 }
             }
         }
-        .densityRow()
         .accessibilityIdentifier("homeFree")
     }
 }
@@ -262,7 +265,6 @@ struct NowCard: View {
                     .font(.subheadline).foregroundStyle(.secondary)
             }
         }
-        .densityRow()
         .padding(.vertical, 4)
     }
 

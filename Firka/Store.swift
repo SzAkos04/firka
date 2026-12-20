@@ -18,7 +18,8 @@ final class AppStore {
     var needsReauth = false
     var loading = false
     var error: String?
-    private var weeks: [Date: [Lesson]] = [:] { didSet { if weeks.isEmpty { weeksCleared += 1 } } }
+    /// This session's downloaded weeks; emptied by a sync (or another account), which starts the search past a break over.
+    private var weeks: [Date: [Lesson]] = [:] { didSet { if weeks.isEmpty { weeksCleared += 1; aheadSearch = nil } } }
     /// The newest request per week (a late answer is older).
     @ObservationIgnored private var weekAsked: [Date: Int] = [:]
     @ObservationIgnored private var weeksCleared = 0
@@ -178,11 +179,13 @@ final class AppStore {
         //   FIRKA_DEMO=partialMessages  the demo whose notices (Faliújság) never loaded
         //   FIRKA_DEMO=slowWeeks        only this week synced; every other week answers after 3 s (see SlowDemo), last week
         //                               with a working Saturday
-        //   FIRKA_DEMO=schoolBreak      a break on FIRKA_HOME_NOW's weekend: lessons that week, the next week empty, nothing after
+        //   FIRKA_DEMO=schoolBreak      a break on FIRKA_HOME_NOW's weekend: lessons that week, the next week empty; later
+        //                               weeks download after 1 s (BreakDemo): one more empty, then lessons again
         //   FIRKA_DEMO=finishedTest     the demo with today's test in a maths lesson 10:45–11:30 (FIRKA_HOME_NOW's day)
         //   FIRKA_HOME_NOW=<ISO 8601>   Home's clock, fixed
         //   FIRKA_DEMO=reauth           the demo with its login expired (the re-login screen)
         //   FIRKA_FAIL_KEYCHAIN_DELETE=1  the Keychain refuses deletions (a failed logout)
+        //   FIRKA_CUSTOM_ACCENT=<RRGGBB>  the custom accent colour, as if picked (Eredeti stays chosen)
         let env = ProcessInfo.processInfo.environment
         if env["FIRKA_FORCE_REFRESH"] != nil { token?.expiry = .distantPast }
         if env["FIRKA_DEMO"] != nil {
@@ -198,6 +201,8 @@ final class AppStore {
             UserDefaults.standard.removeObject(forKey: Pref.surpriseGrades)
             UserDefaults.standard.removeObject(forKey: Pref.timetableMonth)
             UserDefaults.standard.removeObject(forKey: Pref.calendarSync)
+            // Egyéni's colour as if picked before (UI tests: the system colour picker isn't the app's to drive)
+            if let hex = env["FIRKA_CUSTOM_ACCENT"].flatMap({ UInt32($0, radix: 16) }) { Personalization.shared.customAccent = hex }
         }
         #endif
         let saved: SchoolProvider? = token.map(KretaProvider.init(token:)) ?? (clean ? NeptunSession.load().map(NeptunProvider.init(session:)) : nil)
@@ -224,7 +229,9 @@ final class AppStore {
             data.save()
         }
         if env["FIRKA_DEMO"] == "schoolBreak" {
-            data = .schoolBreakDemo(data, now: HomeLogic.now(Date()))
+            let now = HomeLogic.now(Date())
+            data = .schoolBreakDemo(data, now: now)
+            provider = BreakDemo(breakWeek: data.lessons, monday: now.startOfWeek)
             data.save()
         }
         if env["FIRKA_DEMO"] == "finishedTest" {
@@ -511,11 +518,78 @@ final class AppStore {
     /// timetable is known (#107).
     var loadedWeeks: Set<Date> { data.syncedWeeks.union(weeks.keys) }
 
-    /// The last free day from `day` on, from one source (#112): the downloaded weeks and every lesson known in them (the
-    /// sync's, and each week downloaded on its own this session), so a free period never runs past a known lesson.
-    func freeUntil(from day: Date) -> Date? {
+    /// What is known past a free time from one source, for Home and the timetable alike (#112, #117): the downloaded
+    /// weeks and every lesson known in them (the sync's, each week downloaded on its own, the search's).
+    func ahead(after: Date, search: Bool = true) -> TimetableNav.Ahead? {
         let known = loadedWeeks
-        return TimetableNav.freeUntil(from: day, lessonDays: TimetableNav.lessonDays(known.flatMap(cachedLessons(week:))), loaded: known)
+        return TimetableNav.ahead(after: after, lessons: known.flatMap(cachedLessons(week:)), loaded: known,
+                                  isHidden: HiddenLessons.shared.isHidden, search: search ? aheadSearch : nil)
+    }
+
+    /// The search past a break for the next lesson (#117); nil before one ran since the last sync.
+    private(set) var aheadSearch: TimetableNav.Search?
+    @ObservationIgnored private var aheadAsked: (cleared: Int, week: Date)?
+    /// Its `now`, to go on from a failed week once that downloads (#122).
+    @ObservationIgnored private var aheadFrom: Date?
+    /// A week's downloads since one sync (or account): one from before isn't shared after it (#124).
+    private struct WeekRun: Hashable { let week: Date, cleared: Int }
+    /// Week downloads in flight, and who waits for them to end (#120).
+    @ObservationIgnored private var weekOut: [WeekRun: Int] = [:]
+    @ObservationIgnored private var weekSettled: [WeekRun: [CheckedContinuation<Void, Never>]] = [:]
+    /// The weeks the search is downloading: the timetable shows such a week from that download instead of overtaking it.
+    @ObservationIgnored private var searchOut: Set<WeekRun> = []
+    private func run(_ week: Date) -> WeekRun { WeekRun(week: week, cleared: weeksCleared) }
+    /// Tests wait on it.
+    @ObservationIgnored private(set) var aheadTask: Task<Void, Never>?
+
+    /// When this and next week have no lesson left, downloads the weeks after them one at a time (as the timetable would)
+    /// until one has a lesson, one fails, or `TimetableNav.searchWeeks` is reached. Once per sync and week: Home and the
+    /// timetable both ask, redraws and tab switches don't repeat it; a sync or another account ends it and allows a new one;
+    /// so does the failed week downloading later (#122). The store's own task: a view going away doesn't cancel it halfway.
+    /// A week the timetable is already downloading is shared, not overtaken (#120). Its failures are said by the break's
+    /// message, not as a failed timetable. The demo's never-downloaded weeks aren't searched.
+    func searchAhead(from now: Date) {
+        let cleared = weeksCleared, week = now.startOfWeek
+        guard provider != nil, aheadAsked.map({ $0.cleared != cleared || $0.week != week }) ?? true,
+              let first = TimetableNav.weekToSearch(now: now, ahead: ahead(after: now, search: false)) else { return }
+        aheadAsked = (cleared, week)
+        aheadFrom = now
+        aheadSearch = .running(first)
+        let account = Self.account
+        aheadTask = Task {
+            var result = TimetableNav.Search.done
+            while let next = TimetableNav.weekToSearch(now: now, ahead: ahead(after: now, search: false)) {
+                aheadSearch = .running(next)
+                // the timetable's download of the week is shared; one that ends without it (cancelled, #125) gets one
+                // download of the search's own: only that one's failure is the search's
+                var own = false
+                while weeks[next] == nil && !own {
+                    if weekOut[run(next)] == nil {
+                        own = true
+                        searchOut.insert(run(next))
+                        _ = await lessons(week: next, speculative: true)
+                        searchOut.remove(WeekRun(week: next, cleared: cleared))
+                    }
+                    await settled(next)  // a newer download of the week decides
+                    guard Self.account == account, weeksCleared == cleared else { return }  // a sync or another account: theirs
+                }
+                if weeks[next] == nil { result = .failed(next); break }  // nothing is assumed past a missing week
+            }
+            aheadSearch = result
+        }
+    }
+
+    /// Until no download of the week since the last sync is out.
+    private func settled(_ week: Date) async {
+        let r = run(week)
+        while weekOut[r] != nil { await withCheckedContinuation { weekSettled[r, default: []].append($0) } }
+    }
+
+    private func finished(_ r: WeekRun) {
+        weekOut[r, default: 1] -= 1
+        guard weekOut[r] == 0 else { return }
+        weekOut[r] = nil
+        weekSettled.removeValue(forKey: r)?.forEach { $0.resume() }
     }
 
     /// A week's lessons at hand without a download: this session's copy, or the last sync's (a failed week's cache).
@@ -523,18 +597,30 @@ final class AppStore {
         weeks[week] ?? data.lessons.filter { $0.start >= week && $0.start < week.adding(days: 7) }
     }
 
-    func lessons(week: Date) async -> [Lesson] {
+    /// - speculative: the search's: a failure isn't said as a failed timetable (the break's message says it).
+    func lessons(week: Date, speculative: Bool = false) async -> [Lesson] {
         if let w = weeks[week] { return w }
+        // #120 the search is downloading this week: its answer, not a second download overtaking it (which would leave
+        // the search a "failed" week); if that fails, the timetable asks on its own
+        if !speculative, searchOut.contains(run(week)) {
+            await settled(week)
+            if let w = weeks[week] { return w }
+        }
         let end = week.adding(days: 7)
         let cached = cachedLessons(week: week)
         // the weeks the last sync downloaded come from it, whatever today is; a week it failed is tried again
         guard let provider, !data.syncedWeeks.contains(week) else { return cached }
         let account = Self.account
-        let ticket = (weekAsked[week] ?? 0) + 1, cleared = weeksCleared
+        let ticket = (weekAsked[week] ?? 0) + 1, cleared = weeksCleared, asked = Date()
         weekAsked[week] = ticket
-        // a newer request for the week, or a sync, answered meanwhile: theirs is newer than this answer
+        let r = run(week)
+        weekOut[r, default: 0] += 1
+        defer { finished(r) }
+        // a sync since this request went out: what it knows, never this older answer, a failure or expired login included
+        // (#121); a newer request for the week answered meanwhile: its answer
         var overtaken: [Lesson]? {
-            guard weekAsked[week] != ticket || weeksCleared != cleared else { return nil }
+            if weeksCleared != cleared { return cachedLessons(week: week) }
+            guard weekAsked[week] != ticket else { return nil }
             return weeks[week] ?? (data.syncedWeeks.contains(week) ? data.lessons.filter { $0.start >= week && $0.start < end } : nil)
         }
         do {
@@ -543,8 +629,12 @@ final class AppStore {
             if let newer = overtaken { return newer }
             if weekAsked[week] != ticket { return cached }  // a newer request for the week is still out: its answer decides
             weeks[week] = w
-            weekFetched[week] = Date()
+            weekFetched[week] = asked  // when the request went out: a download joined later isn't newer than that (#120)
             if error == Self.timetableError { error = nil }
+            if case .failed(week)? = aheadSearch {  // #122 the search's missing week came after all: on from it
+                (aheadSearch, aheadAsked) = (nil, nil)
+                if let aheadFrom { searchAhead(from: aheadFrom) }
+            }
             await keepWeek(week, w)
             return w
         } catch _ where Self.account != account {
@@ -558,7 +648,7 @@ final class AppStore {
         } catch where isCancellation(error) {
         } catch {
             log.error("week \(week, privacy: .public) failed: \(logSummary(error), privacy: .public)")
-            self.error = Self.timetableError
+            if !speculative { self.error = Self.timetableError }
         }
         return cached
     }

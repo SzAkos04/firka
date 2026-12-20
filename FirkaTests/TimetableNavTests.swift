@@ -312,28 +312,85 @@ struct TimetableNavTests {
         #expect(TimetableNav.landing(asked: asked, week: breakMonday, day: sunday, lessonDays: breakLessons, alwaysWeekends: true) == sunday)
     }
 
-    @Test("#107 #108 the timetable is known up to the end of the loaded weeks in a row; free until the next lesson or that end")
+    @Test("#107 the timetable is known up to the end of the loaded weeks in a row, never past a gap")
     func coverage() {
-        let saturday = budapest(2026, 12, 19), end = budapest(2026, 12, 27)
+        let end = budapest(2026, 12, 27)
         #expect(TimetableNav.loadedUntil(week: breakMonday, loaded: breakSynced) == end)
         #expect(TimetableNav.loadedUntil(week: breakMonday, loaded: breakSynced.union([budapest(2027, 1, 4)])) == end, "not past a gap")
         #expect(TimetableNav.loadedUntil(week: budapest(2026, 12, 28), loaded: breakSynced) == nil, "not loaded: unknown")
-        #expect(TimetableNav.freeUntil(from: saturday, lessonDays: breakLessons, loaded: breakSynced) == end)
-        #expect(TimetableNav.freeUntil(from: saturday, lessonDays: breakLessons.union([budapest(2026, 12, 23)]), loaded: breakSynced)
-                == budapest(2026, 12, 22), "the day before the next lesson")
-        #expect(TimetableNav.freeUntil(from: budapest(2026, 12, 28), lessonDays: breakLessons, loaded: breakSynced) == nil)
-        // #112 weeks downloaded on their own count only with their lessons
-        let extra = breakSynced.union([budapest(2026, 12, 28), budapest(2027, 1, 4)])
-        #expect(TimetableNav.freeUntil(from: saturday, lessonDays: breakLessons.union([budapest(2026, 12, 28)]), loaded: extra)
-                == end, "a Monday lesson in the next downloaded week")
-        #expect(TimetableNav.freeUntil(from: saturday, lessonDays: breakLessons.union([budapest(2026, 12, 30)]), loaded: extra)
-                == budapest(2026, 12, 29), "a lesson mid-week")
-        #expect(TimetableNav.freeUntil(from: saturday, lessonDays: breakLessons, loaded: extra) == budapest(2027, 1, 10),
-                "two empty downloaded weeks: free to the end of both")
-        #expect(TimetableNav.freeUntil(from: saturday, lessonDays: breakLessons, loaded: breakSynced.union([budapest(2027, 1, 4)]))
-                == end, "a missing week in between: not past it")
         #expect(TimetableNav.untilText(end) == "december 27-ig" && TimetableNav.untilText(budapest(2027, 1, 3)) == "január 3-ig")
         #expect(TimetableNav.untilText(budapest(2027, 1, 1)) == "január 1-jéig", "the 1st: elsejéig")
+    }
+
+    // MARK: #117 the next school day past a break, told apart from how far the timetable is downloaded
+
+    let breakNow = budapest(2026, 12, 19, 22, 34)
+    var breakWeek: [Lesson] { (0..<5).map { lesson("b\($0)", day: breakMonday.adding(days: $0), from: 480) } }
+    private func ahead(_ lessons: [Lesson], _ loaded: Set<Date>, after: Date? = nil, hidden: Set<String> = [],
+                       search: TimetableNav.Search? = nil) -> TimetableNav.Ahead? {
+        TimetableNav.ahead(after: after ?? breakNow, lessons: breakWeek + lessons, loaded: loaded, isHidden: { hidden.contains($0.id) }, search: search)
+    }
+
+    @Test("#117 past a break: the next lesson when a downloaded week has one; otherwise only how far the timetable is known")
+    func nextSchoolDay() {
+        let dec28 = budapest(2026, 12, 28), jan4 = budapest(2027, 1, 4), jan6 = budapest(2027, 1, 6)
+        #expect(ahead([], breakSynced) == .unknown(budapest(2026, 12, 27)), "19 Dec: known to the 27th, nothing said past it")
+        #expect(ahead([], breakSynced.union([dec28])) == .unknown(budapest(2027, 1, 3)), "28 Dec–3 Jan downloaded, empty")
+        let monday = lesson("m", day: jan4, from: 480)
+        #expect(ahead([monday], breakSynced.union([dec28, jan4])) == .lesson(jan4.addingTimeInterval(480 * 60)), "Monday 4 January")
+        #expect(ahead([lesson("w", day: jan6, from: 600)], breakSynced.union([dec28, jan4])) == .lesson(jan6.addingTimeInterval(600 * 60)),
+                "a lesson mid-week")
+        #expect(ahead([monday], breakSynced.union([jan4])) == .unknown(budapest(2026, 12, 27)),
+                "a missing week before it: never free across it")
+        #expect(ahead([], [breakMonday]) == .unknown(budapest(2026, 12, 20)) && ahead([], []) == nil, "the week itself not loaded: nothing")
+        // the same for the timetable's Saturday (from midnight) as for Home's evening
+        #expect(ahead([monday], breakSynced.union([dec28, jan4]), after: budapest(2026, 12, 19)) == .lesson(jan4.addingTimeInterval(480 * 60)))
+        #expect(TimetableNav.dayText(jan4) == "január 4., hétfő" && TimetableNav.dayText(budapest(2026, 12, 31)) == "december 31., csütörtök")
+    }
+
+    @Test("#117 hidden lessons aren't a break, a cancelled one isn't a lesson to go to, a school-calendar event isn't a lesson")
+    func nextSchoolDayLessonKinds() {
+        let dec28 = budapest(2026, 12, 28), jan4 = budapest(2027, 1, 4), jan5 = budapest(2027, 1, 5)
+        let loaded = breakSynced.union([dec28, jan4])
+        let hidden = lesson("h", day: jan4, from: 480), cancelled = lesson("c", day: jan4, from: 480, cancelled: true)
+        let tuesday = lesson("t", day: jan5, from: 540)
+        #expect(ahead([hidden], loaded, hidden: ["h"]) == .onlyHidden, "only hidden lessons ahead")
+        #expect(ahead([hidden, tuesday], loaded, hidden: ["h"]) == .lesson(jan5.addingTimeInterval(540 * 60)), "the first one shown")
+        #expect(ahead([cancelled, tuesday], loaded) == .lesson(jan5.addingTimeInterval(540 * 60)), "a cancelled Monday: Tuesday")
+        #expect(ahead([cancelled], loaded) == .unknown(budapest(2027, 1, 10)), "cancelled only: nothing to go to")
+        #expect(ahead([lesson("e", day: jan4, from: 0, event: true)], loaded) == .unknown(budapest(2027, 1, 10)), "an event alone")
+        // what Home already counts as ahead: a lesson going on now
+        #expect(ahead([], breakSynced, after: budapest(2026, 12, 18, 8, 10)) == .lesson(budapest(2026, 12, 18, 8)))
+    }
+
+    @Test("#117 while later weeks are looked at, and when one failed, the known part is said as such")
+    func nextSchoolDaySearch() {
+        let end = budapest(2026, 12, 27), jan4 = budapest(2027, 1, 4)
+        let dec28 = budapest(2026, 12, 28)
+        #expect(ahead([], breakSynced, search: .running(dec28)) == .searching(end))
+        #expect(ahead([], breakSynced, search: .failed(dec28)) == .failed(end))
+        #expect(ahead([], breakSynced, search: .done) == .unknown(end))
+        // #122 only the week right after what is known: a gap since downloaded, or another week's end, isn't it
+        #expect(ahead([], breakSynced.union([dec28]), search: .failed(dec28)) == .unknown(budapest(2027, 1, 3)))
+        #expect(ahead([], [budapest(2027, 2, 1)], after: budapest(2027, 2, 1), search: .failed(dec28)) == .unknown(budapest(2027, 2, 7)))
+        #expect(ahead([lesson("m", day: jan4, from: 480)], breakSynced.union([dec28, jan4]), search: .failed(dec28))
+                == .lesson(jan4.addingTimeInterval(480 * 60)), "a known lesson stands")
+    }
+
+    @Test("#117 which week to download next: one at a time past this and next week, at most four, never over a gap")
+    func weekToSearch() {
+        let dec28 = budapest(2026, 12, 28)
+        let search = { (loaded: Set<Date>, lessons: [Lesson]) in
+            TimetableNav.weekToSearch(now: self.breakNow, ahead: self.ahead(lessons, loaded))
+        }
+        #expect(search(breakSynced, []) == dec28)
+        #expect(search(breakSynced.union([dec28]), []) == budapest(2027, 1, 4))
+        let four = breakSynced.union((0..<4).map { dec28.adding(days: 7 * $0) })
+        #expect(search(four, []) == nil, "four weeks past next week: the limit")
+        #expect(search(breakSynced.union([dec28]), [lesson("l", day: dec28, from: 480)]) == nil, "a lesson found: done")
+        #expect(search([breakMonday], []) == nil, "next week itself missing: not searched past")
+        #expect(search(breakSynced, [lesson("n", day: budapest(2026, 12, 22), from: 480)]) == nil, "a lesson next week")
+        #expect(TimetableNav.weekToSearch(now: breakNow, ahead: .searching(budapest(2026, 12, 27))) == nil)
     }
 
     @Test("day letters tell Wednesday and Saturday apart", arguments: zip(7...13, ["H", "K", "Sz", "Cs", "P", "Szo", "V"]))

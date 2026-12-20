@@ -1609,7 +1609,8 @@ final class FirkaUITests: XCTestCase {
         XCTAssertEqual(switchedOff(), ["homeSection-absences", "homeSection-messages"], "the default visibility")
     }
 
-    // MARK: School break (#106–#109): Saturday 19 December 2026, 22:34; lessons 14–18, the next week loaded and empty
+    // MARK: School break (#106–#109, #117): Saturday 19 December 2026, 22:34; lessons 14–18, the next week loaded and empty;
+    // the weeks after download on demand (BreakDemo): 28 December–3 January empty, lessons from Monday 4 January
 
     private let breakNow = "2026-12-19T22:34:00+01:00"
     private func launchBreak() { launch(["FIRKA_DEMO": "schoolBreak", "FIRKA_HOME_NOW": breakNow, "FIRKA_TIMETABLE_ENTRY_NOW": breakNow]) }
@@ -1634,8 +1635,10 @@ final class FirkaUITests: XCTestCase {
         XCTAssertEqual(weekTitle.label, "dec. 14. – dec. 18.", "the days shown, not the Sunday")
         XCTAssertEqual(days.count, 5, "Monday–Friday: the free Saturday isn't a column of its own")
         XCTAssertEqual(selectedDays.count, 0, "no Friday picked in its place")
-        XCTAssertTrue(shows(timetableFree) && timetableFree.label.contains("Hétvége van")
-                      && timetableFree.label.contains("december 27-ig nincs több órád"), timetableFree.label)
+        XCTAssertTrue(shows(timetableFree) && timetableFree.label.contains("Hétvége van"))
+        // #117 the next school day, found past the downloaded weeks: not their end as the end of the break
+        until(NSPredicate(format: "label CONTAINS %@", "Következő tanítási nap: január 4., hétfő"), timetableFree, "the next school day")
+        XCTAssertFalse(timetableFree.label.contains("27-ig"), timetableFree.label)
         XCTAssertFalse(app.buttons["Ma"].isEnabled, "already where Ma leads")
         keepScreenshot("break-weekend-light")
         XCUIDevice.shared.appearance = .dark
@@ -1645,7 +1648,7 @@ final class FirkaUITests: XCTestCase {
         until(NSPredicate(format: "label == %@", "dec. 21. – dec. 25."), weekTitle, "the empty week")
         XCTAssertEqual(days.count, 5)
         until(NSPredicate(format: "label CONTAINS %@", "Ezen a héten nincs órád"), timetableFree, "the week's state")
-        XCTAssertTrue(timetableFree.label.contains("december 27-ig érhető el"), timetableFree.label)
+        XCTAssertTrue(timetableFree.label.contains("Következő tanítási nap: január 4., hétfő"), timetableFree.label)
         XCTAssertEqual(selectedDays.count, 0, "a whole empty week: no day picked")
         XCTAssertTrue(app.buttons["Ma"].isEnabled)
         keepScreenshot("break-week-dark")
@@ -1731,14 +1734,15 @@ final class FirkaUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Ma"].isEnabled)
     }
 
-    /// #108: Home says until when there is no lesson, from the loaded weeks (not "two weeks"), once: in the lesson card's
-    /// place, or in Mai órák when the card is off; a tap opens Órarend. Light and dark.
+    /// #108 #117: Home says the next school day, found past the downloaded weeks (not their end, not "two weeks"), once:
+    /// in the lesson card's place, or in Mai órák when the card is off; Órarend says the same; a tap opens it. Light and dark.
     func testSchoolBreakHome() {
         addTeardownBlock { XCUIDevice.shared.appearance = .light }
         launchBreak()
         let free = app.buttons.matching(identifier: "homeFree")
         XCTAssertTrue(shows(free.firstMatch))
-        XCTAssertTrue(free.firstMatch.label.contains("December 27-ig nincs órád"), free.firstMatch.label)
+        until(NSPredicate(format: "label CONTAINS %@", "Január 4., hétfő"), free.firstMatch, "the next school day")
+        XCTAssertTrue(free.firstMatch.label.contains("Következő tanítási nap") && !free.firstMatch.label.contains("27-ig"), free.firstMatch.label)
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'két hétben'")).firstMatch.exists)
         XCTAssertEqual(free.count, 1, "Mai órák doesn't say it again")
         XCTAssertFalse(app.buttons["nowCard"].exists)
@@ -1758,6 +1762,25 @@ final class FirkaUITests: XCTestCase {
         free.firstMatch.tap()
         XCTAssertTrue(shows(weekTitle) && app.tabBars.buttons["Órarend"].isSelected, "a tap opens Órarend")
         XCTAssertEqual(weekTitle.label, "dec. 14. – dec. 18.")
+        XCTAssertTrue(timetableFree.label.contains("Következő tanítási nap: január 4., hétfő"), "the same as Home: \(timetableFree.label)")
+    }
+
+    /// #120 browsing into the weeks the search is downloading (BreakDemo answers after 1 s each): every week shows what it
+    /// has, the next school day is found all the same, and Home says it too.
+    func testBrowsingWhileTheBreakSearchRuns() {
+        launchBreak()
+        tab("Órarend")
+        XCTAssertTrue(shows(weekTitle))
+        for _ in 0..<3 { app.buttons["nextWeek"].tap() }  // to 4 January, while the search downloads 28 December and 4 January
+        until(NSPredicate(format: "label == %@", "jan. 4. – jan. 8."), weekTitle, "the week of 4 January")
+        XCTAssertTrue(shows(app.buttons.matching(identifier: "lessonRow").firstMatch, timeout: 10), "its lessons, not an empty week")
+        XCTAssertFalse(timetableFree.exists, "no 'no lessons' state over a week that has them")
+        app.buttons["previousWeek"].tap()
+        until(NSPredicate(format: "label == %@", "dec. 28. – jan. 1."), weekTitle, "28 December")
+        until(NSPredicate(format: "label CONTAINS %@", "Következő tanítási nap: január 4., hétfő"), timetableFree, "an empty week, and the next school day")
+        tab("Kezdőlap")
+        let free = app.buttons.matching(identifier: "homeFree").firstMatch
+        until(NSPredicate(format: "label CONTAINS %@", "Január 4., hétfő"), free, "Home: the same next school day")
     }
 
     /// #109: with Hétvégék: Mindig a swipe walks through Saturday and Sunday, both ways and across weeks.
@@ -1829,32 +1852,58 @@ final class FirkaUITests: XCTestCase {
         XCTAssertTrue(noRoom(popoverRow), popoverRow.label)
     }
 
-    /// An accent: picked at once, marked as picked to VoiceOver too (not by colour alone), kept when the screen reopens.
+    /// #119 Kiemelőszín: Eredeti (Firka green) or Egyéni with the system colour picker; applies at once, kept on reopening;
+    /// light and dark.
     func testPersonalizationAccent() {
-        launch()
+        addTeardownBlock { XCUIDevice.shared.appearance = .light }
+        // #119 Egyéni's colour as if picked before (the system colour picker isn't the app's to drive): málna
+        launch(["FIRKA_CUSTOM_ACCENT": "E0457B"])
         openPersonalization()
-        let purple = app.buttons["accent-purple"]
-        XCTAssertTrue(shows(purple))
-        XCTAssertTrue(app.buttons["accent-green"].isSelected, "Firka green by default")
-        purple.tap()
-        XCTAssertTrue(purple.isSelected)
-        XCTAssertFalse(app.buttons["accent-green"].isSelected)
+        let accent = app.buttons["accentPicker"]
+        XCTAssertTrue(shows(accent) && accent.label.contains("Eredeti"), "Firka green by default: \(accent.label)")
+        let well = app.descendants(matching: .any)["customAccent"]
+        XCTAssertFalse(well.exists, "no colour row with Eredeti")
+        XCTAssertFalse(app.descendants(matching: .any)["densityPicker"].exists, "#118 no density setting")
+        XCTAssertFalse(app.descendants(matching: .any)["accent-purple"].exists, "no preset swatches and no sample row")
+        keepScreenshot("personalization-original")
+        accent.tap()
+        app.buttons["Egyéni"].firstMatch.tap()
+        XCTAssertTrue(shows(well), "Egyéni: the colour row")
+        XCTAssertTrue(accent.label.contains("Egyéni"), accent.label)
+        XCTAssertGreaterThanOrEqual(well.frame.height, 44, "a full-size target")
+        keepScreenshot("personalization-custom-light")
+        XCUIDevice.shared.appearance = .dark
+        keepScreenshot("personalization-custom-dark")
+        XCUIDevice.shared.appearance = .light
+        // the row's text, not only its colour, opens the system colour picker; a colour picked there applies at once
+        let before = well.value as? String
+        sleep(1)  // the switch back to light mode redraws the screen: a tap meanwhile is lost
+        app.staticTexts["Egyéni szín"].tap()
+        let close = app.buttons["close"]
+        XCTAssertTrue(shows(close), "the system colour picker")
+        let blue = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'blue' AND NOT label CONTAINS 'gray'")).firstMatch
+        XCTAssertTrue(shows(blue), "a colour of the grid")
+        blue.tap()
+        close.tap()
+        XCTAssertTrue(shows(accent) && accent.label.contains("Egyéni"), "back from the picker")
+        XCTAssertNotEqual(well.value as? String, before, "the picked colour: \(String(describing: well.value))")
         app.navigationBars.buttons.firstMatch.tap()
         app.buttons["personalizationLink"].tap()
-        XCTAssertTrue(shows(app.buttons["accent-purple"]) && app.buttons["accent-purple"].isSelected, "kept")
-        keepScreenshot("personalization-purple")
-        // the alert with a non-green accent: Mégse neutral, Visszaállítás red, whatever the accent
+        XCTAssertTrue(shows(accent) && accent.label.contains("Egyéni") && shows(well), "kept")
+        // the alert with a custom accent: Mégse neutral, Visszaállítás red, whatever the accent
         reveal(app.buttons["resetPersonalization"]).tap()
         let alert = app.alerts["Személyre szabás visszaállítása?"]
         XCTAssertTrue(shows(alert))
-        keepScreenshot("reset-alert-purple")
+        keepScreenshot("reset-alert-custom")
         alert.buttons["Mégse"].tap()
         tab("Kezdőlap")
         XCTAssertTrue(shows(app.buttons["nowCard"]))
-        keepScreenshot("home-purple")
+        keepScreenshot("home-custom")
         tab("Órarend")
         XCTAssertTrue(shows(weekTitle))
-        keepScreenshot("timetable-purple")
+        keepScreenshot("timetable-custom")
+        XCUIDevice.shared.appearance = .dark
+        keepScreenshot("timetable-custom-dark")
     }
 
     private func keepScreenshot(_ name: String) {

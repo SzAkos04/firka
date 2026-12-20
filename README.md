@@ -55,10 +55,10 @@ A valódi app képei kitalált demóadatokkal (Nagy László, Demó Gimnázium),
 ### Személyre szabás és szünetek
 
 <p>
-  <img src="docs/screenshots/personalization.png" width="200" alt="Személyre szabás: megjelenés, kiemelőszín, sűrűség, órarend">
+  <img src="docs/screenshots/personalization.png" width="200" alt="Személyre szabás: megjelenés, eredeti vagy egyéni kiemelőszín, órarend">
   <img src="docs/screenshots/home-sections.png" width="200" alt="A kezdőlap szakaszai: kapcsolók és fogantyúk a sorrendhez">
-  <img src="docs/screenshots/break-timetable.png" width="200" alt="Órarend a szünet előtti hétvégén: „Hétvége van”, és meddig érhető el az órarend">
-  <img src="docs/screenshots/break-home.png" width="200" alt="Kezdőlap szünetben: meddig nincs órád">
+  <img src="docs/screenshots/break-timetable.png" width="200" alt="Órarend a szünet előtti hétvégén: „Hétvége van”, és a következő tanítási nap">
+  <img src="docs/screenshots/break-home.png" width="200" alt="Kezdőlap szünetben: a következő tanítási nap">
 </p>
 
 ### Egyetem (Neptun)
@@ -82,15 +82,18 @@ Neptunban érhetők el.
 - A mostani óra visszaszámlálással, vagy a következő óra; a mai (este a következő tanítási nap) órái.
 - Közelgő számonkérések, házi feladatok, legutóbbi jegyek; igény szerint legutóbbi üzenetek és hiányzás-összesítő.
 - Egy számonkérés az órája végén lekerül a listáról.
-- Szünetben megmondja, meddig nincs órád, de csak a letöltött órarend végéig: azon túl nem állít semmit.
+- Szünetben megmondja a következő tanítási napot. Ha a letöltött órarendben nincs több óra, legfeljebb négy további
+  hetet tölt le, egyenként, amíg órát nem talál; ha így sem talál, csak azt mondja, meddig érhető el az órarend. A
+  letöltött órarend vége sosem a szünet vége.
 - Ha az órarend régi vagy hiányos, ezt jelzi, és újrapróbálást kínál.
 
 **Órarend**
 - Heti nézet hétsávval és húzással lapozható napokkal, havi nézet pöttyökkel, és fekvő nézet az egész hét idővonalával.
 - Elmaradt óra pirossal, helyettesítés narancssárgával, számonkérés piros ponttal a hétsávon.
 - Munkanapos szombat is megjelenik; a szabad hétvége Automatikus beállításnál nem foglal oszlopot.
-- Szünetben „Hétvége van” vagy „Ezen a héten nincs órád”, és hogy meddig érhető el az órarend. Ha egy hetet nem
-  sikerült letölteni, azt nem mutatja szabadnak.
+- Szünetben „Hétvége van” vagy „Ezen a héten nincs órád”, és a következő tanítási nap, ugyanaz, mint a kezdőlapon; ha
+  az nem ismert, akkor az, hogy meddig érhető el az órarend. Ha egy hetet nem sikerült letölteni, azt nem mutatja szabadnak, és
+  azon túl nem következtet semmire.
 - A meg nem tartott órákat elrejtheted (húzd balra): csak azt az egyet, minden héten, vagy a tantárgy összes óráját.
   Visszaállítás: Egyebek › Elrejtett órák, vagy a nap alján.
 - Az órák exportálhatók az Apple Naptárba (Beállítások › Órarend az Apple Naptárban): az aktuális és a következő három
@@ -115,7 +118,8 @@ Neptunban érhetők el.
 - Widget a kezdőképernyőre és a zárolási képernyőre a következő órával; Élő tevékenység tanítási napokon.
 
 **Személyre szabás** (Beállítások › Személyre szabás)
-- Rendszer, világos vagy sötét megjelenés, nyolc kiemelőszín, kompakt, normál vagy tágas sűrűség.
+- Rendszer, világos vagy sötét megjelenés. Kiemelőszín: az eredeti Firka zöld, vagy egyéni szín az iOS színválasztójával;
+  az egyéni szín árnyalatát a Firka világos és sötét módban is olvashatóvá igazítja.
 - A kezdőlap szakaszainak láthatósága és sorrendje (a sor jobb szélén lévő fogantyúval), az előnézetek hossza (3, 5
   vagy 10 elem).
 - Hétvégék: Automatikus vagy Mindig; a tanár neve és a terem elrejthető.
@@ -237,7 +241,8 @@ néhány beállítást.
 |---|---|
 | `FIRKA_DEMO=1` | demó mód kitalált adatokkal (a UI-tesztek ezt használják) |
 | `FIRKA_DEMO=neptun` | egyetemi demóadatok |
-| `FIRKA_DEMO=schoolBreak` | szünet a `FIRKA_HOME_NOW` hetének végén: az a hét órákkal, a következő üres, utána ismeretlen |
+| `FIRKA_DEMO=schoolBreak` | szünet a `FIRKA_HOME_NOW` hetének végén: az a hét órákkal, a következő üres; a többi hét letöltése 1 mp: még egy üres, utána újra órák |
+| `FIRKA_CUSTOM_ACCENT=<RRGGBB>` | az egyéni kiemelőszín, mintha már kiválasztották volna (az Eredeti marad kiválasztva) |
 | `FIRKA_DEMO=freeDays`, `finishedTest`, `reportCard`, `noClassAverages` | szabad napok és munkanapos szombat; lezajlott számonkérés; félévi jegyek; osztályátlag nélkül |
 | `FIRKA_DEMO=offline`, `offlineFirst`, `slowWeeks`, `noMessages`, `partialMessages`, `reauth`, `loggedOut` | hálózati és betöltési állapotok, lejárt bejelentkezés, kijelentkezett állapot |
 | `FIRKA_HOME_NOW`, `FIRKA_TIMETABLE_ENTRY_NOW`, `FIRKA_TIMETABLE_RETURN_NOW` | a kezdőlap és az órarend órája (ISO 8601) |

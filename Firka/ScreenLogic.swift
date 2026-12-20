@@ -86,16 +86,14 @@ enum HomeLogic {
     /// A home section's preview: five, and whether a link to the whole list is needed (only with a sixth).
     static func preview<T>(_ items: [T], limit: Int = 5) -> ([T], Bool) { (Array(items.prefix(limit)), items.count > limit) }
 
-    /// No lesson ahead: until the end of the loaded weeks in a row (never past them), or only hidden ones ahead.
-    enum LessonFree: Equatable { case until(Date), onlyHidden }
-
-    /// Home's free period (#108): nil while a lesson (a cancelled one too) is ahead, or nothing is loaded for this week.
-    /// Lessons all hidden by the user aren't a break: `.onlyHidden`. School-calendar events aren't lessons.
-    static func lessonFree(_ all: [Lesson], synced: Set<Date>, now: Date, isHidden: (Lesson) -> Bool) -> LessonFree? {
-        let ahead = all.filter { !$0.isEvent && $0.end > now }
-        if ahead.contains(where: { !isHidden($0) }) { return nil }
-        if !ahead.isEmpty { return .onlyHidden }
-        return TimetableNav.loadedUntil(week: now.startOfWeek, loaded: synced).map(LessonFree.until)
+    /// Home's free period (#108, #117): nil while a lesson to go to is ahead in the sync's timetable: the card shows it.
+    /// A cancelled one isn't (the card never shows it as next, #123): it stays in the day list. Lessons all hidden by the
+    /// user aren't a break: `.onlyHidden`. Otherwise what the timetable knows past it (`AppStore.ahead`, the same as
+    /// Órarend's). School-calendar events aren't lessons.
+    static func lessonFree(_ all: [Lesson], now: Date, isHidden: (Lesson) -> Bool, ahead: TimetableNav.Ahead?) -> TimetableNav.Ahead? {
+        let soon = all.filter { !$0.isEvent && !$0.cancelled && $0.end > now }
+        if soon.contains(where: { !isHidden($0) }) { return nil }
+        return soon.isEmpty ? ahead : .onlyHidden
     }
 
     enum Freshness: Equatable { case fresh, neverLoaded, incomplete, stale(Date) }

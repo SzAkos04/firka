@@ -23,67 +23,76 @@ enum AppearanceChoice: String, CaseIterable, Identifiable {
     }
 }
 
-/// The app's accent. Each colour reads as text on the screen's background and carries the background's colour as text on
-/// it (a picked date), in both modes (ColorTests).
-enum AccentChoice: String, CaseIterable, Identifiable {
-    case green, blue, teal, purple, pink, orange, red, graphite
-    var id: String { rawValue }
-    var title: String {
-        switch self {
-        case .green: "Firka zöld"
-        case .blue: "Kék"
-        case .teal: "Türkiz"
-        case .purple: "Lila"
-        case .pink: "Rózsaszín"
-        case .orange: "Narancssárga"
-        case .red: "Piros"
-        case .graphite: "Grafit"
-        }
-    }
-    /// Light / dark mode. Green has the values the app's accent always had (the AccentColor asset is now the neutral
-    /// label colour: see `accentAction`).
-    var hex: (light: UInt32, dark: UInt32) {
-        switch self {
-        case .green: (0x3A7A0C, 0xA7DC22)
-        case .blue: (0x0A5FCC, 0x5AA9FF)
-        case .teal: (0x00727A, 0x3CCFD6)
-        case .purple: (0x7440CC, 0xBF9BFF)
-        case .pink: (0xC0185C, 0xFF8BC1)
-        case .orange: (0xA94A00, 0xFFA040)
-        case .red: (0xC4281C, 0xFF6B60)
-        case .graphite: (0x4A4A4F, 0xC7C7CC)
-        }
-    }
-    var color: Color { Color(light: hex.light, dark: hex.dark) }
+/// The accent (#119): Firka green, or a colour of the student's own. Saved as "green" or "custom"; an older version's
+/// preset name becomes `custom` with that colour (`AccentColor.presets`).
+enum AccentMode: String {
+    case original = "green", custom
 }
 
-/// How much a list's rows breathe. Compact never squeezes below the content (rows grow with Dynamic Type) and gives way
-/// at accessibility sizes; nothing is ever cut to fit.
-enum Density: String, CaseIterable, Identifiable {
-    case compact, normal, spacious
-    var id: String { rawValue }
-    var title: String {
-        switch self {
-        case .compact: "Kompakt"
-        case .normal: "Normál"
-        case .spacious: "Tágas"
+/// A picked colour as the accent: readable as text on the screen's backgrounds, and the background's colour readable on
+/// it (a picked date), in both modes (ColorTests), in the hue picked.
+enum AccentColor {
+    static let firkaGreen: UInt32 = 0x3A7A0C
+    /// The older versions' accents (their light-mode values), kept as the custom colour.
+    static let presets: [String: UInt32] = ["blue": 0x0A5FCC, "teal": 0x00727A, "purple": 0x7440CC, "pink": 0xC0185C,
+                                            "orange": 0xA94A00, "red": 0xC4281C, "graphite": 0x4A4A4F]
+
+    static func color(_ rgb: UInt32) -> Color { Color(light: readable(rgb, dark: false), dark: readable(rgb, dark: true)) }
+
+    /// `rgb` darkened (light mode) or lightened (dark mode) in HSL, keeping its hue, only until it has 4.5:1 on every
+    /// background there (plain, grouped, a list row); a readable colour stays as it is.
+    static func readable(_ rgb: UInt32, dark: Bool) -> UInt32 {
+        let backgrounds: [UInt32] = dark ? [0x000000, 0x1C1C1E] : [0xFFFFFF, 0xF2F2F7]
+        let (h, s, start) = hsl(rgb)
+        var l = start, c = rgb
+        while backgrounds.contains(where: { contrast(c, $0) < 4.5 }) && (dark ? l < 1 : l > 0) {
+            l = dark ? min(1, l + 0.01) : max(0, l - 0.01)
+            c = fromHSL(h, s, l)
         }
+        return c
     }
-    /// Added to (compact: taken from) a row's own vertical padding.
-    func rowPadding(accessibilitySize: Bool) -> CGFloat {
-        switch self {
-        case .compact: accessibilitySize ? 0 : -3
-        case .normal: 0
-        case .spacious: 5
+
+    /// A colour from the system picker as the RGB saved (display P3 and extended values clamped to sRGB).
+    static func rgb(_ color: Color) -> UInt32 {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a)
+        let byte = { (v: CGFloat) in UInt32((min(1, max(0, v)) * 255).rounded()) }
+        return byte(r) << 16 | byte(g) << 8 | byte(b)
+    }
+
+    private static func channels(_ rgb: UInt32) -> [Double] { [16, 8, 0].map { Double(rgb >> $0 & 0xFF) / 255 } }
+
+    private static func contrast(_ a: UInt32, _ b: UInt32) -> Double {
+        func luminance(_ rgb: UInt32) -> Double {
+            let c = channels(rgb).map { $0 <= 0.03928 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) }
+            return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
         }
+        let (x, y) = (luminance(a), luminance(b))
+        return (max(x, y) + 0.05) / (min(x, y) + 0.05)
     }
-    var sectionSpacing: ListSectionSpacing {
-        switch self {
-        case .compact: .compact
-        case .normal: .default
-        case .spacious: .custom(32)
+
+    private static func hsl(_ rgb: UInt32) -> (Double, Double, Double) {
+        let c = channels(rgb), hi = c.max()!, lo = c.min()!, l = (hi + lo) / 2, d = hi - lo
+        guard d > 0 else { return (0, 0, l) }
+        let s = d / (1 - abs(2 * l - 1))
+        let h = hi == c[0] ? (c[1] - c[2]) / d + (c[1] < c[2] ? 6 : 0) : hi == c[1] ? (c[2] - c[0]) / d + 2 : (c[0] - c[1]) / d + 4
+        return (h / 6, s, l)
+    }
+
+    private static func fromHSL(_ h: Double, _ s: Double, _ l: Double) -> UInt32 {
+        let q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q
+        func channel(_ t: Double) -> UInt32 {
+            let t = t < 0 ? t + 1 : t > 1 ? t - 1 : t
+            let v = t < 1 / 6 ? p + (q - p) * 6 * t : t < 1 / 2 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p
+            return UInt32((min(1, max(0, v)) * 255).rounded())
         }
+        return channel(h + 1 / 3) << 16 | channel(h) << 8 | channel(h - 1 / 3)
     }
+}
+
+extension Color {
+    /// Firka green: Eredeti, and "better" in a grade's reveal whatever the accent. The values the accent always had.
+    static let firkaGreen = Color(light: 0x3A7A0C, dark: 0xA7DC22)
 }
 
 /// Home's sections, by stable ids (what is saved).
@@ -215,8 +224,15 @@ final class Personalization {
     @ObservationIgnored private let defaults: UserDefaults
 
     var appearance: AppearanceChoice { didSet { defaults.set(appearance.rawValue, forKey: Pref.appearance) } }
-    var accent: AccentChoice { didSet { defaults.set(accent.rawValue, forKey: Pref.accent) } }
-    var density: Density { didSet { defaults.set(density.rawValue, forKey: Pref.density) } }
+    var accent: AccentMode { didSet { defaults.set(accent.rawValue, forKey: Pref.accent) } }
+    /// Egyéni's colour (0xRRGGBB), kept while Eredeti is chosen; its readable shades worked out once.
+    var customAccent: UInt32 {
+        didSet {
+            defaults.set(Int(customAccent), forKey: Pref.customAccent)
+            customColor = AccentColor.color(customAccent)
+        }
+    }
+    private(set) var customColor: Color
     var home: HomeLayout { didSet { defaults.set(home.encoded(), forKey: Pref.homeLayout) } }
     /// Órarend: Saturday and Sunday in the strip every week (a day with lessons is always there).
     var alwaysWeekends: Bool { didSet { defaults.set(alwaysWeekends, forKey: Pref.timetableWeekends) } }
@@ -230,8 +246,15 @@ final class Personalization {
         self.defaults = defaults
         func flag(_ key: String, _ standard: Bool) -> Bool { defaults.object(forKey: key) as? Bool ?? standard }
         appearance = defaults.string(forKey: Pref.appearance).flatMap(AppearanceChoice.init) ?? .system
-        accent = defaults.string(forKey: Pref.accent).flatMap(AccentChoice.init) ?? .green
-        density = defaults.string(forKey: Pref.density).flatMap(Density.init) ?? .normal
+        let saved = defaults.string(forKey: Pref.accent), preset = saved.flatMap { AccentColor.presets[$0] }
+        accent = preset != nil ? .custom : saved.flatMap(AccentMode.init) ?? .original
+        let custom = preset ?? (defaults.object(forKey: Pref.customAccent) as? Int).map { UInt32($0 & 0xFFFFFF) } ?? AccentColor.firkaGreen
+        customAccent = custom
+        customColor = AccentColor.color(custom)
+        if let preset {  // an older version's preset, saved in the new form
+            defaults.set(AccentMode.custom.rawValue, forKey: Pref.accent)
+            defaults.set(Int(preset), forKey: Pref.customAccent)
+        }
         home = HomeLayout.decode(defaults.data(forKey: Pref.homeLayout))
         alwaysWeekends = flag(Pref.timetableWeekends, false)
         showTeacher = flag(Pref.timetableTeacher, true)
@@ -243,7 +266,7 @@ final class Personalization {
 
     // MARK: Resets: these settings only; logins, data, renames, hidden lessons, rounding, notifications stay
 
-    func resetAppearance() { (appearance, accent, density) = (.system, .green, .normal) }
+    func resetAppearance() { (appearance, accent, customAccent) = (.system, .original, AccentColor.firkaGreen) }
     func resetHome() { home = .standard }
     func resetTimetable() { (alwaysWeekends, showTeacher, showRoom) = (false, true, true) }
     func resetPrivacy() { (hideWidgetSubject, hideWidgetRoom, hideLiveDetails) = (false, false, false) }
@@ -252,7 +275,7 @@ final class Personalization {
 
 extension Color {
     /// The accent the user picked.
-    static var accent: Color { Personalization.shared.accent.color }
+    static var accent: Color { Personalization.shared.accent == .custom ? Personalization.shared.customColor : .firkaGreen }
 }
 
 // The accent policy: neutral by default (the AccentColor asset is the label colour), so a control whose shape already

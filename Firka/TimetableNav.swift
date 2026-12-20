@@ -42,12 +42,50 @@ enum TimetableNav {
         return w.adding(days: 6)
     }
 
-    /// The last free day from `from` (a day without lessons) on: the day before the next lesson day, or the end of the
-    /// loaded weeks when none is ahead in them. nil when `from` has lessons or its week isn't loaded.
-    static func freeUntil(from: Date, lessonDays: Set<Date>, loaded: Set<Date>) -> Date? {
-        guard !lessonDays.contains(from), let end = loadedUntil(week: from.startOfWeek, loaded: loaded) else { return nil }
-        return lessonDays.filter { $0 > from && $0 <= end }.min()?.adding(days: -1) ?? end
+    /// What is known past a free time (#117): the next lesson to go to, or only how far the timetable is downloaded. The
+    /// end of the downloaded weeks is never the end of a break: past it nothing is known.
+    enum Ahead: Equatable {
+        /// The next lesson's start (not a cancelled one: nothing to go to; not only hidden ones).
+        case lesson(Date)
+        /// Lessons ahead, all hidden by the student: not a break.
+        case onlyHidden
+        /// No lesson in the downloaded weeks in a row, which end on this day (a Sunday); later weeks unknown.
+        case unknown(Date)
+        /// The same while the week right after them is being looked at (`Search.running`), or after it failed (`.failed`).
+        case searching(Date), failed(Date)
     }
+    /// Looking past the downloaded weeks for the next lesson (AppStore.searchAhead), with the week it is downloading or
+    /// that failed: only what is known up to that week is said as searching or failed (#122), never another week's end.
+    enum Search: Equatable { case running(Date), failed(Date), done }
+
+    /// What is known from `after` on, from the lessons of the weeks downloaded in a row from its week (nil when that week
+    /// isn't): school-calendar events aren't lessons, a missing week ends what is known.
+    static func ahead(after: Date, lessons: [Lesson], loaded: Set<Date>, isHidden: (Lesson) -> Bool, search: Search? = nil) -> Ahead? {
+        guard let end = loadedUntil(week: after.startOfWeek, loaded: loaded) else { return nil }
+        let toGo = lessons.filter { !$0.isEvent && !$0.cancelled && $0.end > after && $0.start < end.adding(days: 1) }
+        if let next = toGo.filter({ !isHidden($0) }).map(\.start).min() { return .lesson(next) }
+        if !toGo.isEmpty { return .onlyHidden }
+        let gap = end.adding(days: 1)
+        return switch search {
+        case .running(gap)?: .searching(end)
+        case .failed(gap)?: .failed(end)
+        default: .unknown(end)
+        }
+    }
+
+    /// How many weeks past this and next week the search downloads at most: a break, never a whole summer.
+    static let searchWeeks = 4
+
+    /// The week to download next looking for the next lesson (#117): only when this and next week are downloaded with
+    /// none ahead, the one right after what is known, at most `searchWeeks` past next week. nil: nothing to look for.
+    static func weekToSearch(now: Date, ahead: Ahead?) -> Date? {
+        guard case .unknown(let end)? = ahead else { return nil }
+        let week = end.adding(days: 1), first = now.startOfWeek.adding(days: 14)
+        return week >= first && week < first.adding(days: 7 * searchWeeks) ? week : nil
+    }
+
+    /// "január 4., hétfő".
+    static func dayText(_ day: Date) -> String { "\(day.hu("MMMMd")), \(day.hu("EEEE"))" }
 
     /// "december 27-ig".
     static func untilText(_ day: Date) -> String {

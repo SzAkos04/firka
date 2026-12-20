@@ -17,7 +17,7 @@ struct PersonalizationTests {
     @Test("every default is the app as it was")
     func defaults() {
         let p = Personalization(defaults: fresh())
-        #expect(p.appearance == .system && p.accent == .green && p.density == .normal)
+        #expect(p.appearance == .system && p.accent == .original)
         #expect(p.home == .standard)
         #expect(p.home.order == [.now, .surprise, .today, .tests, .homework, .grades, .messages, .absences])
         #expect(p.home.visible(university: false) == [.now, .surprise, .today, .tests, .homework, .grades], "the two new ones start hidden")
@@ -133,17 +133,17 @@ struct PersonalizationTests {
     func persistence() {
         let d = fresh()
         let p = Personalization(defaults: d)
-        p.appearance = .dark; p.accent = .purple; p.density = .compact
+        p.appearance = .dark; p.accent = .custom; p.customAccent = 0xE0457B
         p.home.hidden.insert(.today); p.home.limits[.grades] = 10
         p.alwaysWeekends = true; p.showRoom = false; p.hideWidgetRoom = true
         let again = Personalization(defaults: d)
-        #expect(again.appearance == .dark && again.accent == .purple && again.density == .compact)
+        #expect(again.appearance == .dark && again.accent == .custom && again.customAccent == 0xE0457B)
         #expect(again.home == p.home && again.alwaysWeekends && !again.showRoom && again.hideWidgetRoom)
 
         d.set("neon", forKey: Pref.accent); d.set(7, forKey: Pref.appearance); d.set(Data([0xFF]), forKey: Pref.homeLayout)
         d.set("yes", forKey: Pref.timetableWeekends)
         let broken = Personalization(defaults: d)
-        #expect(broken.accent == .green && broken.appearance == .system && broken.home == .standard && !broken.alwaysWeekends)
+        #expect(broken.accent == .original && broken.appearance == .system && broken.home == .standard && !broken.alwaysWeekends)
     }
 
     @Test("reset touches these settings only")
@@ -154,10 +154,10 @@ struct PersonalizationTests {
                                      Pref.surpriseGrades: false, "notifyGrades": false, Pref.liveActivity: false]
         for (k, v) in others { d.set(v, forKey: k) }
         let p = Personalization(defaults: d)
-        p.accent = .red; p.home.hidden = []; p.hideWidgetRoom = true; p.showTeacher = false; p.density = .compact
+        p.accent = .custom; p.home.hidden = []; p.hideWidgetRoom = true; p.showTeacher = false
         p.resetAll()
-        #expect(p.accent == .green && p.home == .standard && !p.hideWidgetRoom && p.showTeacher && p.density == .normal)
-        #expect(Personalization(defaults: d).accent == .green, "saved too")
+        #expect(p.accent == .original && p.home == .standard && !p.hideWidgetRoom && p.showTeacher)
+        #expect(Personalization(defaults: d).accent == .original, "saved too")
         #expect(d.dictionary(forKey: Pref.renameSubjects) as? [String: String] == ["matematika": "Matek"])
         #expect(d.data(forKey: Pref.hiddenLessons) == Data([1, 2]) && d.double(forKey: Pref.rounding(2)) == 0.6)
         #expect(d.bool(forKey: Pref.calendarSync) && d.stringArray(forKey: Pref.seenGrades) == ["g1"] && d.string(forKey: Pref.account) == "acc")
@@ -168,11 +168,11 @@ struct PersonalizationTests {
     @Test("section resets reset their own section")
     func sectionResets() {
         let p = Personalization(defaults: fresh())
-        p.accent = .teal; p.home.hidden = []; p.alwaysWeekends = true; p.hideLiveDetails = true
+        p.accent = .custom; p.home.hidden = []; p.alwaysWeekends = true; p.hideLiveDetails = true
         p.resetHome()
-        #expect(p.home == .standard && p.accent == .teal && p.alwaysWeekends && p.hideLiveDetails)
+        #expect(p.home == .standard && p.accent == .custom && p.alwaysWeekends && p.hideLiveDetails)
         p.resetTimetable(); p.resetPrivacy(); p.resetAppearance()
-        #expect(!p.alwaysWeekends && !p.hideLiveDetails && p.accent == .green)
+        #expect(!p.alwaysWeekends && !p.hideLiveDetails && p.accent == .original)
     }
 
     @Test("#101 a lesson read aloud leaves the room out when the timetable hides it; subject, state and time stay")
@@ -210,11 +210,41 @@ struct PersonalizationTests {
         #expect(Snapshot.writeWidget(masked, to: file) == .written, "the next good write recovers")
     }
 
-    @Test("compact spacing gives way at accessibility sizes; nothing gets a fixed height")
-    func density() {
-        #expect(Density.compact.rowPadding(accessibilitySize: true) == 0)
-        #expect(Density.compact.rowPadding(accessibilitySize: false) < 0 && Density.spacious.rowPadding(accessibilitySize: false) > 0)
-        #expect(Density.normal.rowPadding(accessibilitySize: false) == 0, "normal: as before")
+    @Test("#118 a density saved by an older version is ignored: the one layout, every other setting kept")
+    func obsoleteDensity() {
+        let d = fresh()
+        d.set("compact", forKey: "density")
+        d.set("custom", forKey: Pref.accent)
+        d.set(true, forKey: Pref.timetableWeekends)
+        let p = Personalization(defaults: d)
+        #expect(p.accent == .custom && p.alwaysWeekends && p.home == .standard)
+    }
+
+    @Test("#119 the accent is Firka green or the student's own colour; an older version's preset is kept as that colour",
+          arguments: [("green", AccentMode.original, nil), ("purple", .custom, 0x7440CC), ("teal", .custom, 0x00727A),
+                      ("graphite", .custom, 0x4A4A4F), ("neon", .original, nil)] as [(String, AccentMode, UInt32?)])
+    func accentMigration(_ saved: String, _ mode: AccentMode, _ rgb: UInt32?) {
+        let d = fresh()
+        d.set(saved, forKey: Pref.accent)
+        let p = Personalization(defaults: d)
+        #expect(p.accent == mode)
+        if let rgb { #expect(p.customAccent == rgb) }
+        #expect(Personalization(defaults: d).accent == mode, "saved in the new form")
+    }
+
+    @Test("#119 the custom colour: green until one is picked, remembered when Eredeti is chosen, reset with the appearance")
+    func customAccent() {
+        let d = fresh()
+        let p = Personalization(defaults: d)
+        #expect(p.customAccent == 0x3A7A0C, "Egyéni starts as Firka green: choosing it changes nothing until a colour is picked")
+        p.accent = .custom; p.customAccent = 0xFFD60A
+        p.accent = .original
+        #expect(Personalization(defaults: d).customAccent == 0xFFD60A, "kept for the next time Egyéni is chosen")
+        p.resetAppearance()
+        #expect(p.accent == .original && p.customAccent == 0x3A7A0C)
+        // a colour from the system picker, back as the RGB saved (display P3 and extended values clamped to sRGB)
+        #expect(AccentColor.rgb(Color(hex: 0x1D2B64)) == 0x1D2B64)
+        #expect(AccentColor.rgb(Color(.displayP3, red: 1, green: 0, blue: 0)) == 0xFF0000)
     }
 
     @Test("Home's absence summary: the kinds there are, in words")

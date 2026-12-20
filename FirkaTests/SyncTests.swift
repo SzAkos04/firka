@@ -67,12 +67,18 @@ final class ScriptedWeeks: SchoolProvider, @unchecked Sendable {
         guard let snapshot else { throw URLError(.notConnectedToInternet) }
         return snapshot
     }
+    /// When set, a successful answer is the asked week's lessons from here (each call still held by its own gate).
+    var byWeek: [Date: [Lesson]]?
+    /// Every week asked, in order.
+    private(set) var requested: [Date] = []
     func week(_ start: Date) async throws -> [Lesson] {
         let n = calls
         calls += 1
+        requested.append(start)
         asked[n].release()
         await gates[n].wait()
-        return try answers[n].get()
+        let answer = try answers[n].get()
+        return byWeek.map { $0[start] ?? [] } ?? answer
     }
     func fullMessage(_ id: String) async throws -> String? { nil }
     func download(_ a: Firka.Attachment) async throws -> Data { Data() }
@@ -85,6 +91,9 @@ final class FakeProvider: SchoolProvider, @unchecked Sendable {
     var bodies: [String: String] = [:]
     var fetches = 0
     var weekError: Error?
+    /// Weeks that fail as without internet; every week asked, in order.
+    var failWeeks: Set<Date> = []
+    var weekCalls: [Date] = []
     /// Holds only the week downloads (a sync goes through).
     var weekGate: Gate?
     /// With a gate, every answer waits for it; `reached` opens when the first call is waiting.
@@ -94,9 +103,11 @@ final class FakeProvider: SchoolProvider, @unchecked Sendable {
     private func hold() async { reached.release(); await gate?.wait() }
     func fetch(old: Snapshot?) async throws -> Snapshot { fetches += 1; await hold(); return snapshot }
     func week(_ start: Date) async throws -> [Lesson] {
+        weekCalls.append(start)
         await hold()
         await weekGate?.wait()
         if let weekError { throw weekError }
+        if failWeeks.contains(start) { throw URLError(.notConnectedToInternet) }
         return weeks[start] ?? []
     }
     func fullMessage(_ id: String) async throws -> String? { await hold(); return bodies[id] }
@@ -1445,28 +1456,98 @@ extension Global {
             #expect(NeptunSession.load() == nil && AppStore.savedProvider() == nil)
         }
 
-        @Test("#112 a free period is told from the downloaded weeks with their own lessons: one downloaded on its own, left and come back to, still counts")
-        func freeUntilWithDownloadedWeeks() async throws {
-            let monday = budapest(2026, 12, 14), saturday = budapest(2026, 12, 19), next = budapest(2026, 12, 28)
-            let p = FakeProvider()
+        // MARK: #117 the next school day past a break: Saturday 19 December 2026, lessons 14–18, the next week empty
+
+        private let breakNow = budapest(2026, 12, 19, 22, 34)
+        private let dec28 = budapest(2026, 12, 28), jan4 = budapest(2027, 1, 4)
+
+        private func breakStore(_ p: FakeProvider) async -> AppStore {
+            let monday = budapest(2026, 12, 14)
             p.snapshot.lessons = (0..<5).map { lesson("l\($0)", day: monday.adding(days: $0), from: 480) }
             p.snapshot.syncedWeeks = [monday, monday.adding(days: 7)]
-            p.weeks[next] = [lesson("n", day: next, from: 480)]
             let s = store()
             s.provider = p
             await s.refresh()
-            #expect(s.freeUntil(from: saturday) == budapest(2026, 12, 27))
-            #expect(await s.lessons(week: next).map(\.id) == ["n"], "the week after, downloaded on its own")
-            _ = await s.lessons(week: monday)  // and back to the break's own week
-            // the timetable used to pair these weeks with only the sync's lessons: past 28 December, to 3 January
-            #expect(TimetableNav.freeUntil(from: saturday, lessonDays: TimetableNav.lessonDays(s.data.lessons), loaded: s.loadedWeeks)
-                    == budapest(2027, 1, 3))
-            #expect(s.freeUntil(from: saturday) == budapest(2026, 12, 27), "the 28th's lesson ends it")
-            p.weeks[next] = []
-            await s.refresh()  // a sync starts the session's weeks over: only what it knows
-            #expect(s.freeUntil(from: saturday) == budapest(2026, 12, 27))
-            #expect(await s.lessons(week: next).isEmpty)
-            #expect(s.freeUntil(from: saturday) == budapest(2027, 1, 3), "an empty week downloaded on its own extends it")
+            return s
+        }
+
+        private func searched(_ s: AppStore) async {
+            s.searchAhead(from: breakNow)
+            await s.aheadTask?.value
+        }
+
+        @Test("#117 past a break the weeks download one at a time up to the first with a lesson, once; Home and the timetable agree")
+        func searchAhead() async {
+            let p = FakeProvider()
+            p.weeks[jan4] = [lesson("j", day: jan4, from: 480), lesson("j2", day: jan4.adding(days: 1), from: 480)]
+            let s = await breakStore(p)
+            #expect(s.ahead(after: breakNow) == .unknown(budapest(2026, 12, 27)), "before: known to the 27th, nothing more said")
+            #expect(await s.lessons(week: dec28).isEmpty, "the timetable showed 28 December–3 January on its own")
+            s.searchAhead(from: breakNow)
+            s.searchAhead(from: breakNow)  // Home and the timetable both ask
+            #expect(s.ahead(after: breakNow) == .searching(budapest(2027, 1, 3)))
+            await s.aheadTask?.value
+            #expect(p.weekCalls == [dec28, jan4], "one request a week, the timetable's week not again")
+            let next = TimetableNav.Ahead.lesson(budapest(2027, 1, 4, 8))
+            #expect(s.ahead(after: breakNow) == next)
+            #expect(s.ahead(after: budapest(2026, 12, 19)) == next, "the timetable's Saturday")
+            #expect(HomeLogic.lessonFree(s.data.lessons, now: breakNow, isHidden: { _ in false }, ahead: s.ahead(after: breakNow)) == next,
+                    "Home")
+            await searched(s)  // a tab switch, a redraw
+            #expect(p.weekCalls.count == 2, "not again")
+            #expect(s.data.lessons.allSatisfy { $0.start < dec28 } && !s.data.syncedWeeks.contains(jan4),
+                    "the weeks found stay out of the saved sync")
+        }
+
+        @Test("#117 every week empty: four past next week, then only what is known")
+        func searchAheadLimit() async {
+            let p = FakeProvider()
+            let s = await breakStore(p)
+            await searched(s)
+            #expect(p.weekCalls == (0..<4).map { dec28.adding(days: 7 * $0) })
+            #expect(s.ahead(after: breakNow) == .unknown(budapest(2027, 1, 24)))
+        }
+
+        @Test("#117 a week that fails ends the search: nothing assumed past it, no retry on a redraw; a refresh starts over")
+        func searchAheadFails() async {
+            let p = FakeProvider()
+            p.weeks[jan4] = [lesson("j", day: jan4, from: 480)]
+            p.failWeeks = [dec28]
+            let s = await breakStore(p)
+            await searched(s)
+            #expect(p.weekCalls == [dec28], "not past the missing week")
+            #expect(s.ahead(after: breakNow) == .failed(budapest(2026, 12, 27)))
+            #expect(s.error == nil, "#122 not as a failed timetable: the break's message says it")
+            await searched(s)
+            #expect(p.weekCalls == [dec28], "no retry loop")
+            p.failWeeks = []
+            await s.refresh()  // Újrapróbálás, pull to refresh, back in the foreground
+            #expect(s.ahead(after: breakNow) == .unknown(budapest(2026, 12, 27)))
+            await searched(s)
+            #expect(p.weekCalls == [dec28, dec28, jan4])
+            #expect(s.ahead(after: breakNow) == .lesson(budapest(2027, 1, 4, 8)))
+        }
+
+        @Test("#117 a sync or another account while searching: the old search says nothing more, a new one starts over",
+              arguments: ["refresh", "account"])
+        func searchAheadInterrupted(_ meanwhile: String) async {
+            let p = FakeProvider(), held = Gate()
+            p.weeks[jan4] = [lesson("j", day: jan4, from: 480)]
+            let s = await breakStore(p)
+            p.weekGate = held
+            s.searchAhead(from: breakNow)
+            for _ in 0..<600 where p.weekCalls.isEmpty { try? await Task.sleep(for: .milliseconds(5)) }
+            if meanwhile == "refresh" { await s.refresh() } else { s.logout() }
+            held.release()
+            await s.aheadTask?.value
+            #expect(p.weekCalls == [dec28], "the old search went no further")
+            if meanwhile == "account" {
+                #expect(s.ahead(after: breakNow) == nil && s.loadedWeeks.isEmpty, "nothing of the previous account's")
+                return
+            }
+            #expect(s.ahead(after: breakNow) != .searching(budapest(2026, 12, 27)), "no search left hanging")
+            await searched(s)
+            #expect(s.ahead(after: breakNow) == .lesson(budapest(2027, 1, 4, 8)), "the new one")
         }
 
         @Test("the store works with any provider")
@@ -1485,6 +1566,149 @@ extension Global {
             #expect(await s.lessons(week: far).map(\.id) == ["far"])
             #expect(try await s.fullMessage("m1") == "teljes szöveg")
             #expect(s.data.messages.first?.html == "teljes szöveg")
+        }
+
+        // MARK: #120–#122 the search and the timetable asking for the same weeks; a sync meanwhile; a recovered gap
+
+        /// The break's synced weeks as the last sync left them (no sync needed), with `p` for every other week.
+        private func breakCache(_ p: SchoolProvider) -> AppStore {
+            let monday = budapest(2026, 12, 14)
+            var c = Snapshot()
+            c.lessons = (0..<5).map { lesson("l\($0)", day: monday.adding(days: $0), from: 480) }
+            c.syncedWeeks = [monday, monday.adding(days: 7)]
+            c.updated = breakNow
+            let s = store(cache: c)
+            s.provider = p
+            return s
+        }
+
+        /// Up to `seconds`, until `done` (a step only one implementation takes doesn't hang the other).
+        private func until(_ seconds: Double = 1, _ done: () -> Bool) async {
+            for _ in 0..<Int(seconds * 200) where !done() { try? await Task.sleep(for: .milliseconds(5)) }
+        }
+
+        @Test("#120 the timetable opens the week the search is about to download: both get its lessons, one download")
+        func searchMeetsTimetableWeek() async {
+            let monday = lesson("m", day: jan4, from: 480)
+            let p = ScriptedWeeks(Array(repeating: .success([]), count: 3))
+            p.byWeek = [jan4: [monday]]
+            let s = breakCache(p)
+            s.searchAhead(from: breakNow)
+            await p.asked[0].wait()  // the search: 28 December, held
+            let screen = TimetableLoad()
+            let shown = Task { await screen.load({ await s.lessons(week: self.jan4) }, stillShown: { true }) }
+            await p.asked[1].wait()  // the timetable: 4 January, held
+            p.gates[0].release()  // 28 December: empty
+            await until(0.5) { p.requested.count == 3 }  // the search's own 4 January, if it asks again
+            p.gates[1].release()  // the timetable's answer first
+            _ = await shown.value
+            p.gates[2].release()
+            await s.aheadTask?.value
+            #expect(screen.lessons.map(\.id) == ["m"] && !screen.loading, "the week shows its lesson, not an empty week")
+            #expect(s.cachedLessons(week: jan4).map(\.id) == ["m"])
+            #expect(s.ahead(after: breakNow) == .lesson(budapest(2027, 1, 4, 8)))
+            #expect(p.requested == [dec28, jan4], "the search shared the timetable's download")
+        }
+
+        @Test("#120 the timetable opens the week the search is downloading: it shares that download, the search goes on")
+        func timetableMeetsSearchWeek() async {
+            let p = ScriptedWeeks(Array(repeating: .success([]), count: 3))
+            p.byWeek = [jan4: [lesson("m", day: jan4, from: 480)]]
+            let s = breakCache(p)
+            s.searchAhead(from: breakNow)
+            await p.asked[0].wait()  // the search: 28 December, held
+            let shown = Task { await s.lessons(week: self.dec28) }  // the timetable on 28 December
+            await until(0.5) { p.requested.count == 2 }  // its own download, if it asks again
+            p.gates[0].release()  // the search's answer first: a good empty week
+            await until { s.loadedWeeks.contains(self.dec28) || s.ahead(after: self.breakNow) == .failed(budapest(2026, 12, 27)) }
+            p.gates[1].release(); p.gates[2].release()
+            #expect(await shown.value.isEmpty)
+            await s.aheadTask?.value
+            #expect(s.ahead(after: breakNow) == .lesson(budapest(2027, 1, 4, 8)), "a good download is no failed search")
+            #expect(p.requested == [dec28, jan4], "28 December downloaded once")
+        }
+
+        @Test("#121 an answer from before a sync isn't cached after it: a lesson, an empty week or a failure",
+              arguments: ["lesson", "empty", "failure"])
+        func staleSearchAnswer(_ answer: String) async {
+            let p = FakeProvider(), held = Gate()
+            let s = await breakStore(p)
+            switch answer {
+            case "lesson": p.weeks[dec28] = [lesson("old", day: dec28, from: 480)]
+            case "empty": p.weeks[dec28] = []
+            default: p.failWeeks = [dec28]
+            }
+            p.weekGate = held
+            s.searchAhead(from: breakNow)
+            await until { !p.weekCalls.isEmpty }
+            await s.refresh()  // the sync: this and next week only
+            held.release()
+            await s.aheadTask?.value
+            #expect(!s.loadedWeeks.contains(dec28), "28 December from before the sync isn't the new data's")
+            #expect(s.cachedLessons(week: dec28).isEmpty)
+            #expect(s.ahead(after: breakNow, search: false) == .unknown(budapest(2026, 12, 27)))
+            #expect(s.error == nil && !s.needsReauth, "nor its failure")
+        }
+
+        @Test("#122 a gap downloaded later ends the search's failure and the search goes on; the failure isn't another week's or the timetable's")
+        func recoveredSearchGap() async {
+            let p = FakeProvider()
+            p.weeks[jan4] = [lesson("j", day: jan4, from: 480)]
+            p.failWeeks = [dec28]
+            let s = await breakStore(p)
+            await searched(s)
+            #expect(s.ahead(after: breakNow) == .failed(budapest(2026, 12, 27)))
+            #expect(s.error == nil, "a failed look ahead isn't a failed timetable: the break's message says it")
+            let feb1 = budapest(2027, 2, 1)
+            #expect(await s.lessons(week: feb1).isEmpty)
+            #expect(s.ahead(after: feb1) == .unknown(budapest(2027, 2, 7)), "another week's message has nothing to do with the gap")
+            p.failWeeks = []
+            #expect(await s.lessons(week: dec28).isEmpty, "the timetable opens 28 December again: a good empty week")
+            await s.aheadTask?.value
+            await searched(s)  // back to Home
+            #expect(s.error == nil)
+            #expect(s.ahead(after: breakNow) == .lesson(budapest(2027, 1, 4, 8)))
+            #expect(p.weekCalls == [dec28, feb1, dec28, jan4], "on from the gap, once")
+        }
+
+        @Test("#124 a search after a sync downloads the week itself, not through a download from before the sync")
+        func searchAfterSyncOwnDownload() async {
+            let p = FakeProvider(), held = Gate()
+            p.weeks[jan4] = [lesson("j", day: jan4, from: 480)]
+            let s = await breakStore(p)
+            p.weekGate = held
+            s.searchAhead(from: breakNow)
+            await until { p.weekCalls.count == 1 }  // 28 December, held
+            await s.refresh()
+            let old = s.aheadTask
+            s.searchAhead(from: breakNow)  // Home after the sync, the old download still out
+            let new = s.aheadTask
+            await until(0.5) { p.weekCalls.count == 2 }  // its own 28 December, if it asks
+            held.release()
+            await old?.value
+            await new?.value
+            #expect(s.ahead(after: breakNow) == .lesson(budapest(2027, 1, 4, 8)), "not a failure: the old answer is no answer")
+            #expect(p.weekCalls == [dec28, dec28, jan4])
+        }
+
+        @Test("#125 a shared timetable download cancelled by leaving the week isn't a failed search: it asks once itself")
+        func cancelledSharedDownload() async {
+            let p = ScriptedWeeks([.success([]), .failure(CancellationError()), .success([]), .success([])])
+            p.byWeek = [jan4: [lesson("m", day: jan4, from: 480)]]
+            let s = breakCache(p)
+            s.searchAhead(from: breakNow)
+            await p.asked[0].wait()  // the search: 28 December, held
+            let shown = Task { await s.lessons(week: self.jan4) }  // the timetable on 4 January
+            await p.asked[1].wait()
+            p.gates[0].release()  // 28 December empty: the search joins the timetable's 4 January
+            await until { s.ahead(after: self.breakNow) == .searching(budapest(2027, 1, 3)) }
+            p.gates[1].release()  // the timetable left the week: its download cancelled
+            _ = await shown.value
+            await until(0.5) { p.requested.count == 3 }
+            p.gates[2].release(); p.gates[3].release()
+            await s.aheadTask?.value
+            #expect(s.ahead(after: breakNow) == .lesson(budapest(2027, 1, 4, 8)))
+            #expect(p.requested == [dec28, jan4, jan4], "4 January once more, by the search; no loop")
         }
 
         @Test("timetable weeks: this and next week from the cache, others downloaded once")

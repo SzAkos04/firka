@@ -115,7 +115,7 @@ private struct NewGradeRow: View {
                 if !hidden, let note {
                     Text(note.text)
                         .font(.caption)
-                        .foregroundStyle(note.good ? AccentChoice.green.color : .secondary)  // "better": Firka green, whatever the accent
+                        .foregroundStyle(note.good ? Color.firkaGreen : .secondary)  // "better": Firka green, whatever the accent
                         .transition(.opacity)
                 }
             }
