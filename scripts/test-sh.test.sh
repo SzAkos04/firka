@@ -180,11 +180,14 @@ run() {
   rc=$?
   calls=$(tr '\n' '|' < "$T/calls")
 }
-B="xcodebuild build-for-testing jobs=2 serial=y tz=- nice=15"
-EKT="xcodebuild test-without-building jobs=- serial=y tz=- nice=15 only=FirkaTests/EventKitCalendarsTests/roundTrip(),FirkaTests/EventKitCalendarsTests/ownershipAtTheWrite()"
-TW="xcodebuild test-without-building jobs=- serial=y tz=- nice=15"
-LA_="xcodebuild test-without-building jobs=- serial=y tz=America/Los_Angeles nice=15"
-REL="xcodebuild build Release jobs=2 serial=n tz=- nice=15 only="
+# #114 `nice -n 15` is relative: the runs under test start from this shell's own niceness (not always 0: GitHub's macOS
+# runners recorded 5), and the system caps it at 20. Exactly that, nothing else, is expected.
+N=$(( $(ps -o nice= -p $$) + 15 )); (( N > 20 )) && N=20
+B="xcodebuild build-for-testing jobs=2 serial=y tz=- nice=$N"
+EKT="xcodebuild test-without-building jobs=- serial=y tz=- nice=$N only=FirkaTests/EventKitCalendarsTests/roundTrip(),FirkaTests/EventKitCalendarsTests/ownershipAtTheWrite()"
+TW="xcodebuild test-without-building jobs=- serial=y tz=- nice=$N"
+LA_="xcodebuild test-without-building jobs=- serial=y tz=America/Los_Angeles nice=$N"
+REL="xcodebuild build Release jobs=2 serial=n tz=- nice=$N only="
 
 # --- the complete release run
 for node in 0 1; do for renew in 0 1; do for sim in 0 1; do

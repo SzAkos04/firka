@@ -96,10 +96,10 @@ extension Global {
             defer { if let saved { try? saved.write(to: Snapshot.file) } else { Snapshot.delete() } }
             HiddenLessons.shared.rules = []
             var s = Snapshot()
-            s.studentName = "Lemez Elek"
+            s.studentName = "Nagy László"
             s.lessons = [lesson("1", day: monday, from: 480)]
             s.save()
-            #expect(Snapshot.load()?.studentName == "Lemez Elek")
+            #expect(Snapshot.load()?.studentName == "Nagy László")
             let widget = WidgetData.decode(try Data(contentsOf: Shared.widgetFile))
             #expect(widget.lessons.map(\.subject) == ["Matematika"])
             #expect(widget.syncedWeeks == s.syncedWeeks && widget.updated == s.updated, "with how far it's known")
@@ -215,9 +215,9 @@ struct TextTests {
 
     @MainActor @Test("message HTML: no images or scripts are loaded, colours are dropped")
     func renderHTML() throws {
-        let t = try #require(HTMLText.render(#"<p style="color:red">Szia <b>Elek</b></p><img src="https://example.com/x.png"><script>alert(1)</script>"#))
+        let t = try #require(HTMLText.render(#"<p style="color:red">Szia <b>László</b></p><img src="https://example.com/x.png"><script>alert(1)</script>"#))
         let s = String(t.characters)
-        #expect(s == "Szia Elek")
+        #expect(s == "Szia László")
         #expect(!t.runs.contains { $0.uiKit.foregroundColor != nil })
     }
 

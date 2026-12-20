@@ -1445,6 +1445,30 @@ extension Global {
             #expect(NeptunSession.load() == nil && AppStore.savedProvider() == nil)
         }
 
+        @Test("#112 a free period is told from the downloaded weeks with their own lessons: one downloaded on its own, left and come back to, still counts")
+        func freeUntilWithDownloadedWeeks() async throws {
+            let monday = budapest(2026, 12, 14), saturday = budapest(2026, 12, 19), next = budapest(2026, 12, 28)
+            let p = FakeProvider()
+            p.snapshot.lessons = (0..<5).map { lesson("l\($0)", day: monday.adding(days: $0), from: 480) }
+            p.snapshot.syncedWeeks = [monday, monday.adding(days: 7)]
+            p.weeks[next] = [lesson("n", day: next, from: 480)]
+            let s = store()
+            s.provider = p
+            await s.refresh()
+            #expect(s.freeUntil(from: saturday) == budapest(2026, 12, 27))
+            #expect(await s.lessons(week: next).map(\.id) == ["n"], "the week after, downloaded on its own")
+            _ = await s.lessons(week: monday)  // and back to the break's own week
+            // the timetable used to pair these weeks with only the sync's lessons: past 28 December, to 3 January
+            #expect(TimetableNav.freeUntil(from: saturday, lessonDays: TimetableNav.lessonDays(s.data.lessons), loaded: s.loadedWeeks)
+                    == budapest(2027, 1, 3))
+            #expect(s.freeUntil(from: saturday) == budapest(2026, 12, 27), "the 28th's lesson ends it")
+            p.weeks[next] = []
+            await s.refresh()  // a sync starts the session's weeks over: only what it knows
+            #expect(s.freeUntil(from: saturday) == budapest(2026, 12, 27))
+            #expect(await s.lessons(week: next).isEmpty)
+            #expect(s.freeUntil(from: saturday) == budapest(2027, 1, 3), "an empty week downloaded on its own extends it")
+        }
+
         @Test("the store works with any provider")
         func anyProvider() async throws {
             let p = FakeProvider()

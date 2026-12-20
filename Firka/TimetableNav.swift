@@ -22,11 +22,16 @@ enum TimetableNav {
     }
 
     /// The day the strip keeps a column for (`days`' `keep`): the selected day, unless it is the free weekend day "Ma"
-    /// leads to before a known-empty week (a break). That one was chosen automatically: the strip stays Monday–Friday
-    /// with nothing selected (#106). A weekend day linked or picked on purpose keeps its column (#36/#53).
-    static func kept(day: Date, today: Date, lessonDays: Set<Date>, synced: Set<Date>) -> Date? {
-        isFreeWeekend(day, lessonDays) && day == openingDay(today: today, lessonDays: lessonDays, synced: synced) ? nil : day
+    /// leads to before a known-empty week (a break), chosen automatically: then the strip stays Monday–Friday with
+    /// nothing selected (#106). A day `picked` on purpose (a link, a tap, the month view) always keeps its column, the
+    /// same date too (#36/#53/#113).
+    static func kept(day: Date, today: Date, lessonDays: Set<Date>, synced: Set<Date>, picked: Bool) -> Date? {
+        !picked && isFreeWeekend(day, lessonDays) && day == openingDay(today: today, lessonDays: lessonDays, synced: synced) ? nil : day
     }
+
+    /// Coming back to the app, the timetable opens again by the day's rules (the evening move) only while it still shows
+    /// the day it chose itself, not one chosen on purpose, even the same date (#113a).
+    static func reopensAutomatically(day: Date, autoSelected: Date?, picked: Bool) -> Bool { !picked && day == autoSelected }
 
     /// The last day (a Sunday) of the loaded weeks in a row from `week` on; nil when `week` itself isn't loaded.
     /// Nothing past a gap: a later week loaded on its own says nothing about the one before it.
@@ -145,6 +150,12 @@ enum TimetableNav {
     static func weekendNote(today: Date, shown: Date, lessonDays: Set<Date>, synced: Set<Date> = []) -> String? {
         guard isFreeWeekend(today, lessonDays), shown != today, shown == openingDay(today: today, lessonDays: lessonDays, synced: synced) else { return nil }
         return "Hétvége van, ezért a jövő hetet látod."
+    }
+
+    /// "munkanap" on a weekend day: only with real lessons on it (a cancelled one counts, a school-calendar event alone
+    /// doesn't, and hiding a lesson in Firka doesn't change the school's timetable); never a free day Mindig shows (#116).
+    static func isWorkingWeekend(_ day: Date, lessonDays: Set<Date>) -> Bool {
+        Calendar.hu.isDateInWeekend(day) && lessonDays.contains(day)
     }
 
     private static func isFreeWeekend(_ day: Date, _ lessonDays: Set<Date>) -> Bool {

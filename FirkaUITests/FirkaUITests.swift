@@ -1626,7 +1626,7 @@ final class FirkaUITests: XCTestCase {
     /// timetable knows; the empty next week says so as a week; a picked day as a day; "Ma" comes back; swipes go on from
     /// the weekend both ways, back into the lessons. Light and dark.
     func testSchoolBreakOverview() {
-        addTeardownBlock { XCUIDevice.shared.appearance = .light }
+        addTeardownBlock { XCUIDevice.shared.appearance = .light; XCUIDevice.shared.orientation = .portrait }
         launchBreak()
         tab("Órarend")
         XCTAssertTrue(shows(weekTitle))
@@ -1664,6 +1664,71 @@ final class FirkaUITests: XCTestCase {
         swipeStrip(from: 0, to: 3)  // back from its Monday: Friday 18, with its lessons
         XCTAssertTrue(shows(selectedDay("péntek")), "back into the school week")
         XCTAssertTrue(shows(app.buttons.matching(identifier: "lessonRow").firstMatch), "its lessons")
+
+        // #113 the same Saturday chosen on purpose is no overview: its own column, selected; Ma brings the overview back
+        func overview(_ message: String) {
+            until(NSPredicate(format: "label == %@", "dec. 14. – dec. 18."), weekTitle, message)
+            XCTAssertEqual(days.count, 5, message)
+            XCTAssertEqual(selectedDays.count, 0, message)
+            XCTAssertFalse(app.buttons["Ma"].isEnabled, message)
+        }
+        app.buttons["Ma"].tap()
+        overview("Ma: the overview")
+        app.buttons["Hónap"].tap()
+        app.buttons["Hét"].tap()
+        overview("to the month and back without a tap: nothing picked")
+        app.buttons["Hónap"].tap()
+        let saturdayCell = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier == 'monthDay' AND label BEGINSWITH 'december 19.'")).firstMatch
+        XCTAssertTrue(shows(saturdayCell))
+        saturdayCell.tap()
+        app.buttons["Hét"].tap()
+        XCTAssertTrue(shows(selectedDay("szombat")), "the Saturday tapped in the month: its column, selected")
+        XCTAssertEqual(days.count, 6)
+        XCTAssertEqual(weekTitle.label, "dec. 14. – dec. 19.")
+        XCTAssertTrue(timetableFree.label.contains("Ezen a napon nincs órád"), timetableFree.label)
+        XCTAssertTrue(app.buttons["Ma"].isEnabled, "Ma: the overview again")
+        // #113a leaving the app and coming back keeps the Saturday picked on purpose (the same date as the automatic one)
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        sleep(2)  // becoming active again runs the opening rule (on the next turn): checked once it has had its chance
+        XCTAssertTrue(shows(selectedDay("szombat")), "back from the background: still the picked Saturday")
+        XCTAssertEqual(weekTitle.label, "dec. 14. – dec. 19.")
+        // #113b sideways the grid shows Monday–Friday (a picked free Saturday isn't a school day): the title says the same
+        XCUIDevice.shared.orientation = .landscapeLeft
+        settle(app.buttons["nextWeek"])  // frames read mid-turn are scaled
+        XCTAssertEqual(weekTitle.label, "dec. 14. – dec. 18.", "sideways: the title matches the columns")
+        let window = app.windows.firstMatch.frame
+        let headers = app.descendants(matching: .any).matching(identifier: "weekDay").allElementsBoundByIndex
+            .filter { window.intersection($0.frame).width > 1 }
+        XCTAssertEqual(headers.count, 5, headers.map(\.label).description)
+        XCUIDevice.shared.orientation = .portrait
+        XCTAssertTrue(shows(selectedDay("szombat")), "upright again: the picked Saturday")
+        // the toolbar fades back in after the turn: a tap on "Ma" mid-fade is lost
+        until(NSPredicate(format: "isHittable == true AND isEnabled == true"), app.buttons["Ma"], "the toolbar back upright")
+        app.buttons["Ma"].tap()
+        overview("Ma after a picked Saturday")
+        XCTAssertTrue(openLink("firka://timetable/2026-12-20", until: selectedDay("vasárnap")), "a linked Sunday: its column")
+        XCTAssertEqual(weekTitle.label, "dec. 14. – dec. 20.")
+        app.buttons["Ma"].tap()
+        overview("Ma after a linked Sunday")
+
+        // a weekday in a week with no lessons: the week's state; today tapped shows the day, and Ma the week again
+        app.terminate()
+        launch(["FIRKA_DEMO": "schoolBreak", "FIRKA_HOME_NOW": breakNow, "FIRKA_TIMETABLE_ENTRY_NOW": "2026-12-22T10:00:00+01:00"])
+        tab("Órarend")
+        until(NSPredicate(format: "label == %@", "dec. 21. – dec. 25."), weekTitle, "opens on today's empty week")
+        until(NSPredicate(format: "label CONTAINS %@", "Ezen a héten nincs órád"), timetableFree, "the week's state")
+        XCTAssertEqual(selectedDays.count, 0)
+        XCTAssertFalse(app.buttons["Ma"].isEnabled)
+        days.element(boundBy: 1).tap()
+        XCTAssertTrue(shows(selectedDay("kedd")), "today tapped")
+        XCTAssertTrue(timetableFree.label.contains("Ezen a napon nincs órád"), timetableFree.label)
+        XCTAssertTrue(app.buttons["Ma"].isEnabled, "Ma can bring the week's state back")
+        app.buttons["Ma"].tap()
+        until(NSPredicate(format: "label CONTAINS %@", "Ezen a héten nincs órád"), timetableFree, "Ma: the week's state")
+        XCTAssertEqual(selectedDays.count, 0)
+        XCTAssertFalse(app.buttons["Ma"].isEnabled)
     }
 
     /// #108: Home says until when there is no lesson, from the loaded weeks (not "two weeks"), once: in the lesson card's
@@ -1718,6 +1783,21 @@ final class FirkaUITests: XCTestCase {
         swipeStrip(from: 0, to: 3)
         XCTAssertTrue(shows(selectedDay("vasárnap")), "and back from Monday: Sunday, not Friday")
         XCTAssertEqual(weekTitle.label, title)
+
+        // #116 sideways Mindig shows the free weekend as columns too, without "munkanap" on them (the header's label
+        // ignores its children: checked on the kept screenshot; the rule itself in TimetableNavTests/workingWeekend)
+        addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        settle(app.buttons["nextWeek"])
+        let window = app.windows.firstMatch.frame
+        let headers = app.descendants(matching: .any).matching(identifier: "weekDay").allElementsBoundByIndex
+            .filter { window.intersection($0.frame).width > 1 }
+        XCTAssertEqual(headers.count, 7, headers.map(\.label).description)
+        let wide = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        wide.name = "mindig-landscape"
+        wide.lifetime = .keepAlways
+        add(wide)
+        XCUIDevice.shared.orientation = .portrait
     }
 
     /// #101: with "Terem megjelenítése" off, no room in what VoiceOver reads or the landscape popover shows either.

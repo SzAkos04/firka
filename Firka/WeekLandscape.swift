@@ -8,6 +8,8 @@ struct WeekLandscape<Empty: View>: View {
     let today: Date
     /// A week's days: Mon–Fri, plus a weekend day with lessons.
     let days: (Date) -> [Date]
+    /// A weekend day with real lessons: its header says "munkanap" (#116).
+    let workingWeekend: (Date) -> Bool
     /// A week's lessons at hand, without events and hidden ones.
     let lessons: (Date) -> [Lesson]
     let title: String
@@ -37,7 +39,7 @@ struct WeekLandscape<Empty: View>: View {
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 0) {
                     ForEach(weeks, id: \.self) { w in
-                        WeekPage(days: days(w), lessons: lessons(w), today: today, open: open) { empty(w) }
+                        WeekPage(days: days(w), lessons: lessons(w), today: today, working: Set(days(w).filter(workingWeekend)), open: open) { empty(w) }
                             .padding(.leading, insets.leading).padding(.trailing, insets.trailing)
                             .containerRelativeFrame(.horizontal)
                     }
@@ -115,6 +117,8 @@ private struct WeekPage<Empty: View>: View {
     let days: [Date]
     let lessons: [Lesson]
     let today: Date
+    /// Its weekend days with real lessons, which say "munkanap" (#116).
+    let working: Set<Date>
     let open: (Lesson) -> Void
     @ViewBuilder let empty: Empty
     @ScaledMetric(relativeTo: .caption2) private var gutter = 42.0  // the time-now chip fits: a page clips
@@ -146,10 +150,10 @@ private struct WeekPage<Empty: View>: View {
                     .frame(minWidth: dot, minHeight: dot)  // grows with the digits: they stay inside today's circle
                     .background { if d == today { Circle().fill(Color.accent) } }
                 let letter = Text(d.dayLetter).font(.caption).foregroundStyle(.secondary).lineLimit(1).fixedSize()
-                let working = Text("munkanap").font(.caption2).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+                let label = Text("munkanap").font(.caption2).foregroundStyle(.secondary).lineLimit(1).fixedSize()
                 // large text in a narrow column: the letter, then "munkanap" give way; the date always shows
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 5) { letter; number; if Calendar.hu.isDateInWeekend(d) { working } }
+                    HStack(spacing: 5) { letter; number; if working.contains(d) { label } }
                     HStack(spacing: 5) { letter; number }
                     number
                 }

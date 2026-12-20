@@ -34,7 +34,13 @@ struct TimetableView: View {
         TimetableNav.days(week: week, lessonDays: lessonDays, keep: kept, alwaysWeekends: Personalization.shared.alwaysWeekends)
     }
     /// The selected day's column, unless it is the break's free weekend day, chosen automatically (#106).
-    private var kept: Date? { TimetableNav.kept(day: day, today: today, lessonDays: lessonDays, synced: store.data.syncedWeeks) }
+    private var kept: Date? { TimetableNav.kept(day: day, today: today, lessonDays: lessonDays, synced: store.data.syncedWeeks, picked: picked) }
+    /// Where "Ma" leads and shows it the way it opened: a day picked there on purpose in a week with no lessons, or the
+    /// break's weekend day picked as a column, looks different, so "Ma" can still bring the overview back (#113).
+    private var atOverview: Bool {
+        TimetableNav.isAtToday(day: day, today: today, lessonDays: lessonDays, synced: store.data.syncedWeeks)
+            && !(picked && (weekEmpty || TimetableNav.kept(day: day, today: today, lessonDays: lessonDays, synced: store.data.syncedWeeks, picked: false) == nil))
+    }
     /// The shown week loaded, with no lesson, school-calendar event or test in it: the week's state, nothing selected.
     private var weekEmpty: Bool {
         !loading && store.isLoaded(week: week) && !lessons.contains { $0.start.startOfWeek == week }
@@ -57,7 +63,7 @@ struct TimetableView: View {
     /// The asked day itself, even a Saturday: a lesson on it changed.
     private func openTimetable() {
         if opening != nil { openAsked(); return }
-        guard !opened || day == autoSelected else { return }
+        guard !opened || TimetableNav.reopensAutomatically(day: day, autoSelected: autoSelected, picked: picked) else { return }
         var now = Date()
         #if DEBUG
         // UI tests: the clock at the first opening, and (FIRKA_TIMETABLE_RETURN_NOW) at any later one
@@ -87,12 +93,12 @@ struct TimetableView: View {
             Group {
                 // one picked day for both views: the month opens on the week's day, the week on the month's
                 if landscape { landscapeWeek }
-                else if monthMode { MonthTimetable(selected: $day, lessonDays: $monthLessonDays) } else { weekView }
+                else if monthMode { MonthTimetable(selected: $day, picked: $picked, lessonDays: $monthLessonDays) } else { weekView }
             }
             .toolbar(landscape ? .hidden : .automatic, for: .navigationBar)
             .toolbar(landscape ? .hidden : .automatic, for: .tabBar)
             .onChange(of: landscape) { if landscape { week = day.startOfWeek } }  // the selected day's week; back: the same day and view
-            .onChange(of: monthMode) { if !monthMode { week = day.startOfWeek; picked = true } }  // the day picked stays (a linked free Saturday too)
+            .onChange(of: monthMode) { if !monthMode { week = day.startOfWeek } }  // the day picked stays (a linked free Saturday too)
             .onAppear {
                 openTimetable()
                 opened = true
@@ -164,19 +170,23 @@ struct TimetableView: View {
             .background(Color(.systemGroupedBackground))  // one surface with the list
             .toolbar {
                 Button("Ma") { show(today) }
-                    .disabled(TimetableNav.isAtToday(day: day, today: today, lessonDays: lessonDays, synced: store.data.syncedWeeks))
+                    .disabled(atOverview)
             }
             .task(id: week) { await load() }
             .onChange(of: store.data.updated) { Task { await load() } }
     }
 
     private var landscapeWeek: some View {
-        WeekLandscape(week: week, today: today,
-                      days: { TimetableNav.days(week: $0, lessonDays: lessonDays, alwaysWeekends: Personalization.shared.alwaysWeekends) },
+        // one rule for the columns and the title (#113b): a free weekend day picked upright is no school day sideways
+        let landscapeDays = { (w: Date) in TimetableNav.days(week: w, lessonDays: lessonDays, alwaysWeekends: Personalization.shared.alwaysWeekends) }
+        return WeekLandscape(week: week, today: today,
+                      days: landscapeDays,
+                      // the page's lessons as the grid gets them, hidden ones too (#116)
+                      workingWeekend: { d in TimetableNav.isWorkingWeekend(d, lessonDays: lessonDays.union(TimetableNav.lessonDays(store.cachedLessons(week: d.startOfWeek)))) },
                       // the shown week as loaded; its neighbours as cached, to be seen while a swipe drags them in
                       lessons: { w in (w == week ? lessons : store.cachedLessons(week: w))
                           .filter { !$0.isEvent && $0.start.startOfWeek == w && !HiddenLessons.shared.isHidden($0) } },
-                      title: "\(week.hu("MMMd")) – \(days.last!.hu("MMMd"))",
+                      title: "\(week.hu("MMMd")) – \(landscapeDays(week).last!.hu("MMMd"))",
                       atToday: TimetableNav.isAtToday(week: week, today: today, lessonDays: lessonDays, synced: store.data.syncedWeeks),
                       todayWeek: TimetableNav.openingDay(today: today, lessonDays: lessonDays, synced: store.data.syncedWeeks).startOfWeek,
                       move: move, open: { path.append($0) }) { w in
@@ -192,7 +202,7 @@ struct TimetableView: View {
         if store.isLoaded(week: week) {
             let loaded = store.loadedWeeks
             if !weekLevel && kept == nil {
-                FreeTime(symbol: "sun.max", title: "Hétvége van", detail: TimetableNav.freeUntil(from: day, lessonDays: lessonDays, loaded: loaded)
+                FreeTime(symbol: "sun.max", title: "Hétvége van", detail: store.freeUntil(from: day)
                     .map { "Az órarended szerint \(TimetableNav.untilText($0)) nincs több órád." })
             } else if weekLevel || (weekEmpty && !picked) {
                 FreeTime(symbol: "calendar", title: "Ezen a héten nincs órád",
@@ -285,13 +295,16 @@ struct TimetableView: View {
 struct MonthTimetable: View {
     @Environment(AppStore.self) private var store
     @Binding var selected: Date
+    /// A day tapped here is chosen on purpose (the week view keeps its column, #113); "Ma" and another month aren't.
+    @Binding var picked: Bool
     @State private var month: Date
 
     @Binding var lessonDays: Set<Date>
 
-    init(selected: Binding<Date>, lessonDays: Binding<Set<Date>>) {
+    init(selected: Binding<Date>, picked: Binding<Bool>, lessonDays: Binding<Set<Date>>) {
         _lessonDays = lessonDays
         _selected = selected
+        _picked = picked
         _month = State(initialValue: selected.wrappedValue.startOfMonth)
     }
     @State private var loader = MonthLoad()
@@ -331,7 +344,7 @@ struct MonthTimetable: View {
                     ForEach(days, id: \.self) { d in
                         DayCell(date: d, lessons: byDay[d] ?? [], hasTest: tests[d] != nil,
                                 selected: d == selected, today: d == Date().startOfDay)
-                            .onTapGesture { selected = d }
+                            .onTapGesture { selected = d; picked = true }
                     }
                 }
                 .overlay(alignment: .topTrailing) { if loading { ProgressView().controlSize(.small) } }
@@ -398,7 +411,7 @@ struct MonthTimetable: View {
             // where the week view's "Ma" leads too: on a free weekend, the next school day
             let opening = TimetableNav.openingDay(today: Date().startOfDay, lessonDays: TimetableNav.lessonDays(store.data.lessons + lessons),
                                                    synced: store.data.syncedWeeks)
-            Button("Ma") { month = opening.startOfMonth; selected = opening }
+            Button("Ma") { month = opening.startOfMonth; selected = opening; picked = false }
                 .disabled(month == opening.startOfMonth && selected == opening)
         }
         .refreshable { await store.refresh(); await load() }
@@ -413,6 +426,7 @@ struct MonthTimetable: View {
     private func change(_ dir: Int) {
         month = Calendar.hu.date(byAdding: .month, value: dir, to: month)!
         selected = month == Date().startOfMonth ? Date().startOfDay : month
+        picked = false
     }
 
     /// The month's weeks through the same per-week cache the week view uses: the cache at once, each download as it

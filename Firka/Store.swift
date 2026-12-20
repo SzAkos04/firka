@@ -511,6 +511,13 @@ final class AppStore {
     /// timetable is known (#107).
     var loadedWeeks: Set<Date> { data.syncedWeeks.union(weeks.keys) }
 
+    /// The last free day from `day` on, from one source (#112): the downloaded weeks and every lesson known in them (the
+    /// sync's, and each week downloaded on its own this session), so a free period never runs past a known lesson.
+    func freeUntil(from day: Date) -> Date? {
+        let known = loadedWeeks
+        return TimetableNav.freeUntil(from: day, lessonDays: TimetableNav.lessonDays(known.flatMap(cachedLessons(week:))), loaded: known)
+    }
+
     /// A week's lessons at hand without a download: this session's copy, or the last sync's (a failed week's cache).
     func cachedLessons(week: Date) -> [Lesson] {
         weeks[week] ?? data.lessons.filter { $0.start >= week && $0.start < week.adding(days: 7) }
