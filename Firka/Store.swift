@@ -203,6 +203,8 @@ final class AppStore {
             UserDefaults.standard.removeObject(forKey: Pref.calendarSync)
             // Egyéni's colour as if picked before (UI tests: the system colour picker isn't the app's to drive)
             if let hex = env["FIRKA_CUSTOM_ACCENT"].flatMap({ UInt32($0, radix: 16) }) { Personalization.shared.customAccent = hex }
+            // an older version's Adatvédelem hides, as an upgrade finds them (#129, #131): "subject", "room", "live"
+            if let hides = env["FIRKA_LEGACY_HIDES"] { Personalization.shared.legacyHides(hides.components(separatedBy: ",")) }
         }
         #endif
         let saved: SchoolProvider? = token.map(KretaProvider.init(token:)) ?? (clean ? NeptunSession.load().map(NeptunProvider.init(session:)) : nil)

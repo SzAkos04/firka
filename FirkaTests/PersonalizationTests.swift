@@ -22,7 +22,7 @@ struct PersonalizationTests {
         #expect(p.home.order == [.now, .surprise, .today, .tests, .homework, .grades, .messages, .absences])
         #expect(p.home.visible(university: false) == [.now, .surprise, .today, .tests, .homework, .grades], "the two new ones start hidden")
         #expect([HomeSection.tests, .homework, .grades].allSatisfy { p.home.limit($0) == 5 }, "the old previews were five")
-        #expect(!p.alwaysWeekends && p.showTeacher && p.showRoom)
+        #expect(p.collapseFinished, "Package 2: finished lessons fold away by default")
         #expect(!p.hideWidgetSubject && !p.hideWidgetRoom && !p.hideLiveDetails)
     }
 
@@ -135,15 +135,15 @@ struct PersonalizationTests {
         let p = Personalization(defaults: d)
         p.appearance = .dark; p.accent = .custom; p.customAccent = 0xE0457B
         p.home.hidden.insert(.today); p.home.limits[.grades] = 10
-        p.alwaysWeekends = true; p.showRoom = false; p.hideWidgetRoom = true
+        p.collapseFinished = false
         let again = Personalization(defaults: d)
         #expect(again.appearance == .dark && again.accent == .custom && again.customAccent == 0xE0457B)
-        #expect(again.home == p.home && again.alwaysWeekends && !again.showRoom && again.hideWidgetRoom)
+        #expect(again.home == p.home && !again.collapseFinished)
 
         d.set("neon", forKey: Pref.accent); d.set(7, forKey: Pref.appearance); d.set(Data([0xFF]), forKey: Pref.homeLayout)
-        d.set("yes", forKey: Pref.timetableWeekends)
+        d.set("yes", forKey: Pref.homeCollapseFinished)
         let broken = Personalization(defaults: d)
-        #expect(broken.accent == .original && broken.appearance == .system && broken.home == .standard && !broken.alwaysWeekends)
+        #expect(broken.accent == .original && broken.appearance == .system && broken.home == .standard && broken.collapseFinished)
     }
 
     @Test("reset touches these settings only")
@@ -153,10 +153,11 @@ struct PersonalizationTests {
                                      Pref.rounding(2): 0.6, Pref.calendarSync: true, Pref.seenGrades: ["g1"], Pref.account: "acc",
                                      Pref.surpriseGrades: false, "notifyGrades": false, Pref.liveActivity: false]
         for (k, v) in others { d.set(v, forKey: k) }
+        d.set(true, forKey: Pref.privacyWidgetRoom)  // an older version's hide (#129)
         let p = Personalization(defaults: d)
-        p.accent = .custom; p.home.hidden = []; p.hideWidgetRoom = true; p.showTeacher = false
+        p.accent = .custom; p.home.hidden = []; p.collapseFinished = false
         p.resetAll()
-        #expect(p.accent == .original && p.home == .standard && !p.hideWidgetRoom && p.showTeacher)
+        #expect(p.accent == .original && p.home == .standard && !p.hideWidgetRoom && p.collapseFinished)
         #expect(Personalization(defaults: d).accent == .original, "saved too")
         #expect(d.dictionary(forKey: Pref.renameSubjects) as? [String: String] == ["matematika": "Matek"])
         #expect(d.data(forKey: Pref.hiddenLessons) == Data([1, 2]) && d.double(forKey: Pref.rounding(2)) == 0.6)
@@ -168,20 +169,70 @@ struct PersonalizationTests {
     @Test("section resets reset their own section")
     func sectionResets() {
         let p = Personalization(defaults: fresh())
-        p.accent = .custom; p.home.hidden = []; p.alwaysWeekends = true; p.hideLiveDetails = true
+        p.accent = .custom; p.home.hidden = []; p.collapseFinished = false
         p.resetHome()
-        #expect(p.home == .standard && p.accent == .custom && p.alwaysWeekends && p.hideLiveDetails)
-        p.resetTimetable(); p.resetPrivacy(); p.resetAppearance()
-        #expect(!p.alwaysWeekends && !p.hideLiveDetails && p.accent == .original)
+        #expect(p.home == .standard && p.accent == .custom && !p.collapseFinished, "Kezdőlap szakaszai: its own three only")
+        p.resetAppearance()
+        #expect(p.accent == .original)
     }
 
-    @Test("#101 a lesson read aloud leaves the room out when the timetable hides it; subject, state and time stay")
+    @Test("#128 a lesson read aloud always says its room when it has one; without one, no empty 'terem'")
     func spokenRoom() {
         var l = lesson("l", day: ScreenLogicTests.examDay, from: 645, number: 4, substitute: "Kiss Anna")
         l.room = "21"
-        #expect(l.spoken(showRoom: true).contains("terem: 21"))
-        let hidden = l.spoken(showRoom: false)
-        #expect(!hidden.contains("21") && hidden.contains("Matematika") && hidden.contains("Helyettesítés") && hidden.contains("10:45"))
+        #expect(l.spoken.contains("terem: 21") && l.spoken.contains("Matematika") && l.spoken.contains("Helyettesítés"))
+        l.room = nil
+        #expect(!l.spoken.contains("terem") && !l.spoken.contains(", ,") && l.spoken.contains("10:45"))
+    }
+
+    @Test("#128 an older version's Hétvégék, teacher and room choices are ignored; nothing else is reset")
+    func obsoleteTimetableChoices() {
+        let d = fresh()
+        d.set(true, forKey: "timetableWeekends"); d.set(false, forKey: "timetableTeacher"); d.set(false, forKey: "timetableRoom")
+        d.set("custom", forKey: Pref.accent)
+        let p = Personalization(defaults: d)
+        #expect(p.accent == .custom && p.home == .standard)
+        let week = budapest(2026, 12, 14)
+        #expect(TimetableNav.days(week: week, lessonDays: []).count == 5, "a free weekend stays out, whatever was saved")
+    }
+
+    @Test("#129 a hide chosen in an older version stays on, with no switch for it, until the reset ends it")
+    func legacyPrivacy() {
+        let d = fresh()
+        d.set(true, forKey: Pref.privacyWidgetSubject); d.set(true, forKey: Pref.privacyLive)
+        let p = Personalization(defaults: d)
+        #expect(p.hideWidgetSubject && p.hideLiveDetails && !p.hideWidgetRoom, "never shown again unasked")
+        #expect(!Personalization(defaults: fresh()).hideWidgetSubject, "a new installation: the normal widget")
+        p.resetAll()
+        #expect(!p.hideWidgetSubject && !p.hideLiveDetails)
+        #expect(d.object(forKey: Pref.privacyWidgetSubject) == nil && d.object(forKey: Pref.privacyLive) == nil, "gone for good")
+        #expect(!Personalization(defaults: d).hideWidgetSubject)
+    }
+
+    @Test("#131 the reset's confirmation names what an older version's hides will show again, only those; otherwise the short text")
+    func resetMessage() {
+        let plain = "A kezdőlap és a megjelenés beállításai visszaállnak az alapértékükre. Adataid megmaradnak."
+        func message(_ keys: [String]) -> String {
+            let d = fresh()
+            keys.forEach { d.set(true, forKey: $0) }
+            return Personalization(defaults: d).resetMessage
+        }
+        #expect(message([]) == plain, "an ordinary installation")
+        #expect(message([Pref.privacyWidgetSubject]) == plain + " A widgeteken újra látszik a tantárgy.")
+        #expect(message([Pref.privacyWidgetRoom]) == plain + " A widgeteken újra látszik a terem.")
+        #expect(message([Pref.privacyWidgetSubject, Pref.privacyWidgetRoom]) == plain + " A widgeteken újra látszik a tantárgy és a terem.")
+        #expect(message([Pref.privacyLive]) == plain + " Az Élő tevékenységben újra látszanak az óra részletei.")
+        #expect(message([Pref.privacyWidgetRoom, Pref.privacyLive])
+                == plain + " A widgeteken újra látszik a terem. Az Élő tevékenységben újra látszanak az óra részletei.")
+        let d = fresh()
+        d.set(false, forKey: Pref.privacyLive)
+        #expect(Personalization(defaults: d).resetMessage == plain, "an older version's switch left off hid nothing")
+        // Mégse calls nothing: the flags stay, saved; Visszaállítás ends them and the text is the short one again
+        d.set(true, forKey: Pref.privacyWidgetRoom)
+        let kept = Personalization(defaults: d)
+        #expect(Personalization(defaults: d).hideWidgetRoom && kept.resetMessage != plain)
+        kept.resetAll()
+        #expect(kept.resetMessage == plain && Personalization(defaults: d).resetMessage == plain)
     }
 
     @Test("#102 the widget file: replaced when it can be; on a failed write the old one goes, never kept unmasked")
@@ -215,9 +266,8 @@ struct PersonalizationTests {
         let d = fresh()
         d.set("compact", forKey: "density")
         d.set("custom", forKey: Pref.accent)
-        d.set(true, forKey: Pref.timetableWeekends)
         let p = Personalization(defaults: d)
-        #expect(p.accent == .custom && p.alwaysWeekends && p.home == .standard)
+        #expect(p.accent == .custom && p.home == .standard)
     }
 
     @Test("#119 the accent is Firka green or the student's own colour; an older version's preset is kept as that colour",

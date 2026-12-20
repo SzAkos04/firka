@@ -33,10 +33,10 @@ The real app with fictional demo data (Nagy László, Demó Gimnázium) in the i
 is Hungarian.
 
 <p>
-  <img src="docs/screenshots/home.png" width="200" alt="Home: the next lesson, surprise grades, today's lessons">
+  <img src="docs/screenshots/home.png" width="200" alt="Home: the current lesson and what comes next, today's lessons with how many are left">
   <img src="docs/screenshots/timetable.png" width="200" alt="Timetable: the week strip and the selected day's lessons">
   <img src="docs/screenshots/grades.png" width="200" alt="Grades: overall average, class average, subjects">
-  <img src="docs/screenshots/subject.png" width="200" alt="A subject: average, expected grade, chart, what-if calculator">
+  <img src="docs/screenshots/subject.png" width="200" alt="A subject: average, expected grade, a chart in its grades' colours, what-if calculator">
 </p>
 
 <details>
@@ -56,7 +56,7 @@ is Hungarian.
 ### Personalization and school breaks
 
 <p>
-  <img src="docs/screenshots/personalization.png" width="200" alt="Personalization: appearance, original or custom accent colour, timetable">
+  <img src="docs/screenshots/personalization.png" width="200" alt="Personalization: Home, appearance and accent colour">
   <img src="docs/screenshots/home-sections.png" width="200" alt="Home sections: switches and handles to reorder">
   <img src="docs/screenshots/break-timetable.png" width="200" alt="Timetable on the weekend before a break: 'It's the weekend' and the next school day">
   <img src="docs/screenshots/break-home.png" width="200" alt="Home during a break: the next school day">
@@ -80,7 +80,12 @@ available in Neptun for now.
 ## Features
 
 **Home**
-- The current lesson with a countdown, or the next one; today's lessons (in the evening, the next school day's).
+- The current lesson (room, time left) and where you go next; in a break the next lesson, "Lyukasóra" for a free period
+  (only when a cancelled lesson or a missing lesson number shows it), "utolsó óra" for the last lesson. After school, the
+  next school day's first lesson.
+- Today's lessons (in the evening, the next school day's), the header saying how many are left and until when. Finished
+  lessons fold into one row you can open. The day's changes (a later start, an earlier end, a cancelled lesson, a
+  substitute) at the top, only from today's up-to-date timetable.
 - Upcoming tests, homework and recent grades; optionally recent messages and an absence summary.
 - An announced test leaves the list once its lesson has ended.
 - During a break it says the next school day. When the downloaded timetable has no lesson left, it downloads up to four
@@ -92,7 +97,7 @@ available in Neptun for now.
 - A week view with a day strip and swipeable days, a month view with dots, and a landscape view of the whole week on a
   time grid.
 - Cancelled lessons in red, substitutions in orange, tests as red dots on the day strip.
-- Working Saturdays appear; a free weekend takes no column in the Automatic setting.
+- Working Saturdays appear; a free weekend takes no column. The teacher and the room always show when known.
 - During a break: "Hétvége van" (it's the weekend) or "Ezen a héten nincs órád" (no lessons this week), and the next
   school day, the same as on Home (when it isn't known, how far the timetable is known). A week that failed to download
   is never shown as free, and nothing is inferred past it.
@@ -104,6 +109,8 @@ available in Neptun for now.
 
 **Grades**
 - Overall and per-subject averages, class averages, grade distribution, an average chart, a what-if calculator.
+- Every point of the chart in the colour of the grade its average reaches at your own rounding thresholds (between data
+  points too), with a soft transition in the fill at the thresholds.
 - A report card view with half-year and year-end grades, and expected grades where there are none yet.
 - Adjustable rounding thresholds.
 - Surprise grades: new grades wait as a question mark on Home and at the top of the Grades tab until a tap reveals them.
@@ -123,9 +130,10 @@ available in Neptun for now.
 - System, light or dark appearance. Accent colour: the original Firka green, or a custom colour from the iOS colour
   picker; Firka adjusts a custom colour's shade so it stays readable in light and dark mode.
 - Home section visibility and order (with the handle at each row's right edge), preview lengths of 3, 5 or 10 items.
-- Weekends: Automatic or Always; the teacher's name and the room can be hidden.
-- Privacy: the subject and the room can be hidden on widgets, the details in the Live Activity.
-- Home and all personalization can be reset separately; neither touches the account or the downloaded data.
+- Fold finished lessons on Home (on by default).
+- Home and all personalization can be reset separately; neither touches the account or the downloaded data. If an older
+  version hid the subject or room on widgets, or the Live Activity's details, that stays until personalization is reset;
+  the reset's confirmation names what will show again.
 
 ## KRÉTA and Neptun
 

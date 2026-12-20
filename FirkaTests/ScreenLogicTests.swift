@@ -108,6 +108,168 @@ struct ScreenLogicTests {
         #expect(HomeLogic.lessonFree(real, now: now, isHidden: { $0.id == "r" }, ahead: ahead) == .onlyHidden)
     }
 
+    // MARK: Package 2 D3 Home: the card, the day's summary, its changes, the finished lessons (Monday 14 December 2026)
+
+    static let dayStarts = [480, 535, 590, 645, 700, 755, 810]  // 8:00, 8:55, 9:50, 10:45, 11:40, 12:35, 13:30 (45 minutes)
+    static let daySubjects = ["testnevelés", "matematika", "magyar nyelv és irodalom", "történelem", "angol nyelv", "fizika", "informatika"]
+    /// The school day, numbered 1–7; `cancel` and `sub` by lesson number.
+    func schoolDay(_ day: Date = budapest(2026, 12, 14), cancel: Set<Int> = [], sub: [Int: String] = [:], numbered: Bool = true) -> [Lesson] {
+        (1...7).map { n in lesson("d\(n)", day: day, from: Self.dayStarts[n - 1], number: numbered ? n : nil, subject: Self.daySubjects[n - 1],
+                                  cancelled: cancel.contains(n), substitute: sub[n]) }
+    }
+    func at(_ h: Int, _ m: Int, _ d: Int = 14) -> Date { budapest(2026, 12, d, h, m) }
+
+    @Test("D3 the card: before school, in a lesson with the next one, the last one, a break, a free period, the next day")
+    func homeCard() {
+        let day = schoolDay()
+        #expect(HomeLogic.card(day, now: at(7, 36)) == .init(kind: .before, lesson: day[0]))
+        #expect(HomeLogic.card(day, now: at(8, 15)) == .init(kind: .lesson, lesson: day[0], then: day[1]))
+        #expect(HomeLogic.card(day, now: at(11, 12)) == .init(kind: .lesson, lesson: day[3], then: day[4]))
+        #expect(HomeLogic.card(day, now: at(11, 32)) == .init(kind: .gap, lesson: day[4]), "an ordinary break: no evidence of more")
+        #expect(HomeLogic.card(day, now: at(13, 52)) == .init(kind: .last, lesson: day[6]), "nothing after it: the last one")
+        // exact boundaries: a lesson's end is the break, the next one's start is the lesson
+        #expect(HomeLogic.card(day, now: at(8, 45)) == .init(kind: .gap, lesson: day[1]))
+        #expect(HomeLogic.card(day, now: at(8, 55)) == .init(kind: .lesson, lesson: day[1], then: day[2]))
+        // the next school day (Home's day list moves on to it once today's are over)
+        let tuesday = schoolDay(budapest(2026, 12, 15))
+        #expect(HomeLogic.card(tuesday, now: at(15, 30)) == .init(kind: .nextDay, lesson: tuesday[0]))
+        #expect(HomeLogic.card(schoolDay(cancel: Set(1...7)), now: at(7, 36)) == nil, "every lesson cancelled: nothing to go to")
+        #expect(HomeLogic.card(schoolDay(cancel: Set(1...7)), now: at(7, 36), next: tuesday[0]) == .init(kind: .nextDay, lesson: tuesday[0]),
+                "…but the next lesson to go to, on its own day")
+        #expect(HomeLogic.card([], now: at(7, 36)) == nil)
+    }
+
+    @Test("D3 a free period only with evidence: a cancelled lesson in the gap, or a missing lesson number; never by its length")
+    func homeFreePeriod() {
+        let cancelled = schoolDay(cancel: [5])
+        #expect(HomeLogic.card(cancelled, now: at(11, 50)) == .init(kind: .free, lesson: cancelled[5]))
+        let skipped = schoolDay().filter { $0.number != 3 }
+        #expect(HomeLogic.card(skipped, now: at(9, 45)) == .init(kind: .free, lesson: skipped[2]), "3 missing between 2 and 4")
+        let neptun = schoolDay(numbered: false).filter { $0.id != "d3" }
+        #expect(HomeLogic.card(neptun, now: at(9, 45)) == .init(kind: .gap, lesson: neptun[2]), "no numbers, nothing cancelled: a break")
+        let cancelledFirst = schoolDay(cancel: [1])
+        #expect(HomeLogic.card(cancelledFirst, now: at(7, 40)) == .init(kind: .before, lesson: cancelledFirst[1]), "not a free period before school")
+    }
+
+    @Test("D3 the day's summary: lessons still to go (the whole day before it) and when the last one ends; nothing left, nothing said")
+    func homeDaySummary() {
+        let day = schoolDay(), end = at(14, 15)
+        #expect(HomeLogic.daySummary(day, now: at(7, 36)) == .init(count: 7, end: end, whole: true))
+        #expect(HomeLogic.daySummary(day, now: at(8, 15)) == .init(count: 6, end: end, whole: false))
+        #expect(HomeLogic.daySummary(day, now: at(11, 12)) == .init(count: 3, end: end, whole: false))
+        #expect(HomeLogic.daySummary(day, now: at(11, 32)) == .init(count: 3, end: end, whole: false))
+        #expect(HomeLogic.daySummary(day, now: at(13, 52)) == nil, "the last lesson: the card says so")
+        #expect(HomeLogic.daySummary(schoolDay(cancel: [5, 7]), now: at(11, 12)) == .init(count: 1, end: at(13, 20), whole: false),
+                "cancelled ones neither count nor end the day")
+        #expect(HomeLogic.daySummary(schoolDay(budapest(2026, 12, 15)), now: at(15, 30)) == .init(count: 7, end: at(14, 15, 15), whole: true))
+        #expect(HomeLogic.daySummary(schoolDay(cancel: Set(1...7)), now: at(7, 36)) == nil)
+    }
+
+    @Test("D3 the day's changes in words: a later start, an earlier end, a cancelled lesson between, a substitute; none, nothing")
+    func homeDayChanges() {
+        #expect(HomeLogic.dayChanges(schoolDay()).isEmpty)
+        #expect(HomeLogic.dayChanges(schoolDay(cancel: [1])) == [.init(cancelled: true, text: "Az első órád elmarad, 8:55-kor kezdesz.")])
+        #expect(HomeLogic.dayChanges(schoolDay(cancel: [1, 2])) == [.init(cancelled: true, text: "Az első 2 órád elmarad, 9:50-kor kezdesz.")])
+        #expect(HomeLogic.dayChanges(schoolDay(cancel: [7])) == [.init(cancelled: true, text: "Az utolsó órád elmarad, 13:20-kor végzel.")])
+        #expect(HomeLogic.dayChanges(schoolDay(cancel: [1, 7])) == [.init(cancelled: true,
+                text: "Az első és az utolsó órád elmarad: 8:55-kor kezdesz, 13:20-kor végzel.")])
+        #expect(HomeLogic.dayChanges(schoolDay(cancel: [5])) == [.init(cancelled: true, text: "Elmarad: Angol nyelv, 11:40–12:25.")])
+        #expect(HomeLogic.dayChanges(schoolDay(sub: [3: "Fekete Lili"])) == [.init(cancelled: false,
+                text: "Fekete Lili helyettesít: Magyar nyelv és irodalom, 9:50.")])
+        #expect(HomeLogic.dayChanges(schoolDay(cancel: Set(1...7))) == [.init(cancelled: true, text: "Minden órád elmarad.")])
+        #expect(HomeLogic.dayChanges(schoolDay(cancel: [3], sub: [3: "Fekete Lili"])).count == 1, "a cancelled lesson's substitute isn't news")
+    }
+
+    @Test("D3 how long until: minutes, an hour, hours and minutes (rounded up)")
+    func homeDuration() {
+        #expect(HomeLogic.duration(until: at(11, 40), now: at(11, 32)) == "8 perc")
+        #expect(HomeLogic.duration(until: at(11, 40), now: at(11, 31, 14).addingTimeInterval(30)) == "9 perc", "rounded up")
+        #expect(HomeLogic.duration(until: at(8, 55), now: at(7, 55)) == "1 óra")
+        #expect(HomeLogic.duration(until: at(8, 55), now: at(7, 40)) == "1 óra 15 perc")
+    }
+
+    @Test("D3 the finished lessons fold away: those over, never the one going on or one to come")
+    func homeFinished() {
+        let day = schoolDay()
+        #expect(HomeLogic.finished(day, now: at(7, 36)).isEmpty)
+        #expect(HomeLogic.finished(day, now: at(11, 12)).map(\.id) == ["d1", "d2", "d3"])
+        #expect(HomeLogic.finished(day, now: at(11, 30)).map(\.id) == ["d1", "d2", "d3", "d4"], "over at its end")
+        #expect(HomeLogic.finished(schoolDay(budapest(2026, 12, 15)), now: at(15, 30)).isEmpty, "the next day's: none")
+    }
+
+    @Test("#136 a cancelled lesson isn't a finished one: only lessons that took place fold away")
+    func homeFinishedCancelled() {
+        let mixed = schoolDay(cancel: [2])  // 8:00, 8:55 cancelled, 9:50
+        #expect(HomeLogic.finished(mixed, now: at(9, 45)).map(\.id) == ["d1"], "one lesson took place, not two")
+        #expect(HomeLogic.finished(mixed, now: at(9, 40)).map(\.id) == ["d1"], "the cancelled one's end changes nothing")
+        #expect(HomeLogic.finished(mixed, now: at(8, 45)).map(\.id) == ["d1"], "over at its end")
+        #expect(HomeLogic.finished(schoolDay(cancel: [1, 2]), now: at(9, 45)).isEmpty, "only cancelled ones before: no row at all")
+    }
+
+    @Test("#132 the shown day's last lessons cancelled: the card shows the next lesson to go to, with today(), card() and lessonFree()")
+    func homeTrailingCancelled() {
+        let tuesday = schoolDay(budapest(2026, 12, 15))
+        func home(_ cancel: Set<Int>, _ h: Int, _ m: Int, withTuesday: Bool = true) -> (card: HomeLogic.Card?, free: TimetableNav.Ahead?) {
+            // Monday 8:00, 8:55 (and 9:50 when it's cancelled too): its last lessons cancelled; then Tuesday's
+            let all = Array(schoolDay(cancel: cancel).prefix(max(2, cancel.max() ?? 0))) + (withTuesday ? tuesday : [])
+            let now = at(h, m), t = HomeLogic.today(all, now: now, isHidden: { _ in false })
+            return (HomeLogic.card(t.lessons, now: now, next: t.next),
+                    HomeLogic.lessonFree(all, now: now, isHidden: { _ in false }, ahead: .lesson(tuesday[0].start)))
+        }
+        let next = HomeLogic.Card(kind: .nextDay, lesson: tuesday[0])
+        #expect(home([2], 8, 15).card == .init(kind: .last, lesson: schoolDay()[0]), "in the last lesson that takes place")
+        for (h, m) in [(8, 45), (8, 50), (8, 55), (9, 20), (9, 39)] {
+            #expect(home([2], h, m).card == next, "\(h):\(m): nothing more today: Tuesday's first")
+            #expect(home([2, 3], h, m).card == next, "\(h):\(m): two cancelled at the end")
+        }
+        #expect(home([2], 9, 40).card == next, "past the cancelled one: the day list moves on too")
+        #expect(home([1, 2], 7, 30).card == next, "every lesson cancelled")
+        #expect(home([2], 8, 50).free == nil, "the card says it: no free-day row")
+        let none = home([2], 8, 50, withTuesday: false)
+        #expect(none.card == nil && none.free == .lesson(tuesday[0].start), "no next lesson known: the free row, as before")
+    }
+
+    @Test("#134 overlapping lessons: never the last while another is still to start; identical starts and sequential ones as before")
+    func homeOverlap() {
+        let a = lesson("a", day: budapest(2026, 12, 14), from: 480, minutes: 90), b = lesson("b", day: budapest(2026, 12, 14), from: 540, minutes: 90)
+        #expect(HomeLogic.card([a, b], now: at(8, 50)) == .init(kind: .lesson, lesson: a, then: b), "B starts at 9:00")
+        #expect(HomeLogic.daySummary([a, b], now: at(8, 50))?.count == 1)
+        #expect(HomeLogic.card([a, b], now: at(9, 10))?.kind == .last, "both going on, nothing to start")
+        let c = lesson("c", day: budapest(2026, 12, 14), from: 480)
+        #expect(HomeLogic.card([a, c], now: at(8, 10))?.kind == .last, "an identical start: going on, not to come")
+        let day = schoolDay()
+        #expect(HomeLogic.card(day, now: at(8, 15)) == .init(kind: .lesson, lesson: day[0], then: day[1]))
+    }
+
+    @Test("#135 an unverified timetable: what is on and what comes, never 'utolsó óra' or 'lyukasóra'")
+    func homeUnverified() {
+        let day = schoolDay(), cancelled = schoolDay(cancel: [5])
+        let states: [HomeLogic.Freshness] = [.neverLoaded, .incomplete, .stale(at(15, 0, 13))]
+        #expect(HomeLogic.card(day, now: at(13, 52), freshness: .fresh)?.kind == .last)
+        #expect(HomeLogic.card(cancelled, now: at(11, 50), freshness: .fresh)?.kind == .free)
+        for s in states {
+            #expect(HomeLogic.card(day, now: at(13, 52), freshness: s) == .init(kind: .lesson, lesson: day[6]), "\(s): going on, nothing more claimed")
+            #expect(HomeLogic.card(cancelled, now: at(11, 50), freshness: s) == .init(kind: .before, lesson: cancelled[5]), "\(s): the next lesson")
+            #expect(HomeLogic.card(day, now: at(8, 15), freshness: s) == .init(kind: .lesson, lesson: day[0], then: day[1]))
+            #expect(HomeLogic.card(day, now: at(11, 32), freshness: s)?.kind == .gap)
+        }
+    }
+
+    @Test("#138 malformed lesson numbers: no crash, no free period; zero-based numbers and real gaps as before")
+    func homeLessonNumbers() {
+        func pair(_ p: Int, _ n: Int) -> HomeLogic.Card.Kind? {
+            let d = budapest(2026, 12, 14)
+            return HomeLogic.card([lesson("p", day: d, from: 480, number: p), lesson("n", day: d, from: 545, number: n)], now: at(8, 50))?.kind
+        }
+        #expect(pair(Int.min, 2) == .gap)
+        #expect(pair(Int.max, Int.min) == .gap)
+        #expect(pair(-1, 5) == .gap)
+        #expect(pair(0, 1) == .gap)
+        #expect(pair(0, 2) == .free)
+        #expect(pair(3, 4) == .gap)
+        #expect(pair(3, 5) == .free)
+    }
+
     @Test("minutes left in a lesson, rounded up: 45:00 is 45, 44:59 is 45, 30 seconds is 1", arguments: [
         (2700.0, 45), (2699, 45), (2640, 44), (30, 1),
     ])

@@ -234,8 +234,7 @@ private struct WeekBlock: View {
 
     var body: some View {
         let l = block.lesson
-        let p = Personalization.shared
-        let room = p.showRoom ? l.room : nil
+        let room = l.room
         Button { showing = true } label: {
             GeometryReader { geo in
                 let narrow = geo.size.width < 60, short = geo.size.height < 30
@@ -278,7 +277,7 @@ private struct WeekBlock: View {
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(b.lesson.title).font(.subheadline.weight(.semibold))
                                     .strikethrough(b.lesson.cancelled).foregroundStyle(b.lesson.cancelled ? Color.cancelled : .primary)
-                                Text([b.lesson.status, p.showRoom ? b.lesson.room : nil].compactMap { $0 }.joined(separator: " · "))
+                                Text([b.lesson.status, b.lesson.room].compactMap { $0 }.joined(separator: " · "))
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer(minLength: 8)

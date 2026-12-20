@@ -234,13 +234,13 @@ final class Personalization {
     }
     private(set) var customColor: Color
     var home: HomeLayout { didSet { defaults.set(home.encoded(), forKey: Pref.homeLayout) } }
-    /// Órarend: Saturday and Sunday in the strip every week (a day with lessons is always there).
-    var alwaysWeekends: Bool { didSet { defaults.set(alwaysWeekends, forKey: Pref.timetableWeekends) } }
-    var showTeacher: Bool { didSet { defaults.set(showTeacher, forKey: Pref.timetableTeacher) } }
-    var showRoom: Bool { didSet { defaults.set(showRoom, forKey: Pref.timetableRoom) } }
-    var hideWidgetSubject: Bool { didSet { defaults.set(hideWidgetSubject, forKey: Pref.privacyWidgetSubject) } }
-    var hideWidgetRoom: Bool { didSet { defaults.set(hideWidgetRoom, forKey: Pref.privacyWidgetRoom) } }
-    var hideLiveDetails: Bool { didSet { defaults.set(hideLiveDetails, forKey: Pref.privacyLive) } }
+    /// Home: the lessons over fold into one row (Package 2).
+    var collapseFinished: Bool { didSet { defaults.set(collapseFinished, forKey: Pref.homeCollapseFinished) } }
+    /// #129 An older version's Adatvédelem choices (the section is gone), kept only where they hid something (never shown again unasked), with
+    /// no switch any more; `resetAll` ends them. A new installation never has them.
+    private(set) var hideWidgetSubject: Bool
+    private(set) var hideWidgetRoom: Bool
+    private(set) var hideLiveDetails: Bool
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -256,21 +256,37 @@ final class Personalization {
             defaults.set(Int(preset), forKey: Pref.customAccent)
         }
         home = HomeLayout.decode(defaults.data(forKey: Pref.homeLayout))
-        alwaysWeekends = flag(Pref.timetableWeekends, false)
-        showTeacher = flag(Pref.timetableTeacher, true)
-        showRoom = flag(Pref.timetableRoom, true)
+        collapseFinished = flag(Pref.homeCollapseFinished, true)
         hideWidgetSubject = flag(Pref.privacyWidgetSubject, false)
         hideWidgetRoom = flag(Pref.privacyWidgetRoom, false)
         hideLiveDetails = flag(Pref.privacyLive, false)
     }
 
+    #if DEBUG
+    /// UI tests: an older version's hides, saved as it saved them.
+    func legacyHides(_ hides: [String]) {
+        (hideWidgetSubject, hideWidgetRoom, hideLiveDetails) = (hides.contains("subject"), hides.contains("room"), hides.contains("live"))
+        for (key, on) in [(Pref.privacyWidgetSubject, hideWidgetSubject), (Pref.privacyWidgetRoom, hideWidgetRoom), (Pref.privacyLive, hideLiveDetails)]
+        where on { defaults.set(true, forKey: key) }
+    }
+    #endif
+
     // MARK: Resets: these settings only; logins, data, renames, hidden lessons, rounding, notifications stay
 
     func resetAppearance() { (appearance, accent, customAccent) = (.system, .original, AccentColor.firkaGreen) }
     func resetHome() { home = .standard }
-    func resetTimetable() { (alwaysWeekends, showTeacher, showRoom) = (false, true, true) }
-    func resetPrivacy() { (hideWidgetSubject, hideWidgetRoom, hideLiveDetails) = (false, false, false) }
-    func resetAll() { resetAppearance(); resetHome(); resetTimetable(); resetPrivacy() }
+    /// The reset's confirmation; with an older version's hides (#129), what they will show again, only those (#131).
+    var resetMessage: String {
+        let widget = [hideWidgetSubject ? "a tantárgy" : nil, hideWidgetRoom ? "a terem" : nil].compactMap { $0 }
+        return ["A kezdőlap és a megjelenés beállításai visszaállnak az alapértékükre. Adataid megmaradnak.",
+                widget.isEmpty ? nil : "A widgeteken újra látszik \(widget.joined(separator: " és ")).",
+                hideLiveDetails ? "Az Élő tevékenységben újra látszanak az óra részletei." : nil].compactMap { $0 }.joined(separator: " ")
+    }
+    func resetAll() {
+        resetAppearance(); resetHome(); collapseFinished = true
+        (hideWidgetSubject, hideWidgetRoom, hideLiveDetails) = (false, false, false)
+        for key in [Pref.privacyWidgetSubject, Pref.privacyWidgetRoom, Pref.privacyLive] { defaults.removeObject(forKey: key) }
+    }
 }
 
 extension Color {

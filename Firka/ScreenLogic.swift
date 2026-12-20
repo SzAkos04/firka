@@ -19,10 +19,8 @@ extension Lesson {
     /// Cancelled or substituted, in words (not only by strikethrough and colour).
     var status: String? { cancelled ? "Elmarad" : substitute != nil ? "Helyettesítés" : nil }
     /// What VoiceOver reads for a lesson row: subject, state, time, room.
-    /// As the timetable shows it: the room only when "Terem megjelenítése" is on (the lesson's detail page always has it).
-    var spoken: String { spoken(showRoom: Personalization.shared.showRoom) }
-    func spoken(showRoom: Bool) -> String {
-        [title, status, "\(start.time)–\(end.time)", showRoom ? room.map { "terem: \($0)" } : nil].compactMap { $0 }.joined(separator: ", ")
+    var spoken: String {
+        [title, status, "\(start.time)–\(end.time)", room.map { "terem: \($0)" }].compactMap { $0 }.joined(separator: ", ")
     }
 }
 
@@ -86,6 +84,87 @@ enum HomeLogic {
     /// A home section's preview: five, and whether a link to the whole list is needed (only with a sixth).
     static func preview<T>(_ items: [T], limit: Int = 5) -> ([T], Bool) { (Array(items.prefix(limit)), items.count > limit) }
 
+    // MARK: Package 2 D3: the card says what is on and where next; the day's section says how many are left, until when
+
+    /// Home's card. `lesson`: the one going on, or the one coming; `then`: during a lesson, the next one.
+    struct Card: Equatable {
+        enum Kind: Equatable { case before, lesson, last, gap, free, nextDay }
+        var kind: Kind
+        var lesson: Lesson
+        var then: Lesson? = nil
+    }
+
+    /// From the day Home shows (`today(…).lessons`: today's, or once they're over the next school day's), its visible
+    /// lessons. Cancelled ones are nothing to go to. Between two lessons a free period ("lyukasóra") only with evidence: a
+    /// cancelled lesson in the gap, or a lesson number missing; otherwise a break, whatever its length. Nothing left to go
+    /// to on the day (every lesson, or the last ones, cancelled, #132): `next` (`today(…).next`) on its own day. During a
+    /// lesson the next is the first still to start, so overlapping entries never make it the last (#134). A timetable not
+    /// confirmed today (#135): what is on and what comes, nothing it can't know ("utolsó óra", "lyukasóra").
+    static func card(_ day: [Lesson], now: Date, next: Lesson? = nil, freshness: Freshness = .fresh) -> Card? {
+        let all = day.filter { !$0.isEvent }.sorted { $0.start < $1.start }, toGo = all.filter { !$0.cancelled }
+        let nextDay = next.map { Card(kind: .nextDay, lesson: $0) }
+        guard let first = toGo.first else { return nextDay }
+        if first.start.startOfDay != now.startOfDay { return Card(kind: .nextDay, lesson: first) }
+        let sure = freshness == .fresh
+        if let current = toGo.first(where: { $0.isOn(at: now) }) {
+            let then = toGo.first { $0.start > now }
+            return Card(kind: then == nil && sure ? .last : .lesson, lesson: current, then: then)
+        }
+        guard let coming = toGo.first(where: { $0.start > now }) else { return nextDay }
+        guard let previous = toGo.last(where: { $0.end <= now }) else { return Card(kind: .before, lesson: coming) }
+        let cancelledBetween = all.contains { $0.cancelled && $0.start >= previous.end && $0.end <= coming.start }
+        if !(cancelledBetween || numberMissing(previous.number, coming.number)) { return Card(kind: .gap, lesson: coming) }
+        return Card(kind: sure ? .free : .before, lesson: coming)
+    }
+
+    /// A lesson number skipped between two lessons; numbers out of any school day's range (malformed data, #138) say nothing.
+    static func numberMissing(_ previous: Int?, _ next: Int?) -> Bool {
+        guard let p = previous, let n = next, (0...99).contains(p), (0...99).contains(n) else { return false }
+        return n - p > 1
+    }
+
+    /// The day's section header: how many lessons are still to come (the whole day's before it starts) and when the last
+    /// one ends. nil when none is left to come (the last lesson: the card says so).
+    struct DaySummary: Equatable { var count: Int; var end: Date; var whole: Bool }
+    static func daySummary(_ day: [Lesson], now: Date) -> DaySummary? {
+        let toGo = day.filter { !$0.isEvent && !$0.cancelled }.sorted { $0.start < $1.start }
+        guard let first = toGo.first, let end = toGo.map(\.end).max() else { return nil }
+        let whole = first.start > now
+        let count = whole ? toGo.count : toGo.filter { $0.start > now }.count
+        return count == 0 ? nil : DaySummary(count: count, end: end, whole: whole)
+    }
+
+    /// The day's changes in words, only what its lessons say: a later start, an earlier end, a cancelled lesson between,
+    /// a substitute (not of a cancelled lesson).
+    struct DayChange: Equatable { var cancelled: Bool; var text: String }
+    static func dayChanges(_ day: [Lesson]) -> [DayChange] {
+        let all = day.filter { !$0.isEvent }.sorted { $0.start < $1.start }
+        guard !all.isEmpty else { return [] }
+        guard let first = all.firstIndex(where: { !$0.cancelled }), let last = all.lastIndex(where: { !$0.cancelled }) else {
+            return [DayChange(cancelled: true, text: "Minden órád elmarad.")]
+        }
+        let lead = first, trail = all.count - 1 - last
+        let (start, end) = (all[first].start.time, all[first...last].filter { !$0.cancelled }.map(\.end).max()!.time)
+        let leadWords = lead == 1 ? "az első" : "az első \(lead)", trailWords = trail == 1 ? "az utolsó" : "az utolsó \(trail)"
+        var out: [DayChange] = []
+        if lead > 0 && trail > 0 {
+            out.append(DayChange(cancelled: true, text: "\(leadWords.capitalizedFirst) és \(trailWords) órád elmarad: \(start)-kor kezdesz, \(end)-kor végzel."))
+        } else if lead > 0 {
+            out.append(DayChange(cancelled: true, text: "\(leadWords.capitalizedFirst) órád elmarad, \(start)-kor kezdesz."))
+        } else if trail > 0 {
+            out.append(DayChange(cancelled: true, text: "\(trailWords.capitalizedFirst) órád elmarad, \(end)-kor végzel."))
+        }
+        out += all[first...last].filter(\.cancelled).map { DayChange(cancelled: true, text: "Elmarad: \($0.title), \($0.start.time)–\($0.end.time).") }
+        out += all.filter { !$0.cancelled }.compactMap { l in
+            l.substitute.map { DayChange(cancelled: false, text: "\($0.renamedTeacher) helyettesít: \(l.title), \(l.start.time).") }
+        }
+        return out
+    }
+
+    /// The lessons over (folded into one row on Home); never the one going on, nor a cancelled one: it didn't take place,
+    /// and its row stays in the list with its status (#136).
+    static func finished(_ day: [Lesson], now: Date) -> [Lesson] { day.filter { $0.end <= now && !$0.cancelled } }
+
     /// Home's free period (#108, #117): nil while a lesson to go to is ahead in the sync's timetable: the card shows it.
     /// A cancelled one isn't (the card never shows it as next, #123): it stays in the day list. Lessons all hidden by the
     /// user aren't a break: `.onlyHidden`. Otherwise what the timetable knows past it (`AppStore.ahead`, the same as
@@ -108,6 +187,12 @@ enum HomeLogic {
 
     /// "Még N perc" on the lesson card.
     static func minutesLeft(until end: Date, now: Date) -> Int { Int((end.timeIntervalSince(now) / 60).rounded(.up)) }
+
+    /// "8 perc", "1 óra", "1 óra 15 perc" until `end` (minutes rounded up, as `minutesLeft`).
+    static func duration(until end: Date, now: Date) -> String {
+        let m = minutesLeft(until: end, now: now), (h, r) = (m / 60, m % 60)
+        return h == 0 ? "\(m) perc" : r == 0 ? "\(h) óra" : "\(h) óra \(r) perc"
+    }
 
     /// The home screen's homework: upcoming, without the ones marked solved.
     static func openHomework(_ items: [Homework], today: Date) -> [Homework] { split(items, today: today, date: \.due).upcoming.filter { $0.done != true } }

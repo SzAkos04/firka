@@ -3,6 +3,8 @@ import SwiftUI
 struct HomeView: View {
     @Environment(\.openURL) private var openURL
     @Environment(AppStore.self) private var store
+    /// The finished lessons' row opened by hand: kept across the timeline's redraws.
+    @State private var finishedOpen = false
 
     var body: some View {
         NavigationStack {
@@ -36,6 +38,7 @@ struct HomeView: View {
         let sections = p.home.visible(university: data.university)
         let (current, next, day, dayLessons) = HomeLogic.today(data.lessons, now: now, isHidden: HiddenLessons.shared.isHidden)
         let freshness = HomeLogic.freshness(updated: data.updated, syncedWeeks: data.syncedWeeks, error: store.error, now: now)
+        let card = HomeLogic.card(dayLessons, now: now, next: next, freshness: freshness)
         // only told from a timetable that is today's, and once: in the lesson card's place, else in Mai órák (#108)
         let free = freshness == .fresh
             ? HomeLogic.lessonFree(data.lessons, now: now, isHidden: HiddenLessons.shared.isHidden, ahead: store.ahead(after: now)) : nil
@@ -52,9 +55,9 @@ struct HomeView: View {
 
             ForEach(sections) { section in
                 switch section {
-                case .now: nowSection(current: current, next: next, now: now, freshness: freshness, free: free)
+                case .now: nowSection(card: card, now: now, freshness: freshness, free: free)
                 case .surprise: NewGradesSection()
-                case .today: todaySection(day: day, lessons: dayLessons, current: current, tests: tests, now: now,
+                case .today: todaySection(day: day, lessons: dayLessons, current: current, tests: tests, now: now, fresh: freshness == .fresh,
                                           free: sections.contains(.now) ? nil : free)
                 case .tests: testsSection(tests, limit: p.home.limit(.tests))
                 case .homework: homeworkSection(now: now, limit: p.home.limit(.homework))
@@ -84,13 +87,10 @@ struct HomeView: View {
 
     /// Arriving at the lesson comes first: what and where.
     @ViewBuilder
-    private func nowSection(current: Lesson?, next: Lesson?, now: Date, freshness: HomeLogic.Freshness, free: TimetableNav.Ahead?) -> some View {
+    private func nowSection(card: HomeLogic.Card?, now: Date, freshness: HomeLogic.Freshness, free: TimetableNav.Ahead?) -> some View {
         Section {
-            if let lesson = current ?? next {
-                NavigationLink(value: lesson) {
-                    NowCard(title: current != nil ? "Most" : lesson.start.startOfDay == now.startOfDay ? "Következő óra"
-                                : "Következő óra – \(lesson.start.hu("EEEE"))", lesson: lesson, now: now)
-                }
+            if let card {
+                NavigationLink(value: card.lesson) { NowCard(card: card, now: now) }
                 .accessibilityIdentifier("nowCard")
             } else if let free {
                 FreeRow(free: free)
@@ -102,17 +102,51 @@ struct HomeView: View {
     }
 
     @ViewBuilder
-    private func todaySection(day: Date, lessons: [Lesson], current: Lesson?, tests: [AnnouncedTest], now: Date,
+    private func todaySection(day: Date, lessons: [Lesson], current: Lesson?, tests: [AnnouncedTest], now: Date, fresh: Bool,
                               free: TimetableNav.Ahead?) -> some View {
         if lessons.isEmpty, let free {
             Section("Mai órák") { FreeRow(free: free) }
         } else if !lessons.isEmpty {
             let rowTests = HomeLogic.rowTests(tests, lessons: store.data.lessons)
-            Section(day == now.startOfDay ? "Mai órák" : day.hu("EEEE, MMMM d.").capitalizedFirst) {
-                ForEach(lessons) { l in
+            // the finished ones in one row (Személyre szabás); never the one going on
+            let finished = Personalization.shared.collapseFinished ? HomeLogic.finished(lessons, now: now) : []
+            let shown = finishedOpen ? lessons : lessons.filter { !finished.contains($0) }
+            // how many are left and until when, and the day's changes: only from a timetable that is today's
+            let summary = fresh ? HomeLogic.daySummary(lessons, now: now) : nil
+            Section {
+                if fresh {
+                    ForEach(HomeLogic.dayChanges(lessons), id: \.text) { c in
+                        Label(c.text, systemImage: c.cancelled ? "xmark.circle" : "person.2.fill")
+                            .font(.subheadline).foregroundStyle(c.cancelled ? Color.cancelled : Color.substituted)
+                            .accessibilityIdentifier("dayChange")
+                    }
+                }
+                if !finished.isEmpty {
+                    Button { withAnimation(.snappy(duration: 0.2)) { finishedOpen.toggle() } } label: {
+                        Label { Text("\(finished.count) befejezett óra").foregroundStyle(.primary) } icon: {
+                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                                .rotationEffect(.degrees(finishedOpen ? 90 : 0))
+                        }
+                    }
+                    .accessibilityLabel("\(finished.count) befejezett óra")
+                    .accessibilityValue(finishedOpen ? "kinyitva" : "összecsukva")
+                    .accessibilityHint(finishedOpen ? "Összecsukja őket." : "Megmutatja őket.")
+                    .accessibilityIdentifier("finishedLessons")
+                }
+                ForEach(shown) { l in
                     let over = l.end <= now
                     NavigationLink(value: l) {
                         LessonRow(lesson: l, active: l.id == current?.id, test: over ? nil : rowTests[l], testOver: over)
+                    }
+                }
+            } header: {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(day == now.startOfDay ? "Mai órák" : day.hu("EEEE, MMMM d.").capitalizedFirst)
+                    Spacer(minLength: 8)
+                    if let summary {
+                        Text("\(summary.whole ? "" : "még ")\(summary.count) óra · \(summary.end.time)-ig")
+                            .font(.subheadline.weight(.semibold))  // the header's own colour and weight: its contrast
+                            .accessibilityIdentifier("daySummary")
                     }
                 }
             }
@@ -235,12 +269,13 @@ private struct FreeRow: View {
     }
 }
 
+/// Package 2 D3: what is on now, and where next (`HomeLogic.card`); how many are left and until when is the day section's.
 struct NowCard: View {
-    let title: String
-    let lesson: Lesson
+    let card: HomeLogic.Card
     let now: Date
 
     var body: some View {
+        let lesson = card.lesson
         VStack(alignment: .leading, spacing: 8) {
             Text(title.uppercased()).font(.caption.bold()).foregroundStyle(Color.accent)
             // a long name (or large text) wraps and the room beside it is never cut (ViewThatFits can keep a List row from
@@ -253,22 +288,50 @@ struct NowCard: View {
                     }
                 }
                 Spacer(minLength: 8)
-                room
+                if let room = lesson.room { Text(room).font(.headline).foregroundStyle(.secondary).fixedSize() }
             }
-            if lesson.start <= now {
+            if card.kind == .lesson || card.kind == .last {
                 let total = lesson.end.timeIntervalSince(lesson.start)
                 ProgressView(value: min(now.timeIntervalSince(lesson.start), total), total: total)
-                Text("Még \(HomeLogic.minutesLeft(until: lesson.end, now: now)) perc · vége \(lesson.end.time)")
-                    .font(.subheadline).foregroundStyle(.secondary)
-            } else {
-                Text("\(lesson.start.time) – \(lesson.end.time) · \(lesson.start, style: .relative) múlva")
-                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+            Text(timeLine).font(.subheadline).foregroundStyle(.secondary)
+            if let then = card.then {
+                Divider()
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("UTÁNA").font(.caption.bold()).foregroundStyle(.secondary)
+                    Text(then.title).font(.body.weight(.semibold))
+                    Spacer(minLength: 8)
+                    Text([then.start.time, then.room].compactMap { $0 }.joined(separator: " · "))
+                        .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("nowCardThen")
             }
         }
         .padding(.vertical, 4)
     }
 
-    @ViewBuilder private var room: some View {
-        if Personalization.shared.showRoom, let room = lesson.room { Text(room).font(.headline).foregroundStyle(.secondary).fixedSize() }
+    private var title: String {
+        let lesson = card.lesson
+        switch card.kind {
+        case .before: return "Következő óra"
+        case .lesson: return "Most"
+        case .last: return "Most · utolsó óra"
+        case .gap: return "Szünet · még \(HomeLogic.duration(until: lesson.start, now: now))"
+        case .free: return "Lyukasóra · még \(HomeLogic.duration(until: lesson.start, now: now))"
+        case .nextDay: return "Következő óra – \(lesson.start.hu("EEEE"))"
+        }
+    }
+
+    private var timeLine: String {
+        let lesson = card.lesson, span = "\(lesson.start.time)–\(lesson.end.time)"
+        switch card.kind {
+        case .lesson, .last: return "Még \(HomeLogic.minutesLeft(until: lesson.end, now: now)) perc · \(lesson.end.time)-kor vége"
+        case .before: return "\(span) · \(HomeLogic.duration(until: lesson.start, now: now)) múlva"
+        case .gap, .free: return span
+        case .nextDay:
+            let tomorrow = lesson.start.startOfDay == now.startOfDay.adding(days: 1)
+            return "\(tomorrow ? "Holnap" : lesson.start.hu("MMMd").capitalizedFirst) · \(span)"
+        }
     }
 }

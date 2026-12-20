@@ -15,10 +15,12 @@ struct PersonalizationView: View {
                     }
                 }
                 .accessibilityIdentifier("homeLayoutLink")
+                Toggle(isOn: $p.collapseFinished) { Label("Befejezett órák összecsukása", systemImage: "rectangle.compress.vertical") }
+                    .accessibilityIdentifier("collapseFinished")
             } header: {
                 Text("Kezdőlap")
             } footer: {
-                Text("A szakaszok sorrendje, láthatósága és az előnézetek hossza.")
+                Text("A szakaszok sorrendje, láthatósága és az előnézetek hossza. A véget ért órák egy kinyitható sorba kerülnek.")
             }
 
             Section {
@@ -53,29 +55,12 @@ struct PersonalizationView: View {
             }
 
             Section {
-                Picker(selection: $p.alwaysWeekends) {
-                    Text("Automatikus").tag(false)
-                    Text("Mindig").tag(true)
-                } label: { Label("Hétvégék megjelenítése", systemImage: "calendar.badge.clock") }
-                    .accessibilityIdentifier("weekendsPicker")
-                Toggle(isOn: $p.showTeacher) { Label("Tanár nevének megjelenítése", systemImage: "person") }
-                Toggle(isOn: $p.showRoom) { Label("Terem megjelenítése", systemImage: "door.left.hand.open") }
-                    .accessibilityIdentifier("showRoom")
-            } header: {
-                Text("Órarend")
-            } footer: {
-                Text("Automatikus beállításnál a szombat és a vasárnap akkor jelenik meg, ha órád van, vagy ha kifejezetten azt a napot nyitod meg. A helyettesítő tanár neve mindig látszik.")
-            }
-
-            PrivacySection()
-
-            Section {
                 Button("Személyre szabás visszaállítása", role: .destructive) { confirmReset = true }
                     .accessibilityIdentifier("resetPersonalization")
             } header: {
                 Text("Alapértékek visszaállítása")
             } footer: {
-                Text("A visszaállítás nem érinti a fiókodat, a letöltött adatokat és az egyéb beállításaidat.")
+                Text("A kezdőlap és a megjelenés beállításai visszaállnak. A fiókodat és a letöltött adatokat nem érinti.")
             }
         }
         .navigationTitle("Személyre szabás")
@@ -84,11 +69,11 @@ struct PersonalizationView: View {
             Button("Mégse", role: .cancel) {}
             Button("Visszaállítás", role: .destructive) {
                 Personalization.shared.resetAll()
-                store.lessonsChanged()  // the widget and the Live Activity show the details again
+                store.lessonsChanged()  // an older version's hidden details (#129) show again on the widget and the Live Activity
             }
             .accessibilityIdentifier("confirmResetPersonalization")
         } message: {
-            Text("Az összes személyre szabási beállítás visszaáll az alapértékére. Adataid megmaradnak.")
+            Text(Personalization.shared.resetMessage)
         }
     }
 }
@@ -215,39 +200,5 @@ struct HomeLayoutView: View {
         }
         .padding(.leading, 20).padding(.trailing, 4).padding(.vertical, 4)
         .background(Color(.secondarySystemGroupedBackground))  // the dragged row covers the ones it passes
-    }
-}
-
-/// Adatvédelem: what the widget and the Live Activity may show. All off: as before.
-private struct PrivacySection: View {
-    @Environment(AppStore.self) private var store
-    /// The widget's file couldn't be replaced or removed: hidden details aren't confirmed gone.
-    @State private var widgetFailed = false
-
-    var body: some View {
-        @Bindable var p = Personalization.shared
-        Section {
-            Toggle(isOn: $p.hideWidgetSubject) { Label("Tantárgyak elrejtése a widgeteken", systemImage: "rectangle.on.rectangle.slash") }
-                .accessibilityIdentifier("hideWidgetSubject")
-            Toggle(isOn: $p.hideWidgetRoom) { Label("Terem elrejtése a widgeteken", systemImage: "door.left.hand.closed") }
-                .accessibilityIdentifier("hideWidgetRoom")
-            if widgetFailed, p.hideWidgetSubject || p.hideWidgetRoom {
-                Label("Nem sikerült frissíteni a widgetet, ezért lehet, hogy még látszik rajta a tantárgy vagy a terem. A Firka a következő frissítéskor újra megpróbálja.",
-                      systemImage: "exclamationmark.triangle.fill")
-                    .font(.footnote)
-                    .accessibilityIdentifier("widgetPrivacyNote")
-            }
-            Toggle(isOn: $p.hideLiveDetails) { Label("Részletek elrejtése az Élő tevékenységben", systemImage: "lock.rectangle.stack") }
-                .accessibilityIdentifier("hideLiveDetails")
-        } header: {
-            Text("Adatvédelem")
-        } footer: {
-            Text("Itt döntheted el, mi látsszon a widgeteken és az Élő tevékenységben. A widgetek frissülése eltarthat egy ideig.")
-        }
-        .onAppear { widgetFailed = Snapshot.lastWidgetWrite == .failed }
-        .onChange(of: [p.hideWidgetSubject, p.hideWidgetRoom, p.hideLiveDetails]) {
-            store.lessonsChanged()  // the widget file and the Live Activity, at once
-            widgetFailed = Snapshot.lastWidgetWrite == .failed
-        }
     }
 }

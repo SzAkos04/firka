@@ -86,7 +86,8 @@ struct Snapshot: Codable {
         }
     }
 
-    /// What the widget file holds: with Adatvédelem on, the subject and the room never get written.
+    /// What the widget file holds: with an older version's hide still on (#129, no switch any more), the subject or the
+    /// room never gets written.
     var widgetData: WidgetData {
         let p = Personalization.shared
         return WidgetData(lessons: widgetLessons.map { $0.masked(subject: p.hideWidgetSubject, room: p.hideWidgetRoom) },
@@ -94,8 +95,6 @@ struct Snapshot: Codable {
     }
 
     enum WidgetWrite: Equatable { case written, removed, failed }
-    /// How the last widget write went (Adatvédelem warns when hidden details can't be confirmed gone).
-    nonisolated(unsafe) static var lastWidgetWrite = WidgetWrite.written
 
     /// Puts the widget's file in place. When it can't be written (or encoded), the old one is removed rather than left
     /// showing what may now be hidden; only that file, never the cache. `.failed`: not even that worked.
@@ -112,7 +111,6 @@ struct Snapshot: Codable {
     /// The next good write (a refresh, a settings change) recovers after a failed one.
     @discardableResult func writeWidgetData() -> WidgetWrite {
         let result = Self.writeWidget(widgetData.encoded(), to: Shared.widgetFile)
-        Self.lastWidgetWrite = result
         WidgetCenter.shared.reloadAllTimelines()
         return result
     }

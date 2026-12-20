@@ -45,9 +45,8 @@ enum Pref {
     static let accent = "accentColor"
     static let customAccent = "customAccent"
     static let homeLayout = "homeLayout"
-    static let timetableWeekends = "timetableWeekends"
-    static let timetableTeacher = "timetableTeacher"
-    static let timetableRoom = "timetableRoom"
+    static let homeCollapseFinished = "homeCollapseFinished"
+    // #129 an older version's Adatvédelem switches: read, honoured and cleared by the reset; never written
     static let privacyWidgetSubject = "privacyWidgetSubject"
     static let privacyWidgetRoom = "privacyWidgetRoom"
     static let privacyLive = "privacyLive"

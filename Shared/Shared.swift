@@ -75,7 +75,7 @@ struct WidgetData: Codable {
 }
 
 extension WidgetLesson {
-    /// The lesson as a widget or the Live Activity may show it (Személyre szabás › Adatvédelem): the subject as just
+    /// The lesson as a widget or the Live Activity shows it under an older version's hide (#129, no switch any more): the subject as just
     /// "Óra", no room; times, number and state stay. Applied before the data leaves the app.
     func masked(subject hideSubject: Bool, room hideRoom: Bool) -> WidgetLesson {
         var l = self

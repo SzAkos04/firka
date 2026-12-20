@@ -256,7 +256,7 @@ struct TimetableNavTests {
         #expect(TimetableNav.days(week: breakMonday, lessonDays: breakLessons.union([saturday]), keep: nil).last == saturday)
     }
 
-    @Test("#116 'munkanap' marks a weekend day with real lessons only: not a free one shown by Mindig, not an event alone")
+    @Test("#116 'munkanap' marks a weekend day with real lessons only: not a free one, not an event alone")
     func workingWeekend() {
         let saturday = budapest(2026, 12, 19), sunday = budapest(2026, 12, 20), friday = budapest(2026, 12, 18)
         let free = breakLessons  // Monday–Friday lessons, a free weekend
@@ -296,20 +296,6 @@ struct TimetableNavTests {
         let saturday = budapest(2026, 12, 19), friday = budapest(2026, 12, 18), next = budapest(2026, 12, 21)
         #expect(TimetableNav.step(day: saturday, week: breakMonday, lessonDays: breakLessons, by: 1) == (next, next))
         #expect(TimetableNav.step(day: saturday, week: breakMonday, lessonDays: breakLessons, by: -1) == (breakMonday, friday))
-    }
-
-    @Test("#109 Hétvégék: Mindig swipes through Saturday and Sunday both ways, across weeks too")
-    func stepAlwaysWeekends() {
-        let friday = budapest(2026, 12, 18), saturday = budapest(2026, 12, 19), sunday = budapest(2026, 12, 20)
-        let next = budapest(2026, 12, 21)
-        #expect(TimetableNav.step(day: friday, week: breakMonday, lessonDays: breakLessons, by: 1, alwaysWeekends: true) == (breakMonday, saturday))
-        #expect(TimetableNav.step(day: saturday, week: breakMonday, lessonDays: breakLessons, by: 1, alwaysWeekends: true) == (breakMonday, sunday))
-        #expect(TimetableNav.step(day: sunday, week: breakMonday, lessonDays: breakLessons, by: 1, alwaysWeekends: true) == (next, next))
-        #expect(TimetableNav.step(day: next, week: next, lessonDays: breakLessons, by: -1, alwaysWeekends: true) == (breakMonday, sunday))
-        #expect(TimetableNav.step(day: friday, week: breakMonday, lessonDays: breakLessons, by: 1) == (next, next), "Automatikus: Monday")
-        // stepping back into a week that then loads: its last day under the same rule
-        let asked = (week: breakMonday, day: sunday)
-        #expect(TimetableNav.landing(asked: asked, week: breakMonday, day: sunday, lessonDays: breakLessons, alwaysWeekends: true) == sunday)
     }
 
     @Test("#107 the timetable is known up to the end of the loaded weeks in a row, never past a gap")
@@ -396,15 +382,5 @@ struct TimetableNavTests {
     @Test("day letters tell Wednesday and Saturday apart", arguments: zip(7...13, ["H", "K", "Sz", "Cs", "P", "Szo", "V"]))
     func dayLetter(_ day: Int, _ letter: String) {
         #expect(budapest(2026, 12, day).dayLetter == letter)
-    }
-
-    @Test("Hétvégék: Mindig shows Saturday and Sunday every week; Automatikus as before; a working weekend always")
-    func alwaysWeekends() {
-        let week = budapest(2026, 12, 14), saturday = week.adding(days: 5), sunday = week.adding(days: 6)
-        let weekdays = (0..<5).map { week.adding(days: $0) }
-        #expect(TimetableNav.days(week: week, lessonDays: []) == weekdays, "Automatikus: Monday to Friday")
-        #expect(TimetableNav.days(week: week, lessonDays: [], alwaysWeekends: true) == weekdays + [saturday, sunday])
-        #expect(TimetableNav.days(week: week, lessonDays: [saturday]) == weekdays + [saturday], "a working Saturday shows anyway")
-        #expect(TimetableNav.days(week: week, lessonDays: [], keep: sunday) == weekdays + [sunday], "a linked Sunday stays")
     }
 }

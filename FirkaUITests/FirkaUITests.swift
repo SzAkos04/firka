@@ -1044,8 +1044,11 @@ final class FirkaUITests: XCTestCase {
         openMath()
         let weight = app.buttons["200%"]
         for _ in 0..<4 where !weight.isHittable { app.swipeUp() }
+        let hint = app.staticTexts["whatIfHint"]
+        XCTAssertFalse(hint.exists, "#130 nothing added: no word about deleting (a recorded grade can't be)")
         weight.tap()
         app.buttons["whatIf5"].tap()
+        XCTAssertTrue(shows(hint) && hint.label == "A hozzáadott jegyre koppintva törölheted.", "the first one added: the hint")
         app.buttons["300%"].tap()
         app.buttons["whatIf1"].tap()
         let chips = app.buttons.matching(identifier: "whatIfChip")
@@ -1056,6 +1059,10 @@ final class FirkaUITests: XCTestCase {
         chips.firstMatch.tap()
         XCTAssertEqual(chips.count, 1, "a tapped grade goes, the other stays")
         XCTAssertTrue(chips.firstMatch.label.contains("300%"))
+        XCTAssertTrue(hint.exists, "one left: still said")
+        chips.firstMatch.tap()
+        XCTAssertTrue(hint.waitForNonExistence(timeout: 3), "the last one gone: the hint too")
+        XCTAssertTrue(app.buttons["whatIf1"].exists && app.buttons["200%"].exists, "the weights and grades stay")
     }
 
     func testHideALessonAndShowItAgain() {
@@ -1391,7 +1398,10 @@ final class FirkaUITests: XCTestCase {
         launch(["FIRKA_DEMO": "finishedTest", "FIRKA_HOME_NOW": ISO8601DateFormatter().string(from: day.addingTimeInterval(11 * 3600 + 45 * 60)),
                 "FIRKA_TIMETABLE_ENTRY_NOW": ISO8601DateFormatter().string(from: day)])
         XCTAssertTrue(shows(app.buttons["nowCard"]))
-        // its row in "Mai órák" (a lesson is still on today) marks no test
+        // its row in "Mai órák" (a lesson is still on today, the finished one folded away: opened) marks no test
+        let opener = app.buttons["finishedLessons"]
+        XCTAssertTrue(shows(opener) || { app.swipeUp(); return shows(opener) }())
+        opener.tap()
         let lessonRow = app.buttons.matching(NSPredicate(format: "label CONTAINS 'terem: F9'")).firstMatch
         XCTAssertTrue(shows(lessonRow) || { app.swipeUp(); return shows(lessonRow) }())
         XCTAssertFalse((lessonRow.value as? String ?? "").contains("számonkérés"), "the finished lesson's row still marks its test")
@@ -1459,7 +1469,7 @@ final class FirkaUITests: XCTestCase {
         func openAlert(_ shot: String) {
             reveal(app.buttons["resetPersonalization"]).tap()
             XCTAssertTrue(shows(alert), "a native alert, not a popover")
-            XCTAssertTrue(alert.staticTexts["Az összes személyre szabási beállítás visszaáll az alapértékére. Adataid megmaradnak."].exists)
+            XCTAssertTrue(alert.staticTexts["A kezdőlap és a megjelenés beállításai visszaállnak az alapértékükre. Adataid megmaradnak."].exists)
             // both actions, once the alert has settled (its buttons animate in after it appears)
             let cancel = alert.buttons["Mégse"]
             let settled = NSPredicate { _, _ in cancel.isHittable && confirm.isHittable }
@@ -1734,6 +1744,167 @@ final class FirkaUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Ma"].isEnabled)
     }
 
+    /// Package 2 D3, on the break week's Wednesday (its 5th lesson cancelled) and Tuesday (its 3rd taught by a substitute):
+    /// the card says what is on and where next; the day's header how many are left and until when; the changes on top;
+    /// the finished lessons folded into one row that stays open across the timeline's redraws; the setting turns it off.
+    func testHomeDayOverview() {
+        addTeardownBlock { XCUIDevice.shared.appearance = .light }
+        func at(_ iso: String) { launch(["FIRKA_DEMO": "schoolBreak", "FIRKA_HOME_NOW": iso, "FIRKA_TIMETABLE_ENTRY_NOW": iso]) }
+        at("2026-12-16T11:50:00+01:00")  // after lesson 4, lesson 5 (11:40–12:25) cancelled, lesson 6 at 12:35
+        let card = app.buttons["nowCard"]
+        XCTAssertTrue(shows(card))
+        XCTAssertTrue(card.label.contains("LYUKASÓRA · MÉG 45 PERC") && card.label.contains("12:35–13:20"), card.label)
+        let summary = app.staticTexts["daySummary"]
+        XCTAssertTrue(shows(summary) && summary.label == "még 1 óra · 13:20-ig", summary.label)
+        let change = app.descendants(matching: .any).matching(identifier: "dayChange").firstMatch
+        XCTAssertTrue(shows(change) && change.label.contains("Elmarad:") && change.label.contains("11:40–12:25"), change.label)
+        let finished = app.buttons["finishedLessons"]
+        XCTAssertTrue(shows(finished) && finished.label == "4 befejezett óra", finished.label)
+        let first = app.buttons.matching(NSPredicate(format: "label CONTAINS '08:00–08:45' OR label CONTAINS '8:00–8:45'")).firstMatch
+        XCTAssertFalse(first.exists, "folded: the first lesson's row isn't there")
+        keepScreenshot("home-d3-free-light")
+        XCUIDevice.shared.appearance = .dark
+        keepScreenshot("home-d3-free-dark")
+        XCUIDevice.shared.appearance = .light
+        finished.tap()
+        XCTAssertTrue(shows(first), "opened: the finished lessons")
+        sleep(32)  // the timeline redraws every 30 s: opened by hand, it stays open
+        XCTAssertTrue(first.exists && (finished.value as? String) == "kinyitva", "still open after a redraw")
+        keepScreenshot("home-d3-open")
+
+        at("2026-12-16T10:00:00+01:00")  // lesson 3 (9:50–10:35), then lesson 4 at 10:45 in 128
+        XCTAssertTrue(shows(card) && card.label.contains("MOST") && card.label.contains("10:35-kor vége"), card.label)
+        let then = app.descendants(matching: .any).matching(identifier: "nowCardThen").firstMatch
+        XCTAssertTrue(shows(then) && then.label.contains("UTÁNA") && then.label.contains("10:45 · 128"), then.label)
+        XCTAssertEqual(summary.label, "még 2 óra · 13:20-ig", "lessons 4 and 6: the cancelled 5 isn't one to go to")
+        keepScreenshot("home-d3-lesson-light")
+        XCUIDevice.shared.appearance = .dark
+        sleep(1)  // the status bar's time is redrawn a moment after the switch (README's screenshot)
+        keepScreenshot("home-d3-lesson-dark")
+        XCUIDevice.shared.appearance = .light
+
+        at("2026-12-15T10:00:00+01:00")  // Tuesday's lesson 3: a substitute
+        XCTAssertTrue(shows(change) && change.label.contains("Fekete Lili helyettesít:") && change.label.contains("9:50"), change.label)
+        XCTAssertTrue(card.label.contains("Helyettesít: Fekete Lili"), card.label)
+
+        // the setting: no folding
+        openPersonalization()
+        let collapse = app.switches["collapseFinished"]
+        XCTAssertTrue(shows(collapse) && collapse.value as? String == "1", "on by default")
+        collapse.switches.firstMatch.tap()
+        keepScreenshot("personalization-simplified")
+        tab("Kezdőlap")
+        XCTAssertTrue(shows(card))
+        XCTAssertFalse(finished.exists, "off: every lesson listed")
+
+        // the largest text: the card and the header wrap, nothing cut
+        app.terminate()
+        app.launchArguments += Self.largestText
+        at("2026-12-16T10:00:00+01:00")
+        XCTAssertTrue(shows(card) && card.label.contains("UTÁNA"), card.label)
+        keepScreenshot("home-d3-largest")
+    }
+
+    /// #128 #129 Személyre szabás without Órarend and Adatvédelem: no weekend, teacher, room or privacy switch; an older
+    /// version's Mindig and hidden room change nothing (the timetable keeps Automatikus, rows show the room).
+    func testSimplifiedPersonalization() {
+        // typed as the old version saved them (a plain "YES" would be a string, which no Bool read accepts)
+        app.launchArguments += ["-timetableWeekends", "<true/>", "-timetableRoom", "<false/>", "-timetableTeacher", "<false/>"]
+        launch(["FIRKA_LEGACY_HIDES": "room,live"])  // the demo's reset clears saved hides: the upgrade's, set after it
+        openPersonalization()
+        for id in ["weekendsPicker", "showRoom", "hideWidgetSubject", "hideWidgetRoom", "hideLiveDetails"] {
+            XCTAssertFalse(app.descendants(matching: .any)[id].exists, id)
+        }
+        XCTAssertFalse(app.staticTexts["Órarend"].exists || app.staticTexts["Adatvédelem"].exists)
+        XCTAssertTrue(app.switches["collapseFinished"].exists && app.buttons["resetPersonalization"].exists)
+        keepScreenshot("personalization")
+
+        // #131 the reset names what the older version's hides (room on the widgets, the Live Activity's details) show again
+        let alert = app.alerts.firstMatch, reset = reveal(app.buttons["resetPersonalization"])
+        let legacy = alert.staticTexts.matching(NSPredicate(format: "label CONTAINS 'A widgeteken újra látszik a terem.' AND "
+                                                            + "label CONTAINS 'Az Élő tevékenységben újra látszanak az óra részletei.'")).firstMatch
+        reset.tap()
+        XCTAssertTrue(shows(alert) && legacy.exists, alert.debugDescription)
+        XCTAssertFalse(alert.staticTexts.matching(NSPredicate(format: "label CONTAINS 'tantárgy'")).firstMatch.exists, "only what was hidden")
+        keepScreenshot("reset-legacy")
+        alert.buttons["Mégse"].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
+        reset.tap()
+        XCTAssertTrue(shows(alert) && legacy.exists, "Mégse kept them hidden")
+        alert.buttons["confirmResetPersonalization"].firstMatch.tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
+        reset.tap()
+        XCTAssertTrue(shows(alert) && !legacy.exists, "shown again: the short text")
+        XCTAssertTrue(alert.staticTexts["A kezdőlap és a megjelenés beállításai visszaállnak az alapértékükre. Adataid megmaradnak."].exists)
+        alert.buttons["Mégse"].tap()
+
+        tab("Órarend")
+        XCTAssertTrue(shows(weekTitle))
+        let row = app.buttons.matching(identifier: "lessonRow").firstMatch
+        if !shows(row) { app.buttons["nextWeek"].tap() }
+        XCTAssertTrue(shows(row) && row.label.contains("terem:"), "the room, whatever was saved: \(row.label)")
+        XCTAssertLessThanOrEqual(app.buttons.matching(identifier: "day").count, 6, "no free weekend columns")
+    }
+
+    /// #127 #137 the average chart in its grades' colours at the student's thresholds, the threshold changed in Beállítások
+    /// (its stepper, as the student does): Történelem's 4,50 is a 5 by default, a 4 once 5 starts at 4,75, and its chart
+    /// loses the green end; Matematika's crossing from green to lime moves left. Light and dark.
+    func testChartFollowsRounding() {
+        addTeardownBlock { XCUIDevice.shared.appearance = .light }
+        // the demo's reset keeps the rounding: start from the defaults (typed, as the app saves them), whatever a run left
+        app.launchArguments += (1...4).flatMap { ["-rounding\($0)", "<real>0.5</real>"] }
+        launch(["FIRKA_CHART_RUNS": "1"])
+        let runs = app.descendants(matching: .any)["chartRuns"], expected = app.descendants(matching: .any)["subjectExpectedGrade"]
+        func text(_ e: XCUIElement) -> String { "\(e.label) \(e.value as? String ?? "")" }
+        func open(_ subject: String) {
+            tab("Jegyek")
+            if app.navigationBars.buttons.firstMatch.exists && !app.navigationBars["Jegyek"].exists { app.navigationBars.buttons.firstMatch.tap() }
+            let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", ", \(subject),")).firstMatch
+            for _ in 0..<6 where !(row.exists && row.isHittable) { app.swipeUp(velocity: .slow) }
+            row.tap()
+            XCTAssertTrue(shows(app.navigationBars[subject]))
+            XCTAssertTrue(shows(runs))
+        }
+        func start(of grade: String, _ label: String) -> Double? {
+            label.split(separator: " ").first { $0.hasPrefix(grade + "@") }.flatMap { Double($0.dropFirst(2)) }
+        }
+        open("Matematika")
+        let mathDefault = runs.label
+        XCTAssertTrue(mathDefault.hasPrefix("5@0.000 4@"), mathDefault)
+        open("Történelem")
+        XCTAssertTrue(text(expected).contains("5"), text(expected))
+        XCTAssertTrue(runs.label.hasPrefix("5@0.000 4@") && runs.label.split(separator: " ").count == 3, "back to 4,50: green again: \(runs.label)")
+        keepScreenshot("chart-default-light")
+        XCUIDevice.shared.appearance = .dark
+        keepScreenshot("chart-default-dark")
+        XCUIDevice.shared.appearance = .light
+
+        // Beállítások › Kerekítés: 5 from 4,75
+        tab("Egyebek")
+        if !shows(app.buttons["Beállítások"], timeout: 1) { tab("Egyebek") }
+        app.buttons["Beállítások"].tap()
+        let five = app.steppers["rounding5"]
+        for _ in 0..<8 where !(five.exists && five.isHittable) { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(text(five).contains("4,50"), text(five))
+        for _ in 0..<5 { five.buttons.element(boundBy: 1).tap() }
+        XCTAssertTrue(text(five).contains("4,75"), "the threshold changed: \(text(five))")
+
+        tab("Jegyek")  // still on Történelem: changed at once
+        XCTAssertTrue(shows(runs))
+        XCTAssertTrue(text(expected).contains("4") && !text(expected).contains("5"), text(expected))
+        XCTAssertEqual(runs.label.split(separator: " ").count, 2, "4,50 is a 4 now: no green end: \(runs.label)")
+        keepScreenshot("chart-custom-light")
+        open("Matematika")
+        XCTAssertTrue(runs.label.hasPrefix("5@0.000 4@"), runs.label)
+        if let before = start(of: "4", mathDefault), let after = start(of: "4", runs.label) {
+            XCTAssertLessThan(after, before - 0.02, "lime from 4,75 down, not 4,50: \(mathDefault) → \(runs.label)")
+        } else { XCTFail("\(mathDefault) → \(runs.label)") }
+        // the defaults saved again for the other tests
+        tab("Egyebek")
+        reveal(app.buttons["Visszaállítás (x,50)"]).tap()
+        XCTAssertTrue(text(five).contains("4,50"), text(five))
+    }
+
     /// #108 #117: Home says the next school day, found past the downloaded weeks (not their end, not "two weeks"), once:
     /// in the lesson card's place, or in Mai órák when the card is off; Órarend says the same; a tap opens it. Light and dark.
     func testSchoolBreakHome() {
@@ -1781,75 +1952,6 @@ final class FirkaUITests: XCTestCase {
         tab("Kezdőlap")
         let free = app.buttons.matching(identifier: "homeFree").firstMatch
         until(NSPredicate(format: "label CONTAINS %@", "Január 4., hétfő"), free, "Home: the same next school day")
-    }
-
-    /// #109: with Hétvégék: Mindig a swipe walks through Saturday and Sunday, both ways and across weeks.
-    func testWeekendPreferenceNavigation() {
-        launch()
-        openPersonalization()
-        app.buttons["weekendsPicker"].tap()
-        app.buttons["Mindig"].firstMatch.tap()
-        tab("Órarend")
-        let days = app.buttons.matching(identifier: "day")
-        XCTAssertTrue(shows(weekTitle))
-        wait(days, count: "==", 7, "all seven days")
-        days.element(boundBy: 4).tap()
-        XCTAssertTrue(shows(selectedDay("péntek")))
-        swipeStrip(from: 3, to: 0)
-        XCTAssertTrue(shows(selectedDay("szombat")), "Friday, then Saturday")
-        swipeStrip(from: 3, to: 0)
-        XCTAssertTrue(shows(selectedDay("vasárnap")), "then Sunday")
-        let title = weekTitle.label
-        swipeStrip(from: 3, to: 0)
-        XCTAssertTrue(shows(selectedDay("hétfő")), "then the next Monday")
-        XCTAssertNotEqual(weekTitle.label, title)
-        swipeStrip(from: 0, to: 3)
-        XCTAssertTrue(shows(selectedDay("vasárnap")), "and back from Monday: Sunday, not Friday")
-        XCTAssertEqual(weekTitle.label, title)
-
-        // #116 sideways Mindig shows the free weekend as columns too, without "munkanap" on them (the header's label
-        // ignores its children: checked on the kept screenshot; the rule itself in TimetableNavTests/workingWeekend)
-        addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
-        XCUIDevice.shared.orientation = .landscapeLeft
-        settle(app.buttons["nextWeek"])
-        let window = app.windows.firstMatch.frame
-        let headers = app.descendants(matching: .any).matching(identifier: "weekDay").allElementsBoundByIndex
-            .filter { window.intersection($0.frame).width > 1 }
-        XCTAssertEqual(headers.count, 7, headers.map(\.label).description)
-        let wide = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        wide.name = "mindig-landscape"
-        wide.lifetime = .keepAlways
-        add(wide)
-        XCUIDevice.shared.orientation = .portrait
-    }
-
-    /// #101: with "Terem megjelenítése" off, no room in what VoiceOver reads or the landscape popover shows either.
-    func testHiddenRoomStaysHidden() {
-        addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
-        launch()
-        openPersonalization()
-        let room = reveal(app.switches["showRoom"])
-        room.switches.firstMatch.tap()
-        XCTAssertEqual(room.value as? String, "0")
-        let rooms = (1...6).map { "\(100 + $0 * 7)" }  // the demo's rooms
-        func noRoom(_ e: XCUIElement) -> Bool { !e.label.contains("terem") && !rooms.contains { e.label.contains($0) } }
-
-        tab("Órarend")
-        let rows = app.buttons.matching(identifier: "lessonRow")
-        if !shows(rows.firstMatch) { app.buttons["nextWeek"].tap() }
-        XCTAssertTrue(shows(rows.firstMatch))
-        XCTAssertTrue(noRoom(rows.firstMatch), rows.firstMatch.label)
-
-        XCUIDevice.shared.orientation = .landscapeLeft
-        let blocks = app.buttons.matching(identifier: "weekBlock")
-        XCTAssertTrue(shows(blocks.firstMatch))
-        let window = app.windows.firstMatch.frame
-        let block = blocks.allElementsBoundByIndex.first { window.contains($0.frame) }!
-        XCTAssertTrue(noRoom(block), block.label)
-        block.tap()
-        let popoverRow = app.buttons.matching(identifier: "weekPopoverRow").firstMatch
-        XCTAssertTrue(shows(popoverRow))
-        XCTAssertTrue(noRoom(popoverRow), popoverRow.label)
     }
 
     /// #119 Kiemelőszín: Eredeti (Firka green) or Egyéni with the system colour picker; applies at once, kept on reopening;

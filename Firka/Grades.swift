@@ -267,3 +267,73 @@ extension Double {
     /// Credits as Hungarian text: "3", "2,5".
     var creditText: String { formatted(.number.precision(.fractionLength(0...2)).locale(Locale(identifier: "hu_HU"))) }
 }
+
+/// #127 The average chart coloured by its value, at the student's own rounding thresholds (`Rounding.grade`): the curve
+/// computed here (monotone, as Charts' `.monotone`: never past its neighbouring averages), cut exactly where it crosses
+/// a threshold into one section per grade. The view draws the sections; their colours are exact between data points too.
+enum GradeCurve {
+    struct Point: Equatable { var x: Double; var y: Double }
+    struct Run: Equatable { var grade: Int; var points: [Point] }
+    /// A colour stop of the fill (location 0…1 across the curve's width).
+    struct Stop: Equatable { var location: Double; var grade: Int }
+
+    /// Monotone cubic interpolation (Fritsch–Carlson) through `points` (sorted by x), `per` steps between two of them.
+    static func sample(_ points: [Point], per: Int = 12) -> [Point] {
+        guard points.count > 1 else { return points }
+        let n = points.count
+        let d = (0..<n - 1).map { (points[$0 + 1].y - points[$0].y) / (points[$0 + 1].x - points[$0].x) }
+        var m = [d[0]] + (1..<n - 1).map { d[$0 - 1] * d[$0] <= 0 ? 0 : (d[$0 - 1] + d[$0]) / 2 } + [d[n - 2]]
+        for i in 0..<n - 1 {
+            if d[i] == 0 { (m[i], m[i + 1]) = (0, 0); continue }
+            let a = m[i] / d[i], b = m[i + 1] / d[i], s = a * a + b * b
+            if s > 9 { let k = 3 / s.squareRoot(); (m[i], m[i + 1]) = (k * a * d[i], k * b * d[i]) }
+        }
+        var out: [Point] = []
+        for i in 0..<n - 1 {
+            let (p, q) = (points[i], points[i + 1]), h = q.x - p.x
+            for j in 0..<per {
+                let u = Double(j) / Double(per), u2 = u * u, u3 = u2 * u
+                let y = (2 * u3 - 3 * u2 + 1) * p.y + (u3 - 2 * u2 + u) * h * m[i] + (-2 * u3 + 3 * u2) * q.y + (u3 - u2) * h * m[i + 1]
+                // within its two data points, as the maths says (a flat stretch stays exactly on its value, #133)
+                out.append(Point(x: p.x + u * h, y: j == 0 ? p.y : min(max(y, min(p.y, q.y)), max(p.y, q.y))))
+            }
+        }
+        return out + [points[n - 1]]
+    }
+
+    /// The curve in sections of one grade each; a section ends on the threshold it crosses, where the next one starts.
+    static func runs(_ curve: [Point], rounding: Rounding) -> [Run] {
+        guard let first = curve.first else { return [] }
+        var runs = [Run(grade: rounding.grade(first.y), points: [first])]
+        for (a, b) in zip(curve, curve.dropFirst()) {
+            var from = a
+            while true {  // one step may cross several thresholds
+                let g = runs[runs.count - 1].grade, to = rounding.grade(b.y)
+                if to == g || b.y == from.y { break }
+                let next = to > g ? g + 1 : g - 1
+                let level = Double(max(g, next) - 1) + rounding.t[max(g, next) - 2]  // the threshold of the higher of the two
+                let cut = Point(x: from.x + (level - from.y) / (b.y - from.y) * (b.x - from.x), y: level)
+                runs[runs.count - 1].points.append(cut)
+                runs.append(Run(grade: next, points: [cut]))
+                from = cut
+            }
+            runs[runs.count - 1].points.append(b)
+        }
+        return runs
+    }
+
+    /// The fill's colours (design C): each section's own, blended over `soft` (a share of the width) on either side of a
+    /// crossing, so the area changes gently while the line stays exact.
+    static func fillStops(_ runs: [Run], soft: Double) -> [Stop] {
+        guard let x0 = runs.first?.points.first?.x, let x1 = runs.last?.points.last?.x, x1 > x0 else {
+            return runs.first.map { [Stop(location: 0, grade: $0.grade), Stop(location: 1, grade: $0.grade)] } ?? []
+        }
+        var stops = [Stop(location: 0, grade: runs[0].grade)]
+        for (a, b) in zip(runs, runs.dropFirst()) {
+            let at = (b.points[0].x - x0) / (x1 - x0), low = stops.last!.location
+            stops.append(Stop(location: max(at - soft, low), grade: a.grade))
+            stops.append(Stop(location: min(at + soft, 1), grade: b.grade))
+        }
+        return stops + [Stop(location: 1, grade: runs[runs.count - 1].grade)]
+    }
+}

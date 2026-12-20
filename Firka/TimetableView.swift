@@ -31,7 +31,7 @@ struct TimetableView: View {
     /// Days with real lessons: the cached this/next week plus the loaded one.
     private var lessonDays: Set<Date> { TimetableNav.lessonDays(store.data.lessons + lessons).union(monthLessonDays) }
     private var days: [Date] {
-        TimetableNav.days(week: week, lessonDays: lessonDays, keep: kept, alwaysWeekends: Personalization.shared.alwaysWeekends)
+        TimetableNav.days(week: week, lessonDays: lessonDays, keep: kept)
     }
     /// The selected day's column, unless it is the break's free weekend day, chosen automatically (#106).
     private var kept: Date? { TimetableNav.kept(day: day, today: today, lessonDays: lessonDays, synced: store.data.syncedWeeks, picked: picked) }
@@ -178,7 +178,7 @@ struct TimetableView: View {
 
     private var landscapeWeek: some View {
         // one rule for the columns and the title (#113b): a free weekend day picked upright is no school day sideways
-        let landscapeDays = { (w: Date) in TimetableNav.days(week: w, lessonDays: lessonDays, alwaysWeekends: Personalization.shared.alwaysWeekends) }
+        let landscapeDays = { (w: Date) in TimetableNav.days(week: w, lessonDays: lessonDays) }
         return WeekLandscape(week: week, today: today,
                       days: landscapeDays,
                       // the page's lessons as the grid gets them, hidden ones too (#116)
@@ -284,7 +284,7 @@ struct TimetableView: View {
     /// Swipe to the next/previous school day, crossing weeks.
     private func step(_ dir: Int) {
         let from = week
-        (week, day) = TimetableNav.step(day: day, week: week, lessonDays: lessonDays, by: dir, alwaysWeekends: Personalization.shared.alwaysWeekends)
+        (week, day) = TimetableNav.step(day: day, week: week, lessonDays: lessonDays, by: dir)
         picked = true
         steppedBack = dir < 0 && week != from ? (week, day) : nil
     }
@@ -294,8 +294,7 @@ struct TimetableView: View {
         // paged to another week meanwhile: its own load sets the list
         store.searchAhead(from: today)  // past a break, the next school day (#117): once per sync, as on Home
         guard await loader.load({ await store.lessons(week: asked) }, stillShown: { asked == week }) != nil else { return }
-        day = TimetableNav.landing(asked: steppedBack, week: week, day: day, lessonDays: lessonDays,
-                                   alwaysWeekends: Personalization.shared.alwaysWeekends)  // a working Saturday found
+        day = TimetableNav.landing(asked: steppedBack, week: week, day: day, lessonDays: lessonDays)  // a working Saturday found
         steppedBack = nil
     }
 }

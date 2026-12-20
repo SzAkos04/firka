@@ -238,3 +238,97 @@ struct ChartReadoutTests {
         #expect(AverageChart.readoutX(point: 280, width: 320, plot: plot) == plot.minX)
     }
 }
+
+/// #127 the average chart coloured by its value at the student's own rounding thresholds.
+@Suite("The chart's grade colours")
+struct GradeCurveTests {
+    typealias P = GradeCurve.Point
+    let custom = Rounding(t: [0.3, 0.6, 0.45, 0.75])  // 2 from 1,30, 3 from 2,60, 4 from 3,45, 5 from 4,75
+
+    @Test("#127 just below a threshold is the lower grade, at and above it the higher one, at every custom boundary")
+    func boundaries() {
+        for (n, b) in [(1, 1.3), (2, 2.6), (3, 3.45), (4, 4.75)] {
+            for (v, want) in [(b - 0.01, n), (b, n + 1), (b + 0.01, n + 1)] {
+                #expect(GradeCurve.runs([P(x: 0, y: v), P(x: 1, y: v)], rounding: custom).map(\.grade) == [want], "\(v)")
+            }
+        }
+        #expect(GradeCurve.runs([P(x: 0, y: 4.74), P(x: 1, y: 4.74)], rounding: custom).map(\.grade) == [4], "4,74 with 5 from 4,75")
+        #expect(GradeCurve.runs([P(x: 0, y: 4.74), P(x: 1, y: 4.74)], rounding: Rounding()).map(\.grade) == [5], "the default: 5 from 4,50")
+    }
+
+    @Test("#133 sample → runs → fillStops: a flat stretch exactly on a threshold is one grade, between a rise and a fall, at every threshold")
+    func flatOnThreshold() {
+        for step in 2...19 {
+            let t = Double(step) * 0.05, r = Rounding(t: [t, t, t, t])
+            for n in 1...4 {
+                let level = Double(n) + t  // grade n + 1 from here
+                let flat = GradeCurve.runs(GradeCurve.sample([P(x: 0, y: level), P(x: 1, y: level)]), rounding: r)
+                #expect(flat.map(\.grade) == [n + 1], "constant \(level)")
+                #expect(GradeCurve.fillStops(flat, soft: 0.015).map(\.grade) == [n + 1, n + 1])
+                let low = max(1, level - 0.4)
+                let curve = GradeCurve.sample([P(x: 0, y: low), P(x: 1, y: level), P(x: 2, y: level), P(x: 3, y: level), P(x: 4, y: low)])
+                let runs = GradeCurve.runs(curve, rounding: r)
+                #expect(runs.map(\.grade) == [n, n + 1, n], "rise, flat \(level), fall")
+                guard runs.count == 3 else { continue }
+                #expect(runs[1].points.first?.x == 1 && runs[1].points.last?.x == 3, "exactly the flat stretch: \(level)")
+                #expect(GradeCurve.fillStops(runs, soft: 0.015).map(\.grade) == [n, n, n + 1, n + 1, n, n])
+                for (a, b) in zip(curve, curve.dropFirst()) where a.x >= 1 && b.x <= 3 { #expect(a.y == level && b.y == level, "\(a)") }
+            }
+        }
+    }
+
+    @Test("#133 the curve never leaves its two data points' range, and a real crossing still splits")
+    func withinNeighbours() {
+        let data = [P(x: 0, y: 2.75), P(x: 1, y: 4.85), P(x: 2, y: 4.85), P(x: 3, y: 1.3), P(x: 4, y: 3.6), P(x: 5, y: 3.6)]
+        let curve = GradeCurve.sample(data)
+        for (p, q) in zip(data, data.dropFirst()) {
+            for c in curve where c.x >= p.x && c.x <= q.x { #expect(c.y >= min(p.y, q.y) && c.y <= max(p.y, q.y), "\(c)") }
+        }
+        #expect(GradeCurve.runs(GradeCurve.sample([P(x: 0, y: 2.74), P(x: 1, y: 2.75)]), rounding: Rounding(t: [0.5, 0.75, 0.5, 0.5])).map(\.grade) == [2, 3])
+    }
+
+    @Test("#127 a constant 3,00 is grade 3 all the way: no other colour under or along it")
+    func constant() {
+        let runs = GradeCurve.runs(GradeCurve.sample([P(x: 0, y: 3), P(x: 0.5, y: 3), P(x: 1, y: 3)]), rounding: Rounding())
+        #expect(runs.map(\.grade) == [3] && runs[0].points.first?.x == 0 && runs[0].points.last?.x == 1)
+    }
+
+    @Test("#127 5 → 3: green, lime, yellow, each section ending exactly at its threshold, sharing the crossing point")
+    func descending() {
+        let curve = GradeCurve.sample([P(x: 0, y: 5), P(x: 0.4, y: 4.4), P(x: 1, y: 3)])
+        let runs = GradeCurve.runs(curve, rounding: Rounding())
+        #expect(runs.map(\.grade) == [5, 4, 3])
+        #expect(runs[0].points.last?.y == 4.5 && runs[1].points.first == runs[0].points.last, "the crossing, on 4,50")
+        #expect(runs[1].points.last?.y == 3.5 && runs[2].points.first == runs[1].points.last)
+        for r in runs { for p in r.points.dropFirst().dropLast() { #expect(Rounding().grade(p.y) == r.grade, "\(p)") } }
+        #expect(runs.flatMap(\.points).map(\.x) == runs.flatMap(\.points).map(\.x).sorted(), "left to right")
+    }
+
+    @Test("#127 the curve is monotone: through every average, never past its neighbours (nothing coloured that isn't drawn)")
+    func monotone() {
+        let data = [P(x: 0, y: 3.4), P(x: 0.2, y: 3.8), P(x: 0.35, y: 3.45), P(x: 0.6, y: 4.6), P(x: 1, y: 4.6)]
+        let curve = GradeCurve.sample(data, per: 10)
+        for d in data { #expect(curve.contains(d), "\(d)") }
+        for (a, b) in zip(data, data.dropFirst()) {
+            for p in curve where p.x > a.x && p.x < b.x { #expect(p.y >= min(a.y, b.y) - 1e-9 && p.y <= max(a.y, b.y) + 1e-9, "\(p)") }
+        }
+        #expect(GradeCurve.runs(curve, rounding: Rounding()).map(\.grade) == [3, 4, 3, 4, 5], "up, down, up again: every crossing")
+    }
+
+    @Test("#127 one step over two thresholds: a section for each grade in between, at its own height")
+    func steep() {
+        let runs = GradeCurve.runs([P(x: 0, y: 2), P(x: 1, y: 5)], rounding: Rounding())
+        #expect(runs.map(\.grade) == [2, 3, 4, 5])
+        #expect(runs.map { $0.points.last!.y } == [2.5, 3.5, 4.5, 5])
+        #expect(abs(runs[0].points.last!.x - 1.0 / 6) < 1e-9, "2,50 a sixth of the way from 2 to 5")
+    }
+
+    @Test("#127 C's fill: each section's colour, blended only around the crossings; the line's sections stay exact")
+    func fillStops() {
+        let runs = GradeCurve.runs([P(x: 0, y: 5), P(x: 1, y: 4)], rounding: Rounding())  // crosses 4,50 at x 0,5
+        #expect(GradeCurve.fillStops(runs, soft: 0.25) == [.init(location: 0, grade: 5), .init(location: 0.25, grade: 5),
+                                                          .init(location: 0.75, grade: 4), .init(location: 1, grade: 4)])
+        #expect(GradeCurve.fillStops(GradeCurve.runs([P(x: 0, y: 3), P(x: 1, y: 3)], rounding: Rounding()), soft: 0.25)
+                == [.init(location: 0, grade: 3), .init(location: 1, grade: 3)])
+    }
+}

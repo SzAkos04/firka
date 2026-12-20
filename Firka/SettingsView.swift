@@ -39,7 +39,7 @@ struct SettingsView: View {
                 }
                 .accessibilityIdentifier("personalizationLink")
             } footer: {
-                Text("Kezdőlap, megjelenés, órarend és adatvédelem.")
+                Text("Kezdőlap és megjelenés.")
             }
 
             Section {
@@ -138,6 +138,7 @@ struct SettingsView: View {
                         LabeledContent("\(i + 2)-\(["es", "as", "es", "ös"][i]) ettől",
                                        value: (Double(i + 1) + store.rounding.t[i]).hu2)
                     }
+                    .accessibilityIdentifier("rounding\(i + 2)")
                 }
                 if store.rounding != Rounding() {
                     Button("Visszaállítás (x,50)") { store.rounding = Rounding() }.accentAction()

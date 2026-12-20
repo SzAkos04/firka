@@ -11,10 +11,9 @@ struct LessonRow: View {
     var testOver = false
 
     var body: some View {
-        // Személyre szabás can leave out the teacher and the room; a substitute is always named
-        let p = Personalization.shared
-        let teacher: String? = lesson.substitute ?? (p.showTeacher ? lesson.teacher : nil)
-        let room: String? = p.showRoom ? lesson.room : nil
+        // the substitute in the teacher's place; a missing teacher or room leaves no gap
+        let teacher: String? = lesson.substitute ?? lesson.teacher
+        let room: String? = lesson.room
         let details: String = [lesson.status, teacher?.renamedTeacher, room].compactMap { $0 }.joined(separator: " · ")
         let titleColor: Color = lesson.cancelled ? .cancelled : lesson.substitute != nil ? .substituted : .primary
         let numberBackground: Color = (active ? Color.accent : Color.secondary).opacity(0.18)

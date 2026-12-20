@@ -140,7 +140,7 @@ struct SubjectView: View {
                 }
                 .headerBadgeRow()
                 if let a = grades.average {
-                    LabeledContent("Várható jegy", value: "\(store.rounding.grade(a))")
+                    LabeledContent("Várható jegy", value: "\(store.rounding.grade(a))").accessibilityIdentifier("subjectExpectedGrade")
                 }
                 LabeledContent("Jegyek száma", value: "\(grades.countedInAverage)")
                 if let c = classAverage {
@@ -190,7 +190,10 @@ struct SubjectView: View {
                     .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                     Button("Mind törlése", role: .destructive) { whatIf = [] }
                 }
-            } header: { Text("Mi lenne, ha…") } footer: { Text("Koppints egy jegyre, ha törölni szeretnéd.") }
+            } header: { Text("Mi lenne, ha…") } footer: {
+                // only about the grades added here (#130): never as if a recorded one could be deleted
+                if !whatIf.isEmpty { Text("A hozzáadott jegyre koppintva törölheted.").accessibilityIdentifier("whatIfHint") }
+            }
 
             Section("Jegyek") {
                 ForEach(sorted) { g in NavigationLink(value: g) { GradeRow(grade: g) } }
@@ -205,6 +208,7 @@ struct AverageChart: View {
     /// All subjects: the same average as the badge above it (the mean of the subject averages), not all grades pooled.
     var overall = false
     var classAverage: Double?
+    @Environment(AppStore.self) private var store
     @State private var selected: Date?
     @State private var readoutSize = CGSize.zero
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -232,14 +236,17 @@ struct AverageChart: View {
         if points.count < 2 {
             Text("A grafikonhoz legalább két különböző napon kapott jegy szükséges.").font(.caption).foregroundStyle(.secondary)
         } else {
+            // #127 coloured by its value at the student's own thresholds: one section per grade, cut where the curve crosses
+            let curve = GradeCurve.sample(points.map { .init(x: $0.date.timeIntervalSinceReferenceDate, y: $0.value) })
+            let runs = GradeCurve.runs(curve, rounding: store.rounding)
             Chart {
-                ForEach(Array(points.enumerated()), id: \.offset) { _, p in
-                    LineMark(x: .value("Dátum", p.date), y: .value("Átlag", p.value))
-                        .interpolationMethod(.monotone)
-                        .foregroundStyle(Color.onGrade(5))
-                    AreaMark(x: .value("Dátum", p.date), yStart: .value("", 1), yEnd: .value("Átlag", p.value))
-                        .interpolationMethod(.monotone)
-                        .foregroundStyle(LinearGradient(colors: [Color.grade(5), Color.grade(5).opacity(0)], startPoint: .top, endPoint: .bottom))
+                ForEach(Array(runs.enumerated()), id: \.offset) { i, run in
+                    ForEach(Array(run.points.enumerated()), id: \.offset) { _, p in
+                        LineMark(x: .value("Dátum", Date(timeIntervalSinceReferenceDate: p.x)), y: .value("Átlag", p.y),
+                                 series: .value("Szakasz", i))
+                            .interpolationMethod(.linear)  // the curve is already monotone and dense
+                            .foregroundStyle(Color.onGrade(run.grade))
+                    }
                 }
                 if let picked {
                     RuleMark(x: .value("Dátum", picked.date)).foregroundStyle(.secondary.opacity(0.5))
@@ -253,7 +260,44 @@ struct AverageChart: View {
                         }
                 }
             }
+            .chartBackground { proxy in
+                // the fill under the curve in each section's colour, blended only around a crossing (design C), fading down
+                GeometryReader { geo in
+                    if let plot = proxy.plotFrame.map({ geo[$0] }), let base = proxy.position(forY: 1.0) {
+                        let at = curve.compactMap { p in
+                            proxy.position(for: (x: Date(timeIntervalSinceReferenceDate: p.x), y: p.y))
+                                .map { CGPoint(x: plot.minX + $0.x, y: plot.minY + $0.y) }
+                        }
+                        if let first = at.first, let last = at.last {
+                            Path { path in
+                                path.move(to: CGPoint(x: first.x, y: plot.minY + base))
+                                at.forEach { path.addLine(to: $0) }
+                                path.addLine(to: CGPoint(x: last.x, y: plot.minY + base))
+                                path.closeSubpath()
+                            }
+                            .fill(LinearGradient(stops: GradeCurve.fillStops(runs, soft: 0.015)
+                                                    .map { Gradient.Stop(color: Color.grade($0.grade), location: $0.location) },
+                                                 startPoint: UnitPoint(x: first.x / max(geo.size.width, 1), y: 0.5),
+                                                 endPoint: UnitPoint(x: last.x / max(geo.size.width, 1), y: 0.5)))
+                            .mask {
+                                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                                    .frame(width: plot.width, height: plot.height).position(x: plot.midX, y: plot.midY)
+                            }
+                        }
+                    }
+                }
+            }
             .chartXSelection(value: $selected)
+            #if DEBUG
+            .overlay(alignment: .topLeading) {
+                // UI tests (FIRKA_CHART_RUNS): the sections drawn, "grade@start" with the start as a share of the width
+                if ProcessInfo.processInfo.environment["FIRKA_CHART_RUNS"] != nil, let x0 = curve.first?.x, let x1 = curve.last?.x {
+                    Color.clear.frame(width: 1, height: 1).accessibilityElement()
+                        .accessibilityLabel(runs.map { "\($0.grade)@" + String(format: "%.3f", ($0.points[0].x - x0) / (x1 - x0)) }.joined(separator: " "))
+                        .accessibilityIdentifier("chartRuns")
+                }
+            }
+            #endif
             .chartOverlay { proxy in
                 // Not a Charts annotation: its material rendered black or grey-violet, and UI tests can't see its views.
                 GeometryReader { geo in
