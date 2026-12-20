@@ -15,7 +15,7 @@ struct AuditNotifierTests {
 
     func snapshot(_ edit: (inout Snapshot) throws -> Void) rethrows -> Snapshot {
         var s = Snapshot()
-        s.studentName = "Teszt Elek"
+        s.studentName = "Nagy László"
         s.messageSources = ["n", "f", "p"]
         s.updated = now
         try edit(&s)
@@ -417,13 +417,13 @@ extension Global {
             gate.release()
             _ = await login.value
             for _ in 0..<100 where s.data.updated == nil { try await Task.sleep(for: .milliseconds(20)) }
-            #expect(s.data.studentName == "Teszt Elek")
+            #expect(s.data.studentName == "Nagy László")
         }
 
         @Test("#7 after a failed sync, cached weeks older than its 5 minutes aren't written to the calendar")
         func staleWeeksNotExported() async {
             var cached = Snapshot()
-            cached.studentName = "Teszt Elek"
+            cached.studentName = "Nagy László"
             cached.lessons = [lesson("a", day: monday.adding(days: 1), from: 480)]
             cached.syncedWeeks = [monday]
             cached.updated = Date().addingTimeInterval(-3600)
@@ -442,7 +442,7 @@ extension Global {
         @Test("#13 a sync that lands after a newer saved one keeps that one's copy of a list it failed to download")
         func overlappingRefresh() async throws {
             var a1 = Snapshot()
-            a1.studentName = "Teszt Elek"
+            a1.studentName = "Nagy László"
             a1.updated = Date().addingTimeInterval(-3600)
             a1.absences = try absences(#"[{"Uid":"A1","Tantargy":\#(subjectJSON),"Datum":"2025-11-09T23:00:00Z","IgazolasAllapota":"Igazolt"}]"#)
             let s = store(cache: a1)
@@ -512,7 +512,7 @@ extension Global {
         @Test("#20 a week downloaded again updates Home, the widget and the offline cache")
         func retriedWeekIsSaved() async throws {
             var cached = Snapshot()
-            cached.studentName = "Teszt Elek"
+            cached.studentName = "Nagy László"
             var l = lesson("a", day: monday.adding(days: 1), from: 480)
             l.room = "101"
             cached.lessons = [l]
@@ -626,7 +626,7 @@ extension Global {
             Absence(id: id, subject: Subject(id: "m", raw: "matek"), date: monday, late: true, lateMinutes: 5_000_000_000_000_000_000, state: .excused)
         }
         var s = Snapshot()
-        s.studentName = "Teszt Elek"
+        s.studentName = "Nagy László"
         s.absences = [absence("1"), absence("2")]
         let e = JSONEncoder(), d = JSONDecoder()
         e.dateEncodingStrategy = .iso8601
@@ -798,7 +798,7 @@ extension Global {
             var fake = FakeKreta()
             fake.lessons = [lessonJSON("a", start: start)]
             var cached = Snapshot()
-            cached.studentName = "Teszt Elek"
+            cached.studentName = "Nagy László"
             cached.updated = Date()
             let cal = FakeCalendars()
             let defaults = UserDefaults(suiteName: "audit2-\(UUID())")!

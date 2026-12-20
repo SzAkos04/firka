@@ -62,15 +62,15 @@ struct SettingsView: View {
                     case .success(let st) where st.note(current: ServerPush.currentAccount) != nil:
                         Label(st.note(current: ServerPush.currentAccount) ?? "", systemImage: "exclamationmark.triangle.fill")
                     case .success(let st) where !st.loggedIn:
-                        Label("A szerver nincs bejelentkezve a KRÉTA-ba", systemImage: "exclamationmark.triangle.fill")
+                        Label("A szerver nincs bejelentkezve a KRÉTÁ-ba", systemImage: "exclamationmark.triangle.fill")
                     case .success(let st):
                         LabeledContent("Szerver utolsó lekérdezése", value: st.lastPoll?.hu("MMMd. HH:mm") ?? "még nem volt")
                     case .failure:
-                        Label("A szerver nem érhető el (Tailscale be van kapcsolva?)", systemImage: "exclamationmark.triangle.fill")
+                        Label("A szerver nem érhető el. Ellenőrizd, hogy be van-e kapcsolva a Tailscale.", systemImage: "exclamationmark.triangle.fill")
                     case nil:
                         LabeledContent("Szerver utolsó lekérdezése", value: "…")
                     }
-                    Button("Teszt értesítés küldése") {
+                    Button("Tesztértesítés küldése") {
                         guard let base = server else { return }
                         testSent = nil
                         Task { testSent = (try? await ServerPush.sendTest(to: base)) != nil }
@@ -78,7 +78,7 @@ struct SettingsView: View {
                     .accentAction()
                     .accessibilityIdentifier("serverPushTest")
                     if let testSent {
-                        Text(testSent ? "Elküldve: pár másodpercen belül meg kell jönnie." : "Nem sikerült elküldeni (Tailscale be van kapcsolva?)")
+                        Text(testSent ? "A szerver elküldte a tesztértesítést." : "Nem sikerült elküldeni. Ellenőrizd, hogy be van-e kapcsolva a Tailscale.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
@@ -105,9 +105,9 @@ struct SettingsView: View {
                 Text("Értesítések")
             } footer: {
                 if serverPush, server != nil {
-                    Text("A szervered néhány percenként megnézi a KRÉTÁ-t, és az ntfy appon keresztül értesít. Ilyenkor a Firka nem küld saját értesítést.")
+                    Text("A szervered néhány percenként ellenőrzi a KRÉTÁ-t, és az ntfy appon keresztül értesít. Amíg a szerver működik, a Firka nem küld saját értesítést; ha nem érhető el, a telefon értesít.")
                 } else {
-                    Text("Az értesítés akkor jön, amikor az iOS a háttérben frissíti a Firkát; hogy milyen gyakran, azt az iOS dönti el. Ha az appváltóban bezárod, újraindításig nem frissül.")
+                    Text("Az értesítés akkor érkezik, amikor az iOS a háttérben frissíti a Firkát. Hogy ez milyen gyakran történik, azt az iOS dönti el. Ha az appváltóban bezárod a Firkát, a következő megnyitásig nem frissül.")
                 }
             }
 
@@ -123,11 +123,11 @@ struct SettingsView: View {
             CalendarSection()
 
             Section {
-                Toggle("Meglepetés jegyek", isOn: Binding(get: { store.surpriseGrades }, set: { store.surpriseGrades = $0; settingChanged() }))
+                Toggle("Meglepetésjegyek", isOn: Binding(get: { store.surpriseGrades }, set: { store.surpriseGrades = $0; settingChanged() }))
             } header: {
                 Text("Jegyek")
             } footer: {
-                Text("Az új jegyek elmosva várnak a kezdőlapon, amíg rájuk nem koppintasz. Addig az átlagban és az értesítésekben sem látszanak.")
+                Text("Az új jegyek kérdőjellel jelennek meg a kezdőlapon és a Jegyek fül tetején, amíg rájuk nem koppintasz. Addig az értékük az átlagban és az értesítésekben sem látszik.")
             }
 
             Section {
@@ -145,7 +145,7 @@ struct SettingsView: View {
             } header: {
                 Text("Kerekítés")
             } footer: {
-                Text("Mekkora átlagtól jár a következő jegy. Ebből számolja a Firka a várható jegyeket.")
+                Text("Ettől az átlagtól jár a következő jegy. Ez alapján számolja a Firka a várható jegyeket.")
             }
 
             Section {

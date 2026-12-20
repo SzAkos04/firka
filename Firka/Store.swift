@@ -178,6 +178,7 @@ final class AppStore {
         //   FIRKA_DEMO=partialMessages  the demo whose notices (Faliújság) never loaded
         //   FIRKA_DEMO=slowWeeks        only this week synced; every other week answers after 3 s (see SlowDemo), last week
         //                               with a working Saturday
+        //   FIRKA_DEMO=schoolBreak      a break on FIRKA_HOME_NOW's weekend: lessons that week, the next week empty, nothing after
         //   FIRKA_DEMO=finishedTest     the demo with today's test in a maths lesson 10:45–11:30 (FIRKA_HOME_NOW's day)
         //   FIRKA_HOME_NOW=<ISO 8601>   Home's clock, fixed
         //   FIRKA_DEMO=reauth           the demo with its login expired (the re-login screen)
@@ -220,6 +221,10 @@ final class AppStore {
         }
         if env["FIRKA_DEMO"] == "freeDays" {
             data = .freeDaysDemo(data, monday: Date().startOfWeek)
+            data.save()
+        }
+        if env["FIRKA_DEMO"] == "schoolBreak" {
+            data = .schoolBreakDemo(data, now: HomeLogic.now(Date()))
             data.save()
         }
         if env["FIRKA_DEMO"] == "finishedTest" {
@@ -300,11 +305,11 @@ final class AppStore {
         return true
     }
 
-    static let cacheNotSaved = "Az adatokat nem sikerült elmenteni (megtelt a tárhely?): offline a korábbiak látszanak."
+    static let cacheNotSaved = "Nem sikerült menteni az adatokat a telefonra. Internet nélkül a korábban mentett adatok láthatók."
     /// What went wrong, in words: the server's own error isn't called a missing internet.
     nonisolated static func message(for error: Error) -> String {
         if let k = error as? KretaError { return k.errorDescription ?? "Nem sikerült frissíteni." }
-        if error is URLError { return "Nem sikerült frissíteni (nincs internet?)." }
+        if error is URLError { return "Nem sikerült kapcsolódni. Ellenőrizd az internetkapcsolatot, és próbáld újra." }
         return "Nem sikerült frissíteni."
     }
 
@@ -380,7 +385,7 @@ final class AppStore {
     /// false: the login couldn't be removed from the Keychain (the next launch would restore it), so nothing changes.
     @discardableResult func logout() -> Bool {
         guard Token.delete(), NeptunSession.delete() else {
-            error = "Nem sikerült kijelentkezni (a bejelentkezést nem sikerült törölni). Próbáld újra."
+            error = "Nem sikerült kijelentkezni: a mentett bejelentkezést nem lehetett törölni. Próbáld újra."
             return false
         }
         BGTaskScheduler.shared.cancelAllTaskRequests()
@@ -502,6 +507,10 @@ final class AppStore {
     /// Whether a week's lessons are known, so an empty day there is free rather than failed (the demo: always).
     func isLoaded(week: Date) -> Bool { data.syncedWeeks.contains(week) || weeks[week] != nil || provider == nil }
 
+    /// The weeks actually downloaded: the sync's and this session's own (not the demo's "every week"), for how far the
+    /// timetable is known (#107).
+    var loadedWeeks: Set<Date> { data.syncedWeeks.union(weeks.keys) }
+
     /// A week's lessons at hand without a download: this session's copy, or the last sync's (a failed week's cache).
     func cachedLessons(week: Date) -> [Lesson] {
         weeks[week] ?? data.lessons.filter { $0.start >= week && $0.start < week.adding(days: 7) }
@@ -552,7 +561,7 @@ final class AppStore {
     func demoSwitchAccount() {
         clearAccountData()
         startDemo()
-        data.studentName = "Másik Diák"
+        data.studentName = "Kiss Eszter"
         data.save()
     }
 

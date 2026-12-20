@@ -16,9 +16,38 @@ enum TimetableNav {
 
     /// Stepping back into a week picks its last known school day before the week has loaded: once it has, that is the
     /// week's real last day (a working Saturday). `asked`: where the step landed; a day picked since stays.
-    static func landing(asked: (week: Date, day: Date)?, week: Date, day: Date, lessonDays: Set<Date>) -> Date {
+    static func landing(asked: (week: Date, day: Date)?, week: Date, day: Date, lessonDays: Set<Date>, alwaysWeekends: Bool = false) -> Date {
         guard let asked, asked.week == week, asked.day == day else { return day }
-        return days(week: week, lessonDays: lessonDays).last ?? day
+        return days(week: week, lessonDays: lessonDays, alwaysWeekends: alwaysWeekends).last ?? day
+    }
+
+    /// The day the strip keeps a column for (`days`' `keep`): the selected day, unless it is the free weekend day "Ma"
+    /// leads to before a known-empty week (a break). That one was chosen automatically: the strip stays Monday–Friday
+    /// with nothing selected (#106). A weekend day linked or picked on purpose keeps its column (#36/#53).
+    static func kept(day: Date, today: Date, lessonDays: Set<Date>, synced: Set<Date>) -> Date? {
+        isFreeWeekend(day, lessonDays) && day == openingDay(today: today, lessonDays: lessonDays, synced: synced) ? nil : day
+    }
+
+    /// The last day (a Sunday) of the loaded weeks in a row from `week` on; nil when `week` itself isn't loaded.
+    /// Nothing past a gap: a later week loaded on its own says nothing about the one before it.
+    static func loadedUntil(week: Date, loaded: Set<Date>) -> Date? {
+        guard loaded.contains(week) else { return nil }
+        var w = week
+        while loaded.contains(w.adding(days: 7)) { w = w.adding(days: 7) }
+        return w.adding(days: 6)
+    }
+
+    /// The last free day from `from` (a day without lessons) on: the day before the next lesson day, or the end of the
+    /// loaded weeks when none is ahead in them. nil when `from` has lessons or its week isn't loaded.
+    static func freeUntil(from: Date, lessonDays: Set<Date>, loaded: Set<Date>) -> Date? {
+        guard !lessonDays.contains(from), let end = loadedUntil(week: from.startOfWeek, loaded: loaded) else { return nil }
+        return lessonDays.filter { $0 > from && $0 <= end }.min()?.adding(days: -1) ?? end
+    }
+
+    /// "december 27-ig".
+    static func untilText(_ day: Date) -> String {
+        let d = Calendar.hu.component(.day, from: day)
+        return "\(day.hu("MMMM")) \(d)-\(d == 1 ? "jéig" : "ig")"  // the 1st is read "elsejéig"
     }
 
     /// The week whose strip shows `day`; a free weekend day goes with the coming week.
@@ -57,7 +86,7 @@ enum TimetableNav {
     static func entryNote(now: Date, shown: Date, lessons: [Lesson]) -> String? {
         let today = now.startOfDay
         guard shown != today, !lessons.contains(where: { !$0.isEvent && $0.start < $0.end && $0.start.startOfDay == today }) else { return nil }
-        return Calendar.hu.isDateInWeekend(today) ? "Hétvége van: a következő tanítási nap órái" : "Ma nincs órád: a következő tanítási nap órái"
+        return Calendar.hu.isDateInWeekend(today) ? "Hétvége van, ezért a jövő hetet látod." : "Ma nincs órád, ezért a következő órákat látod."
     }
 
     /// `weeks` weeks forward or back: Monday is selected, or on the week "Ma" leads to, that day.
@@ -92,14 +121,15 @@ enum TimetableNav {
         return anchor
     }
 
-    /// One school day forward or back, crossing weeks (back lands on a week's last school day, working Saturdays too).
-    /// From a day outside the strip: forward is the strip's first day, back the previous week.
-    static func step(day: Date, week: Date, lessonDays: Set<Date>, by dir: Int) -> (week: Date, day: Date) {
-        let days = days(week: week, lessonDays: lessonDays, keep: day)
-        let j = (days.firstIndex(of: day) ?? (dir > 0 ? -1 : 0)) + dir
+    /// One shown day forward or back, crossing weeks (back lands on a week's last shown day, working Saturdays too), by
+    /// the strip's own rule (Hétvégék: Mindig walks the weekend too, #109). From a day outside the strip (the break's
+    /// free weekend, #106): the shown day after it or before it, else the next or previous week.
+    static func step(day: Date, week: Date, lessonDays: Set<Date>, by dir: Int, alwaysWeekends: Bool = false) -> (week: Date, day: Date) {
+        let days = days(week: week, lessonDays: lessonDays, alwaysWeekends: alwaysWeekends)
+        let j = days.firstIndex(of: day).map { $0 + dir } ?? (dir > 0 ? days.firstIndex { $0 > day } ?? days.count : (days.lastIndex { $0 < day } ?? -1))
         if days.indices.contains(j) { return (week, days[j]) }
         let w = week.adding(days: 7 * dir)
-        return (w, dir > 0 ? w : Self.days(week: w, lessonDays: lessonDays).last!)
+        return (w, dir > 0 ? w : Self.days(week: w, lessonDays: lessonDays, alwaysWeekends: alwaysWeekends).last!)
     }
 
     /// The days of the month starting at `month`.
@@ -114,7 +144,7 @@ enum TimetableNav {
     /// On a free weekend the timetable shows the next school day: says so, so "Ma" leading there isn't a surprise.
     static func weekendNote(today: Date, shown: Date, lessonDays: Set<Date>, synced: Set<Date> = []) -> String? {
         guard isFreeWeekend(today, lessonDays), shown != today, shown == openingDay(today: today, lessonDays: lessonDays, synced: synced) else { return nil }
-        return "Hétvége van: a következő tanítási nap órái"
+        return "Hétvége van, ezért a jövő hetet látod."
     }
 
     private static func isFreeWeekend(_ day: Date, _ lessonDays: Set<Date>) -> Bool {

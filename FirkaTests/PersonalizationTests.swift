@@ -58,6 +58,77 @@ struct PersonalizationTests {
         #expect(l.visible(university: false).count == HomeSection.allCases.count)
     }
 
+    @Test("#105 moving a section: first and last places, hidden ones and preview lengths kept")
+    func moveSection() {
+        var l = HomeLayout.standard
+        l.hidden = [.messages, .absences]
+        l.limits = [.tests: 3]
+        let all = HomeSection.allCases  // now, surprise, today, tests, homework, grades, messages, absences
+        #expect(l.listed(university: false) == all)
+        l.move(.grades, to: 0, university: false)
+        #expect(l.order == [.grades, .now, .surprise, .today, .tests, .homework, .messages, .absences])
+        l.move(.grades, to: 7, university: false)
+        #expect(l.order == [.now, .surprise, .today, .tests, .homework, .messages, .absences, .grades])
+        l.move(.messages, to: 1, university: false)  // a hidden one moves like any other
+        #expect(l.order == [.now, .messages, .surprise, .today, .tests, .homework, .absences, .grades])
+        l.move(.now, to: 99, university: false)      // past the end: last
+        #expect(l.order.last == .now)
+        l.move(.now, to: -3, university: false)      // before the start: first
+        #expect(l.order.first == .now)
+        #expect(l.hidden == [.messages, .absences] && l.limits == [.tests: 3])
+    }
+
+    @Test("#105 a Neptun list leaves out the KRÉTA-only sections, which keep their places in the full order")
+    func moveSectionNeptun() {
+        var l = HomeLayout.standard
+        #expect(l.listed(university: true) == [.now, .surprise, .today, .grades, .messages])
+        l.move(.messages, to: 0, university: true)
+        #expect(l.listed(university: true) == [.messages, .now, .surprise, .today, .grades])
+        #expect(l.order == [.messages, .now, .surprise, .tests, .homework, .today, .grades, .absences])
+    }
+
+    @Test("#105 a dragged row takes a neighbour's place once its leading edge passes that row's middle; any direction, any height")
+    func dragDestination() {
+        let h: [CGFloat] = [50, 50, 50, 50, 50]
+        #expect(Reorder.destination(from: 2, dy: 0, heights: h) == 2, "let go at once: where it was")
+        #expect(Reorder.destination(from: 2, dy: 24, heights: h) == 2, "not yet past the next middle")
+        #expect(Reorder.destination(from: 2, dy: 26, heights: h) == 3)
+        #expect(Reorder.destination(from: 2, dy: 101, heights: h) == 4)
+        #expect(Reorder.destination(from: 2, dy: -76, heights: h) == 0)
+        #expect(Reorder.destination(from: 2, dy: 500, heights: h) == 4, "past the end: last")
+        #expect(Reorder.destination(from: 2, dy: -500, heights: h) == 0, "past the start: first")
+        // down, then back up past where it began: only where the finger is now counts
+        #expect(Reorder.destination(from: 2, dy: 90, heights: h) == 4)
+        #expect(Reorder.destination(from: 2, dy: -30, heights: h) == 1)
+        // a taller neighbour (large text): its own middle decides
+        let tall: [CGFloat] = [50, 120, 50]
+        #expect(Reorder.destination(from: 0, dy: 59, heights: tall) == 0)
+        #expect(Reorder.destination(from: 0, dy: 61, heights: tall) == 1)
+        #expect(Reorder.destination(from: 2, dy: -59, heights: tall) == 2)
+        #expect(Reorder.destination(from: 2, dy: -61, heights: tall) == 1)
+        #expect(Reorder.destination(from: 0, dy: 10, heights: []) == 0, "nothing measured yet: stays")
+        // #111 rows not measured yet (zero): the row stays where it is, never jumps to an end
+        let unmeasured = [CGFloat](repeating: 0, count: 8)
+        #expect(Reorder.destination(from: 0, dy: 1, heights: unmeasured) == 0)
+        #expect(Reorder.destination(from: 7, dy: -1, heights: unmeasured) == 7)
+        #expect(Reorder.destination(from: 0, dy: 30, heights: [52, 0, 52, 52, 52, 52, 52, 52]) == 0, "one row still unmeasured")
+        #expect(Reorder.destination(from: 0, dy: 30, heights: [52, .infinity, 52]) == 0)
+    }
+
+    @Test("#105 while dragging: the row follows the finger, the ones it passed make room by its height")
+    func dragOffsets() {
+        let h: [CGFloat] = [40, 60, 40, 40]
+        // row 1 (60 tall) dragged down past rows 2 and 3
+        #expect(Reorder.offset(of: 1, from: 1, to: 3, dy: 85, heights: h) == 85)
+        #expect(Reorder.offset(of: 0, from: 1, to: 3, dy: 85, heights: h) == 0)
+        #expect(Reorder.offset(of: 2, from: 1, to: 3, dy: 85, heights: h) == -60)
+        #expect(Reorder.offset(of: 3, from: 1, to: 3, dy: 85, heights: h) == -60)
+        // row 3 dragged up past rows 2 and 1
+        #expect(Reorder.offset(of: 1, from: 3, to: 1, dy: -80, heights: h) == 40)
+        #expect(Reorder.offset(of: 2, from: 3, to: 1, dy: -80, heights: h) == 40)
+        #expect(Reorder.offset(of: 0, from: 3, to: 1, dy: -80, heights: h) == 0)
+    }
+
     @Test("settings survive a relaunch; corrupted values fall back to the defaults")
     func persistence() {
         let d = fresh()
@@ -168,13 +239,13 @@ struct PersonalizationTests {
 }
 
 extension Global {
-    /// What a background sync posts: Meglepetés jegyek alone decides a grade notification's content; no other setting
+    /// What a background sync posts: Meglepetésjegyek alone decides a grade notification's content; no other setting
     /// (an old notification-privacy switch included) turns it into a placeholder.
     @MainActor @Suite("Personalization: notifications", .serialized)
     final class PersonalizationNotifications {
         func snapshot(_ g: [Grade]) -> Snapshot {
             var s = Snapshot()
-            s.studentName = "Teszt Elek"
+            s.studentName = "Nagy László"
             s.grades = g
             s.messageSources = ["n", "f", "p"]
             s.updated = Date()

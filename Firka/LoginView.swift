@@ -19,7 +19,7 @@ struct LoginScreen: View {
                 .clipShape(RoundedRectangle(cornerRadius: 28))
             Text("Firka").font(.largeTitle.bold())
             Text(reauth ? "A bejelentkezésed lejárt. Jelentkezz be újra."
-                        : "Nem hivatalos KRÉTA- és Neptun-kliens. Jelentkezz be az iskolád KRÉTA vagy az egyetemed Neptun fiókjával.")
+                        : "Nem hivatalos KRÉTA- és Neptun-kliens. Jelentkezz be az iskolád KRÉTA-fiókjával vagy az egyetemed Neptun-fiókjával.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)  // wraps whole, never "…"
@@ -46,7 +46,7 @@ struct LoginScreen: View {
                 }
             }
             #if DEBUG
-            if !reauth { Button("Demó mód (teszt adatok)") { store.startDemo() }.font(.footnote).accentAction() }
+            if !reauth { Button("Demó mód (tesztadatok)") { store.startDemo() }.font(.footnote).accentAction() }
             #endif
         }
         .padding(24)
@@ -65,7 +65,7 @@ struct LoginScreen: View {
 }
 
 struct LoginPageError: LocalizedError {
-    var errorDescription: String? { "Nem sikerült betölteni a KRÉTA bejelentkezési oldalát. Van internet?" }
+    var errorDescription: String? { "Nem sikerült betölteni a KRÉTA bejelentkezési oldalát. Próbáld újra." }
 }
 
 /// KRÉTA's own login page in a web view; we catch the OAuth redirect and swap the code for tokens.

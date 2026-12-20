@@ -8,12 +8,12 @@ struct ScreenLogicTests {
     let monday = budapest(2026, 11, 23)
 
     @Test("greeting: the first given name (Hungarian order), by time of day", arguments: [
-        ("Teszt Elek Ákos", 7, "Jó reggelt, Elek!"),
-        ("Teszt Elek", 12, "Szia, Elek!"),
-        ("Teszt Elek", 20, "Jó estét, Elek!"),
-        ("Teszt Elek", 2, "Jó estét, Elek!"),  // after midnight it isn't morning yet
-        ("Teszt Elek", 4, "Jó reggelt, Elek!"),
-        ("Elek", 12, "Szia, Elek!"),
+        ("Nagy László Ákos", 7, "Jó reggelt, László!"),
+        ("Nagy László", 12, "Szia, László!"),
+        ("Nagy László", 20, "Jó estét, László!"),
+        ("Nagy László", 2, "Jó estét, László!"),  // after midnight it isn't morning yet
+        ("Nagy László", 4, "Jó reggelt, László!"),
+        ("László", 12, "Szia, László!"),
         ("", 12, "Firka"),
     ])
     func greeting(_ name: String, _ hour: Int, _ text: String) {
@@ -56,6 +56,24 @@ struct ScreenLogicTests {
         let home = HomeLogic.today(lessons, now: now, isHidden: { _ in false })
         #expect(home.lessons.isEmpty, "today's are over and the next school day isn't known")
         #expect(TimetableNav.entryDay(now: now, lessons: lessons, synced: [monday]) != friday, "the timetable doesn't open on Friday")
+    }
+
+    @Test("#108 Home's free period: until the end of the loaded weeks in a row, never past them; hidden lessons aren't a break")
+    func lessonFree() {
+        let week = budapest(2026, 12, 14), now = budapest(2026, 12, 19, 22, 34), end = budapest(2026, 12, 27)
+        let synced: Set<Date> = [week, week.adding(days: 7)]
+        let past = (0..<5).map { lesson("p\($0)", day: week.adding(days: $0), from: 480) }
+        let none: (Lesson) -> Bool = { _ in false }
+        #expect(HomeLogic.lessonFree(past, synced: synced, now: now, isHidden: none) == .until(end), "not 'two weeks': 28 Dec isn't loaded")
+        #expect(HomeLogic.lessonFree(past, synced: synced.union([budapest(2027, 1, 4)]), now: now, isHidden: none) == .until(end))
+        let ahead = lesson("a", day: budapest(2026, 12, 22), from: 480)
+        #expect(HomeLogic.lessonFree(past + [ahead], synced: synced, now: now, isHidden: none) == nil, "a lesson ahead: the usual card")
+        #expect(HomeLogic.lessonFree(past + [ahead], synced: synced, now: now, isHidden: { $0.id == "a" }) == .onlyHidden)
+        #expect(HomeLogic.lessonFree(past + [lesson("e", day: budapest(2026, 12, 22), from: 0, event: true)], synced: synced, now: now,
+                                     isHidden: none) == .until(end), "a school-calendar event isn't a lesson")
+        #expect(HomeLogic.lessonFree(past, synced: [], now: now, isHidden: none) == nil, "nothing loaded: nothing claimed")
+        // Friday afternoon, the day's lessons over, the next week empty
+        #expect(HomeLogic.lessonFree(past, synced: synced, now: budapest(2026, 12, 18, 16), isHidden: none) == .until(end))
     }
 
     @Test("minutes left in a lesson, rounded up: 45:00 is 45, 44:59 is 45, 30 seconds is 1", arguments: [

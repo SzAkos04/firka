@@ -16,7 +16,7 @@ struct AbsencesView: View {
                         Stat(value: stats.justified, label: "Igazolt", color: .justified)
                         Stat(value: stats.unjustified, label: "Igazolatlan", color: .unjustified)
                         Stat(value: stats.pending, label: "Igazolandó", color: .pending)
-                        Stat(value: stats.lateMinutes, label: "Késés, perc", color: nil)
+                        Stat(value: stats.lateMinutes, label: "Késés (perc)", color: nil)
                     }
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
@@ -42,7 +42,7 @@ struct AbsencesView: View {
                             LabeledContent(s.subject.name, value: s.lateMinutes > 0 ? "\(s.absences) óra · \(s.lateMinutes) perc késés" : "\(s.absences) óra")
                                 .accessibilityIdentifier("absenceSubject")
                         }
-                    } footer: { Text("Hiányzott órák tantárgyanként; a késések percben, külön.") }
+                    } footer: { Text("Mulasztott órák tantárgyanként, a késések percben.") }
                 } else {
                     ForEach(byDay, id: \.key) { day, items in
                         Section(day.hu("yMMMMd EEEE")) {
@@ -53,7 +53,7 @@ struct AbsencesView: View {
                                             .font(.headline.monospacedDigit()).frame(width: 30)
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(a.subject.name)
-                                            Text([a.late ? "Késés, \(a.lateMinutes ?? 0) perc" : "Hiányzás",
+                                            Text([a.late ? "\(a.lateMinutes ?? 0) perc késés" : "Hiányzás",
                                                   a.state == .excused ? a.excuse : nil]
                                                 .compactMap { $0 }.joined(separator: " · "))
                                                 .font(.caption).foregroundStyle(.secondary)
@@ -90,7 +90,7 @@ struct AbsenceDetail: View {
             if let start = a.lessonStart, let end = a.lessonEnd {
                 LabeledContent("Óra", value: [a.lessonNumber.map { "\($0)." }, "\(start.time)–\(end.time)"].compactMap { $0 }.joined(separator: " "))
             }
-            LabeledContent("Típus", value: a.late ? "Késés, \(a.lateMinutes ?? 0) perc" : "Hiányzás")
+            LabeledContent("Típus", value: a.late ? "Késés (\(a.lateMinutes ?? 0) perc)" : "Hiányzás")
             LabeledContent("Állapot", value: a.stateShort).foregroundStyle(a.stateColor)
             if a.state == .excused, let t = a.excuse { LabeledContent("Igazolás", value: t) }
             if let t = a.recordedBy { LabeledContent("Rögzítette", value: t.renamedTeacher) }

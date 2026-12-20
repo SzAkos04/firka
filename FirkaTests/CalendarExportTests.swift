@@ -406,9 +406,9 @@ struct CalendarExportTests {
     func text() {
         let range = DateInterval(start: monday, end: monday.adding(days: 28))
         #expect(CalendarExport.Outcome(added: 12, updated: 3, removed: 1, range: range).text
-                == "Kész: 12 új, 3 módosult, 1 törölve. dec. 7. – jan. 3.")
+                == "Kész: 12 új, 3 módosított, 1 törölt óra. Időszak: dec. 7. – jan. 3.")
         #expect(CalendarExport.Outcome(range: range, skipped: [monday.adding(days: 21)]).text
-                == "Kész, nem volt változás. dec. 7. – jan. 3. Nem töltött be: dec. 28. hete, ott nem változott semmi.")
+                == "A naptár naprakész. Időszak: dec. 7. – jan. 3. Nem sikerült letölteni, ezért nem változott: dec. 28. – jan. 3.")
         #expect(CalendarExport.Outcome(error: "Hiba.").text == "Hiba.")
     }
 

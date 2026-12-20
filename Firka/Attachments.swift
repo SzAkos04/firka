@@ -44,11 +44,11 @@ struct AttachmentList: View {
         do {
             preview = try await store.download(a)
         } catch KretaError.http(let code) where code == 404 || code == 500 {
-            error = "Ez a fájl már nem érhető el a KRÉTA-ban (a régi csatolmányokat a KRÉTA törli)."
+            error = "Ez a fájl már nem érhető el a KRÉTÁ-ban."
         } catch KretaError.badAnswer {
-            error = "A KRÉTA nem a fájlt küldte. Próbáld újra később."
+            error = "A fájl nem a várt formában érkezett meg. Próbáld újra később."
         } catch {
-            self.error = "Nem sikerült letölteni a fájlt. Van internet?"
+            self.error = "Nem sikerült letölteni a fájlt. Próbáld újra."
         }
     }
 

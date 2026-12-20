@@ -8,7 +8,7 @@ import UserNotifications
 struct NotifierTests {
     let now = budapest(2026, 11, 23, 7)
 
-    func snapshot(grades g: [Grade] = [], lessons: [Lesson] = [], name: String = "Teszt Elek", synced: Bool = true) -> Snapshot {
+    func snapshot(grades g: [Grade] = [], lessons: [Lesson] = [], name: String = "Nagy László", synced: Bool = true) -> Snapshot {
         var s = Snapshot()
         s.studentName = name
         s.grades = g

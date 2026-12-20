@@ -35,6 +35,26 @@ extension Snapshot {
         return s
     }
 
+    /// FIRKA_DEMO=schoolBreak: a school break as on `now` (FIRKA_HOME_NOW, the UI tests' Saturday 19 December 2026): the
+    /// demo's Monday–Friday lessons moved to `now`'s week, that week and the next one downloaded (the next one empty),
+    /// nothing known after; no test or homework ahead (#106–#108).
+    static func schoolBreakDemo(_ s: Snapshot, now: Date) -> Snapshot {
+        var s = s
+        let week = now.startOfWeek, demoWeek = Date().startOfWeek
+        let days = Calendar.hu.dateComponents([.day], from: demoWeek, to: week).day!
+        let moved = { (d: Date) in Calendar.hu.date(byAdding: .day, value: days, to: d)! }
+        s.lessons = s.lessons.filter { $0.start < demoWeek.adding(days: 5) && !$0.isEvent }.map { l in
+            var l = l
+            (l.start, l.end) = (moved(l.start), moved(l.end))
+            l.testID = nil
+            return l
+        }
+        s.tests.removeAll { $0.date >= week }
+        s.homework.removeAll { $0.due >= week }
+        s.syncedWeeks = [week, week.adding(days: 7)]
+        return s
+    }
+
     static var demo: Snapshot {
         let names = ["matematika", "magyar nyelv és irodalom", "történelem", "angol nyelv", "fizika", "biológia", "informatika", "testnevelés"]
         let subjects = names.enumerated().map { i, n in Subject(id: "s\(i)", raw: n, order: i) }
@@ -62,7 +82,7 @@ extension Snapshot {
             let date = now.adding(days: -(values.count - i) * 2)
             return Grade(id: "g\(i)", date: date, recorded: date, subject: subjects[i % subjects.count], kind: .midYear, value: .grade,
                          number: v, weight: i % 4 == 0 ? 200 : 100, topic: ["Témazáró", "Felelet", "Házi dolgozat", "Röpdolgozat"][i % 4],
-                         mode: "Írásbeli", teacher: teachers[i % teachers.count], kindText: "Évközi jegy")
+                         mode: i % 4 == 1 ? "Szóbeli" : "Írásbeli", teacher: teachers[i % teachers.count], kindText: "Évközi jegy")
         }
         grades.append(Grade(id: "gs", date: now.adding(days: -3), recorded: now.adding(days: -3), subject: subjects[7], kind: .midYear,
                             value: .text, text: "Kiválóan teljesített", shortText: "Kiváló", teacher: teachers[7], kindText: "Évközi jegy"))
@@ -73,15 +93,15 @@ extension Snapshot {
                     excuse: state == .excused ? "Orvosi igazolás" : nil, recordedBy: teachers[by])
         }
         let messages = [
-            Message(id: "n0", title: "Szalagavató próba", author: "Igazgatóság", date: now.adding(days: -1),
+            Message(id: "n0", title: "Szalagavatópróba", author: "Igazgatóság", date: now.adding(days: -1),
                     html: "<p>Pénteken 14:00-tól próba a tornateremben.</p>"),
-            Message(id: "f0", title: "Dicséret", author: teachers[4], date: now.adding(days: -6), html: "Kiemelkedő munka a fizika versenyen."),
+            Message(id: "f0", title: "Dicséret", author: teachers[4], date: now.adding(days: -6), html: "Kiemelkedő teljesítmény a fizikaversenyen."),
             Message(id: "p1", title: "Szülői értekezlet", author: teachers[0], authorRole: "osztályfőnök", date: now.adding(days: -2),
                     html: "<p>Csütörtökön 17 órakor szülői értekezlet lesz.</p>", unread: true),
         ]
 
         return Snapshot(
-            studentName: "Teszt Elek", schoolName: "Demó Gimnázium",
+            studentName: "Nagy László", schoolName: "Demó Gimnázium",
             grades: grades, lessons: lessons,
             absences: [absence("a0", 0, 8, 1, nil, .excused, 0), absence("a1", 1, 8, 2, nil, .excused, 0), absence("a2", 3, 2, 1, 7, .pending, 3)],
             homework: [Homework(id: "h0", subject: subjects[0], teacher: teachers[0],
@@ -122,7 +142,7 @@ extension Snapshot {
                         room: "K.287", kind: "Írásbeli vizsga", registered: true, result: result, resultText: result.map { ["", "Elégtelen", "Elégséges", "Közepes", "Jó", "Jeles"][$0] })
         }
         var s = Snapshot()
-        s.studentName = "Teszt Elek"
+        s.studentName = "Nagy László"
         s.schoolName = "Demó Egyetem"
         s.university = true
         s.courses = grades
@@ -130,8 +150,8 @@ extension Snapshot {
         s.lessons = lessons
         s.semesters = [Semester(id: "t2", name: "2026/27/1", current: true), Semester(id: "t1", name: "2025/26/2", current: false)]
         s.exams = [exam(0, -6, 4), exam(2, 12, nil), exam(4, 19, nil)]
-        s.messageList = [Message(id: "m1", title: "Vizsgajelentkezés megnyílt", author: "Tanulmányi Osztály", date: now.adding(days: -1),
-                                 html: "<p>A vizsgaidőszak jelentkezése december 1-jén nyílik.</p>", unread: true),
+        s.messageList = [Message(id: "m1", title: "Megnyílt a vizsgajelentkezés", author: "Tanulmányi Osztály", date: now.adding(days: -1),
+                                 html: "<p>A vizsgaidőszak vizsgáira mostantól jelentkezhetsz a Neptunban.</p>", unread: true),
                          Message(id: "m2", title: "Órarendváltozás", author: "Kar", date: now.adding(days: -3),
                                  html: "<p>A csütörtöki gyakorlat a K.287-ben lesz.</p>")]
         s.messageSources = ["m"]

@@ -739,7 +739,7 @@ struct MessageFilterFit {
         #expect(MessageFilter.unloaded(["p", "f"], university: false) == ["Faliújság"], "the notices never loaded")
         #expect(MessageFilter.unloaded(["p", "n", "f"], university: false).isEmpty)
         #expect(MessageFilter.unloaded([], university: false) == ["Üzenetek", "Faliújság", "Feljegyzések"])
-        #expect(MessageFilter.emptyTitle(anyMessages: false, search: "", loaded: false) == "Az üzenetek nem töltődtek be",
+        #expect(MessageFilter.emptyTitle(anyMessages: false, search: "", loaded: false) == "Nem sikerült betölteni az üzeneteket",
                 "nothing ever loaded: not \"no messages\"")
         #expect(MessageFilter.emptyTitle(anyMessages: false, search: "") == "Nincs üzenet", "loaded, and empty")
     }
@@ -764,7 +764,7 @@ struct MessageFilterFit {
     func emptyStates() {
         #expect(MessageFilter.emptyTitle(anyMessages: false, search: "") == "Nincs üzenet")
         #expect(MessageFilter.emptyTitle(anyMessages: true, search: "zzz") == "Nincs találat")
-        #expect(MessageFilter.emptyTitle(anyMessages: true, search: "") == "Ebben nincs üzenet")
+        #expect(MessageFilter.emptyTitle(anyMessages: true, search: "") == "Ebben a kategóriában nincs üzenet")
     }
 
     @Test("the line under the title and the filters-on label")

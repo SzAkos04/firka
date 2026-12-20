@@ -86,6 +86,18 @@ enum HomeLogic {
     /// A home section's preview: five, and whether a link to the whole list is needed (only with a sixth).
     static func preview<T>(_ items: [T], limit: Int = 5) -> ([T], Bool) { (Array(items.prefix(limit)), items.count > limit) }
 
+    /// No lesson ahead: until the end of the loaded weeks in a row (never past them), or only hidden ones ahead.
+    enum LessonFree: Equatable { case until(Date), onlyHidden }
+
+    /// Home's free period (#108): nil while a lesson (a cancelled one too) is ahead, or nothing is loaded for this week.
+    /// Lessons all hidden by the user aren't a break: `.onlyHidden`. School-calendar events aren't lessons.
+    static func lessonFree(_ all: [Lesson], synced: Set<Date>, now: Date, isHidden: (Lesson) -> Bool) -> LessonFree? {
+        let ahead = all.filter { !$0.isEvent && $0.end > now }
+        if ahead.contains(where: { !isHidden($0) }) { return nil }
+        if !ahead.isEmpty { return .onlyHidden }
+        return TimetableNav.loadedUntil(week: now.startOfWeek, loaded: synced).map(LessonFree.until)
+    }
+
     enum Freshness: Equatable { case fresh, neverLoaded, incomplete, stale(Date) }
 
     /// Whether the home screen's lessons can be trusted: a free day is only celebrated when the timetable is today's.
@@ -119,7 +131,7 @@ enum ListState {
     }
     static func emptyTitle(_ empty: String, failed: Bool) -> String { failed ? "Nem sikerült betölteni" : empty }
     static func staleNote(failed: Bool, isEmpty: Bool) -> String? {
-        failed && !isEmpty ? "Nem sikerült frissíteni; a legutóbb letöltöttek látszanak." : nil
+        failed && !isEmpty ? "Nem sikerült frissíteni. A korábban letöltött adatok láthatók." : nil
     }
 }
 

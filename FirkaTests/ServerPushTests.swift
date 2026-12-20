@@ -56,7 +56,7 @@ struct ServerPushTests {
     @Test("when the server sends the notifications, the phone sends none")
     func quietWhenTheServerSends() throws {
         var old = Snapshot(), new = Snapshot()
-        old.studentName = "Teszt Elek"; new.studentName = "Teszt Elek"; old.updated = budapest(2026, 11, 26)
+        old.studentName = "Nagy László"; new.studentName = "Nagy László"; old.updated = budapest(2026, 11, 26)
         new.grades = try grades(gradeJSON("a", 5, 100))
         let some = Notifier.toPost(old: old, new: new, server: false, enabled: { _ in true }, surprise: true, isHidden: { _ in false })
         #expect(!some.isEmpty)
@@ -679,7 +679,7 @@ extension Global {
             let server = await ServerPush.servesNow(base: base, active: true)
             #expect(!server)
             var old = Snapshot(), new = Snapshot()
-            old.studentName = "Teszt Elek"; new.studentName = "Teszt Elek"; old.updated = budapest(2026, 11, 26)
+            old.studentName = "Nagy László"; new.studentName = "Nagy László"; old.updated = budapest(2026, 11, 26)
             new.grades = try grades(gradeJSON("a", 5, 100))
             let posted = Notifier.toPost(old: old, new: new, server: server, enabled: { _ in true }, surprise: false, isHidden: { _ in false })
             #expect(posted.map(\.id) == ["grades"])
@@ -697,7 +697,7 @@ extension Global {
             let server = await ServerPush.servesNow(base: base, active: true)
             #expect(!server, "a week missed: the server isn't relied on")
             var old = Snapshot(), new = Snapshot()
-            old.studentName = "Teszt Elek"; new.studentName = "Teszt Elek"; old.updated = Date()
+            old.studentName = "Nagy László"; new.studentName = "Nagy László"; old.updated = Date()
             let day = Date().startOfDay.adding(days: 7)
             old.lessons = [lesson("a", day: day, from: 480)]
             new.lessons = [lesson("a", day: day, from: 480, substitute: "Fekete Lili")]

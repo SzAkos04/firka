@@ -34,6 +34,9 @@ struct HomeView: View {
         let sections = p.home.visible(university: data.university)
         let (current, next, day, dayLessons) = HomeLogic.today(data.lessons, now: now, isHidden: HiddenLessons.shared.isHidden)
         let freshness = HomeLogic.freshness(updated: data.updated, syncedWeeks: data.syncedWeeks, error: store.error, now: now)
+        // only told from a timetable that is today's, and once: in the lesson card's place, else in Mai órák (#108)
+        let free = freshness == .fresh
+            ? HomeLogic.lessonFree(data.lessons, synced: data.syncedWeeks, now: now, isHidden: HiddenLessons.shared.isHidden) : nil
         // only worked out for a section that shows them (today's rows mark their tests too)
         let tests = sections.contains(.tests) || sections.contains(.today)
             ? HomeLogic.upcomingTests(data.tests, lessons: data.lessons, now: now) : []
@@ -47,9 +50,10 @@ struct HomeView: View {
 
             ForEach(sections) { section in
                 switch section {
-                case .now: nowSection(current: current, next: next, now: now, freshness: freshness)
+                case .now: nowSection(current: current, next: next, now: now, freshness: freshness, free: free)
                 case .surprise: NewGradesSection()
-                case .today: todaySection(day: day, lessons: dayLessons, current: current, tests: tests, now: now)
+                case .today: todaySection(day: day, lessons: dayLessons, current: current, tests: tests, now: now,
+                                          free: sections.contains(.now) ? nil : free)
                 case .tests: testsSection(tests, limit: p.home.limit(.tests))
                 case .homework: homeworkSection(now: now, limit: p.home.limit(.homework))
                 case .grades: gradesSection(limit: p.home.limit(.grades))
@@ -79,7 +83,7 @@ struct HomeView: View {
 
     /// Arriving at the lesson comes first: what and where.
     @ViewBuilder
-    private func nowSection(current: Lesson?, next: Lesson?, now: Date, freshness: HomeLogic.Freshness) -> some View {
+    private func nowSection(current: Lesson?, next: Lesson?, now: Date, freshness: HomeLogic.Freshness, free: HomeLogic.LessonFree?) -> some View {
         Section {
             if let lesson = current ?? next {
                 NavigationLink(value: lesson) {
@@ -87,8 +91,8 @@ struct HomeView: View {
                                 : "Következő óra – \(lesson.start.hu("EEEE"))", lesson: lesson, now: now)
                 }
                 .accessibilityIdentifier("nowCard")
-            } else if freshness == .fresh {
-                Text("Nincs több óra a következő két hétben 🎉").foregroundStyle(.secondary)
+            } else if let free {
+                FreeRow(free: free)
             } else if freshness == .neverLoaded && !store.loading {
                 Text("Nem sikerült betölteni az órarendet.").foregroundStyle(.secondary)
             }
@@ -97,8 +101,11 @@ struct HomeView: View {
     }
 
     @ViewBuilder
-    private func todaySection(day: Date, lessons: [Lesson], current: Lesson?, tests: [AnnouncedTest], now: Date) -> some View {
-        if !lessons.isEmpty {
+    private func todaySection(day: Date, lessons: [Lesson], current: Lesson?, tests: [AnnouncedTest], now: Date,
+                              free: HomeLogic.LessonFree?) -> some View {
+        if lessons.isEmpty, let free {
+            Section("Mai órák") { FreeRow(free: free) }
+        } else if !lessons.isEmpty {
             let rowTests = HomeLogic.rowTests(tests, lessons: store.data.lessons)
             Section(day == now.startOfDay ? "Mai órák" : day.hu("EEEE, MMMM d.").capitalizedFirst) {
                 ForEach(lessons) { l in
@@ -192,6 +199,36 @@ private struct FreshnessNotes: View {
         if freshness != .fresh && !store.loading {
             Button("Újrapróbálás") { Task { await store.refresh() } }.accentAction().accessibilityIdentifier("homeRetry")
         }
+    }
+}
+
+/// No lesson ahead (#108): until when the loaded timetable says so (never past it), or that the rest are hidden.
+/// A tap opens Órarend.
+private struct FreeRow: View {
+    let free: HomeLogic.LessonFree
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        let (title, detail) = switch free {
+        case .until(let end): ("\(TimetableNav.untilText(end).capitalizedFirst) nincs órád", "Eddig érhető el az órarended.")
+        case .onlyHidden: ("Nincs több látható órád", "A hátralévő óráidat elrejtetted.")
+        }
+        Button { openURL(URL(string: "firka://timetable")!) } label: {
+            LabeledContent {
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+            } label: {
+                Label {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title).foregroundStyle(.primary)
+                        Text(detail).font(.caption).foregroundStyle(.secondary)
+                    }
+                } icon: {
+                    Image(systemName: "sun.max").foregroundStyle(.secondary)
+                }
+            }
+        }
+        .densityRow()
+        .accessibilityIdentifier("homeFree")
     }
 }
 

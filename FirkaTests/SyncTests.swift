@@ -189,7 +189,7 @@ extension Global {
             #expect(s.loggedIn && s.data.updated == nil)
             await s.refresh()
             #expect(s.error == nil)
-            #expect(s.data.studentName == "Teszt Elek" && s.data.schoolName == "Teszt Gimnázium")
+            #expect(s.data.studentName == "Nagy László" && s.data.schoolName == "Teszt Gimnázium")
             #expect(s.data.grades.map(\.id) == ["g1", "g2"])
             #expect(s.data.lessons.map(\.id) == ["l1", "l2"], "this week and next week, once each")
             #expect(s.data.messageList.filter { $0.source == "p" }.map(\.id) == ["p1"], "received and not deleted only")
@@ -225,7 +225,7 @@ extension Global {
         @Test("one failing extra endpoint keeps its cached data; the sync still succeeds")
         func softFailure() async throws {
             var old = Snapshot()
-            old.studentName = "Teszt Elek"
+            old.studentName = "Nagy László"
             old.absences = try absences(#"[{"Uid":"77","Tantargy":\#(subjectJSON),"Datum":"2025-11-09T23:00:00Z","IgazolasAllapota":"Igazolt"}]"#)
             old.classAverages = ["1,MAT": 4.1]
             old.updated = Date().addingTimeInterval(-3600)
@@ -254,7 +254,7 @@ extension Global {
         @Test("background refresh downloads, saves and records the run")
         func backgroundRun() async throws {
             var old = Snapshot()
-            old.studentName = "Teszt Elek"
+            old.studentName = "Nagy László"
             old.updated = Date().addingTimeInterval(-3600)
             old.messageBodies = ["9": "megnyitva közben"]
             _ = store(cache: old)
@@ -325,7 +325,7 @@ extension Global {
         @Test("a background refresh after logout writes nothing")
         func backgroundAfterLogout() async throws {
             var old = Snapshot()
-            old.studentName = "Teszt Elek"
+            old.studentName = "Nagy László"
             old.updated = Date().addingTimeInterval(-3600)
             let s = store(cache: old)
             let gate = Gate()
@@ -342,7 +342,7 @@ extension Global {
         @Test("A's background refresh ending after B's login doesn't overwrite B's data")
         func backgroundAfterOtherLogin() async throws {
             var old = Snapshot()
-            old.studentName = "Teszt Elek"
+            old.studentName = "Nagy László"
             old.updated = Date().addingTimeInterval(-3600)
             let s = store(cache: old)
             let gate = Gate()
@@ -361,7 +361,7 @@ extension Global {
         @Test("an older background refresh doesn't overwrite a newer sync")
         func backgroundOlderThanSaved() async throws {
             var old = Snapshot()
-            old.studentName = "Teszt Elek"
+            old.studentName = "Nagy László"
             old.updated = Date().addingTimeInterval(-3600)
             let s = store(cache: old)
             let gate = Gate(), foreground = Gate()
@@ -381,7 +381,7 @@ extension Global {
         @Test("a failed background refresh keeps the newer Live Activity")
         func failedBackgroundKeepsNewerActivity() async throws {
             var old = Snapshot()
-            old.studentName = "Teszt Elek"
+            old.studentName = "Nagy László"
             old.updated = Date().addingTimeInterval(-3600)
             let s = store(cache: old)
             let gate = Gate(), foreground = Gate()
@@ -408,7 +408,7 @@ extension Global {
         private func backgroundWithHeldHealth(_ gate: Gate, front: Gate = Gate(), later: FakeKreta = FakeKreta())
             -> (AppStore, Task<Bool, Never>) {
             var old = Snapshot()
-            old.studentName = "Teszt Elek"
+            old.studentName = "Nagy László"
             old.updated = Date().addingTimeInterval(-3600)
             let s = store(cache: old)
             Stub.start { r in
@@ -1092,7 +1092,7 @@ extension Global {
         @Test("an early v2 cache still opens; a broken one doesn't")
         func oldV2Cache() throws {
             var s = Snapshot()
-            s.studentName = "Teszt Elek"
+            s.studentName = "Nagy László"
             s.grades = try grades(gradeJSON("g1", 5, 100))
             s.messageList = [Message(id: "p1", title: "Régi üzenet", date: .now, html: "szia")]
             s.updated = Date()
@@ -1114,7 +1114,7 @@ extension Global {
         @Test("an unwritable cache keeps the last good one")
         func cacheWriteFails() async throws {
             var old = Snapshot()
-            old.studentName = "Teszt Elek"
+            old.studentName = "Nagy László"
             old.updated = Date().addingTimeInterval(-3600)
             let s = store(cache: old)
             TestFault.cacheWrites = true
@@ -1123,7 +1123,7 @@ extension Global {
             await s.refresh()
             #expect(s.data.grades.count == 2, "shown now")
             #expect(s.error == AppStore.cacheNotSaved)
-            #expect(Snapshot.load()?.grades.isEmpty == true && Snapshot.load()?.studentName == "Teszt Elek", "the last good file")
+            #expect(Snapshot.load()?.grades.isEmpty == true && Snapshot.load()?.studentName == "Nagy László", "the last good file")
         }
 
         @Test("timetable weeks from the last sync")
@@ -1305,7 +1305,7 @@ extension Global {
         @Test("an inbox that never loaded stays a baseline")
         func inboxNeverLoaded() async throws {
             var old = Snapshot()
-            old.studentName = "Teszt Elek"
+            old.studentName = "Nagy László"
             old.updated = Date().addingTimeInterval(-3600)
             var fake = FakeKreta()
             fake.fail = ["postaladaelemek"]
@@ -1331,7 +1331,7 @@ extension Global {
             let s = store(cache: old, fake)
             await s.refresh()
             let index = { (w: Date) in w == monday ? 0 : 1 }
-            #expect(s.data.studentName == "Teszt Elek" && s.data.grades.map(\.id) == ["g1", "g2"], "the rest of the sync is applied")
+            #expect(s.data.studentName == "Nagy László" && s.data.grades.map(\.id) == ["g1", "g2"], "the rest of the sync is applied")
             #expect(Set(s.data.lessons.map(\.id)) == Set(all.map { failed.contains($0) ? "cached-\(index($0))" : "new-\(index($0))" }))
             #expect(s.data.syncedWeeks == all.subtracting(failed) && Snapshot.load()?.syncedWeeks == all.subtracting(failed))
             #expect(all.allSatisfy { s.isLoaded(week: $0) == !failed.contains($0) })
@@ -1448,7 +1448,7 @@ extension Global {
         @Test("the store works with any provider")
         func anyProvider() async throws {
             let p = FakeProvider()
-            p.snapshot.studentName = "Egyetemista Elek"
+            p.snapshot.studentName = "Nagy László"
             p.snapshot.lessons = [lesson("x", day: Date().startOfWeek, from: 600)]
             p.snapshot.messageList = [Message(id: "m1", title: "Vizsga", date: .now, html: "eleje")]
             p.bodies["m1"] = "teljes szöveg"
@@ -1457,7 +1457,7 @@ extension Global {
             let s = store()
             s.provider = p
             await s.refresh()
-            #expect(p.fetches == 1 && s.data.studentName == "Egyetemista Elek" && s.data.lessons.map(\.id) == ["x"])
+            #expect(p.fetches == 1 && s.data.studentName == "Nagy László" && s.data.lessons.map(\.id) == ["x"])
             #expect(await s.lessons(week: far).map(\.id) == ["far"])
             #expect(try await s.fullMessage("m1") == "teljes szöveg")
             #expect(s.data.messages.first?.html == "teljes szöveg")

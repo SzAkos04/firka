@@ -53,10 +53,10 @@ struct UniversityGradesView: View {
                         Text(picked.name)
                     }
                 } footer: {
-                    if picked == current, data.courseListUnavailable == true, !courses.isEmpty { Text("A korábban letöltött tárgyak látszanak.") }
+                    if picked == current, data.courseListUnavailable == true, !courses.isEmpty { Text("A korábban letöltött tárgyak láthatók.") }
                     if avg.incomplete { Text("Egy vagy több tárgy kreditszáma hiányzik, ezért az összesítés nem teljes.") }
                     else if courses.contains(where: store.isHidden) { Text("A rejtett jegyek a felfedésük után számítanak bele.") }
-                    else if avg.awaiting > 0 { Text("\(avg.awaiting.creditText) kredit eredménye még nincs beírva: az indexek csak az eddigiekből számolnak.") }
+                    else if avg.awaiting > 0 { Text("\(avg.awaiting.creditText) kredit eredménye még nincs beírva, ezért az indexek csak a már beírt eredményekkel számolnak.") }
                 }
                 Section("Tárgyak") {
                     // in the list, not over it: the term picker stays usable

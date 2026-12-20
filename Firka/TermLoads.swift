@@ -23,7 +23,7 @@ struct TermScreen: Equatable {
     /// Shown with "Újrapróbálás".
     var problem: String?
 
-    static let staleText = "Nem sikerült frissíteni; a legutóbb letöltött tárgyak látszanak."
+    static let staleText = "Nem sikerült frissíteni. A korábban letöltött tárgyak láthatók."
 }
 
 extension TermScreen {

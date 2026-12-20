@@ -113,10 +113,10 @@ struct CalendarSource: Hashable, Identifiable { let id: String; let title: Strin
         /// Settings' line after a refresh: what changed, the dates covered, and the weeks left as they were.
         var text: String {
             if let error { return error }
-            var t = changed == 0 ? "Kész, nem volt változás." : "Kész: \(added) új, \(updated) módosult, \(removed) törölve."
-            if let range { t += " \(range.start.hu("MMMd")) – \(range.end.adding(days: -1).hu("MMMd"))" }
+            var t = changed == 0 ? "A naptár naprakész." : "Kész: \(added) új, \(updated) módosított, \(removed) törölt óra."
+            if let range { t += " Időszak: \(range.start.hu("MMMd")) – \(range.end.adding(days: -1).hu("MMMd"))" }
             if !skipped.isEmpty {
-                t += " Nem töltött be: \(skipped.map { $0.hu("MMMd") }.joined(separator: ", ")) hete, ott nem változott semmi."
+                t += " Nem sikerült letölteni, ezért nem változott: \(skipped.map { "\($0.hu("MMMd")) – \($0.adding(days: 6).hu("MMMd"))" }.joined(separator: ", "))"  // the dates end in their own period
             }
             if ambiguous > 0 { t += " " + CalendarExport.copiesText(ambiguous) }
             return t
@@ -144,8 +144,8 @@ struct CalendarSource: Hashable, Identifiable { let id: String; let title: Strin
     /// No calendar of Firka's, but one with its name: perhaps Firka's after a resync lost its identifier, perhaps the
     /// user's. Firka neither writes nor removes it; the user decides in the Calendar app.
     var unverified: Bool { calendar == nil && !backend.calendars(titled: Self.title).isEmpty }
-    static let unverifiedText = "Van már „\(title)” nevű naptárad, de a Firka nem tudja biztosan, hogy az övé, ezért nem nyúl hozzá. "
-        + "Ha a Firkáé, töröld vagy nevezd át a Naptár appban, és próbáld újra."
+    static let unverifiedText = "Már van „\(title)” nevű naptárad, de a Firka nem tudja biztosan, hogy ő hozta létre, ezért nem módosítja. "
+        + "Ha a Firkáé, töröld vagy nevezd át a Naptár appban, majd próbáld újra."
 
     /// Settings' switch. Each change starts a new period: a refresh tapped in an earlier one writes nothing, even with
     /// the switch back on.
@@ -204,7 +204,7 @@ struct CalendarSource: Hashable, Identifiable { let id: String; let title: Strin
         let id: String
         if let c = calendar { id = c } else if unverified { out.error = Self.unverifiedText; return out } else {
             guard let source, let made = try? backend.createCalendar(title: Self.title, source: source) else {
-                out.error = "Nem sikerült létrehozni a „\(Self.title)” naptárat. A többi naptáradhoz nem nyúlt a Firka."
+                out.error = "Nem sikerült létrehozni a „\(Self.title)” naptárat. A többi naptárad nem változott."
                 return out
             }
             id = made
@@ -213,7 +213,7 @@ struct CalendarSource: Hashable, Identifiable { let id: String; let title: Strin
         let loaded = weeks.filter(\.loaded)
         // an unreadable calendar is not an empty one: everything would be added again
         guard let have = try? backend.events(in: id, from: out.range!.start, to: out.range!.end) else {
-            out.error = "A naptár frissítése nem sikerült, nem változott semmi. Próbáld újra."
+            out.error = "Nem sikerült frissíteni a naptárat, semmi sem változott. Próbáld újra."
             return out
         }
         let plan = CalendarPlan.plan(want: CalendarPlan.wanted(loaded.flatMap(\.lessons), hidden: hidden),
@@ -223,7 +223,7 @@ struct CalendarSource: Hashable, Identifiable { let id: String; let title: Strin
             let done = try backend.apply(plan, to: id)
             (out.added, out.updated, out.removed, out.ambiguous) = (done.added, done.updated, done.removed, plan.ambiguous)
         } catch {
-            out.error = backend.access == .full ? "A naptár frissítése nem sikerült, nem változott semmi. Próbáld újra." : Self.noAccess
+            out.error = backend.access == .full ? "Nem sikerült frissíteni a naptárat, semmi sem változott. Próbáld újra." : Self.noAccess
         }
         return out
     }
@@ -250,17 +250,17 @@ struct CalendarSource: Hashable, Identifiable { let id: String; let title: Strin
             try backend.apply(plan, to: id)
             enabled = false  // a refresh still downloading writes nothing back
             return plan.ambiguous > 0 ? "A Firka órái törölve. " + Self.copiesText(plan.ambiguous) : nil
-        } catch { return backend.access == .full ? "Nem sikerült törölni, próbáld újra." : Self.noAccess }
+        } catch { return backend.access == .full ? "Nem sikerült törölni. Próbáld újra." : Self.noAccess }
     }
 
     nonisolated static func copiesText(_ n: Int) -> String {
-        "\(n) bejegyzés ugyanazt az órát jelöli (talán másolat), ezekhez nem nyúlt a Firka: a fölöslegeset töröld a Naptár appban."
+        "\(n) bejegyzés ugyanazt az órát jelöli, ezeket a Firka nem módosította. A fölöslegeseket töröld a Naptár appban."
     }
 
     /// Earlier than any event Firka can have written (the export came in 2026).
     static let firstExport = Calendar.hu.date(from: DateComponents(year: 2020, month: 1, day: 1))!
 
-    static let noAccess = "A Firkának nincs teljes hozzáférése a naptáradhoz (Beállítások › Adatvédelem › Naptárak)."
+    static let noAccess = "A Firkának nincs teljes hozzáférése a naptáradhoz. Ezt a Beállítások › Adatvédelem és biztonság › Naptárak menüben adhatod meg."
 }
 
 extension CalendarExport {

@@ -131,6 +131,8 @@ Candidates, not a checklist: take the ones the change touches. Audit suites live
 | Assessment matching | the above + `testAnnouncedTestInTheDayList` |
 | Timetable navigation | `TimetableNavTests`, `AuditTimetableNavTests` + the affected navigation UI test |
 | Timetable layout | `DayGridTests`, `MonthGridTests` + the affected UI test (`testLessonsSitUnderTheDayStrip`, landscape ones) |
+| School breaks, free days, coverage | `TimetableNavTests`, `ScreenLogicTests`, `Audit2LogicTests/emptyWeekend` with `LA=1` + `testSchoolBreakOverview`, `testSchoolBreakHome` |
+| Weekend visibility, swiping | `TimetableNavTests`, `AuditTimetableNavTests` + `testWeekendPreferenceNavigation`, `testSwipeBackFindsAWorkingSaturday`, `testLinkedSaturdaySurvivesViewModes` |
 | Timetable loading | `TimetableLoadTests`, `MonthLoadTests` + the relevant `Global.Sync` tests |
 | Grades and averages | `GradesTests`, `AuditGradeTests` |
 | Grade reveal | `RevealNoteTests`, `RevealFeelTests`, `SurpriseTests` |
@@ -150,6 +152,8 @@ Candidates, not a checklist: take the ones the change touches. Audit suites live
 | Attachments | `AttachmentTests` + the relevant `Global.Audit2AppState` tests |
 | Dates, time zones | `SchoolDayTests` + the affected suites, with `LA=1` |
 | Colours, contrast | `ColorTests` + `testContrastInLightAndDarkMode` (and the university one if it's affected) |
+| Personalization, Home sections | `PersonalizationTests` + `testPersonalizationHomeSections`, `testHomeSectionReordering` (accent: `testPersonalizationAccent`) |
+| UI copy only | the tests that assert the changed text (grep the old string in `FirkaTests/` and `FirkaUITests/`); nothing else |
 | Dynamic Type | the large-text UI tests it touches (`testLargestTextKeepsTheWeekNavigable`, `testLargestTextLoginFits`, …) |
 | Orientation | the landscape/rotation UI tests it touches (`testLandscapeWeek`, …) |
 | One screen | its unit tests + its own UI journey |
@@ -182,6 +186,10 @@ After work from an audit, the summary also goes in one plain-text code block, re
 ## Working here
 
 - UI text is Hungarian; code, comments and commit messages are English.
+- UI copy: natural, concise Hungarian, informal second person where it addresses the student ("az órarended"),
+  neutral and factual for app states. No first person plural ("töltöttük be"), no guessed causes ("Van internet?"):
+  say what failed and what to do. Compounds and suffixes as in standard Hungarian (tesztértesítés, KRÉTÁ-ban,
+  KRÉTA-fiók). Strings that code compares or stores (delivery modes, identifiers, keys) change only with their callers.
 - Commits use the owner's own git identity, with no co-author or attribution lines for any AI assistant (Claude, Codex or another).
 - Personal settings stay out of git: `Config/Local.xcconfig` (APP_ID, DEVELOPMENT_TEAM), `scripts/renew.local.sh` (iPhone id),
   `scripts/simulator.local.sh` (the test simulator).

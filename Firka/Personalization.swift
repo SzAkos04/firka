@@ -141,6 +141,18 @@ struct HomeLayout: Equatable {
     func shows(_ s: HomeSection) -> Bool { !hidden.contains(s) }
     /// What Home shows, in order: KRÉTA-only sections never in a Neptun account.
     func visible(university: Bool) -> [HomeSection] { order.filter { shows($0) && !(university && $0.kretaOnly) } }
+    /// The sections to arrange, in order: all of them, less the KRÉTA-only ones in a Neptun account.
+    func listed(university: Bool) -> [HomeSection] { order.filter { !(university && $0.kretaOnly) } }
+
+    /// `s` to place `index` of the listed sections (clamped). Unlisted ones keep their places in the full order.
+    mutating func move(_ s: HomeSection, to index: Int, university: Bool) {
+        let listed = listed(university: university)
+        guard let from = listed.firstIndex(of: s) else { return }
+        var moved = listed
+        moved.remove(at: from)
+        moved.insert(s, at: min(max(index, 0), moved.count))
+        for (i, slot) in order.indices.filter({ listed.contains(order[$0]) }).enumerated() { order[slot] = moved[i] }
+    }
 
     private struct Saved: Codable { var order: [String]?; var hidden: [String]?; var limits: [String: Int]? }
 
@@ -168,6 +180,29 @@ struct HomeLayout: Equatable {
             if let s = HomeSection(rawValue: id), s.defaultLimit != nil, HomeSection.limits.contains(n) { limits[s] = n }
         }
         return HomeLayout(order: order, hidden: hidden, limits: limits)
+    }
+}
+
+/// Dragging a row in a list of rows `heights` tall, by its handle: only the vertical distance counts.
+enum Reorder {
+    /// Where row `from`, dragged `dy` points, lands: a neighbour's place once its leading edge passes that row's middle.
+    static func destination(from: Int, dy: CGFloat, heights: [CGFloat]) -> Int {
+        // #111 every row measured (a real, positive height) before anything moves: an unmeasured 0 would send it to an end
+        guard heights.indices.contains(from), heights.allSatisfy({ $0.isFinite && $0 > 0 }) else { return from }
+        var mids: [CGFloat] = [], y: CGFloat = 0
+        for h in heights { mids.append(y + h / 2); y += h }
+        let half = heights[from] / 2, mid = mids[from] + dy
+        if dy > 0 { return from + mids[(from + 1)...].filter { $0 < mid + half }.count }
+        return from - mids[..<from].filter { $0 > mid - half }.count
+    }
+
+    /// How far row `i` is drawn from its place meanwhile: the dragged one follows the finger, the passed ones make room.
+    static func offset(of i: Int, from: Int, to: Int, dy: CGFloat, heights: [CGFloat]) -> CGFloat {
+        guard heights.indices.contains(from) else { return 0 }
+        if i == from { return dy }
+        if from < i, i <= to { return -heights[from] }
+        if to <= i, i < from { return heights[from] }
+        return 0
     }
 }
 

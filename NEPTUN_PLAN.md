@@ -1,9 +1,9 @@
 # Neptun in Firka
 
-## Live status (2026-12-07)
+## Live status (2026-12-07, rechecked against the code 2026-12-19)
 
-Neptun ships in the app on `ios`. No row below has been checked with a real university account yet. A **fixture**
-test proves the client handles that response shape; it says nothing about what a university actually sends.
+Neptun ships in the app on `ios` (the `neptun` branch was merged into it and deleted). No row below has been checked
+with a real university account yet. A **fixture** test proves the client handles that response shape; it says nothing about what a university actually sends.
 
 | Feature | Code | Source of the shape | Verified by | In the app now |
 |---|---|---|---|---|
@@ -17,7 +17,7 @@ test proves the client handles that response shape; it says nothing about what a
 | Timetable | `Calendar/GetCalendarEvents` | ids and rooms [ref]; **start, end, title: candidate names from BME's bundle** | fixtures | events without readable times are dropped |
 | Mailbox | `Message/GetReceivedMessages` | [ref] | fixtures | first 50 only (paging unverified); the list says so when it's full |
 | A message's full text | – | `Messages/{id}/Posts` shape unknown | – | not downloaded; the message says it's readable in Neptun |
-| Exams | – | shapes unknown | – | not downloaded; the Vizsgák tab says so (exams appear only in the demo) |
+| Exams | – | shapes unknown | – | not downloaded; the Vizsgák tab says "A vizsgák egyelőre csak a Neptunban érhetők el." (exams appear only in the demo) |
 | Student name, attachments | – | unknown | – | not downloaded |
 
 Before an App Store submission, every row needs an authorized real sample (section 5): App Review guideline 2.2

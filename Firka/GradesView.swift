@@ -190,7 +190,7 @@ struct SubjectView: View {
                     .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                     Button("Mind törlése", role: .destructive) { whatIf = [] }
                 }
-            } header: { Text("Mi lenne, ha…") } footer: { Text("Érints meg egy jegyet a sorban, hogy kivedd.") }
+            } header: { Text("Mi lenne, ha…") } footer: { Text("Koppints egy jegyre, ha törölni szeretnéd.") }
 
             Section("Jegyek") {
                 ForEach(sorted) { g in NavigationLink(value: g) { GradeRow(grade: g) } }
@@ -230,7 +230,7 @@ struct AverageChart: View {
         // dragging along the chart: the point nearest the finger
         let picked = selected.flatMap { s in points.min { abs($0.date.timeIntervalSince(s)) < abs($1.date.timeIntervalSince(s)) } }
         if points.count < 2 {
-            Text("A grafikonhoz legalább két különböző napon kapott jegy kell.").font(.caption).foregroundStyle(.secondary)
+            Text("A grafikonhoz legalább két különböző napon kapott jegy szükséges.").font(.caption).foregroundStyle(.secondary)
         } else {
             Chart {
                 ForEach(Array(points.enumerated()), id: \.offset) { _, p in
@@ -387,7 +387,7 @@ struct ReportCardSection: View {
             .font(.headline.monospacedDigit())
         } footer: {
             if card.upcoming != nil {
-                Text("A halvány, szaggatott keretes jegy a várható jegy a mostani átlagod alapján.")
+                Text("A halvány, szaggatott keretes jegy a jelenlegi átlagod alapján várható jegy.")
             }
         }
     }

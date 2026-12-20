@@ -3,177 +3,286 @@
 | <sub>HU</sub> [Magyar](README.md) | <sub>EN</sub> [English](README_en.md) |
 |-----------------------------------|---------------------------------------|
 
-A native SwiftUI rewrite of [Firka](https://github.com/QwIT-Development/firka), the unofficial KRÉTA school-diary client by QwIT Development, built for iPhone.
+[Firka](https://github.com/QwIT-Development/firka), QwIT Development's unofficial client for the Hungarian KRÉTA
+school system, rewritten in native SwiftUI for iPhone, with Neptun support for university students.
 
-> **Unofficial, personal port.** This iOS version is not made, maintained or endorsed by QwIT Development or the Firka team, and isn't distributed through the App Store. Please don't report its problems to the Firka project. Credit for the original app, its design and its KRÉTA research goes to QwIT Development.
+> [!IMPORTANT]
+> **An unofficial personal port.** This iOS version is not made, maintained or supported by QwIT Development or the
+> Firka team, and it is not distributed through the App Store. Please don't report its bugs to the Firka project. All
+> credit for the original app, its design and the KRÉTA research goes to QwIT Development. The project is not
+> affiliated with eKRÉTA Informatikai Zrt.
 
-**License:** CC BY-NC-SA 4.0, the same as the original (see `LICENSE.txt`). You can't sell it, and you have to share changes under the same license with credit to QwIT Development. This project is not affiliated with eKRÉTA Informatikai Zrt.
+**License:** CC BY-NC-SA 4.0, the same as the original ([`LICENSE.txt`](LICENSE.txt)). You may not sell it, and you
+must share your changes under the same license, crediting QwIT Development.
+
+## Contents
+
+- [Screenshots](#screenshots)
+- [Features](#features)
+- [KRÉTA and Neptun](#kréta-and-neptun)
+- [Installation](#installation)
+- [Automatic renewal](#automatic-renewal)
+- [Notifications from your own server](#notifications-from-your-own-server)
+- [Development and testing](#development-and-testing)
+- [Project structure](#project-structure)
+- [Before a release](#before-a-release)
 
 ## Screenshots
 
-Demo data (debug builds: Demó mód on the login screen, or `FIRKA_DEMO=1`), iPhone 11 Pro Max.
+The real app with fictional demo data (Nagy László, Demó Gimnázium) in the iPhone 11 Pro Max simulator. The interface
+is Hungarian.
 
 <p>
-  <img src="docs/screenshots/home.png" width="200" alt="Kezdőlap: surprise grades, the next lesson, today's lessons">
-  <img src="docs/screenshots/timetable.png" width="200" alt="Órarend: a week's day">
-  <img src="docs/screenshots/grades.png" width="200" alt="Jegyek: overall average, class average, distribution, chart">
+  <img src="docs/screenshots/home.png" width="200" alt="Home: the next lesson, surprise grades, today's lessons">
+  <img src="docs/screenshots/timetable.png" width="200" alt="Timetable: the week strip and the selected day's lessons">
+  <img src="docs/screenshots/grades.png" width="200" alt="Grades: overall average, class average, subjects">
   <img src="docs/screenshots/subject.png" width="200" alt="A subject: average, expected grade, chart, what-if calculator">
 </p>
+
+<details>
+<summary>More screens</summary>
+
 <p>
-  <img src="docs/screenshots/absences.png" width="200" alt="Hiányzások: counters, filter, absences by day">
-  <img src="docs/screenshots/messages.png" width="200" alt="Üzenetek: notice board, teacher messages (unread marked), notes">
-  <img src="docs/screenshots/home-dark.png" width="200" alt="Kezdőlap in dark mode">
+  <img src="docs/screenshots/absences.png" width="200" alt="Absences: counters, filter, by day">
+  <img src="docs/screenshots/messages.png" width="200" alt="Messages: teacher messages, notices and notes in one list">
+  <img src="docs/screenshots/month.png" width="200" alt="Monthly timetable with dots for lessons, tests and changes">
+  <img src="docs/screenshots/home-dark.png" width="200" alt="Home in dark mode">
+</p>
+<p>
+  <img src="docs/screenshots/landscape.png" width="420" alt="Landscape: the whole week on a time grid">
+</p>
+</details>
+
+### Personalization and school breaks
+
+<p>
+  <img src="docs/screenshots/personalization.png" width="200" alt="Personalization: appearance, accent colour, density, timetable">
+  <img src="docs/screenshots/home-sections.png" width="200" alt="Home sections: switches and handles to reorder">
+  <img src="docs/screenshots/break-timetable.png" width="200" alt="Timetable on the weekend before a break: 'It's the weekend' and how far the timetable is known">
+  <img src="docs/screenshots/break-home.png" width="200" alt="Home during a break: until when there are no lessons">
 </p>
 
 ### University (Neptun)
 
-Not yet tried with a real university account; the table at the top of `NEPTUN_PLAN.md` shows what is verified and how. Exams and messages' full text don't come from Neptun yet, and the app says so. The pictures below use demo data (`FIRKA_DEMO=neptun`): exams appear only in the demo.
+With demo data (`FIRKA_DEMO=neptun`). Exams only appear in the demo; with a real account the app says they are
+available in Neptun for now.
 
 <p>
-  <img src="docs/screenshots/neptun-login.png" width="200" alt="Login: KRÉTA (középiskola) or Egyetem (Neptun)">
-  <img src="docs/screenshots/neptun-picker.png" width="200" alt="Choosing a university: a checked list with search, or a typed Neptun address">
-  <img src="docs/screenshots/neptun-grades.png" width="200" alt="Jegyek: súlyozott átlag, kreditindex, korrigált kreditindex, credits, term picker, courses">
+  <img src="docs/screenshots/neptun-login.png" width="200" alt="Sign-in: KRÉTA or university (Neptun)">
+  <img src="docs/screenshots/neptun-picker.png" width="200" alt="Choosing a university: a verified list with search, or entering the Neptun address">
+  <img src="docs/screenshots/neptun-grades.png" width="200" alt="Grades: weighted average, credit indexes, credits, term picker, courses">
 </p>
 <p>
-  <img src="docs/screenshots/neptun-exams.png" width="200" alt="Vizsgák: upcoming and earlier exams with results">
-  <img src="docs/screenshots/neptun-timetable.png" width="200" alt="Órarend: a university day's classes">
+  <img src="docs/screenshots/neptun-timetable.png" width="200" alt="Timetable: a university day">
+  <img src="docs/screenshots/neptun-exams.png" width="200" alt="Exams in the demo: upcoming and past">
 </p>
 
-## What's in it
+## Features
 
-- KRÉTA login (official OAuth page, with automatic token refresh)
-- Home: current or next lesson with a countdown, today's lessons, upcoming tests, homework and recent grades
-- Timetable: by week and day, swipe between days; cancelled lessons in red, substitutions in orange
-- Grades: overall and per-subject averages, average-over-time chart, grade distribution, "what if" calculator
-- Absences: excused, unexcused and pending absences, plus lateness minutes
-- Homework, tests, notice board, teacher notes, and teacher messages (KRÉTA postaláda) with attachments you can open and share
-- Month view of the timetable with dots for lessons, tests, changes and school events
-- Rename subjects and teachers (Egyebek › Tantárgyak, tanárok átnevezése); the new names show everywhere, widget and notifications included
-- Hide lessons that KRÉTA lists but aren't held (swipe a lesson left): just that one, every week, or the whole subject. A hidden lesson disappears everywhere; Egyebek › Elrejtett órák lists them
-- Report card view (once a half-year or year-end grade exists): half-year and year-end grades per subject, with the expected grade where none is given yet
-- Adjustable rounding thresholds, expected subject grades and expected report-card average
-- Class averages per subject and overall, also shown as a dashed line on the charts
-- Surprise grades: new grades sit as "?" on the home screen; a tap reveals one and shows what it did to the subject average
-- Notifications for new grades, cancelled lessons, substitutions, homework, tests, absences and messages (background refresh, so iOS picks the timing; or, for a KRÉTA account, within minutes from your own server: [`server/README.md`](server/README.md))
-- Universities on Neptun Web (from the list or by address): credits and credit indexes, a term picker, timetable and messages; not yet tested on real data (see University (Neptun) above)
-- Home-screen and lock-screen widget showing the next lesson
-- Live Activity on school days: the current or next lesson with a countdown on the lock screen, and a bar per lesson that fills itself (on/off in Settings)
-- Works offline using the last data it downloaded
+**Home**
+- The current lesson with a countdown, or the next one; today's lessons (in the evening, the next school day's).
+- Upcoming tests, homework and recent grades; optionally recent messages and an absence summary.
+- An announced test leaves the list once its lesson has ended.
+- During a break it says until when you have no lessons, but only up to the end of the downloaded timetable: it claims
+  nothing beyond that.
+- An outdated or incomplete timetable is pointed out, with a retry.
 
-## Install on your iPhone with a free Apple ID
+**Timetable**
+- A week view with a day strip and swipeable days, a month view with dots, and a landscape view of the whole week on a
+  time grid.
+- Cancelled lessons in red, substitutions in orange, tests as red dots on the day strip.
+- Working Saturdays appear; a free weekend takes no column in the Automatic setting.
+- During a break: "Hétvége van" (it's the weekend) or "Ezen a héten nincs órád" (no lessons this week), and how far the
+  timetable is known. A week that failed to download is never shown as free.
+- Lessons that don't take place can be hidden (swipe left): just that one, every week, or the whole subject. Restore
+  them under Egyebek › Elrejtett órák, or at the bottom of the day.
+- Export to Apple Calendar (Beállítások › Órarend az Apple Naptárban): the current week and the three after it go into
+  a calendar named "Firka – Órarend". It refreshes on demand, needs full calendar access, and stays after you sign out
+  until you remove it in the app. The calendar itself is deleted in the Calendar app.
 
-Needs a Mac with Xcode, a USB cable, and an iPhone on iOS 18 or later.
+**Grades**
+- Overall and per-subject averages, class averages, grade distribution, an average chart, a what-if calculator.
+- A report card view with half-year and year-end grades, and expected grades where there are none yet.
+- Adjustable rounding thresholds.
+- Surprise grades: new grades wait as a question mark on Home and at the top of the Grades tab until a tap reveals them.
+  Until then, notifications don't show their value either.
+
+**Messages and more**
+- Teacher messages, notices and notes in one list: search, filters (read state, starred, sender), unread marks, stars,
+  opening and sharing attachments.
+- Homework, tests, absences and lateness, renaming subjects and teachers.
+- Works offline with the last downloaded data.
+- Notifications about new grades, cancelled lessons, substitutions, homework, tests, absences and messages. By default
+  from background refresh, whose timing iOS decides; for KRÉTA accounts also within minutes from your own server (see
+  below).
+- A Home Screen and Lock Screen widget with the next lesson; a Live Activity on school days.
+
+**Personalization** (Beállítások › Személyre szabás)
+- System, light or dark appearance, eight accent colours, compact, normal or spacious density.
+- Home section visibility and order (with the handle at each row's right edge), preview lengths of 3, 5 or 10 items.
+- Weekends: Automatic or Always; the teacher's name and the room can be hidden.
+- Privacy: the subject and the room can be hidden on widgets, the details in the Live Activity.
+- Home and all personalization can be reset separately; neither touches the account or the downloaded data.
+
+## KRÉTA and Neptun
+
+| | KRÉTA | Neptun |
+|---|---|---|
+| Sign-in | on the official KRÉTA page, renewed automatically | on the university's own page, from the list or by address |
+| Timetable, grades | yes | yes (credits, credit indexes, term picker) |
+| Messages | teacher messages, notices, notes, attachments | titles of the latest 50 messages; the full text is readable in Neptun |
+| Exams | – | not downloaded yet (they only appear in the demo) |
+| Server notifications | yes | no |
+| Checked with a real account | yes | **no**: see the table in [`NEPTUN_PLAN.md`](NEPTUN_PLAN.md) |
+
+## Installation
+
+**You need:** a Mac with Xcode 27, a USB cable, an iPhone on iOS 18 or later, and an Apple ID (a free one works).
 
 1. Open `Firka.xcodeproj` in Xcode.
-2. Go to **Xcode → Settings → Accounts**, click **+** and add your Apple ID.
+2. Under **Xcode › Settings › Accounts**, add your Apple ID with **+**.
 3. Create `Config/Local.xcconfig` (it stays out of git) with your own bundle id and team:
    ```
    APP_ID = hu.yourname.firka
    DEVELOPMENT_TEAM = ABCDE12345
    ```
-   The team id is in Xcode under **Settings → Accounts → your Apple ID** (Personal Team). `APP_ID` must be unique; it also sets the widget's bundle id and the App Group. Don't pick the team in Xcode's Signing tab instead: that writes it into the project file, which is shared.
-4. Close and reopen the project so Xcode picks up the file.
-5. Connect the iPhone with a cable, unlock it and tap **Trust** on it. Pick the iPhone at the top of the Xcode window as the run destination.
-6. On the iPhone, turn on **Settings → Privacy & Security → Developer Mode**. It appears there after step 5. The phone restarts; confirm with **Turn On**.
-7. Press **Run** (⌘R) in Xcode. The first install may stop with an "untrusted developer" message: on the iPhone go to **Settings → General → VPN & Device Management**, tap your Apple ID and then **Trust**. Press Run again.
-8. Open Firka, log in, and allow notifications. Add the widget from the home screen: long-press an empty spot → **Edit** → **Add Widget** → Firka.
+   The team id is under **Xcode › Settings › Accounts › your Apple ID** (Personal Team). `APP_ID` must be unique: the
+   widget's bundle id and the App Group derive from it. Don't pick the team on Xcode's Signing tab: that writes it
+   into the shared project file.
+4. Close and reopen the project so Xcode reads the file.
+5. Connect the iPhone, unlock it, tap **Trust**, and choose it as the run destination in Xcode.
+6. On the iPhone, turn on **Settings › Privacy & Security › Developer Mode** (it appears after step 5). The phone
+   restarts; confirm with **Turn On**.
+7. Press **Run** (⌘R). If an "Untrusted Developer" message appears, trust your Apple ID on the iPhone under
+   **Settings › General › VPN & Device Management**, and run again.
+8. Sign in and allow notifications. Widget: long-press the Home Screen › **Edit** › **Add Widget** › Firka.
 
-**Free Apple ID limits:** the app stops opening after **7 days**. Connect the phone and press Run again to renew it; your login and data are kept. A free account can have at most 3 of your own apps on the phone at a time. App Groups (needed by the widget) and background refresh both work with a free account.
+> [!WARNING]
+> Install the app on a phone with **Run** (⌘R), not with the tests (⌘U). The tests use the real app as their host and
+> delete its login and data. Run them only on a dedicated test simulator (see below).
 
-### Automatic weekly renewal
+**Free Apple ID limits:** the app stops launching after 7 days; run it again then (the login and data are kept). At
+most 3 of your own apps can be on the phone at once. The widget (App Group) and background refresh work with a free
+account.
 
-`scripts/renew-on-iphone.sh` re-signs and reinstalls the app before the 7 days run out. It runs at 9:00 and 19:00 and does nothing until less than 3 days are left. Copy `scripts/renew.local.example.sh` to `scripts/renew.local.sh` and put your iPhone's id in it (it can also keep a second app alive). Then install the schedule once:
+## Automatic renewal
 
-```bash
-scripts/install-renew-schedule.sh
-```
+`scripts/renew-on-iphone.sh` re-signs and reinstalls the app before the 7 days run out. It runs daily at 9:00 and
+19:00 and does nothing while more than 3 days are left. The install is an update: the login and data are kept.
 
-What it needs: the Mac awake and logged in, the iPhone on the same Wi-Fi (or on the cable) and preferably unlocked. If a scheduled time is missed because the Mac was asleep, it runs on wake. It shows a notification when it renews, or when the phone wasn't reachable with less than a day left. Log: `~/Library/Logs/firka-renew.log`. Renew right now: `scripts/renew-on-iphone.sh --force`. Turn it off: `scripts/install-renew-schedule.sh --remove`.
+1. Copy `scripts/renew.local.example.sh` to `scripts/renew.local.sh` and put your iPhone's identifier in it (it can
+   keep a second app alive too).
+2. Install the schedule once: `scripts/install-renew-schedule.sh`
 
-## Development
+The Mac must be awake and logged in, the iPhone on the same Wi-Fi or cable, preferably unlocked. If the Mac was asleep,
+it runs on waking. It notifies you when it renewed, or when less than a day is left and it couldn't reach the phone.
 
-- **Tests:** press ⌘U in Xcode, or run everything that should pass before a release (the push server's and the scripts' tests, unit and UI tests in the simulator, then a Release build for iPhone):
-  ```bash
-  scripts/test.sh
-  ```
-  While working, run only what a change can break (which tests for which change: AGENTS.md › Testing). These never
-  stand in for the complete `scripts/test.sh`, and they say so at the end:
-  ```bash
-  ONLY="ScreenLogicTests,TimetableNavTests" scripts/test.sh
-  ```
-  ```bash
-  FAST=1 scripts/test.sh
-  ```
-  ```bash
-  scripts/ui.sh testFinishedTestLeavesHome testAnnouncedTestInTheDayList
-  ```
-  ```bash
-  scripts/ui.sh smoke
-  ```
-  `ONLY` takes suite type names (the ones nested in `Global` as `Global.Sync` or just `Sync`) and single tests as
-  `Suite/test`, each checked against that suite's own `@Test` functions; an unknown one is refused, and afterwards
-  every requested one must have run (not only been skipped). An empty `ONLY` is an error, never the complete run. `LA=1` runs the same tests once more in
-  Los Angeles time, without rebuilding. `smoke` is `scripts/ui-smoke.txt`: one test per tab, a route and both logins;
-  `scripts/ui.sh all` is the whole UI suite. Results go to `build/results/` and `build/ui/`.
+| | |
+|---|---|
+| Log | `~/Library/Logs/firka-renew.log` |
+| Renew now | `scripts/renew-on-iphone.sh --force` |
+| Turn off | `scripts/install-renew-schedule.sh --remove` |
 
-  Easy on the Mac: `nice -n 15`, 2 parallel build jobs by default (`JOBS=1` is the coolest), one build per run, and a
-  wait before each step while macOS reports the Mac as hot (`THERMAL_WAIT`, at most 600 seconds), after which the run
-  stops (exit 3) to be retried later. A shut-down simulator is booted by the run and shut down at its end (several runs
-  in a row: `KEEP_SIM=1` on all but the last; only a passing run hands it on, a failing one shuts it down); one already
-  running is left alone. Settings go before the command: `scripts/test.sh` takes no arguments (`--help`). The simulator must be
-  named (`SIM="…"`, or in `scripts/simulator.local.sh`, not in git, with `SIM_UDID`, which stops a run whose name
-  resolves to another device). One simulator and one run at a time: if another simulator is running, or another
-  `test.sh`/`ui.sh` is still going, the script stops and says why.
+## Notifications from your own server
 
-  Two Swift layers, both run by `scripts/test.sh`:
-  - `FirkaTests/` (Swift Testing): the logic behind the screens, the widget and the Live Activity, and the KRÉTA client against a fake server (`Stub.swift`), offline. Tests touching the keychain, the cache or UserDefaults sit in the serialized `Global` suite.
-  - `FirkaUITests/` (XCUITest): the real app in demo mode (`FIRKA_DEMO=1`), tapping through the tabs, the week strip, surprise grades, hiding a lesson, messages and logout.
+Without a server, notifications come from background refresh: iOS decides when, and none arrive while the app is
+swiped away or in Low Power Mode. For KRÉTA accounts, a server of your own checks KRÉTA every few minutes and notifies
+you through the ntfy app; while it isn't working, the phone notifies you itself. The server's address is `PUSH_SERVER`
+in `Config/Local.xcconfig`; the public build has none. Setup and operation: [`server/README.md`](server/README.md).
 
-  **CI** (`.github/workflows/ios.yml`, GitHub-hosted runners, no secrets): every push runs the Node tests, the script tests and an unsigned Release build on Xcode 27.2. The simulator tests (unit tests, again in Los Angeles time, and optionally the UI tests on an iPhone 17 with iOS 27.2) run from Actions › iOS › Run workflow; their `.xcresult` bundles are kept as the `xcresults` artifact for 14 days. A fresh checkout builds without `Config/Local.xcconfig`: bundle id `hu.firkaios.app`, no server address.
+## Development and testing
 
-  Test-driven: a change starts with a failing test, a bug with a test that reproduces it (see AGENTS.md).
-- Debug builds have a **Demo mode** button on the login screen with fake data, so you can try the app without a KRÉTA account.
-- Watch the app's log (errors, refresh summaries, class-average fetch) while it runs in the simulator:
-  ```bash
-  xcrun simctl spawn booted log stream --level info --predicate 'subsystem == "firka"' --style compact
-  ```
-- Debug-only launch switches, for testing without waiting on real events:
-  ```bash
-  SIMCTL_CHILD_FIRKA_FORCE_REFRESH=1 xcrun simctl launch booted <APP_ID>
-  ```
-  ```bash
-  SIMCTL_CHILD_FIRKA_HIDE_NEWEST=3 xcrun simctl launch booted <APP_ID>
-  ```
-  `FIRKA_ACTIVITY_DEMO=1` (or `=break`) shows the Live Activity with a made-up day around now, during a lesson (or a break). `FIRKA_FORCE_REFRESH` treats the access token as expired, so the next sync has to renew it. `FIRKA_HIDE_NEWEST=N` hides the N newest grades again as surprise grades. `FIRKA_DEMO=1` starts over in demo mode (the UI tests use it). None of these exist in Release builds.
-- Files in `Firka/`, `FirkaWidget/`, `Shared/`, `FirkaTests/` and `FirkaUITests/` are picked up by Xcode automatically. `Shared/` is compiled into both the app and the widget.
-- Settings keys are all in `Firka/Prefs.swift`.
+> [!CAUTION]
+> **Run the tests only on a dedicated test simulator, never on your own iPhone.** The tests are hosted by the real
+> app: the UI tests' debug launch flags (`FIRKA_DEMO`) delete the saved KRÉTA and Neptun logins, hidden lessons,
+> renames and personalization, and start with demo data. Installing on a phone is a separate step (Run or the renewal
+> script) and runs no tests.
 
-## Release checklist
+The scripts go easy on the Mac: `nice -n 15`, one build per run, and when macOS reports the Mac as overheated they
+wait before each step (`THERMAL_WAIT`, 600 seconds by default), then stop with exit code 3. Only one simulator and one
+run at a time.
 
-- `scripts/test.sh` passes.
-- Bump `MARKETING_VERSION` (and `CURRENT_PROJECT_VERSION` for TestFlight) in the project's build settings.
-- What an App Store release still needs, and what blocks it: [`APP_STORE_PLAN.md`](APP_STORE_PLAN.md).
+| Command | What it does |
+|---|---|
+| `scripts/test.sh` | the complete release verification: Node and script tests, unit and UI tests, the EventKit tests with calendar access, the unit tests in America/Los_Angeles, an unsigned Release build |
+| `ONLY="ScreenLogicTests,Global.Sync" scripts/test.sh` | only these suites or tests (`Suite/test`); unknown ones and ones that didn't run are errors |
+| `FAST=1 scripts/test.sh` | every unit test once, nothing else |
+| `LA=1` (with `ONLY` or `FAST`) | the same once more in America/Los_Angeles, without rebuilding |
+| `scripts/ui.sh testSchoolBreakOverview testSchoolBreakHome` | named UI tests, one build |
+| `scripts/ui.sh smoke` | one UI test per tab and route (`scripts/ui-smoke.txt`) |
+| `scripts/ui.sh all` | every UI test (slow, rarely needed) |
+
+- **Simulator:** `SIM` and `SIM_UDID` in `scripts/simulator.local.sh` (not in git); any other device stops the run. A
+  run boots a shut-down simulator itself and shuts it down; for several runs in a row, set `KEEP_SIM=1` on all but the
+  last.
+- **Parallelism:** `JOBS=2` by default, `JOBS=1` is the coolest. Settings go before the command; `scripts/test.sh`
+  takes no arguments (`--help`).
+- **Development runs** (`ONLY`, `FAST`, `ui.sh`) never stand in for the complete `scripts/test.sh`, and say so at the
+  end. Which tests a change needs: [`AGENTS.md`](AGENTS.md) › Testing.
+- **CI** (`.github/workflows/ios.yml`, no secrets): on every push, the Node and script tests and an unsigned Release
+  build with Xcode 27.2. The simulator tests are started by hand (Actions › iOS › Run workflow). A fresh clone builds
+  without `Config/Local.xcconfig`: bundle id `hu.firkaios.app`, no server address.
+- **Demo mode:** on the sign-in screen in debug builds; Release builds have none.
+- The app's log in the simulator:
+  `xcrun simctl spawn booted log stream --level info --predicate 'subsystem == "firka"' --style compact`
+
+<details>
+<summary>Debug launch flags (debug builds only)</summary>
+
+Set them as `SIMCTL_CHILD_<name>=… xcrun simctl launch booted <APP_ID>`. Every `FIRKA_DEMO` value starts over:
+it deletes the saved logins, hidden lessons, renames, personalization and a few settings.
+
+| Flag | Effect |
+|---|---|
+| `FIRKA_DEMO=1` | demo mode with fictional data (what the UI tests use) |
+| `FIRKA_DEMO=neptun` | university demo data |
+| `FIRKA_DEMO=schoolBreak` | a break at the end of `FIRKA_HOME_NOW`'s week: lessons that week, the next week empty, nothing known after |
+| `FIRKA_DEMO=freeDays`, `finishedTest`, `reportCard`, `noClassAverages` | free days and a working Saturday; a finished test; half-year grades; no class averages |
+| `FIRKA_DEMO=offline`, `offlineFirst`, `slowWeeks`, `noMessages`, `partialMessages`, `reauth`, `loggedOut` | network and loading states, an expired login, signed out |
+| `FIRKA_HOME_NOW`, `FIRKA_TIMETABLE_ENTRY_NOW`, `FIRKA_TIMETABLE_RETURN_NOW` | the clock of Home and the timetable (ISO 8601) |
+| `FIRKA_TAPPED_NOTIFICATION` | launch through a tapped notification's link |
+| `FIRKA_FORCE_REFRESH=1` | treats the token as expired |
+| `FIRKA_HIDE_NEWEST=N` | hides the N newest grades as surprises again |
+| `FIRKA_ACTIVITY_DEMO=1` or `=break` | a Live Activity with a fictional day, during a lesson or a break |
+| `FIRKA_CHART_PICK`, `FIRKA_FAIL_KEYCHAIN_DELETE=1` | UI test helpers: the chart point; a failing sign-out |
+
+</details>
+
+## Project structure
+
+<details>
+<summary>Files and what they do</summary>
 
 | File | What it does |
 |---|---|
-| `Firka/Domain.swift` | The app's own models, whichever school system they come from |
-| `Firka/Kreta.swift`, `KretaModels.swift`, `KretaMapping.swift`, `KretaProvider.swift` | KRÉTA: OAuth + PKCE, token, API client; the API's JSON shapes; mapping them onto the app's models; the sync |
-| `Firka/Neptun.swift`, `NeptunProvider.swift`, `School.swift` | Neptun: session, client, login takeover; the university sync and its (unverified) response shapes; the `SchoolProvider` protocol and the university list |
-| `Firka/Keychain.swift` | Where both logins are kept |
-| `Firka/Store.swift` | `AppStore`: login, refresh, week downloads, surprise grades, message state |
-| `Firka/Snapshot.swift` | The cached data on disk, and what the widget gets from it |
-| `Firka/Notifier.swift` | Notification rules (`Notifier.changes`) and delivery |
-| `Firka/Background.swift` | The background refresh task |
-| `Firka/AppTab.swift` | The tabs and the `firka://` links (the server's: `server/push/links.json`) |
-| `Firka/ScreenLogic.swift`, `Messages.swift`, `TermLoads.swift` | Screen logic without SwiftUI: home, grades, absences; messages; a university's other terms |
-| `Firka/Grades.swift` | Averages, rounding thresholds, report card, reveal notes (same rules as firka) |
-| `Firka/HiddenLessons.swift` | Rules for hiding lessons that aren't held (UI in `HiddenLessonsUI.swift`) |
-| `Firka/Renames.swift` | Own names for subjects and teachers |
-| `Firka/SurpriseGrades.swift` | Surprise grades section on the home and grades screens |
-| `Firka/LiveActivity.swift` | Starts/updates/ends the Live Activity (views in `FirkaWidget/LessonLiveActivity.swift`) |
-| `Firka/ServerPush.swift` | Notifications from the own server (`server/push`): settings sync, status, test button |
-| `Firka/*View.swift`, `Rows.swift`, `DetailViews.swift` | The screens, one file each; rows and detail pages used on several |
-| `Firka/Badges.swift`, `HTMLText.swift`, `Helpers.swift` | Grade and average badges; KRÉTA's HTML as text; small shared helpers |
-| `FirkaWidget/FirkaWidget.swift` | The widget |
-| `Shared/` | Code used by both the app and the widget (lesson data for the widget, colors, dates) |
+| `Firka/Domain.swift` | The app's own models, whichever system they come from |
+| `Firka/Kreta.swift`, `KretaModels.swift`, `KretaMapping.swift`, `KretaProvider.swift` | KRÉTA: OAuth + PKCE, token, API client, JSON shapes, mapping, sync |
+| `Firka/Neptun.swift`, `NeptunProvider.swift`, `School.swift` | Neptun: session, client, sign-in; the university sync; the `SchoolProvider` protocol and the list of universities |
+| `Firka/Keychain.swift` | Where both logins are stored |
+| `Firka/Store.swift`, `Snapshot.swift` | `AppStore`: sign-in, refresh, week downloads; the data on disk and the widget's file |
+| `Firka/ScreenLogic.swift`, `Messages.swift`, `TermLoads.swift`, `Grades.swift` | Screen logic without SwiftUI: Home, absences, messages, university terms, averages and rounding |
+| `Firka/TimetableNav.swift` | Timetable navigation: which week and day show, weekends, breaks, swiping |
+| `Firka/TimetableView.swift`, `WeekLandscape.swift` | The week and month views; the landscape week |
+| `Firka/Personalization.swift`, `PersonalizationView.swift` | Personalization settings and screen, the order of Home's sections |
+| `Firka/CalendarExport.swift`, `CalendarSection.swift`, `EventKitCalendars.swift` | Apple Calendar export: the plan, the setting, the EventKit adapter |
+| `Firka/HiddenLessons.swift`, `HiddenLessonsUI.swift`, `Renames.swift` | Hidden lessons; your own names for subjects and teachers |
+| `Firka/SurpriseGrades.swift` | Surprise grades on Home and the Grades tab |
+| `Firka/Notifier.swift`, `Background.swift`, `ServerPush.swift` | Notifications, background refresh, notifications from your own server |
+| `Firka/LiveActivity.swift`, `FirkaWidget/` | The Live Activity; the widget and Live Activity views |
+| `Firka/AppTab.swift` | The tabs and `firka://` links (the server's: `server/push/links.json`) |
+| `Firka/*View.swift`, `Rows.swift`, `DetailViews.swift`, `Badges.swift`, `HTMLText.swift`, `Helpers.swift` | The other screens, shared rows, detail pages, badges, helpers |
+| `Firka/Demo.swift`, `Prefs.swift` | Demo data (debug only); every settings key |
+| `Shared/` | Code shared by the app and the widget |
+| `FirkaTests/` | Swift Testing unit tests, the KRÉTA client against a fake server (`Stub.swift`) |
+| `FirkaUITests/` | XCUITest journeys through the real app in demo mode |
+| `scripts/` | Test runners (`test.sh`, `ui.sh`, `common.sh`, `thermal.sh`), renewal, Neptun scripts |
 | `server/` | The push server ([`server/README.md`](server/README.md)) |
+
+</details>
+
+## Before a release
+
+- The complete `scripts/test.sh` passes.
+- Bump `MARKETING_VERSION` (and `CURRENT_PROJECT_VERSION` for TestFlight) in the project's build settings.
+- App Store steps and blockers: [`APP_STORE_PLAN.md`](APP_STORE_PLAN.md). Neptun status:
+  [`NEPTUN_PLAN.md`](NEPTUN_PLAN.md). Development rules: [`AGENTS.md`](AGENTS.md).

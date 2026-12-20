@@ -50,8 +50,8 @@ struct DecodingTests {
         let t: [Szamonkeres] = try decode(#"[{"Uid":"6","Datum":"2025-11-24T23:00:00Z","BejelentesDatuma":"2025-11-17T10:00:00Z","OrarendiOraOraszama":2,"Tantargy":\#(subjectJSON),"Temaja":"Törtek","Modja":{"Nev":"irasbeli_temazaro","Leiras":"Írásbeli témazáró"}}]"#)
         #expect(t[0].modja?.leiras == "Írásbeli témazáró")
 
-        let s: TanuloAdatlap = try decode(#"{"Nev":"Teszt Elek","IntezmenyNev":"Teszt Gimnázium","Cimek":[],"Gondviselok":[]}"#)
-        #expect(s.nev == "Teszt Elek")
+        let s: TanuloAdatlap = try decode(#"{"Nev":"Nagy László","IntezmenyNev":"Teszt Gimnázium","Cimek":[],"Gondviselok":[]}"#)
+        #expect(s.nev == "Nagy László")
     }
 
     @Test func classAveragesAndGroups() throws {
@@ -70,7 +70,7 @@ struct DecodingTests {
 
     @Test func snapshotRoundTrip() throws {
         var s = Snapshot()
-        s.studentName = "Teszt Elek"
+        s.studentName = "Nagy László"
         s.grades = try grades(gradeJSON("a", 5, 100))
         s.lessons = [lesson("l1", day: budapest(2026, 11, 23), from: 8 * 60)]
         s.messageList = try FirkaTests.inbox("[\(inboxJSON(5, read: false))]")

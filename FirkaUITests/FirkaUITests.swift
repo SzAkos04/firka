@@ -163,7 +163,7 @@ final class FirkaUITests: XCTestCase {
         tab("Órarend")
         XCTAssertTrue(shows(selected("szombat")), "Friday 08:00, free: the next school day")
         let note = app.staticTexts["entryNote"]
-        XCTAssertTrue(shows(note) && note.label == "Ma nincs órád: a következő tanítási nap órái", note.label)
+        XCTAssertTrue(shows(note) && note.label == "Ma nincs órád, ezért a következő órákat látod.", note.label)
         app.buttons["Ma"].tap()
         XCTAssertTrue(shows(selected("péntek")), "\"Ma\": the free Friday itself")
     }
@@ -201,14 +201,14 @@ final class FirkaUITests: XCTestCase {
 
     func testEveryTabOpens() {
         launch()
-        XCTAssertTrue(app.staticTexts["Szia, Elek!"].exists || app.staticTexts["Jó reggelt, Elek!"].exists || app.staticTexts["Jó estét, Elek!"].exists)
+        XCTAssertTrue(app.staticTexts["Szia, László!"].exists || app.staticTexts["Jó reggelt, László!"].exists || app.staticTexts["Jó estét, László!"].exists)
         tab("Órarend")
         XCTAssertTrue(shows(weekTitle))
         tab("Jegyek")
         for _ in 0..<3 where !app.buttons["Tantárgyak"].exists { app.swipeUp(velocity: .slow) }  // the picker is under the summary
         XCTAssertTrue(shows(app.buttons["Tantárgyak"]))
         tab("Hiányzások")
-        XCTAssertTrue(shows(app.staticTexts["Késés, perc"]))
+        XCTAssertTrue(shows(app.staticTexts["Késés (perc)"]))
         tab("Egyebek")
         XCTAssertTrue(shows(app.buttons["Beállítások"]))
     }
@@ -277,8 +277,14 @@ final class FirkaUITests: XCTestCase {
     }
 
     /// Changing weeks selects Monday (today's week: today); "Ma" goes back to where the timetable opened, and is off there.
+    /// A week with no lessons at all shows the week's state with nothing picked (#107). The clock is the demo week's
+    /// Monday, so the next week has lessons and the one before has none, whatever day the test runs.
     func testWeekChangeSelectsMondayAndMaGoesBack() {
-        launch()
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "Europe/Budapest")!
+        cal.firstWeekday = 2
+        let monday = cal.dateInterval(of: .weekOfYear, for: Date())!.start
+        launch(["FIRKA_TIMETABLE_ENTRY_NOW": ISO8601DateFormatter().string(from: monday)])
         tab("Órarend")
         XCTAssertTrue(shows(weekTitle))
         let opening = weekTitle.label
@@ -301,7 +307,9 @@ final class FirkaUITests: XCTestCase {
         XCTAssertEqual(weekTitle.label, opening)
         XCTAssertEqual(selected, openingDay, "back on today's week: today")
         app.buttons["previousWeek"].tap()
-        XCTAssertTrue(selected?.contains("hétfő") == true)
+        let free = app.descendants(matching: .any)["timetableFree"]
+        XCTAssertTrue(shows(free) && free.label.contains("Ezen a héten nincs órád"), "an empty week: its state")
+        XCTAssertNil(selected, "and nothing picked")
 
         ma.tap()
         XCTAssertEqual(weekTitle.label, opening)
@@ -440,7 +448,8 @@ final class FirkaUITests: XCTestCase {
         until(NSPredicate(format: "label == %@", opening), weekTitle, "and back")
         app.buttons["nextWeek"].tap()
         app.buttons["nextWeek"].tap()
-        XCTAssertTrue(shows(app.staticTexts["Nincs óra"]), "a week without lessons (a break) says so, not a blank screen")
+        let free = app.descendants(matching: .any)["timetableFree"]
+        XCTAssertTrue(shows(free) && free.label.contains("Ezen a héten nincs órád"), "a week without lessons (a break) says so: \(free.label)")
         app.buttons["weekToday"].tap()
         XCTAssertTrue(shows(blocks.firstMatch))
 
@@ -490,7 +499,7 @@ final class FirkaUITests: XCTestCase {
         turn(side)
         inStep("turned while the week loads")
         XCTAssertTrue(onScreen("weekBlock", timeout: 6), "its lessons arrive: spinners \(app.activityIndicators.count), "
-                      + "\"Nincs óra\" \(app.staticTexts["Nincs óra"].exists), \(weekTitle.label)")
+                      + "free \(app.descendants(matching: .any)["timetableFree"].exists), \(weekTitle.label)")
 
         press(next)  // the week after: loading again
         XCUIDevice.shared.press(.home)
@@ -668,7 +677,7 @@ final class FirkaUITests: XCTestCase {
         XCTAssertTrue(["K.287", "IB.025", "F29", "QBF13"].contains { uni.label.contains($0) }, "the room whole: \(uni.label)")
     }
 
-    /// Offline: a week that failed to download says so instead of "Nincs óra", in the week and month views.
+    /// Offline: a week that failed to download says so instead of a free day or week, in the week and month views.
     func testFailedWeekIsNotAFreeDay() {
         launch(["FIRKA_DEMO": "offline"])
         tab("Órarend")
@@ -679,14 +688,14 @@ final class FirkaUITests: XCTestCase {
         app.buttons["nextWeek"].tap()
         let failed = app.staticTexts["Nem sikerült betölteni"]
         XCTAssertTrue(shows(failed, timeout: 10))
-        XCTAssertFalse(app.staticTexts["Nincs óra"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["timetableFree"].exists)
         app.swipeDown()  // retry: still offline
         XCTAssertTrue(shows(failed, timeout: 10))
         let retry = app.buttons["timetableRetry"]
         XCTAssertTrue(shows(retry), "the way to try again, under the message")
         retry.tap()
         XCTAssertTrue(shows(failed, timeout: 10), "still offline: failed again, not a free day")
-        XCTAssertFalse(app.staticTexts["Nincs óra"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["timetableFree"].exists)
         app.buttons["Hónap"].tap()
         app.buttons["Következő hónap"].tap()
         app.buttons["Következő hónap"].tap()
@@ -735,7 +744,7 @@ final class FirkaUITests: XCTestCase {
         launch(["FIRKA_DEMO": "neptun"])
         tab("Egyebek")
         app.buttons["Üzenetek"].tap()
-        XCTAssertTrue(shows(app.staticTexts["Vizsgajelentkezés megnyílt"]))
+        XCTAssertTrue(shows(app.staticTexts["Megnyílt a vizsgajelentkezés"]))
         XCTAssertTrue(app.staticTexts["Órarendváltozás"].exists)
         XCTAssertFalse(app.buttons["Faliújság"].exists, "no KRÉTA sources")
         let search = app.searchFields.firstMatch
@@ -746,7 +755,7 @@ final class FirkaUITests: XCTestCase {
         XCTAssertTrue(shows(app.staticTexts["Órarendváltozás"]))
         search.tap()
         search.typeText("Vizsga")
-        XCTAssertTrue(shows(app.staticTexts["Vizsgajelentkezés megnyílt"]))
+        XCTAssertTrue(shows(app.staticTexts["Megnyílt a vizsgajelentkezés"]))
         XCTAssertFalse(app.staticTexts["Órarendváltozás"].exists)
     }
 
@@ -767,8 +776,8 @@ final class FirkaUITests: XCTestCase {
     /// A notification about messages, homework or tests opens that list, also over a page already open.
     func testNotificationOpensItsList() {
         launch()
-        XCTAssertTrue(openLink("firka://more/messages", until: app.staticTexts["Szalagavató próba"]), "the messages")
-        app.staticTexts["Szalagavató próba"].tap()
+        XCTAssertTrue(openLink("firka://more/messages", until: app.staticTexts["Szalagavatópróba"]), "the messages")
+        app.staticTexts["Szalagavatópróba"].tap()
         XCTAssertTrue(shows(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Igazgatóság · '")).firstMatch), "its page open")
         XCTAssertTrue(openLink("firka://more/homework", until: app.navigationBars["Házi feladatok"]), "from a message's page to the homework list")
         tab("Kezdőlap")
@@ -909,12 +918,12 @@ final class FirkaUITests: XCTestCase {
         let toggle = app.switches["serverPushToggle"]
         XCTAssertTrue(shows(toggle), "shown only when the app has a server's address")
         if (toggle.value as? String) != "1" { toggle.switches.firstMatch.tap() }
-        XCTAssertTrue(shows(app.staticTexts["A szerver nem érhető el (Tailscale be van kapcsolva?)"]), "no server there")
+        XCTAssertTrue(shows(app.staticTexts["A szerver nem érhető el. Ellenőrizd, hogy be van-e kapcsolva a Tailscale."]), "no server there")
         // the server can't send: the phone does (its blocker, if any, shows too: ServerPushTests.deliveryMode)
         let mode = app.descendants(matching: .any)["deliveryMode"]
         XCTAssertTrue(shows(mode) && mode.label == "Értesítéseket küld, ez a telefon", mode.label)
         app.buttons["serverPushTest"].tap()
-        XCTAssertTrue(shows(app.staticTexts["Nem sikerült elküldeni (Tailscale be van kapcsolva?)"]))
+        XCTAssertTrue(shows(app.staticTexts["Nem sikerült elküldeni. Ellenőrizd, hogy be van-e kapcsolva a Tailscale."]))
         toggle.switches.firstMatch.tap()  // off again: the setting outlives the launch
         XCTAssertFalse(app.buttons["serverPushTest"].exists)
     }
@@ -1079,17 +1088,17 @@ final class FirkaUITests: XCTestCase {
             app.buttons["Üzenetek, feljegyzések"].tap()
         }
         open("offlineFirst")
-        XCTAssertTrue(shows(app.staticTexts["Az üzenetek nem töltődtek be"], timeout: 10), "nothing loaded: not \"no messages\"")
+        XCTAssertTrue(shows(app.staticTexts["Nem sikerült betölteni az üzeneteket"], timeout: 10), "nothing loaded: not \"no messages\"")
         XCTAssertFalse(app.staticTexts["Nincs üzenet"].exists)
         app.buttons["messagesRetry"].tap()
-        XCTAssertTrue(shows(app.staticTexts["Az üzenetek nem töltődtek be"], timeout: 10), "still offline")
+        XCTAssertTrue(shows(app.staticTexts["Nem sikerült betölteni az üzeneteket"], timeout: 10), "still offline")
 
         open("noMessages")
         XCTAssertTrue(shows(app.staticTexts["Nincs üzenet"]), "every source answered, none has a message")
         XCTAssertFalse(app.buttons["messagesRetry"].exists)
 
         open("partialMessages")
-        XCTAssertTrue(shows(app.staticTexts["Nem töltődött be: Faliújság"]), "the source that never loaded is named")
+        XCTAssertTrue(shows(app.staticTexts["Nem sikerült betölteni: Faliújság"]), "the source that never loaded is named")
         XCTAssertTrue(app.buttons["messagesRetry"].exists)
         XCTAssertTrue(shows(app.descendants(matching: .any).matching(identifier: "messageRow").firstMatch), "the loaded ones show")
         XCTAssertTrue(app.descendants(matching: .any)["unreadMessageCount"].exists, "the unread count stays")
@@ -1099,7 +1108,7 @@ final class FirkaUITests: XCTestCase {
         launch()
         tab("Egyebek")
         app.buttons["Üzenetek, feljegyzések"].tap()
-        app.staticTexts["Szalagavató próba"].tap()
+        app.staticTexts["Szalagavatópróba"].tap()
         XCTAssertTrue(shows(app.staticTexts["Pénteken 14:00-tól próba a tornateremben."]))
         tab("Egyebek")  // tapping the open tab goes back to its start
         app.buttons["Házi feladatok"].tap()
@@ -1117,7 +1126,7 @@ final class FirkaUITests: XCTestCase {
         XCTAssertTrue(shows(app.staticTexts["Szülői értekezlet"]))
         XCTAssertTrue(app.descendants(matching: .any)["Olvasatlan"].exists, "the unread teacher message is marked")
         app.buttons["Faliújság"].tap()
-        XCTAssertTrue(shows(app.staticTexts["Szalagavató próba"]))
+        XCTAssertTrue(shows(app.staticTexts["Szalagavatópróba"]))
         XCTAssertFalse(app.staticTexts["Szülői értekezlet"].exists)
         app.buttons["Mind"].tap()
         let search = app.searchFields.firstMatch
@@ -1125,7 +1134,7 @@ final class FirkaUITests: XCTestCase {
         search.tap()
         search.typeText("fizika")
         XCTAssertTrue(shows(app.staticTexts["Dicséret"]), "found in the note's text")
-        XCTAssertFalse(app.staticTexts["Szalagavató próba"].exists)
+        XCTAssertFalse(app.staticTexts["Szalagavatópróba"].exists)
     }
 
     func testUnreadMessageCountAndFilter() {
@@ -1137,7 +1146,7 @@ final class FirkaUITests: XCTestCase {
         XCTAssertEqual(count.label, "1 olvasatlan")
         filterMenu("Olvasatlanok")
         XCTAssertTrue(shows(app.staticTexts["Szülői értekezlet"]))
-        XCTAssertFalse(app.staticTexts["Szalagavató próba"].exists)
+        XCTAssertFalse(app.staticTexts["Szalagavatópróba"].exists)
         let active = app.buttons["activeMessageFilters"]
         XCTAssertTrue(shows(active), "the filter on is said above the list")
         app.buttons["Faliújság"].tap()
@@ -1159,11 +1168,11 @@ final class FirkaUITests: XCTestCase {
         XCTAssertEqual(count.label, "Mind elolvasva")
         XCTAssertTrue(shows(app.staticTexts["Nincs olvasatlan üzenet"]))
         active.tap()
-        XCTAssertTrue(shows(app.staticTexts["Szalagavató próba"]), "cleared: all messages again")
+        XCTAssertTrue(shows(app.staticTexts["Szalagavatópróba"]), "cleared: all messages again")
         XCTAssertFalse(active.exists)
         filterMenu("Olvasottak")
         XCTAssertTrue(shows(app.staticTexts["Szülői értekezlet"]))
-        XCTAssertTrue(shows(app.staticTexts["Szalagavató próba"]))
+        XCTAssertTrue(shows(app.staticTexts["Szalagavatópróba"]))
     }
 
     func testUnreadBadgeInTheMenu() {
@@ -1195,7 +1204,7 @@ final class FirkaUITests: XCTestCase {
         XCTAssertEqual(row.label, "Üzenetek")
         XCTAssertEqual(row.value as? String, "1 olvasatlan üzenet")
         row.tap()
-        app.staticTexts["Vizsgajelentkezés megnyílt"].tap()
+        app.staticTexts["Megnyílt a vizsgajelentkezés"].tap()
         tab("Egyebek")
         XCTAssertTrue(shows(row))
         XCTAssertEqual(row.value as? String ?? "", "")
@@ -1218,7 +1227,7 @@ final class FirkaUITests: XCTestCase {
         tab("Egyebek")
         app.buttons["Üzenetek, feljegyzések"].tap()
         filterMenu("Küldő", "Igazgatóság")
-        XCTAssertTrue(shows(app.staticTexts["Szalagavató próba"]))
+        XCTAssertTrue(shows(app.staticTexts["Szalagavatópróba"]))
         XCTAssertFalse(app.staticTexts["Szülői értekezlet"].exists)
         filterMenu("Küldő", "Mindegyik")
         XCTAssertTrue(shows(app.staticTexts["Szülői értekezlet"]))
@@ -1228,16 +1237,16 @@ final class FirkaUITests: XCTestCase {
         launch()
         tab("Egyebek")
         app.buttons["Üzenetek, feljegyzések"].tap()
-        app.staticTexts["Szalagavató próba"].tap()
+        app.staticTexts["Szalagavatópróba"].tap()
         let star = app.buttons["messageStar"]
         XCTAssertTrue(shows(star))
         star.tap()
         XCTAssertEqual(star.label, "Csillag eltávolítása")
         app.navigationBars.buttons.firstMatch.tap()
         filterMenu("Csillagozottak")
-        XCTAssertTrue(shows(app.staticTexts["Szalagavató próba"]))
+        XCTAssertTrue(shows(app.staticTexts["Szalagavatópróba"]))
         XCTAssertFalse(app.staticTexts["Szülői értekezlet"].exists)
-        app.staticTexts["Szalagavató próba"].tap()
+        app.staticTexts["Szalagavatópróba"].tap()
         star.tap()
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(shows(app.staticTexts["Nincs csillagozott üzenet"]))
@@ -1314,7 +1323,7 @@ final class FirkaUITests: XCTestCase {
             alert.buttons["OK"].tap()
         }
         type("https://[")
-        error("Ez nem webcím. Így add meg: https://neptun.egyetem.hu/hallgato/")
+        error("Ez nem érvényes webcím. Például: https://neptun.egyetem.hu/hallgato/")
         type("   ")
         error("Add meg a Neptun webes címét.")
 
@@ -1323,7 +1332,7 @@ final class FirkaUITests: XCTestCase {
         XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 3), "cancel just closes it")
 
         type("https://127.0.0.1:9/hallgato/")   // nothing listens there: the lookup fails
-        error("Nem érhető el a Neptun. Van internet?")
+        error("A Neptun nem érhető el. Próbáld újra később.")
 
         XCTAssertTrue(shows(app.buttons["Budapesti Műszaki és Gazdaságtudományi Egyetem"]), "the list still works")
         app.buttons["Bezárás"].tap()   // the search's close first, then the sheet's cancel
@@ -1483,6 +1492,234 @@ final class FirkaUITests: XCTestCase {
         XCTAssertTrue(shows(app.buttons["nowCard"]), "the default Home again")
     }
 
+    // MARK: Home section order (#105)
+
+    private var homeSectionRows: [XCUIElement] {
+        app.switches.matching(NSPredicate(format: "identifier BEGINSWITH 'homeSection-'")).allElementsBoundByIndex
+    }
+    /// Kezdőlap szakaszai, top to bottom.
+    private var homeSectionOrder: [String] {
+        homeSectionRows.sorted { $0.frame.minY < $1.frame.minY }.map { String($0.identifier.dropFirst("homeSection-".count)) }
+    }
+
+    /// Waits for the list to settle into `want` (rows animate into place), then checks it.
+    private func expectHomeSectionOrder(_ want: [String], _ message: String) {
+        let settled = NSPredicate { _, _ in self.homeSectionOrder == want }
+        _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: settled, object: nil)], timeout: 3)
+        XCTAssertEqual(homeSectionOrder, want, message)
+    }
+
+    /// A real drag by the row's handle, as a finger does it: `press` before moving, onto `target`'s place, the finger
+    /// drifting off to the screen's edge on the way, let go after `hold` (0: still moving).
+    private func dragHomeSection(_ id: String, onto target: String, press: TimeInterval, velocity: XCUIGestureVelocity,
+                                 hold: TimeInterval) {
+        let handle = app.descendants(matching: .any)["homeSectionHandle-\(id)"]
+        let row = app.switches["homeSection-\(id)"], dest = app.switches["homeSection-\(target)"]
+        XCTAssertTrue(shows(handle) && shows(dest))
+        let screen = app.windows.firstMatch.frame
+        let end = app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: screen.maxX - 4, dy: handle.frame.midY + dest.frame.midY - row.frame.midY))
+        handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: press, thenDragTo: end, withVelocity: velocity, thenHoldForDuration: hold)
+    }
+
+    /// #105: a section dragged by its handle stays where it's let go: down with a pause, up after a long press and let
+    /// go while still moving, a hidden one at once, one slowly with a long hold; the finger drifting to the screen's edge
+    /// each time. Switches and preview lengths stay; Home follows at once; the order outlives leaving the
+    /// screen and a relaunch.
+    func testHomeSectionReordering() {
+        launch()
+        openPersonalization()
+        app.buttons["homeLayoutLink"].tap()
+        XCTAssertTrue(shows(app.switches["homeSection-tests"]))
+        XCTAssertEqual(homeSectionOrder, ["now", "surprise", "today", "tests", "homework", "grades", "messages", "absences"])
+        // Home down to sections the demo always has, whatever the date (grades, absences, and any homework); one preview at 3
+        for id in ["now", "surprise", "today", "tests", "absences"] { app.switches["homeSection-\(id)"].switches.firstMatch.tap() }
+        let limit = app.buttons["homeLimit-tests"]
+        limit.tap()
+        app.buttons["3"].firstMatch.tap()
+        XCTAssertTrue(limit.label.contains("3") || (limit.value as? String) == "3", "\(limit.label) \(String(describing: limit.value))")
+        func switchedOff() -> [String] { homeSectionRows.filter { $0.value as? String == "0" }.map(\.identifier).sorted() }
+        let off = switchedOff()
+        XCTAssertTrue(Set(["now", "surprise", "today", "tests"].map { "homeSection-\($0)" }).isSubset(of: off))
+        XCTAssertFalse(off.contains("homeSection-grades") || off.contains("homeSection-absences"))
+        func switchesKept(_ message: String) {
+            XCTAssertEqual(switchedOff(), off, message)
+            XCTAssertTrue(limit.label.contains("3") || (limit.value as? String) == "3", message)
+        }
+
+        dragHomeSection("grades", onto: "absences", press: 0.3, velocity: 500, hold: 1)
+        expectHomeSectionOrder(["now", "surprise", "today", "tests", "homework", "messages", "absences", "grades"], "down to the last place")
+        dragHomeSection("grades", onto: "today", press: 1.5, velocity: 1500, hold: 0)
+        expectHomeSectionOrder(["now", "surprise", "grades", "today", "tests", "homework", "messages", "absences"], "up, let go while moving")
+        dragHomeSection("messages", onto: "absences", press: 0.05, velocity: 1500, hold: 0)
+        expectHomeSectionOrder(["now", "surprise", "grades", "today", "tests", "homework", "absences", "messages"], "a hidden one, at once")
+        dragHomeSection("absences", onto: "now", press: 0.2, velocity: 300, hold: 2)
+        let moved = ["absences", "now", "surprise", "grades", "today", "tests", "homework", "messages"]
+        expectHomeSectionOrder(moved, "to the first place, slowly, a long hold before letting go")
+        switchesKept("the moves")
+
+        // the default puts the grades above the absences: now below them
+        func homeFollows(_ message: String) {
+            tab("Kezdőlap")
+            let grades = app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", "Legutóbbi jegyek")).firstMatch
+            let absences = app.descendants(matching: .any)["homeAbsences"].firstMatch
+            XCTAssertTrue(shows(grades) && shows(absences), message)
+            XCTAssertLessThan(absences.frame.minY, grades.frame.minY, message)
+        }
+        homeFollows("Home at once")
+
+        openPersonalization()
+        app.buttons["homeLayoutLink"].tap()
+        XCTAssertTrue(shows(app.switches["homeSection-tests"]))
+        XCTAssertEqual(homeSectionOrder, moved, "reopened")
+        switchesKept("reopened")
+
+        // FIRKA_DEMO starts every launch over (Personalization too): without it, the demo account just opens again
+        app.terminate()
+        app.launchEnvironment["FIRKA_DEMO"] = nil
+        app.launch()
+        homeFollows("after a relaunch")
+        openPersonalization()
+        app.buttons["homeLayoutLink"].tap()
+        XCTAssertTrue(shows(app.switches["homeSection-tests"]))
+        XCTAssertEqual(homeSectionOrder, moved, "after a relaunch")
+        switchesKept("after a relaunch")
+
+        // #110 the Home reset asks first, as a centred alert: Mégse keeps everything, Visszaállítás brings the defaults
+        let alert = app.alerts["Kezdőlap visszaállítása?"]
+        reveal(app.buttons["resetHome"]).tap()
+        XCTAssertTrue(shows(alert))
+        XCTAssertTrue(alert.staticTexts["A szakaszok sorrendje, láthatósága és az előnézetek hossza visszaáll az alapértékekre."].exists)
+        let confirm = alert.buttons["confirmResetHome"].firstMatch
+        let settled = NSPredicate { _, _ in alert.buttons["Mégse"].isHittable && confirm.isHittable }
+        _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: settled, object: nil)], timeout: 3)
+        keepScreenshot("home-reset-alert")
+        alert.buttons["Mégse"].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
+        for _ in 0..<3 { app.swipeDown() }
+        XCTAssertEqual(homeSectionOrder, moved, "Mégse: the order stays")
+        switchesKept("Mégse")
+        reveal(app.buttons["resetHome"]).tap()
+        XCTAssertTrue(shows(alert))
+        confirm.tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
+        for _ in 0..<3 { app.swipeDown() }
+        expectHomeSectionOrder(["now", "surprise", "today", "tests", "homework", "grades", "messages", "absences"], "the default order")
+        XCTAssertEqual(switchedOff(), ["homeSection-absences", "homeSection-messages"], "the default visibility")
+    }
+
+    // MARK: School break (#106–#109): Saturday 19 December 2026, 22:34; lessons 14–18, the next week loaded and empty
+
+    private let breakNow = "2026-12-19T22:34:00+01:00"
+    private func launchBreak() { launch(["FIRKA_DEMO": "schoolBreak", "FIRKA_HOME_NOW": breakNow, "FIRKA_TIMETABLE_ENTRY_NOW": breakNow]) }
+    private var timetableFree: XCUIElement { app.descendants(matching: .any)["timetableFree"] }
+    private var selectedDays: XCUIElementQuery { app.buttons.matching(NSPredicate(format: "identifier == 'day' AND isSelected == true")) }
+    /// A finger across the strip, from day `from` to day `to` (by index): right to left is the next day.
+    private func swipeStrip(from: Int, to: Int) {
+        let days = app.buttons.matching(identifier: "day")
+        days.element(boundBy: from).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: days.element(boundBy: to).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+    }
+
+    /// #106 #107: the break's Saturday shows the week it ends, Monday–Friday with nothing picked, and says what the loaded
+    /// timetable knows; the empty next week says so as a week; a picked day as a day; "Ma" comes back; swipes go on from
+    /// the weekend both ways, back into the lessons. Light and dark.
+    func testSchoolBreakOverview() {
+        addTeardownBlock { XCUIDevice.shared.appearance = .light }
+        launchBreak()
+        tab("Órarend")
+        XCTAssertTrue(shows(weekTitle))
+        let days = app.buttons.matching(identifier: "day")
+        XCTAssertEqual(weekTitle.label, "dec. 14. – dec. 18.", "the days shown, not the Sunday")
+        XCTAssertEqual(days.count, 5, "Monday–Friday: the free Saturday isn't a column of its own")
+        XCTAssertEqual(selectedDays.count, 0, "no Friday picked in its place")
+        XCTAssertTrue(shows(timetableFree) && timetableFree.label.contains("Hétvége van")
+                      && timetableFree.label.contains("december 27-ig nincs több órád"), timetableFree.label)
+        XCTAssertFalse(app.buttons["Ma"].isEnabled, "already where Ma leads")
+        keepScreenshot("break-weekend-light")
+        XCUIDevice.shared.appearance = .dark
+        keepScreenshot("break-weekend-dark")
+
+        app.buttons["nextWeek"].tap()
+        until(NSPredicate(format: "label == %@", "dec. 21. – dec. 25."), weekTitle, "the empty week")
+        XCTAssertEqual(days.count, 5)
+        until(NSPredicate(format: "label CONTAINS %@", "Ezen a héten nincs órád"), timetableFree, "the week's state")
+        XCTAssertTrue(timetableFree.label.contains("december 27-ig érhető el"), timetableFree.label)
+        XCTAssertEqual(selectedDays.count, 0, "a whole empty week: no day picked")
+        XCTAssertTrue(app.buttons["Ma"].isEnabled)
+        keepScreenshot("break-week-dark")
+        XCUIDevice.shared.appearance = .light
+        keepScreenshot("break-week-light")
+        days.element(boundBy: 2).tap()
+        XCTAssertTrue(shows(selectedDay("szerda")), "a tapped day is picked")
+        XCTAssertTrue(timetableFree.label.contains("Ezen a napon nincs órád"), timetableFree.label)
+
+        app.buttons["Ma"].tap()
+        until(NSPredicate(format: "label == %@", "dec. 14. – dec. 18."), weekTitle, "Ma: back to the break's weekend")
+        XCTAssertEqual(selectedDays.count, 0)
+        XCTAssertTrue(timetableFree.label.contains("Hétvége van"))
+        swipeStrip(from: 3, to: 0)  // forward from Saturday: the next week
+        until(NSPredicate(format: "label == %@", "dec. 21. – dec. 25."), weekTitle, "a swipe forward goes on to the next week")
+        swipeStrip(from: 0, to: 3)  // back from its Monday: Friday 18, with its lessons
+        XCTAssertTrue(shows(selectedDay("péntek")), "back into the school week")
+        XCTAssertTrue(shows(app.buttons.matching(identifier: "lessonRow").firstMatch), "its lessons")
+    }
+
+    /// #108: Home says until when there is no lesson, from the loaded weeks (not "two weeks"), once: in the lesson card's
+    /// place, or in Mai órák when the card is off; a tap opens Órarend. Light and dark.
+    func testSchoolBreakHome() {
+        addTeardownBlock { XCUIDevice.shared.appearance = .light }
+        launchBreak()
+        let free = app.buttons.matching(identifier: "homeFree")
+        XCTAssertTrue(shows(free.firstMatch))
+        XCTAssertTrue(free.firstMatch.label.contains("December 27-ig nincs órád"), free.firstMatch.label)
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'két hétben'")).firstMatch.exists)
+        XCTAssertEqual(free.count, 1, "Mai órák doesn't say it again")
+        XCTAssertFalse(app.buttons["nowCard"].exists)
+        keepScreenshot("break-home-light")
+        XCUIDevice.shared.appearance = .dark
+        keepScreenshot("break-home-dark")
+        XCUIDevice.shared.appearance = .light
+
+        openPersonalization()
+        app.buttons["homeLayoutLink"].tap()
+        app.switches["homeSection-now"].switches.firstMatch.tap()  // the card off: Mai órák says it
+        tab("Kezdőlap")
+        XCTAssertTrue(shows(free.firstMatch))
+        XCTAssertEqual(free.count, 1)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ==[c] 'Mai órák'")).firstMatch.exists, "in Mai órák")
+        keepScreenshot("break-home-today-only")
+        free.firstMatch.tap()
+        XCTAssertTrue(shows(weekTitle) && app.tabBars.buttons["Órarend"].isSelected, "a tap opens Órarend")
+        XCTAssertEqual(weekTitle.label, "dec. 14. – dec. 18.")
+    }
+
+    /// #109: with Hétvégék: Mindig a swipe walks through Saturday and Sunday, both ways and across weeks.
+    func testWeekendPreferenceNavigation() {
+        launch()
+        openPersonalization()
+        app.buttons["weekendsPicker"].tap()
+        app.buttons["Mindig"].firstMatch.tap()
+        tab("Órarend")
+        let days = app.buttons.matching(identifier: "day")
+        XCTAssertTrue(shows(weekTitle))
+        wait(days, count: "==", 7, "all seven days")
+        days.element(boundBy: 4).tap()
+        XCTAssertTrue(shows(selectedDay("péntek")))
+        swipeStrip(from: 3, to: 0)
+        XCTAssertTrue(shows(selectedDay("szombat")), "Friday, then Saturday")
+        swipeStrip(from: 3, to: 0)
+        XCTAssertTrue(shows(selectedDay("vasárnap")), "then Sunday")
+        let title = weekTitle.label
+        swipeStrip(from: 3, to: 0)
+        XCTAssertTrue(shows(selectedDay("hétfő")), "then the next Monday")
+        XCTAssertNotEqual(weekTitle.label, title)
+        swipeStrip(from: 0, to: 3)
+        XCTAssertTrue(shows(selectedDay("vasárnap")), "and back from Monday: Sunday, not Friday")
+        XCTAssertEqual(weekTitle.label, title)
+    }
+
     /// #101: with "Terem megjelenítése" off, no room in what VoiceOver reads or the landscape popover shows either.
     func testHiddenRoomStaysHidden() {
         addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
@@ -1581,7 +1818,12 @@ final class FirkaUITests: XCTestCase {
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons
             .matching(NSPredicate(format: "label CONTAINS[c] 'Full Access' OR label BEGINSWITH[c] 'Teljes'")).firstMatch
         XCTAssertTrue(allow.waitForExistence(timeout: 10), "iOS's question")
+        // a tap while iOS's prompt still animates in is lost (and the prompt stays for the next test): tap once it
+        // takes taps, and again if it's still there
+        until(NSPredicate(format: "isHittable == true"), allow, "iOS's prompt settled")
         allow.tap()
+        if !allow.waitForNonExistence(timeout: 3) { allow.tap() }
+        XCTAssertTrue(allow.waitForNonExistence(timeout: 3), "iOS's prompt answered")
         XCTAssertTrue(shows(app.buttons["calendarRefresh"], timeout: 5))
         XCTAssertEqual(toggle.value as? String, "1")
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'A Firkának nincs teljes hozzáférése'")).firstMatch.exists,
@@ -1649,7 +1891,7 @@ final class FirkaUITests: XCTestCase {
         XCTAssertTrue(shows(row))
         row.tap()
         XCTAssertTrue(shows(app.buttons["messageStar"]), "a message of the first account is open")
-        let other = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Diák!'")).firstMatch
+        let other = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Eszter!'")).firstMatch
         XCTAssertTrue(openLink("firka://debug/switch-account", until: other, timeout: 10), "the other account's Home")
         XCTAssertFalse(app.buttons["messageStar"].exists, "the previous account's message is gone")
         XCTAssertTrue(app.tabBars.buttons["Kezdőlap"].isSelected)

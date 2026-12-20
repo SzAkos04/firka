@@ -109,7 +109,7 @@ func grantJSON(access: String, refresh: String? = "ref2", idToken: String? = nil
     return "{" + parts.joined(separator: ",") + "}"
 }
 
-let studentJSON = #"{"Nev":"Teszt Elek","IntezmenyNev":"Teszt Gimnázium","Cimek":[],"Gondviselok":[]}"#
+let studentJSON = #"{"Nev":"Nagy László","IntezmenyNev":"Teszt Gimnázium","Cimek":[],"Gondviselok":[]}"#
 
 /// A timetable entry as KRÉTA sends it (UTC times).
 func lessonJSON(_ uid: String, start: Date, cancelled: Bool = false) -> String {

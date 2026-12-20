@@ -155,7 +155,7 @@ struct HiddenLessonsView: View {
         .overlay {
             if h.rules.isEmpty {
                 ContentUnavailableView("Nincs elrejtett óra", systemImage: "eye",
-                                       description: Text("Az órarendben egy órát balra húzva elrejtheted, ha a valóságban nincs megtartva."))
+                                       description: Text("Ha egy óra szerepel az órarendben, de nem tartják meg, balra húzva elrejtheted."))
             }
         }
         .navigationTitle("Elrejtett órák")

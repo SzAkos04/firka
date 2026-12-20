@@ -40,7 +40,7 @@ struct UniversityPicker: View {
                 Button("Tovább") {
                     guard let url = Institution.address(address) else {
                         error = address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                            ? "Add meg a Neptun webes címét." : "Ez nem webcím. Így add meg: https://neptun.egyetem.hu/hallgato/"
+                            ? "Add meg a Neptun webes címét." : "Ez nem érvényes webcím. Például: https://neptun.egyetem.hu/hallgato/"
                         return
                     }
                     Task { await open(url, name: url.host ?? "Egyetem", omCode: nil) }
@@ -60,9 +60,9 @@ struct UniversityPicker: View {
         do {
             chosen = try await Institution.discover(web: web, name: name, omCode: omCode)
         } catch NeptunError.notNeptun {
-            error = "Ezen a címen nem az új Neptun webes felülete van."
+            error = "Ezen a címen nem található a Neptun új webes felülete."
         } catch {
-            self.error = "Nem érhető el a Neptun. Van internet?"
+            self.error = "A Neptun nem érhető el. Próbáld újra később."
         }
     }
 }
@@ -90,7 +90,7 @@ struct NeptunLoginPage: View {
         .overlay { if signingIn { ProgressView("Bejelentkezés…").padding().background(.regularMaterial, in: .rect(cornerRadius: 12)) } }
         .id(attempt)
         .alert(AppStore.notSaved, isPresented: $saveFailed) { Button("Bezárás", action: done) }
-        .alert("Nem sikerült betölteni a Neptun bejelentkezési oldalát. Van internet?", isPresented: $loadFailed) {
+        .alert("Nem sikerült betölteni a Neptun bejelentkezési oldalát.", isPresented: $loadFailed) {
             Button("Újra") { attempt += 1 }
             Button("Bezárás", role: .cancel, action: done)
         }

@@ -7,7 +7,7 @@ final class NeptunProvider: SchoolProvider {
     /// The mailbox's first page only (paging UNVERIFIED): the list says so when it's full.
     static let messagePage = 50
     /// Exams aren't downloaded yet (the answer's shape is unverified): an empty list isn't "no exams" then.
-    static func examsEmptyText(demo: Bool) -> String { demo ? "Nincs vizsgád" : "A vizsgák még nem jönnek át a Neptunból" }
+    static func examsEmptyText(demo: Bool) -> String { demo ? "Nincs vizsgád" : "A vizsgák egyelőre csak a Neptunban érhetők el." }
     static func onlyNewest(_ messages: [Message]) -> Bool { messages.filter { $0.source == "m" }.count >= messagePage }
 
     init(session: NeptunSession) { client = NeptunClient(session: session, store: .keychain) }

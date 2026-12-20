@@ -22,7 +22,7 @@ struct LessonDetail: View {
                 Section {
                     HideLessonButton(lesson: lesson)
                 } footer: {
-                    Text("Ha az óra a valóságban nincs megtartva, de a KRÉTA mutatja.")
+                    Text("Elrejtheted az órát, ha szerepel az órarendben, de nem tartják meg.")
                 }
             }
             if let test = lesson.announcedTest(in: store.data.tests) {

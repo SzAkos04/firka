@@ -63,7 +63,7 @@ struct MessagesList: View {
             // a source that never loaded: what's shown isn't all there is (none loaded: the empty state says it)
             if loaded && !unloaded.isEmpty {
                 Section {
-                    Label("Nem töltődött be: \(unloaded.joined(separator: ", "))", systemImage: "exclamationmark.triangle")
+                    Label("Nem sikerült betölteni: \(unloaded.joined(separator: ", "))", systemImage: "exclamationmark.triangle")
                         .font(.footnote).foregroundStyle(Color.pending)
                     retry
                 }
@@ -97,7 +97,7 @@ struct MessagesList: View {
             }
             if NeptunProvider.onlyNewest(store.data.messages) {
                 Section {
-                    Text("Csak a legutóbbi \(NeptunProvider.messagePage) Neptun-üzenet látszik.")
+                    Text("Csak a legutóbbi \(NeptunProvider.messagePage) Neptun-üzenet jelenik meg.")
                         .font(.footnote).foregroundStyle(.secondary).listRowBackground(Color.clear)
                 }
             }
@@ -203,7 +203,7 @@ struct MessageDetail: View {
                     .font(.subheadline).foregroundStyle(.secondary)
                 Divider()
                 if failed {
-                    Label("Nem sikerült letölteni a teljes üzenetet; ez csak az eleje.", systemImage: "exclamationmark.triangle")
+                    Label("Nem sikerült letölteni a teljes üzenetet, csak az eleje látható.", systemImage: "exclamationmark.triangle")
                         .font(.footnote).foregroundStyle(Color.pending)
                     Button("Újra") { Task { await load() } }.font(.footnote).accentAction()
                 }
@@ -220,7 +220,7 @@ struct MessageDetail: View {
             Button { store.toggleMessageStar(message.id) } label: {
                 Image(systemName: starred ? "star.fill" : "star")
             }
-            .accessibilityLabel(starred ? "Csillag eltávolítása" : "Megcsillagozás")
+            .accessibilityLabel(starred ? "Csillag eltávolítása" : "Csillag hozzáadása")
             .accessibilityIdentifier("messageStar")
         }
         // teacher messages arrive shortened in the list; fetch the whole text

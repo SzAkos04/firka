@@ -238,7 +238,7 @@ struct NotifierKindsTests {
 
     func base() -> Snapshot {
         var s = Snapshot()
-        s.studentName = "Teszt Elek"
+        s.studentName = "Nagy László"
         s.messageSources = ["n", "f", "p"]
         s.updated = now
         return s

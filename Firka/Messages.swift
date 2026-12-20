@@ -72,11 +72,11 @@ enum MessageFilter: String, CaseIterable {
     /// - loaded: any source ever loaded; none: nothing is known about the mailbox.
     static func emptyTitle(anyMessages: Bool, search: String, starredOnly: Bool = false, anyStarred: Bool = true,
                            unreadOnly: Bool = false, anyUnread: Bool = true, narrowed: Bool = false, loaded: Bool = true) -> String {
-        if !anyMessages { return loaded ? "Nincs üzenet" : "Az üzenetek nem töltődtek be" }
+        if !anyMessages { return loaded ? "Nincs üzenet" : "Nem sikerült betölteni az üzeneteket" }
         if !search.trimmingCharacters(in: .whitespaces).isEmpty { return "Nincs találat" }
         if starredOnly && !anyStarred { return "Nincs csillagozott üzenet" }
         if unreadOnly && !anyUnread { return "Nincs olvasatlan üzenet" }
-        return narrowed ? "Nincs találat" : "Ebben nincs üzenet"
+        return narrowed ? "Nincs találat" : "Ebben a kategóriában nincs üzenet"
     }
 
     /// The menu badge's spoken label; nil at zero, when there's no badge.

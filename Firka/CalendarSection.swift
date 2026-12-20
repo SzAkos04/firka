@@ -47,7 +47,7 @@ struct CalendarSection: View {
         } header: {
             Text("Naptár")
         } footer: {
-            Text("A következő \(Self.weeks) hét órái (tantárgy, kezdés, vége, terem) a „\(CalendarExport.title)” naptárba kerülnek; a Firka csak ezt a naptárat olvassa és írja. A naptár a fiókjával a többi eszközödre is szinkronizálódhat, és kijelentkezés után is megmarad, amíg itt nem törlöd. Magától nem frissül: a gombbal frissítsd.")
+            Text("Az aktuális és a következő \(Self.weeks - 1) hét órái (tantárgy, kezdés, vége, terem) a „\(CalendarExport.title)” naptárba kerülnek. A Firka csak ezt a naptárat olvassa és írja. A naptár a fiókjával együtt a többi eszközödre is átkerülhet, és kijelentkezés után is megmarad, amíg itt nem törlöd. Nem frissül magától: a gombbal frissítheted.")
         }
         .alert("Hozzáférés a naptárhoz", isPresented: $explaining) {
             Button("Tovább") {
@@ -58,7 +58,7 @@ struct CalendarSection: View {
             }
             Button("Mégse", role: .cancel) {}
         } message: {
-            Text("Az iOS most teljes hozzáférést kér a naptáradhoz. Erre azért van szükség, hogy a Firka a saját bejegyzéseit később módosítani és törölni tudja. Csak a „\(CalendarExport.title)” naptárat olvassa és írja, a többihez nem nyúl.\n\nAz órák (tantárgy, kezdés, vége, terem) a választott naptárfiókkal (például iCloud) a többi eszközödre is szinkronizálódhatnak, és a Firkából kijelentkezve is megmaradnak, amíg itt nem törlöd őket.")
+            Text("Az iOS most teljes hozzáférést kér a naptáradhoz. Erre azért van szükség, hogy a Firka a saját bejegyzéseit később módosítani és törölni tudja. Csak a „\(CalendarExport.title)” naptárat olvassa és írja, a többi naptáradat nem módosítja.\n\nAz órák (tantárgy, kezdés, vége, terem) a választott naptárfiókkal (például iCloud) a többi eszközödre is szinkronizálódhatnak, és a Firkából kijelentkezve is megmaradnak, amíg itt nem törlöd őket.")
         }
         .confirmationDialog("A Firka óráinak törlése", isPresented: $confirmRemove, titleVisibility: .visible) {
             Button("Törlés", role: .destructive) {
