@@ -19,62 +19,76 @@ extension Grade {
     }
 }
 
+/// #153 A weighted mean kept in whole numbers (grade × percent, and percent) and divided once: the same grades give the
+/// same average in any order and at any weight (5, 5, 4, 4 at 80% is 4,5, not 4,4999…). Whole numbers in a Double stay
+/// exact far beyond any real data, and an odd value from the server can't trap on an Int overflow.
+struct WeightedMean {
+    private(set) var sum = 0.0, weights = 0.0
+    mutating func add(_ number: Int, weight: Int) { sum += Double(number) * Double(weight); weights += Double(weight) }
+    mutating func add(_ g: Grade) { add(g.number!, weight: g.weight!) }  // only a grade that `countsInAverage`
+    var value: Double? { weights > 0 ? sum / weights : nil }
+
+    /// #153a The mean of subject averages, each an exact fraction (`sum / weights`, or a fallback over 1): summed in
+    /// Decimal's 38 digits, divided, and only then made the nearest Double, so the same subjects give the same, nearest value in
+    /// any order (5, 29/6 and 11/3 make exactly 4,5, never 4,4999…). The badge and the chart both count with this.
+    static func meanOfAverages(_ fractions: [(sum: Double, weights: Double)]) -> Double? {
+        guard !fractions.isEmpty else { return nil }
+        let total = fractions.reduce(Decimal(0)) { $0 + Decimal($1.sum) / Decimal($1.weights) }
+        // through its digits: Double's parsing rounds to the nearest, NSDecimalNumber.doubleValue doesn't (4,4999…97
+        // came out 4,500000000000002)
+        return Double((total / Decimal(fractions.count)).description)
+    }
+}
+
 extension Array where Element == Grade {
     /// Weighted average; falls back to the latest classic (e.g. half-year) grade, as firka does.
-    var average: Double? {
-        var sum = 0.0, weights = 0.0
+    var average: Double? { averageFraction.map { $0.sum / $0.weights } }
+
+    /// The average as the fraction it is (a fallback over 1), for a mean of several (`WeightedMean.meanOfAverages`).
+    var averageFraction: (sum: Double, weights: Double)? {
+        var mean = WeightedMean()
         var fallback: Int?
         for g in self.sorted(by: { $0.date < $1.date }) {
             if let n = g.fallbackNumber { fallback = n }
-            guard g.countsInAverage else { continue }
-            let w = Double(g.weight!) / 100
-            sum += Double(g.number!) * w
-            weights += w
+            if g.countsInAverage { mean.add(g) }
         }
-        if weights > 0 { return sum / weights }
-        return fallback.map(Double.init)
+        return mean.weights > 0 ? (mean.sum, mean.weights) : fallback.map { (Double($0), 1) }
     }
 
-    /// How many of these grades the average is made of ("N jegy alapján", "Jegyek száma").
-    var countedInAverage: Int { filter(\.countsInAverage).count }
+    /// How many grades the weighted average is made of ("N jegy alapján"): a 0% one weighs nothing in it (#160).
+    var countedInAverage: Int { filter { $0.countsInAverage && $0.weight! > 0 }.count }
 
-    /// The weighted average with some made-up 100% grades added ("mi lenne, ha…").
+    /// The weighted average with some made-up grades added ("mi lenne, ha…").
     func average(adding extra: [WhatIf]) -> Double? {
         guard !extra.isEmpty else { return average }
-        var sum = extra.reduce(0.0) { $0 + Double($1.grade) * Double($1.weight) / 100 }, weights = extra.reduce(0.0) { $0 + Double($1.weight) / 100 }
-        for g in self where g.countsInAverage {
-            let w = Double(g.weight!) / 100
-            sum += Double(g.number!) * w
-            weights += w
-        }
-        return sum / weights
+        var mean = WeightedMean()
+        extra.forEach { mean.add($0.grade, weight: $0.weight) }
+        for g in self where g.countsInAverage { mean.add(g) }
+        return mean.value
     }
 
     /// Mean of subject averages (firka's "összesített átlag").
     var overallAverage: Double? {
-        let avgs = Dictionary(grouping: filter(\.isClassic), by: \.subject.id).values.compactMap(\.average)
-        return avgs.isEmpty ? nil : avgs.reduce(0, +) / Double(avgs.count)
+        WeightedMean.meanOfAverages(Dictionary(grouping: filter(\.isClassic), by: \.subject.id).values.compactMap(\.averageFraction))
     }
 
     /// The overall average (as the badge counts it) after each moment a grade came, for the overall chart.
     /// One pass in time order, each subject's `average` kept up to date (weighted sum, or its latest grade as the
     /// fallback): the same as recounting every subject at each moment, without the O(n²) recount.
     var overallRunning: [(date: Date, value: Double)] {
-        var subjects: [String: (sum: Double, weights: Double, fallback: Int?)] = [:]
+        var subjects: [String: (mean: WeightedMean, fallback: Int?)] = [:]
         var out: [(date: Date, value: Double)] = []
         for g in filter(\.isClassic).sorted(by: { $0.date < $1.date }) {
-            var s = subjects[g.subject.id] ?? (0, 0, nil)
+            var s = subjects[g.subject.id] ?? (WeightedMean(), nil)
             if let n = g.fallbackNumber { s.fallback = n }
-            if g.countsInAverage {
-                let w = Double(g.weight!) / 100
-                s.sum += Double(g.number!) * w
-                s.weights += w
-            }
+            if g.countsInAverage { s.mean.add(g) }
             subjects[g.subject.id] = s
-            let avgs = subjects.values.compactMap { $0.weights > 0 ? $0.sum / $0.weights : $0.fallback.map(Double.init) }
-            guard !avgs.isEmpty else { continue }
+            let fractions = subjects.values.compactMap { s in
+                s.mean.weights > 0 ? (sum: s.mean.sum, weights: s.mean.weights) : s.fallback.map { (sum: Double($0), weights: 1.0) }
+            }
+            guard let value = WeightedMean.meanOfAverages(fractions) else { continue }
             if out.last?.date == g.date { out.removeLast() }  // one point per moment: after all of its grades
-            out.append((g.date, avgs.reduce(0, +) / Double(avgs.count)))
+            out.append((g.date, value))
         }
         return out
     }
@@ -84,15 +98,13 @@ extension Array where Element == Grade {
 
     /// Running weighted average after each grade, for charts.
     var runningAverage: [(date: Date, value: Double)] {
-        var sum = 0.0, w = 0.0
+        var mean = WeightedMean()
         var out: [(date: Date, value: Double)] = []
         for g in sorted(by: { $0.date < $1.date }) where g.countsInAverage {
-            let weight = Double(g.weight!) / 100
-            sum += Double(g.number!) * weight
-            w += weight
-            guard w > 0 else { continue }  // 0% weighted grades alone have no average
+            mean.add(g)
+            guard let value = mean.value else { continue }  // 0% weighted grades alone have no average
             if out.last?.date == g.date { out.removeLast() }  // one point per moment: the average after all of them
-            out.append((g.date, sum / w))
+            out.append((g.date, value))
         }
         return out
     }
@@ -102,8 +114,12 @@ extension Array where Element == Grade {
 struct Rounding: Equatable {
     var t: [Double] = [0.5, 0.5, 0.5, 0.5]
 
+    /// The average from which `n + 1` starts (n = 1…4), to the hundredth the settings keep: one division of whole
+    /// numbers, so an average exactly on it (`WeightedMean`'s one division) is on it, never a hair below (#153).
+    func threshold(_ n: Int) -> Double { (Double(n) * 100 + (t[n - 1] * 100).rounded()) / 100 }
+
     func grade(_ v: Double) -> Int {
-        for n in 1...4 where v < Double(n) + t[n - 1] { return n }
+        for n in 1...4 where v < threshold(n) { return n }
         return 5
     }
 
@@ -176,12 +192,12 @@ extension Grade {
         var text = "Átlag \(b.hu2) → \(a.hu2)"
         let was = r.grade(b)
         if r.grade(a) < was, was >= 2 {
-            let target = Double(was - 1) + r.t[was - 2]
-            var sum = counted.reduce(0.0) { $0 + Double($1.number!) * Double($1.weight!) / 100 }
-            var weight = counted.reduce(0.0) { $0 + Double($1.weight!) / 100 }
+            let target = r.threshold(was - 1)
+            var mean = WeightedMean()
+            counted.forEach { mean.add($0) }
             for k in 1...10 {
-                sum += 5; weight += 1
-                if sum / weight >= target {
+                mean.add(5, weight: 100)
+                if (mean.value ?? 0) >= target {
                     text += " · \(k) ötössel újra \(was)-\(["es", "es", "as", "es", "ös"][was - 1])"
                     break
                 }
@@ -243,6 +259,8 @@ struct CreditAverages: Equatable {
     var incomplete = false
     /// Credits of courses with no result yet: the indexes count only what's in so far.
     var awaiting = 0.0
+    /// #158 A course's result didn't download: the numbers count its last known result (or none), not a verified one.
+    var unverified = false
 
     /// One grade per subject of the term, with its credits; no grade yet counts as taken, not completed.
     /// Completed: Neptun's `passed`, else a grade of 2+; a passed text result (Aláírva) completes its credits outside
@@ -252,7 +270,8 @@ struct CreditAverages: Equatable {
         for g in grades {
             guard let credit = g.credit else { incomplete = true; continue }
             taken += credit
-            if g.number == nil, g.text == nil, g.passed == nil { awaiting += credit }
+            if g.resultUnavailable == true { unverified = true }
+            else if g.number == nil, g.text == nil, g.passed == nil { awaiting += credit }
             guard g.passed ?? ((g.number ?? 0) >= 2) else { continue }
             completed += credit
             if let n = g.number, n >= 2 { points += credit * Double(n); gradedCredits += credit }
@@ -311,7 +330,7 @@ enum GradeCurve {
                 let g = runs[runs.count - 1].grade, to = rounding.grade(b.y)
                 if to == g || b.y == from.y { break }
                 let next = to > g ? g + 1 : g - 1
-                let level = Double(max(g, next) - 1) + rounding.t[max(g, next) - 2]  // the threshold of the higher of the two
+                let level = rounding.threshold(max(g, next) - 1)  // the threshold of the higher of the two
                 let cut = Point(x: from.x + (level - from.y) / (b.y - from.y) * (b.x - from.x), y: level)
                 runs[runs.count - 1].points.append(cut)
                 runs.append(Run(grade: next, points: [cut]))

@@ -18,9 +18,12 @@ extension Grade {
 
 extension Absence {
     var stateLabel: String {
-        let kind = late ? "késés (\(lateMinutes ?? 0) perc)" : "hiányzás"
+        // a lateness without its minutes is of unknown length, not 0 (#170)
+        let kind = late ? Absence.validLateMinutes(lateMinutes).map { "késés (\($0) perc)" } ?? "késés" : "hiányzás"
         return "\(stateShort) \(kind)"
     }
+    /// "5 perc késés", or "késés, ismeretlen időtartam" when KRÉTA gave no minutes (#170).
+    var lateText: String { Absence.validLateMinutes(lateMinutes).map { "\($0) perc késés" } ?? "késés, ismeretlen időtartam" }
     var stateShort: String {
         switch state {
         case .excused: "Igazolt"

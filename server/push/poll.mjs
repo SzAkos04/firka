@@ -198,9 +198,12 @@ export function changes(old, d, now, prefs = {}) {
     return said ?? (g.SzovegesErtekelesRovidNev == null && g.SzovegesErtek == null ? '–' : null)
   }
   const absence = (a) => {
-    const minutes = count(a.KesesPercben) ?? 0
-    const late = text(a.Tipus?.Nev, '').toLowerCase() === 'keses' || minutes > 0
-    const kind = late ? `késés (${minutes} perc)` : 'hiányzás'
+    // as the app reads it (Absence.validLateMinutes): a whole number is a lateness when above 0, its length only 0–1440;
+    // anything else is no length, never a made-up one (#170a). count() stays as it is for the other fields.
+    const whole = Number.isInteger(a.KesesPercben) ? a.KesesPercben : null
+    const minutes = whole !== null && whole >= 0 && whole <= 24 * 60 ? whole : null
+    const late = text(a.Tipus?.Nev, '').toLowerCase() === 'keses' || (whole ?? 0) > 0
+    const kind = late ? (minutes === null ? 'késés' : `késés (${minutes} perc)`) : 'hiányzás'
     return ({ Igazolt: 'Igazolt', Igazolatlan: 'Igazolatlan' }[text(a.IgazolasAllapota, '')] ?? 'Igazolandó') + ' ' + kind
   }
   const cancelled = (o) => text(o.Allapot?.Nev, '').toLowerCase().includes('elmarad') || o.Tipus?.Nev === 'UresOra'

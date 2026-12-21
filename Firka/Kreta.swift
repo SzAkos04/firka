@@ -335,10 +335,15 @@ actor KretaClient {
     }
 
     /// A list endpoint; malformed items are skipped (and logged) instead of failing the request.
-    func list<T: Decodable>(_ path: String, from: Date? = nil, to: Date? = nil, query: [URLQueryItem] = []) async throws -> [T] {
+    /// - complete: all or nothing (#154): a row that can't be read may be one that counts (a grade, an absence), so the
+    ///   list isn't known rather than known without it (its labels are read leniently: `Lenient`).
+    func list<T: Decodable>(_ path: String, from: Date? = nil, to: Date? = nil, query: [URLQueryItem] = [], complete: Bool = false) async throws -> [T] {
         let items: [Lossy<T>] = try await get(path, from: from, to: to, query: query)
         let ok = try Lossy.values(in: items)
-        if ok.count < items.count { log.error("\(path, privacy: .public): skipped \(items.count - ok.count, privacy: .public) malformed items") }
+        if ok.count < items.count {
+            log.error("\(path, privacy: .public): \(items.count - ok.count, privacy: .public) malformed items\(complete ? ", the list stays unloaded" : " skipped", privacy: .public)")
+            if complete { throw KretaError.badAnswer }
+        }
         return ok
     }
 

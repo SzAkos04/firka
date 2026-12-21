@@ -1016,12 +1016,12 @@ final class FirkaUITests: XCTestCase {
         openMath()
         let classAverage = app.descendants(matching: .any)["subjectClassAverage"]
         XCTAssertTrue(shows(classAverage), "the class average next to yours")
-        XCTAssertTrue(app.staticTexts["Jegyek száma"].exists)
+        XCTAssertTrue(app.staticTexts["Átlagba számító jegyek"].exists)
         app.terminate()
         app.launchEnvironment["FIRKA_DEMO"] = "noClassAverages"
         app.launch()
         openMath()
-        XCTAssertTrue(shows(app.staticTexts["Jegyek száma"]), "the page is all there")
+        XCTAssertTrue(shows(app.staticTexts["Átlagba számító jegyek"]), "the page is all there")
         XCTAssertFalse(classAverage.exists, "no class average row")
     }
 
@@ -1034,7 +1034,9 @@ final class FirkaUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Bizonyítvány"].exists, "no term grades in the demo: no report card tab")
         tab("Kezdőlap")
         openMath()
-        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Témazáró'")).firstMatch.tap()
+        let grade = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Témazáró'")).firstMatch
+        scrollTo(grade)  // below the subject's Statisztika section (Package 3)
+        grade.tap()
         XCTAssertTrue(shows(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Kovács Anna'")).firstMatch),
                       "the grade's teacher on the detail screen")
     }
@@ -2009,7 +2011,8 @@ final class FirkaUITests: XCTestCase {
     }
 
     private func keepScreenshot(_ name: String) {
-        let shot = XCTAttachment(screenshot: app.screenshot())
+        // sideways the app's own screenshot comes out cropped on an upright canvas: the screen's then
+        let shot = XCTAttachment(screenshot: XCUIDevice.shared.orientation.isLandscape ? XCUIScreen.main.screenshot() : app.screenshot())
         shot.name = name
         shot.lifetime = .keepAlways
         add(shot)
@@ -2191,5 +2194,435 @@ final class FirkaUITests: XCTestCase {
         XCTAssertTrue(shows(app.buttons.matching(NSPredicate(format: "identifier == 'monthDay' AND isSelected == true")).firstMatch))
         app.buttons["Hét"].tap()
         XCTAssertTrue(shows(selectedDay("szombat")), "still the Saturday, not Monday")
+    }
+
+    // MARK: Package 3: statistics (FIRKA_DEMO=stats: Nagy László's year to 16 April 2027, two grades still hidden)
+
+    private var statsHeader: XCUIElement { app.descendants(matching: .any).matching(identifier: "statsHeader").firstMatch }
+    private var monthTitle: XCUIElement { any("monthTitle") }
+    private func any(_ id: String) -> XCUIElement { app.descendants(matching: .any).matching(identifier: id).firstMatch }
+
+    private func openStats() {
+        tab("Jegyek")
+        let button = app.buttons["statsButton"]
+        XCTAssertTrue(shows(button), "the chart button on Jegyek")
+        button.tap()
+        XCTAssertTrue(shows(statsHeader), "the overview")
+    }
+
+    /// Swipes up until `e` can be tapped.
+    private func scrollTo(_ e: XCUIElement, _ times: Int = 10) {
+        for _ in 0..<times where !(e.exists && e.isHittable) { app.swipeUp(velocity: .slow) }
+    }
+
+    private func back() { app.navigationBars.buttons.firstMatch.tap() }
+
+    private func rows(_ id: String) -> XCUIElementQuery { app.buttons.matching(identifier: id) }
+
+    func testStatisticsOverview() {
+        addTeardownBlock { XCUIDevice.shared.appearance = .light }
+        launch(["FIRKA_DEMO": "stats"])
+        tab("Jegyek")
+        XCTAssertTrue(shows(app.buttons["statsButton"]))
+        keepScreenshot("readme-grades")
+        openStats()
+        // 3 hónap: 17 January to the last sync's day; the comparison dated
+        XCTAssertTrue(statsHeader.label.contains("jan. 17. – ápr. 16.") && statsHeader.label.contains("jan. 17. óta"), statsHeader.label)
+        XCTAssertEqual(app.staticTexts["statsHiddenNote"].label, "2 felfedetlen jegy a felfedése után számít bele.")
+        let changes = rows("statsChangeRow")
+        wait(changes, count: "==", 2)
+        XCTAssertTrue(changes.element(boundBy: 0).label.contains("Matematika") && changes.element(boundBy: 0).label.contains("+0,44"), changes.element(boundBy: 0).label)
+        XCTAssertTrue(changes.element(boundBy: 1).label.contains("Testnevelés") && changes.element(boundBy: 1).label.contains("−0,24"), changes.element(boundBy: 1).label)
+        keepScreenshot("stats-overview-light")
+        XCUIDevice.shared.appearance = .dark
+        keepScreenshot("stats-overview-dark")
+        XCUIDevice.shared.appearance = .light
+
+        // Tanév: from 1 September, compared from 1 October (after the year's 5th grade)
+        app.buttons["Tanév"].tap()
+        XCTAssertTrue(statsHeader.label.contains("szept. 1. – ápr. 16.") && statsHeader.label.contains("+0,25") && statsHeader.label.contains("okt. 1. óta"), statsHeader.label)
+        XCTAssertTrue(changes.element(boundBy: 1).label.contains("Biológia") && changes.element(boundBy: 1).label.contains("−0,38"), changes.element(boundBy: 1).label)
+
+        // the months: April so far, its count is its list
+        scrollTo(any("monthGrades"))
+        XCTAssertEqual(monthTitle.label, "Kiválasztott hónap: Ápr. 1–16.")
+        XCTAssertTrue(any("monthGrades").label.contains("7"), any("monthGrades").label)
+        keepScreenshot("stats-months")
+        any("monthGrades").tap()
+        wait(rows("statsGradeRow"), count: "==", 7, "April's 7 grades, the hidden two left out")
+        back()
+        // a finger on September
+        let chart = app.descendants(matching: .any).matching(identifier: "monthsChart").allElementsBoundByIndex.min { $0.frame.width < $1.frame.width }!
+        chart.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+            .press(forDuration: 0.3, thenDragTo: chart.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.5)))
+        until(NSPredicate(format: "label == 'Kiválasztott hónap: Szeptember'"), monthTitle, "September picked")
+        XCTAssertTrue(any("monthGrades").label.contains("19"), any("monthGrades").label)
+        app.buttons["Átlag"].tap()
+        XCTAssertTrue(shows(app.staticTexts["a hónap átlaga"]), "the averages' key")
+        keepScreenshot("stats-months-averages")
+
+        // every subject, by decline over the year
+        scrollTo(app.buttons["statsAllSubjects"])
+        app.buttons["statsAllSubjects"].tap()
+        app.buttons["Romló"].tap()
+        let first = rows("comparisonRow").firstMatch
+        XCTAssertTrue(shows(first) && first.label.contains("Biológia"), first.label)
+        keepScreenshot("stats-subjects")
+        first.tap()
+        XCTAssertTrue(shows(app.navigationBars["Biológia"]), "the subject's own page")
+        keepScreenshot("readme-subject")
+        back()
+        back()
+
+        // the distribution: a count opens exactly its grades
+        scrollTo(app.buttons["statsDistribution"])
+        app.buttons["statsDistribution"].tap()
+        app.buttons["30 nap"].tap()
+        let lowest = rows("distributionRow").allElementsBoundByIndex.last!
+        let label = lowest.label, n = Int(label.split(separator: " ").last!)!
+        lowest.tap()
+        wait(rows("statsGradeRow"), count: "==", n, "\(label): its grades")
+        back()
+        back()
+        back()
+
+        // revealed: counted at once
+        XCTAssertTrue(shows(app.navigationBars["Jegyek"]))
+        app.buttons["Mind felfedése"].firstMatch.tap()
+        openStats()
+        XCTAssertFalse(app.staticTexts["statsHiddenNote"].exists, "nothing hidden any more")
+        app.buttons["Tanév"].tap()
+        scrollTo(any("monthGrades"))
+        XCTAssertTrue(any("monthGrades").label.contains("9"), "April with the two revealed: \(any("monthGrades").label)")
+    }
+
+    func testSubjectStatistics() {
+        // 4 from 3,75 (typed, as the app saves it): Kémia's 3,59 is a 3
+        app.launchArguments += (1...4).flatMap { ["-rounding\($0)", $0 == 3 ? "<real>0.75</real>" : "<real>0.5</real>"] }
+        launch(["FIRKA_DEMO": "stats"])
+        tab("Jegyek")
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", ", Kémia,")).firstMatch
+        scrollTo(row)
+        row.tap()
+        let next = any("subjectNextGrade")
+        scrollTo(next)
+        XCTAssertTrue(next.label.contains("A négyes határa") && next.label.contains("3,75"), next.label)
+        XCTAssertTrue(any("subjectChange").label.contains("az elmúlt 3 hónapban"), any("subjectChange").label)
+        keepScreenshot("stats-subject-section")
+        scrollTo(app.buttons["subjectStatsDetails"])
+        app.buttons["subjectStatsDetails"].tap()
+        XCTAssertTrue(shows(statsHeader) && statsHeader.label.contains("Átlag"), statsHeader.label)
+        scrollTo(any("monthsChart"))
+        XCTAssertTrue(any("monthsChart").exists)
+        keepScreenshot("stats-subject-details")
+    }
+
+    func testAbsenceStatistics() {
+        launch(["FIRKA_DEMO": "stats"])
+        tab("Hiányzások")
+        let button = app.buttons["absenceStatsButton"]
+        XCTAssertTrue(shows(button))
+        button.tap()
+        XCTAssertTrue(shows(monthTitle))
+        XCTAssertEqual(monthTitle.label, "Kiválasztott hónap: Ápr. 1–16.")
+        keepScreenshot("stats-absences")
+        // #143 each row opens exactly its own: 3 lessons to excuse, the lateness apart
+        let pending = any("absenceStateRow"), late = any("lateRow")
+        scrollTo(late)
+        XCTAssertTrue(pending.label.contains("Igazolandó") && pending.label.contains("3 óra"), pending.label)
+        XCTAssertTrue(late.label.contains("1 alkalom · 3 perc"), late.label)
+        pending.tap()
+        wait(rows("statsAbsenceRow"), count: "==", 3)
+        back()
+        late.tap()
+        wait(rows("statsAbsenceRow"), count: "==", 1)
+        back()
+        let subject = rows("absenceSubjectRow").firstMatch
+        scrollTo(subject)
+        XCTAssertTrue(subject.label.contains("Matematika") && subject.label.contains("5 óra · 7 perc késés"), subject.label)
+        subject.tap()
+        wait(rows("statsAbsenceRow"), count: "==", 6, "5 missed lessons and the lateness")
+    }
+
+    func testStatisticsLargestText() {
+        addTeardownBlock { XCUIDevice.shared.appearance = .light }
+        app.launchArguments += Self.largestText
+        launch(["FIRKA_DEMO": "stats"])
+        openStats()
+        XCTAssertTrue(statsHeader.isHittable && statsHeader.label.contains("jan. 17. óta"), statsHeader.label)
+        keepScreenshot("stats-large")
+        scrollTo(app.buttons["nextMonth"], 20)
+        XCTAssertTrue(app.buttons["previousMonth"].isHittable && monthTitle.label.hasPrefix("Kiválasztott hónap:"), monthTitle.label)
+        keepScreenshot("stats-months-large")
+        let all = app.buttons["statsAllSubjects"]
+        for _ in 0..<16 where !(all.exists && all.isHittable) { app.swipeDown(velocity: .slow) }
+        XCTAssertTrue(all.isHittable)
+        all.tap()
+        XCTAssertTrue(shows(rows("comparisonRow").firstMatch))
+        XCUIDevice.shared.appearance = .dark
+        keepScreenshot("stats-subjects-large-dark")
+        // #152 the absence card at the largest text: statuses, lateness and month navigation from the same edge
+        tab("Hiányzások")
+        app.buttons["absenceStatsButton"].tap()
+        scrollTo(any("lateRow"), 20)
+        keepScreenshot("absences-large-dark")
+        XCUIDevice.shared.appearance = .light
+        keepScreenshot("absences-large-light")
+    }
+
+    /// #140–#150: the owner's 20 December 2026 (FIRKA_DEMO=statsDecember).
+    func testStatisticsDecemberCase() {
+        addTeardownBlock { XCUIDevice.shared.appearance = .light }
+        launch(["FIRKA_DEMO": "statsDecember"])
+        openStats()
+        XCTAssertTrue(statsHeader.label.contains("szept. 21. – dec. 20."), statsHeader.label)
+        // #162 30 nap: no new weighted grade, but the 0% physics 2 moved the cumulative; said so, not "nothing new"
+        app.buttons["30 nap"].tap()
+        XCTAssertTrue(statsHeader.label.contains("−0,35") && statsHeader.label.contains("súly nélküli jegy miatt"), statsHeader.label)
+        keepScreenshot("december-30-days")
+        app.buttons["3 hónap"].tap()
+        // #140 four equal months; a finger on each lands on that month
+        scrollTo(monthTitle)
+        XCTAssertEqual(monthTitle.label, "Kiválasztott hónap: November", "the newest month with grades")
+        keepScreenshot("december-months-light")
+        // the chart itself (its accessibility container reaches past the screen's edge)
+        let chart = app.descendants(matching: .any).matching(identifier: "monthsChart").allElementsBoundByIndex.min { $0.frame.width < $1.frame.width }!
+        XCTAssertTrue(chart.frame.minX >= 0 && chart.frame.maxX <= app.frame.maxX, "\(chart.frame)")
+        // a tap on a month: four equal slots over the plot (~0,92 of the width, the axis on the right), each ~0,23 wide
+        let pick = { (x: Double) in chart.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.5)).tap() }
+        pick(0.1)
+        until(NSPredicate(format: "label == 'Kiválasztott hónap: Szept. 21–30.'"), monthTitle, "the first slot: 21–30 September")
+        XCTAssertEqual(any("monthEmpty").label, "Ebben a hónapban nincs értékelés.")
+        pick(0.28)
+        until(NSPredicate(format: "label == 'Kiválasztott hónap: Október'"), monthTitle, "the second slot")
+        XCTAssertTrue(any("monthGrades").label.contains("5"), any("monthGrades").label)
+        // #149 previous / next (VoiceOver: swipe up and down on the title)
+        app.buttons["nextMonth"].tap()
+        app.buttons["nextMonth"].tap()
+        XCTAssertEqual(monthTitle.label, "Kiválasztott hónap: Dec. 1–20.")
+        XCTAssertEqual(any("monthEmpty").label, "Ebben a hónapban nincs az átlagba beszámító évközi jegy.", "#148 a percentage and a 0% grade only")
+        // #148a the cumulative average still there: the 0% physics 2 is fizika's fallback, 4,08 → 3,74
+        XCTAssertTrue(any("monthAverage").label.contains("3,74") || (any("monthAverage").value as? String)?.contains("3,74") == true, any("monthAverage").label)
+        keepScreenshot("december-dec-detail")
+        XCTAssertFalse(app.buttons["nextMonth"].isEnabled, "the last month")
+        app.buttons["Átlag"].tap()
+        keepScreenshot("december-averages-light")
+        XCUIDevice.shared.appearance = .dark
+        keepScreenshot("december-averages-dark")
+        XCUIDevice.shared.appearance = .light
+
+        // #142 every change is a fall
+        scrollTo(app.buttons["statsAllSubjects"])
+        app.buttons["statsAllSubjects"].tap()
+        app.buttons["Javuló"].tap()
+        XCTAssertEqual(any("directionNote").label, "Ebben az időszakban nem volt jelentős javulás.")
+        XCTAssertEqual(rows("comparisonRow").count, 0, "no fall or unchanged one among the rises")
+        keepScreenshot("december-improving")
+        app.buttons["Romló"].tap()
+        let falls = rows("comparisonRow")
+        wait(falls, count: "==", 2)
+        XCTAssertTrue(falls.element(boundBy: 0).label.contains("Matematika") && falls.element(boundBy: 0).value as? String == "−0,83", "\(falls.element(boundBy: 0).label) \(String(describing: falls.element(boundBy: 0).value))")
+        XCTAssertTrue(falls.element(boundBy: 1).label.contains("Történelem"))
+        // #146a the subject's class average row says it's an earlier sync's
+        falls.element(boundBy: 0).tap()
+        XCTAssertTrue(shows(app.staticTexts["Korábban letöltött osztályátlag"].firstMatch), "the subject's summary row")
+        back()
+        // #146a VoiceOver hears what the footer says: the class averages are an earlier sync's
+        app.buttons["Átlag"].tap()
+        let withClass = rows("comparisonRow").matching(NSPredicate(format: "value CONTAINS 'osztályátlag'")).firstMatch
+        XCTAssertTrue(shows(withClass) && (withClass.value as? String ?? "").contains("korábban letöltött osztályátlag")
+                      && !(withClass.value as? String ?? "").contains("jelenlegi"), String(describing: withClass.value))
+        back()
+
+        // #141 #146 a long name, a negative difference, the class averages of an earlier sync
+        scrollTo(app.buttons["statsClasses"])
+        XCTAssertTrue(app.buttons["statsClasses"].label.contains("korábban letöltött"), app.buttons["statsClasses"].label)
+        app.buttons["statsClasses"].tap()
+        let long = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Mozgóképkultúra'")).firstMatch
+        XCTAssertTrue(shows(long) && long.label.contains("−1,16") && long.label.contains("3,00 · osztály 4,16"), long.label)
+        XCTAssertEqual(app.staticTexts["classNote"].label, "Az osztályátlagot nem sikerült frissíteni; a korábban letöltött érték látszik.")
+        keepScreenshot("december-classes-light")
+        XCUIDevice.shared.appearance = .dark
+        keepScreenshot("december-classes-dark")
+        XCUIDevice.shared.appearance = .light
+        back()
+
+        // #148 30 nap: only evaluations no average counts
+        scrollTo(app.buttons["statsDistribution"])
+        app.buttons["statsDistribution"].tap()
+        app.buttons["30 nap"].tap()
+        XCTAssertEqual(any("distributionEmpty").label, "Ebben az időszakban nincs az átlagba beszámító évközi jegy.")
+        XCTAssertTrue(any("notCountedRow").label.contains("2"), any("notCountedRow").label)
+        back()
+        back()
+
+        // #146a Jegyek's and a subject's class average rows
+        XCTAssertTrue(app.staticTexts["Korábban letöltött osztályátlag"].firstMatch.exists, "Jegyek's summary")
+        // #143 #146 absences: December's 2 lessons and a lateness apart; November late only; the absences of an earlier sync
+        tab("Hiányzások")
+        app.buttons["absenceStatsButton"].tap()
+        XCTAssertTrue(shows(any("absencesStale")), "the last sync couldn't download the absences")
+        XCTAssertEqual(monthTitle.label, "Kiválasztott hónap: Dec. 1–20.")
+        let pending = any("absenceStateRow"), late = any("lateRow")
+        scrollTo(late)
+        XCTAssertTrue(pending.label.contains("Igazolandó") && pending.label.contains("2 óra"), pending.label)
+        XCTAssertTrue(late.label.contains("1 alkalom · 5 perc"), late.label)
+        keepScreenshot("december-absences-light")
+        XCUIDevice.shared.appearance = .dark
+        keepScreenshot("december-absences-dark")
+        XCUIDevice.shared.appearance = .light
+        late.tap()
+        wait(rows("statsAbsenceRow"), count: "==", 1)
+        back()
+        app.buttons["previousMonth"].tap()
+        XCTAssertEqual(monthTitle.label, "Kiválasztott hónap: November")
+        XCTAssertFalse(any("absenceStateRow").exists, "no missed lesson")
+        XCTAssertTrue(any("lateRow").label.contains("1 alkalom · 3 perc"), any("lateRow").label)
+        keepScreenshot("december-late-only")
+        // #151 #152 the separators from the content's edge: an empty month, light and dark
+        app.buttons["previousMonth"].tap()
+        app.buttons["previousMonth"].tap()
+        XCTAssertEqual(monthTitle.label, "Kiválasztott hónap: Szeptember")
+        keepScreenshot("december-absences-empty-light")
+        XCUIDevice.shared.appearance = .dark
+        keepScreenshot("december-absences-empty-dark")
+        XCUIDevice.shared.appearance = .light
+    }
+
+    // MARK: Whole-app QA #153–#179 (each step's screenshot before its check: the state before a fix is kept too)
+
+    /// #176 a notification's link to Jegyek or Hiányzások opens the list itself, whatever was open there.
+    func testLinksOpenTheListOverNestedScreens() {
+        continueAfterFailure = true
+        launch(["FIRKA_DEMO": "stats"])
+        openStats()
+        tab("Kezdőlap")
+        let grades = openLink("firka://grades", until: app.navigationBars["Jegyek"])
+        keepScreenshot("qa-link-grades")
+        XCTAssertTrue(grades && !statsHeader.exists, "Jegyek's list, not the statistics left open")
+        tab("Hiányzások")
+        app.segmentedControls.buttons["Igazolandó"].tap()
+        app.buttons["absenceStatsButton"].tap()
+        XCTAssertTrue(shows(monthTitle))
+        tab("Kezdőlap")
+        let absences = openLink("firka://absences", until: app.navigationBars["Hiányzások"])
+        keepScreenshot("qa-link-absences")
+        XCTAssertTrue(absences, "the absences' list")
+        XCTAssertTrue(app.segmentedControls.buttons["Mind"].isSelected, "every absence: the new one isn't filtered out")
+        XCTAssertTrue(openLink("firka://grades/recent", until: app.segmentedControls.buttons["Legutóbbiak"]), "the control still works")
+    }
+
+    /// #157 #171 lists the last sync couldn't refresh say so; absences never downloaded aren't zeros.
+    func testStaleListsAreMarked() {
+        continueAfterFailure = true
+        launch(["FIRKA_DEMO": "staleLists"])
+        _ = shows(app.staticTexts["Közelgő számonkérések"])
+        keepScreenshot("qa-home-stale")
+        XCTAssertTrue(shows(any("homeStale")), "Home: the tests and homework shown are from before")
+        tab("Hiányzások")
+        _ = shows(app.buttons["listRetry"])
+        keepScreenshot("qa-absences-never-loaded")
+        XCTAssertTrue(app.buttons["listRetry"].exists, "never loaded: a failure, with a retry")
+        XCTAssertFalse(app.staticTexts["Késés (perc)"].exists, "no zero counters for absences never downloaded")
+        let stale = openLink("firka://more/messages", until: any("messagesStale"))
+        keepScreenshot("qa-messages-stale")
+        XCTAssertTrue(stale, "the inbox shown is from before")
+    }
+
+    /// #172 every section shown has nothing: one line says so, with the way to change them.
+    func testHomeWithNothingToShow() {
+        continueAfterFailure = true
+        launch(["FIRKA_DEMO": "noMessages", "FIRKA_HOME_SECTIONS": "messages"])
+        _ = shows(any("homeNothing"))
+        keepScreenshot("qa-home-nothing")
+        XCTAssertTrue(any("homeNothing").exists, "not a blank Home")
+        XCTAssertTrue(app.buttons["customizeHome"].exists)
+    }
+
+    /// #173 #174 sideways: a week whose lessons are all hidden isn't a free week; a week kept from before says so.
+    func testLandscapeHiddenAndCachedWeeks() {
+        continueAfterFailure = true
+        addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
+        launch(["FIRKA_DEMO": "1", "FIRKA_HIDE_ALL": "1"])
+        tab("Órarend")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let free = any("timetableFree")
+        _ = shows(free)
+        keepScreenshot("qa-landscape-hidden")
+        XCTAssertTrue(free.exists && !free.label.contains("nincs órád"), "every lesson hidden is no free week: \(free.label)")
+        XCUIDevice.shared.orientation = .portrait
+        app.launchEnvironment["FIRKA_HIDE_ALL"] = nil
+        relaunch(["FIRKA_DEMO": "offline"])
+        tab("Órarend")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        settle(app.buttons["nextWeek"])
+        let opening = weekTitle.label
+        app.buttons["nextWeek"].tap()
+        until(NSPredicate(format: "label != %@", opening), weekTitle, "next week")
+        XCTAssertTrue(shows(app.buttons.matching(identifier: "weekBlock").firstMatch), "next week's cached lessons")
+        let stale = shows(any("landscapeStale"))
+        keepScreenshot("qa-landscape-cached")
+        XCTAssertTrue(stale, "...said to be from before")
+    }
+
+    /// #164–#168 at a glance: the month's grades in words, month names for VoiceOver, the next grade's boundary.
+    func testStatisticsReadability() {
+        continueAfterFailure = true
+        addTeardownBlock { XCUIDevice.shared.appearance = .light }
+        app.launchArguments += (1...4).flatMap { ["-rounding\($0)", $0 == 3 ? "<real>0.75</real>" : "<real>0.5</real>"] }
+        launch(["FIRKA_DEMO": "stats"])
+        openStats()
+        scrollTo(any("monthGrades"))
+        keepScreenshot("qa-months-count")
+        // Charts names a month of several bars by its category: the month's name, never its index ("7", "összesen 3")
+        let indexed = app.descendants(matching: .any).matching(NSPredicate(format: "label MATCHES '^[0-9]+$' AND value BEGINSWITH 'összesen'"))
+        XCTAssertEqual(indexed.count, 0, "\(indexed.allElementsBoundByIndex.map { "\($0.label): \($0.value ?? "")" })")
+        XCTAssertTrue(any("monthGrades").label.contains("ötös"), any("monthGrades").label)
+        app.buttons["Átlag"].tap()
+        keepScreenshot("qa-months-averages")
+        back()
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", ", Kémia,")).firstMatch
+        scrollTo(row)
+        row.tap()
+        keepScreenshot("qa-subject-chart")
+        let next = any("subjectNextGrade")
+        scrollTo(next)
+        keepScreenshot("qa-next-grade")
+        XCTAssertTrue(next.label.contains("A négyes határa") && next.label.contains("3,75"), next.label)
+        XCUIDevice.shared.appearance = .dark
+        keepScreenshot("qa-next-grade-dark")
+    }
+
+    /// #169 #170 the counters are missed lessons; lateness to excuse, and one of unknown length, said apart.
+    func testAbsenceCountersSayWhatTheyCount() {
+        continueAfterFailure = true
+        launch(["FIRKA_DEMO": "statsDecember", "FIRKA_LATE_UNKNOWN": "1"])
+        tab("Hiányzások")
+        _ = shows(app.staticTexts["Igazolt"].firstMatch)
+        keepScreenshot("qa-absence-counters")
+        XCTAssertTrue(app.staticTexts["Igazolandó óra"].exists, "the counter counts lessons")
+        let late = any("pendingLates")
+        XCTAssertTrue(late.exists && late.label.contains("2 igazolandó késés"), late.label)
+    }
+
+    /// #160a an average a weightless grade stands in for doesn't claim to rest on 0 grades: overall and the subject's.
+    func testFallbackAverageWording() {
+        continueAfterFailure = true
+        addTeardownBlock { XCUIDevice.shared.appearance = .light }
+        launch(["FIRKA_DEMO": "statsDecember"])
+        tab("Jegyek")
+        let summary = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'jegy alapján'")).firstMatch
+        _ = shows(summary)
+        keepScreenshot("qa-fallback-overall")
+        XCTAssertTrue(summary.label.contains("súly nélküli"), summary.label)
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", ", Fizika,")).firstMatch
+        scrollTo(row)
+        row.tap()
+        _ = shows(app.staticTexts["Az átlag alapja"])
+        keepScreenshot("qa-fallback-subject")
+        XCTAssertTrue(app.staticTexts["Az átlag alapja"].exists, "the fallback said as such")
+        XCTAssertFalse(app.staticTexts["Átlagba számító jegyek"].exists, "not \"0\" grades")
+        XCUIDevice.shared.appearance = .dark
+        keepScreenshot("qa-fallback-subject-dark")
     }
 }

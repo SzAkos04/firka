@@ -22,7 +22,9 @@ struct MessagesList: View {
         }
         let choices = MessageFilter.choices(university: store.data.university)
         let unloaded = MessageFilter.unloaded(store.data.messageSources, university: store.data.university)
-        let loaded = !store.data.messageSources.isEmpty
+        let stale = MessageFilter.stale(store.data.failed, loaded: store.data.messageSources, university: store.data.university)
+        // cached and not refreshed isn't a confirmed empty mailbox (#157)
+        let loaded = !store.data.messageSources.isEmpty && (stale.isEmpty || !all.isEmpty)
         let active = MessageFilter.summary(read: readFilter, starred: starredOnly, sender: selectedSender?.renamedTeacher)
         List {
             // its own section: the messages' card keeps all four rounded corners
@@ -61,11 +63,19 @@ struct MessagesList: View {
                 }
             }
             // a source that never loaded: what's shown isn't all there is (none loaded: the empty state says it)
-            if loaded && !unloaded.isEmpty {
+            if loaded && !unloaded.isEmpty || !stale.isEmpty {
                 Section {
-                    Label("Nem sikerült betölteni: \(unloaded.joined(separator: ", "))", systemImage: "exclamationmark.triangle")
-                        .font(.footnote).foregroundStyle(Color.pending)
-                    retry
+                    if loaded && !unloaded.isEmpty {
+                        Label("Nem sikerült betölteni: \(unloaded.joined(separator: ", "))", systemImage: "exclamationmark.triangle")
+                            .font(.footnote).foregroundStyle(Color.pending)
+                    }
+                    // #157 loaded before, not this time: what's shown is from before
+                    if !stale.isEmpty {
+                        Label("Nem sikerült frissíteni: \(stale.joined(separator: ", ")). A korábban letöltött üzenetek láthatók.", systemImage: "exclamationmark.triangle")
+                            .font(.footnote).foregroundStyle(Color.pending)
+                            .accessibilityIdentifier("messagesStale")
+                    }
+                    if loaded { retry }  // otherwise the empty state's
                 }
             }
             Section {

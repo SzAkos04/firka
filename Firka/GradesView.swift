@@ -7,8 +7,11 @@ struct GradesView: View {
     @State private var path = NavigationPath()
     /// Set by Home's "Összes jegy": show Legutóbbiak, over whatever was open, scrolled to the list.
     @Binding var showRecent: Bool
+    /// Set by a notification's link (#176): the list, over whatever was open.
+    @Binding var showList: Bool
 
-    private var classOverall: Double? { GradesLogic.classOverall(store.visibleGrades, averages: store.data.classAverages) }
+    /// #161 the class's over the subjects with both averages, as the comparison counts it
+    private var classes: StatsLogic.ClassComparison? { StatsLogic.classComparison(store.visibleGrades, classAverages: store.data.classAverages) }
 
     var body: some View {
         let grades = store.visibleGrades
@@ -26,18 +29,25 @@ struct GradesView: View {
                             AverageBadge(value: grades.overallAverage, size: 56, corner: Concentric.header)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Összesített átlag").font(.headline)
-                                Text("\(grades.countedInAverage) jegy alapján").font(.subheadline).foregroundStyle(.secondary)
+                                if let basis = GradesLogic.basis(grades) { Text(basis).font(.subheadline).foregroundStyle(.secondary) }
                             }
                         }
                         .headerBadgeRow()
                         if let r = grades.reportCardAverage(store.rounding) {
                             LabeledContent("Várható bizonyítvány", value: r.hu2)
                         }
-                        if let c = classOverall {
-                            LabeledContent("Osztályátlag", value: c.hu2)
+                        if let c = classes {
+                            // #146a an earlier sync's, when this one couldn't download them; #161 its subjects when not all yours
+                            LabeledContent {
+                                Text(c.theirs.hu2)
+                            } label: {
+                                Text(StatsLogic.classAverageTitle(current: StatsLogic.classAveragesCurrent(store.data)))
+                                if c.rows.count < c.subjects { Text(c.scope) }
+                            }
+                            .accessibilityIdentifier("gradesClassAverage")
                         }
                         Distribution(grades: grades)
-                        AverageChart(grades: grades, overall: true, classAverage: classOverall).frame(height: 150)
+                        AverageChart(grades: grades, overall: true, classAverage: classes?.theirs).frame(height: 150)
                     }
 
                     let hasTermGrades = grades.contains { $0.term != nil }
@@ -102,10 +112,26 @@ struct GradesView: View {
                 }
             }
             .navigationTitle("Jegyek")
+            .toolbar {
+                // Package 3: the statistics, once a grade counts in them
+                if grades.contains(where: StatsLogic.eligible) {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        NavigationLink(value: StatsRoute.overview) { Image(systemName: "chart.bar.xaxis") }
+                            .accessibilityLabel("Statisztikák")
+                            .accessibilityIdentifier("statsButton")
+                    }
+                }
+            }
             .onChange(of: grades.contains { $0.term != nil }, initial: true) { _, has in if !has && mode == 2 { mode = 0 } }
             .refreshable { await store.refresh() }
             .navigationDestination(for: Grade.self) { GradeDetail(grade: $0) }
             .navigationDestination(for: Subject.self) { SubjectView(subject: $0) }
+            .navigationDestination(for: StatsRoute.self) { StatsDestination(route: $0) }
+            .onChange(of: showList, initial: true) { _, show in
+                guard show else { return }
+                showList = false
+                path = NavigationPath()
+            }
             .onChange(of: showRecent, initial: true) { _, show in
                 guard show else { return }
                 showRecent = false
@@ -142,12 +168,19 @@ struct SubjectView: View {
                 if let a = grades.average {
                     LabeledContent("Várható jegy", value: "\(store.rounding.grade(a))").accessibilityIdentifier("subjectExpectedGrade")
                 }
-                LabeledContent("Jegyek száma", value: "\(grades.countedInAverage)")
+                if grades.countedInAverage == 0, grades.average != nil {
+                    LabeledContent("Az átlag alapja", value: "súly nélküli jegy")  // #160a its 0% or half-year grade, not "0"
+                } else {
+                    LabeledContent("Átlagba számító jegyek", value: "\(grades.countedInAverage)")  // #160 a 0% one isn't
+                }
                 if let c = classAverage {
-                    LabeledContent("Osztályátlag", value: c.hu2).accessibilityIdentifier("subjectClassAverage")
+                    LabeledContent(StatsLogic.classAverageTitle(current: StatsLogic.classAveragesCurrent(store.data)), value: c.hu2)
+                        .accessibilityIdentifier("subjectClassAverage")
                 }
                 AverageChart(grades: grades, classAverage: classAverage).frame(height: 160)
             }
+
+            if grades.contains(where: StatsLogic.eligible) { SubjectStatsSection(subject: subject, grades: grades) }
 
             Section {
                 Picker("Súly", selection: $weight) {
@@ -208,6 +241,8 @@ struct AverageChart: View {
     /// All subjects: the same average as the badge above it (the mean of the subject averages), not all grades pooled.
     var overall = false
     var classAverage: Double?
+    /// A statistics period's own points (StatsLogic.chartPoints) instead of the grades'.
+    var fixed: [(date: Date, value: Double)]?
     @Environment(AppStore.self) private var store
     @State private var selected: Date?
     @State private var readoutSize = CGSize.zero
@@ -230,7 +265,7 @@ struct AverageChart: View {
     }
 
     var body: some View {
-        let points = Self.points(grades, overall: overall)
+        let points = fixed ?? Self.points(grades, overall: overall)
         // dragging along the chart: the point nearest the finger
         let picked = selected.flatMap { s in points.min { abs($0.date.timeIntervalSince(s)) < abs($1.date.timeIntervalSince(s)) } }
         if points.count < 2 {
@@ -246,18 +281,27 @@ struct AverageChart: View {
                                  series: .value("Szakasz", i))
                             .interpolationMethod(.linear)  // the curve is already monotone and dense
                             .foregroundStyle(Color.onGrade(run.grade))
+                            .accessibilityHidden(true)  // #165 drawn between the averages, not one of them
                     }
+                }
+                // what VoiceOver reads: the averages themselves, by their day
+                ForEach(points.indices, id: \.self) { i in
+                    PointMark(x: .value("Dátum", points[i].date), y: .value("Átlag", points[i].value))
+                        .foregroundStyle(.clear)
+                        .accessibilityLabel(points[i].date.hu("MMMd"))
+                        .accessibilityValue(points[i].value.hu2)
                 }
                 if let picked {
                     RuleMark(x: .value("Dátum", picked.date)).foregroundStyle(.secondary.opacity(0.5))
                 }
                 if let classAverage {
+                    // today's class average: a reference line, not its history (Package 3)
+                    // #167 named under the chart, so nothing covers the curve
                     RuleMark(y: .value("Osztályátlag", classAverage))
                         .foregroundStyle(.secondary)
                         .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                        .annotation(position: .bottom, alignment: .leading) {
-                            Text("osztály").font(.caption2).foregroundStyle(.secondary)
-                        }
+                        .accessibilityLabel(StatsLogic.classAverageName(current: StatsLogic.classAveragesCurrent(store.data)).capitalizedFirst)
+                        .accessibilityValue(classAverage.hu2)
                 }
             }
             .chartBackground { proxy in
@@ -348,6 +392,19 @@ struct AverageChart: View {
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("averageChart")  // the whole chart with the room above it
+            .safeAreaInset(edge: .bottom, spacing: 4) {
+                if let classAverage {
+                    HStack(spacing: 5) {
+                        Path { p in p.move(to: CGPoint(x: 0, y: 4)); p.addLine(to: CGPoint(x: 16, y: 4)) }
+                            .stroke(.secondary, style: StrokeStyle(lineWidth: 1, dash: [4, 3])).frame(width: 16, height: 8)
+                        Text("\(StatsLogic.classAverageName(current: StatsLogic.classAveragesCurrent(store.data))) \(classAverage.hu2)")
+                    }
+                    .font(.caption2).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("classLine")
+                }
+            }
         }
     }
 }
@@ -356,7 +413,7 @@ struct Distribution: View {
     let grades: [Grade]
 
     var body: some View {
-        let counted = grades.filter(\.countsInAverage)
+        let counted = grades.filter { $0.countsInAverage && $0.weight! > 0 }  // #160 the grades "N jegy alapján" counts
         HStack(spacing: 8) {
             ForEach(1...5, id: \.self) { n in
                 let count = counted.filter { $0.number == n }.count

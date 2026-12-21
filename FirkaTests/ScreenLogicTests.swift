@@ -287,10 +287,10 @@ struct ScreenLogicTests {
         var linked = lesson("l", day: day, from: 600, number: 3)
         linked.testID = "x"
         let tests = [t("other", 3, Subject(id: "s-fizika", raw: "fizika")), t("x", 5, math), t("m", 3, math)]
-        #expect(linked.announcedTest(in: tests)?.id == "x")
-        #expect(lesson("l", day: day, from: 600, number: 3).announcedTest(in: tests)?.id == "m")
-        #expect(lesson("l", day: day, from: 600, number: 4).announcedTest(in: tests) == nil)
-        #expect(lesson("l", day: day.adding(days: 1), from: 600, number: 3).announcedTest(in: tests) == nil)
+        #expect(linked.announcedTest(in: tests, lessons: [linked])?.id == "x")
+        #expect(lesson("l", day: day, from: 600, number: 3).announcedTest(in: tests, lessons: [])?.id == "m")
+        #expect(lesson("l", day: day, from: 600, number: 4).announcedTest(in: tests, lessons: []) == nil)
+        #expect(lesson("l", day: day.adding(days: 1), from: 600, number: 3).announcedTest(in: tests, lessons: []) == nil)
     }
 
     @Test("a day's tests sit in their lessons' rows")
@@ -617,8 +617,8 @@ struct ScreenLogicTests {
 
         let none = HomeLogic.upcomingTests(Array(tests.prefix(2)), lessons: early, now: day.addingTimeInterval(600 * 60))
         #expect(none.isEmpty, "the section goes")
-        #expect(early[0].announcedTest(in: none) == nil, "nor does Home's row keep its mark")
-        #expect(early[0].announcedTest(in: tests)?.id == "done1", "Órarend's row keeps it")
+        #expect(early[0].announcedTest(in: none, lessons: early) == nil, "nor does Home's row keep its mark")
+        #expect(early[0].announcedTest(in: tests, lessons: early)?.id == "done1", "Órarend's row keeps it")
     }
 
     @Test("#72 home tests: one testID on two lessons is unsure, kept till midnight whatever their order")
@@ -647,8 +647,9 @@ struct ScreenLogicTests {
         // a hidden maths lesson makes it unsure too, as for the expiry (both get the whole timetable)
         let hidden = lesson("h", day: Self.examDay, from: 755, number: nil)
         #expect(HomeLogic.rowTests([Self.test("t", nil)], lessons: [fourth, hidden]).isEmpty)
-        // Órarend's rows keep their own matching
-        #expect(fourth.announcedTest(in: [Self.test("t", nil)])?.id == "t" && fifth.announcedTest(in: [Self.test("t", nil)])?.id == "t")
+        // #155 Órarend's rows and a lesson's page by the same rule: an unsure test in neither, listed apart once
+        #expect(fourth.announcedTest(in: [Self.test("t", nil)], lessons: both) == nil && fifth.announcedTest(in: [Self.test("t", nil)], lessons: both) == nil)
+        #expect(HomeLogic.dayTests([Self.test("t", nil)], lessons: both, day: Self.examDay).rest.map(\.id) == ["t"])
     }
 
     @Test("#74 finishedTest fixture: valid lessons on the clock's school day, even at midnight", arguments: [

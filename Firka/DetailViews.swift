@@ -25,7 +25,8 @@ struct LessonDetail: View {
                     Text("Elrejtheted az órát, ha szerepel az órarendben, de nem tartják meg.")
                 }
             }
-            if let test = lesson.announcedTest(in: store.data.tests) {
+            // #155 by the rule the lists use, against its week as known (hidden lessons too)
+            if let test = lesson.announcedTest(in: store.data.tests, lessons: store.cachedLessons(week: lesson.start.startOfWeek)) {
                 Section("Számonkérés") { TestRow(test: test) }
             }
             if let uid = lesson.homeworkID, let hw = store.data.homework.first(where: { $0.id == uid }) {

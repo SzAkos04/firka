@@ -183,7 +183,13 @@ final class AppStore {
         //                               weeks download after 1 s (BreakDemo): one more empty, then lessons again
         //   FIRKA_DEMO=finishedTest     the demo with today's test in a maths lesson 10:45–11:30 (FIRKA_HOME_NOW's day)
         //   FIRKA_HOME_NOW=<ISO 8601>   Home's clock, fixed
+        //   FIRKA_DEMO=stats            Nagy László's 2026/27 year to 16 April 2027 (Snapshot.statsDemo), two grades to reveal
+        //   FIRKA_DEMO=statsDecember    the statistics' QA case on 20 December 2026 (Snapshot.statsDecemberDemo)
         //   FIRKA_DEMO=reauth           the demo with its login expired (the re-login screen)
+        //   FIRKA_DEMO=staleLists       the last sync failed for tests, homework and the inbox (cached), absences never loaded
+        //   FIRKA_HOME_SECTIONS=a,b     only these Home sections shown (HomeSection ids)
+        //   FIRKA_HIDE_ALL=1            every lesson hidden, as by the user
+        //   FIRKA_LATE_UNKNOWN=1        one more lateness, to excuse, without its minutes
         //   FIRKA_FAIL_KEYCHAIN_DELETE=1  the Keychain refuses deletions (a failed logout)
         //   FIRKA_CUSTOM_ACCENT=<RRGGBB>  the custom accent colour, as if picked (Eredeti stays chosen)
         let env = ProcessInfo.processInfo.environment
@@ -269,6 +275,33 @@ final class AppStore {
             data.grades += half
             seenGrades?.formUnion(half.map(\.id))
             data.save()
+        }
+        if env["FIRKA_DEMO"] == "stats" || env["FIRKA_DEMO"] == "statsDecember" {
+            let lessons = data.lessons
+            data = env["FIRKA_DEMO"] == "stats" ? .statsDemo : .statsDecemberDemo
+            data.lessons = lessons
+            data.syncedWeeks = [Date().startOfWeek, Date().startOfWeek.adding(days: 7)]
+            data.save()
+            seenGrades = Set(data.grades.map(\.id)).subtracting(["h1", "h2"])  // the newest two still to reveal
+        }
+        if env["FIRKA_DEMO"] == "staleLists" {
+            // the last sync failed for these: tests, homework and the inbox kept from before, absences never loaded
+            data.failed = ["tests", "homework", "messages.p", "absences"]
+            data.loadedKinds = ["tests", "homework"]
+            data.absences = []
+            data.save()
+        }
+        if let shown = env["FIRKA_HOME_SECTIONS"] {
+            let on = Set(shown.split(separator: ",").compactMap { HomeSection(rawValue: String($0)) })
+            Personalization.shared.home.hidden = Set(HomeSection.allCases).subtracting(on)
+        }
+        if env["FIRKA_LATE_UNKNOWN"] != nil, let s = data.absences.first?.subject {  // a lateness KRÉTA gave no minutes for
+            data.absences.append(Absence(id: "late-unknown", subject: s, date: data.updated?.startOfDay ?? Date().startOfDay, lessonNumber: 4,
+                                         late: true, lateMinutes: nil, state: .pending))
+            data.save()
+        }
+        if env["FIRKA_HIDE_ALL"] != nil {  // every lesson hidden, as by the user
+            HiddenLessons.shared.rules = Set(data.lessons.filter { !$0.isEvent }.map { HideRule(.subject, for: $0) }).sorted { $0.subject < $1.subject }
         }
         if env["FIRKA_DEMO"] == "reauth" { needsReauth = true }
         if env["FIRKA_FAIL_KEYCHAIN_DELETE"] != nil { TestFault.keychainDeletes = true }  // after the demo's own clean-up

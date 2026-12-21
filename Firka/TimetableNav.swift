@@ -129,7 +129,9 @@ enum TimetableNav {
     static func entryNote(now: Date, shown: Date, lessons: [Lesson]) -> String? {
         let today = now.startOfDay
         guard shown != today, !lessons.contains(where: { !$0.isEvent && $0.start < $0.end && $0.start.startOfDay == today }) else { return nil }
-        return Calendar.hu.isDateInWeekend(today) ? "Hétvége van, ezért a jövő hetet látod." : "Ma nincs órád, ezért a következő órákat látod."
+        // #175 the week it's on says which: a working Sunday is this week's, not the next one
+        return Calendar.hu.isDateInWeekend(today) && shown.startOfWeek != today.startOfWeek
+            ? "Hétvége van, ezért a jövő hetet látod." : "Ma nincs órád, ezért a következő órákat látod."
     }
 
     /// `weeks` weeks forward or back: Monday is selected, or on the week "Ma" leads to, that day.

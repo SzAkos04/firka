@@ -5,15 +5,11 @@ extension Lesson {
     /// In progress at `now` (a cancelled one never is).
     func isOn(at now: Date) -> Bool { start <= now && end > now && !cancelled }
 
-    /// The test announced for this lesson: KRÉTA's link, or (when it's missing) one on the same day in the same
-    /// subject, for this lesson number if the test has one.
-    func announcedTest(in tests: [AnnouncedTest]) -> AnnouncedTest? {
-        if let uid = testID, let t = tests.first(where: { $0.id == uid }) { return t }
-        guard let subject = subject?.id else { return nil }
-        return tests.first {
-            $0.subject.id == subject && $0.date.startOfDay == start.startOfDay
-                && ($0.lessonNumber == nil || $0.lessonNumber == number)
-        }
+    /// The test announced for this lesson, by the one rule every screen uses (#155, `HomeLogic.lesson(of:in:)`);
+    /// `lessons`: the timetable around it, its hidden lessons too.
+    func announcedTest(in tests: [AnnouncedTest], lessons: [Lesson]) -> AnnouncedTest? {
+        let day = lessons.contains(self) ? lessons : lessons + [self]
+        return tests.first { HomeLogic.lesson(of: $0, in: day)?.id == id }
     }
 
     /// Cancelled or substituted, in words (not only by strikethrough and colour).
@@ -25,12 +21,16 @@ extension Lesson {
 }
 
 enum HomeLogic {
-    /// A day's tests: in the row of the shown lesson they belong to, the rest (no such lesson shown) listed apart.
-    static func dayTests(_ tests: [AnnouncedTest], lessons: [Lesson], day: Date) -> (inLesson: [String: AnnouncedTest], rest: [AnnouncedTest]) {
-        let today = tests.filter { $0.date.startOfDay == day }
-        let inLesson = Dictionary(lessons.compactMap { l in l.announcedTest(in: today).map { (l.id, $0) } }) { a, _ in a }
-        let used = Set(inLesson.values.map(\.id))
-        return (inLesson, today.filter { !used.contains($0.id) })
+    /// A day's tests: each in the row of its lesson when that is certain (`lesson(of:in:)`, against the whole day, its
+    /// hidden lessons too) and shown; the rest listed apart, each once (#155): an unsure one, one whose lesson is hidden,
+    /// a second one for the same lesson. `shown`: the rows on screen (nil: all of `lessons`).
+    static func dayTests(_ tests: [AnnouncedTest], lessons: [Lesson], shown: [Lesson]? = nil, day: Date) -> (inLesson: [String: AnnouncedTest], rest: [AnnouncedTest]) {
+        let visible = Set((shown ?? lessons).map(\.id))
+        var inLesson: [String: AnnouncedTest] = [:], rest: [AnnouncedTest] = []
+        for t in tests where t.date.startOfDay == day {
+            if let l = lesson(of: t, in: lessons), visible.contains(l.id), inLesson[l.id] == nil { inLesson[l.id] = t } else { rest.append(t) }
+        }
+        return (inLesson, rest)
     }
 
     /// Home's now: the timeline's; in debug builds FIRKA_HOME_NOW (UI tests), fixed, which the finishedTest demo uses too.
@@ -61,8 +61,15 @@ enum HomeLogic {
 
     /// Home's upcoming tests: from today on, without the ones whose lesson has ended (KRÉTA's times). `lessons` is the
     /// whole timetable, ended and hidden lessons too; a test whose lesson isn't certain stays for its whole day.
-    static func upcomingTests(_ tests: [AnnouncedTest], lessons: [Lesson], now: Date) -> [AnnouncedTest] {
-        split(tests, today: now.startOfDay, date: \.date).upcoming.filter { t in lesson(of: t, in: lessons).map { $0.end > now } ?? true }
+    static func upcomingTests(_ tests: [AnnouncedTest], lessons: [Lesson], now: Date) -> [AnnouncedTest] { testSections(tests, lessons: lessons, now: now).upcoming }
+
+    /// Számonkérések' Közelgő and Korábbi (#156), by Home's rule: a test is over when its certain lesson has ended,
+    /// else at the end of its day. Korábbi the latest first.
+    static func testSections(_ tests: [AnnouncedTest], lessons: [Lesson], now: Date) -> (upcoming: [AnnouncedTest], past: [AnnouncedTest]) {
+        let (upcoming, past) = split(tests, today: now.startOfDay, date: \.date)
+        let over = upcoming.filter { t in lesson(of: t, in: lessons).map { $0.end <= now } ?? false }
+        let ended = Set(over.map(\.id))
+        return (upcoming.filter { !ended.contains($0.id) }, over.sorted { $0.date > $1.date } + past)
     }
 
     /// A test's lesson, only when certain: KRÉTA's link (on one lesson only; on several, none), else the day's only
@@ -79,6 +86,21 @@ enum HomeLogic {
     /// expiry); an unsure one stays in the tests section alone. `lessons` is the whole timetable.
     static func rowTests(_ tests: [AnnouncedTest], lessons: [Lesson]) -> [Lesson: AnnouncedTest] {
         Dictionary(tests.compactMap { t in lesson(of: t, in: lessons).map { ($0, t) } }) { a, _ in a }
+    }
+
+    /// #157 The shown lists the last sync couldn't refresh, so what they show (or don't) is from before:
+    /// "Nem sikerült frissíteni: számonkérések, házi feladatok."; nil when there's none. Each list named once.
+    /// - testsInToday: Mai órák marks lessons with their tests (#157a), so the tests show there too; false only when
+    ///   none of its rows has one.
+    static func staleNote(_ sections: [HomeSection], failed: Set<String>, testsInToday: Bool = true) -> String? {
+        let lists: [(shown: Bool, failed: Bool, name: String)] = [
+            (sections.contains(.tests) || sections.contains(.today) && testsInToday, failed.contains("tests"), "számonkérések"),
+            (sections.contains(.homework), failed.contains("homework"), "házi feladatok"),
+            (sections.contains(.messages), failed.contains { $0.hasPrefix("messages.") }, "üzenetek"),
+            (sections.contains(.absences), failed.contains("absences"), "hiányzások"),
+        ]
+        let stale = lists.filter { $0.shown && $0.failed }.map(\.name)
+        return stale.isEmpty ? nil : "Nem sikerült frissíteni: \(stale.joined(separator: ", "))."
     }
 
     /// A home section's preview: five, and whether a link to the whole list is needed (only with a sixth).
@@ -245,29 +267,68 @@ enum AbsenceFilter: String, CaseIterable {
     }
 
     /// Per subject: absences (lateness apart, in minutes), the most missed first, to keep an eye on the limits.
-    static func bySubject(_ all: [Absence]) -> [(subject: Subject, absences: Int, lateMinutes: Int)] {
+    /// `late`: "7 perc késés", unknown lengths said as such (#170); nil without lateness.
+    static func bySubject(_ all: [Absence]) -> [(subject: Subject, absences: Int, lateMinutes: Int, late: String?)] {
         Dictionary(grouping: all, by: \.subject.id).values.map { items in
-            (items[0].subject, items.filter { !$0.late }.count, items.filter(\.late).reduce(0) { $0 + (Absence.validLateMinutes($1.lateMinutes) ?? 0) })
+            let s = AbsenceStats(items)
+            return (items[0].subject, items.filter { !$0.late }.count, s.lateMinutes, s.lateLine)
         }
         .sorted { ($0.absences, $1.subject.name) > ($1.absences, $0.subject.name) }
     }
 }
 
-/// The counters on top of the absences screen. Lateness isn't an absence; its minutes add up.
+/// The counters on top of the absences screen: missed lessons by state. Lateness isn't an absence; its minutes add up,
+/// and one without its minutes is of unknown length, never 0 (#170).
 struct AbsenceStats: Equatable {
     var justified = 0, unjustified = 0, pending = 0, lateMinutes = 0
+    /// How many times late (each with its minutes in `lateMinutes`, when known).
+    var lates = 0
+    /// Of `lates`, the ones without their minutes: `lateMinutes` is then only what's known.
+    var unknownLates = 0
+    /// The lateness still to excuse, apart from the missed lessons (#169).
+    var pendingLates = 0, pendingLateMinutes = 0, pendingUnknownLates = 0
 
-    /// Home's one line: "3 igazolt · 1 igazolatlan · 2 igazolandó · 15 perc késés", the empty kinds left out.
+    /// "5 perc", "legalább 5 perc", "ismeretlen időtartam".
+    static func minutes(_ known: Int, unknown: Int, of count: Int) -> String {
+        unknown == 0 ? "\(known) perc" : unknown == count ? "ismeretlen időtartam" : "legalább \(known) perc"
+    }
+
+    /// "3 késés (15 perc)"; nil without lateness.
+    var lateLine: String? {
+        lates == 0 ? nil : unknownLates == 0 ? "\(lateMinutes) perc késés" : "\(lates) késés, \(Self.minutes(lateMinutes, unknown: unknownLates, of: lates))"
+    }
+    /// The absences screen's line under the counters: "1 igazolandó késés · 5 perc"; nil without one.
+    var pendingLateText: String? {
+        pendingLates == 0 ? nil : "\(pendingLates) igazolandó késés · \(Self.minutes(pendingLateMinutes, unknown: pendingUnknownLates, of: pendingLates))"
+    }
+    /// The counter's value: the known minutes, "5+" when some are unknown, "?" when none is known.
+    var lateMinutesText: String { unknownLates == 0 ? "\(lateMinutes)" : lateMinutes == 0 ? "?" : "\(lateMinutes)+" }
+
+    /// Home's one line: "3 igazolt óra · 2 igazolandó óra · 2 késés (15 perc)", the empty kinds left out.
     static func summary(_ s: AbsenceStats) -> String {
-        let parts = [s.justified > 0 ? "\(s.justified) igazolt" : nil, s.unjustified > 0 ? "\(s.unjustified) igazolatlan" : nil,
-                     s.pending > 0 ? "\(s.pending) igazolandó" : nil, s.lateMinutes > 0 ? "\(s.lateMinutes) perc késés" : nil]
+        let length = minutes(s.lateMinutes, unknown: s.unknownLates, of: s.lates)
+        let late = s.lates == 0 ? nil : s.pendingLates == s.lates ? "\(s.lates) igazolandó késés (\(length))"
+            : "\(s.lates) késés (\(length))" + (s.pendingLates > 0 ? ", ebből \(s.pendingLates) igazolandó" : "")
+        let parts = [s.justified > 0 ? "\(s.justified) igazolt óra" : nil, s.unjustified > 0 ? "\(s.unjustified) igazolatlan óra" : nil,
+                     s.pending > 0 ? "\(s.pending) igazolandó óra" : nil, late]
         let text = parts.compactMap { $0 }.joined(separator: " · ")
         return text.isEmpty ? "Nincs hiányzásod" : text
     }
 
     init(_ all: [Absence]) {
         for a in all {
-            if a.late { lateMinutes += Absence.validLateMinutes(a.lateMinutes) ?? 0; continue }
+            if a.late {
+                let m = Absence.validLateMinutes(a.lateMinutes)
+                lateMinutes += m ?? 0
+                lates += 1
+                if m == nil { unknownLates += 1 }
+                if a.state == .pending {
+                    pendingLates += 1
+                    pendingLateMinutes += m ?? 0
+                    if m == nil { pendingUnknownLates += 1 }
+                }
+                continue
+            }
             switch a.state {
             case .excused: justified += 1
             case .unexcused: unjustified += 1
@@ -288,10 +349,21 @@ enum GradesLogic {
     }
 
     /// Mean class average over the subjects you have grades in (KRÉTA also sends subjects you don't).
+    /// #160a What an average rests on: "24 jegy alapján"; a subject whose average is its weightless grade (a 0% or
+    /// half-year one, the fallback) said as such, never "0 jegy": "súly nélküli jegy alapján", "19 súlyozott és 1 súly
+    /// nélküli jegy alapján". nil without an average.
+    static func basis(_ grades: [Grade]) -> String? {
+        let subjects = Dictionary(grouping: grades.filter(\.isClassic), by: \.subject.id).values.filter { $0.average != nil }
+        guard !subjects.isEmpty else { return nil }
+        let weighted = grades.countedInAverage, fallbacks = subjects.filter { $0.countedInAverage == 0 }.count
+        if fallbacks == 0 { return "\(weighted) jegy alapján" }
+        let unweighted = fallbacks == 1 ? "súly nélküli jegy" : "\(fallbacks) súly nélküli jegy"
+        return weighted == 0 ? "\(unweighted) alapján" : "\(weighted) súlyozott és \(fallbacks) súly nélküli jegy alapján"
+    }
+
+    /// #161 the comparison's own subjects (`StatsLogic.classComparison`): those with an average of yours and the class's.
     static func classOverall(_ grades: [Grade], averages: [String: Double]?) -> Double? {
-        let mine = Set(grades.map(\.subject.id))
-        let all = (averages ?? [:]).filter { mine.contains($0.key) }.values
-        return all.isEmpty ? nil : all.reduce(0, +) / Double(all.count)
+        StatsLogic.classComparison(grades, classAverages: averages)?.theirs
     }
 
     /// Grades by subject, in KRÉTA's subject order, then by name.

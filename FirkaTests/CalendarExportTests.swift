@@ -408,7 +408,9 @@ struct CalendarExportTests {
         #expect(CalendarExport.Outcome(added: 12, updated: 3, removed: 1, range: range).text
                 == "Kész: 12 új, 3 módosított, 1 törölt óra. Időszak: dec. 7. – jan. 3.")
         #expect(CalendarExport.Outcome(range: range, skipped: [monday.adding(days: 21)]).text
-                == "A naptár naprakész. Időszak: dec. 7. – jan. 3. Nem sikerült letölteni, ezért nem változott: dec. 28. – jan. 3.")
+                == "Részben frissült: a letöltött hetek naprakészek. Időszak: dec. 7. – jan. 3. Nem sikerült letölteni, ezért nem változott: dec. 28. – jan. 3.",
+                "#159 never \"the calendar is current\" with a week left out")
+        #expect(CalendarExport.Outcome(added: 2, range: range, skipped: [monday]).text.hasPrefix("Részben frissült: 2 új, 0 módosított, 0 törölt óra."))
         #expect(CalendarExport.Outcome(error: "Hiba.").text == "Hiba.")
     }
 

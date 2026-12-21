@@ -261,7 +261,7 @@ struct GradeCurveTests {
         for step in 2...19 {
             let t = Double(step) * 0.05, r = Rounding(t: [t, t, t, t])
             for n in 1...4 {
-                let level = Double(n) + t  // grade n + 1 from here
+                let level = r.threshold(n)  // grade n + 1 from here: the boundary itself (#153), not n + t's binary sum
                 let flat = GradeCurve.runs(GradeCurve.sample([P(x: 0, y: level), P(x: 1, y: level)]), rounding: r)
                 #expect(flat.map(\.grade) == [n + 1], "constant \(level)")
                 #expect(GradeCurve.fillStops(flat, soft: 0.015).map(\.grade) == [n + 1, n + 1])

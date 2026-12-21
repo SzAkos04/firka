@@ -117,6 +117,148 @@ extension Snapshot {
             updated: now)
     }
 
+    /// FIRKA_DEMO=stats (Package 3): Nagy László's made-up 2026/27 school year up to 16 April 2027, value for value the
+    /// design prototype's (package3-stats-prototype.html): the same seeded generator, holidays, weights, absences.
+    static var statsDemo: Snapshot {
+        struct Mulberry32 {  // the prototype's random numbers, bit for bit
+            var a: UInt32
+            mutating func next() -> Double {
+                a &+= 0x6D2B79F5
+                var t = (a ^ (a >> 15)) &* (1 | a)
+                t = (t &+ ((t ^ (t >> 7)) &* (61 | t))) ^ t
+                return Double(t ^ (t >> 14)) / 4294967296
+            }
+        }
+        let plan: [(id: String, name: String, p: Double, b1: Double, b2: Double, cls: Double?, teacher: String)] = [
+            ("mag", "magyar nyelv és irodalom", 0.13, 4.2, 4.3, 3.95, "Szabó Katalin"), ("mat", "matematika", 0.15, 3.3, 4.3, 3.62, "Kovács Anna"),
+            ("tor", "történelem", 0.09, 4.6, 3.7, 3.88, "Varga Péter"), ("ang", "angol nyelv", 0.12, 4.6, 4.6, 4.05, "Tóth Eszter"),
+            ("nem", "német nyelv", 0.1, 3.9, 3.9, 3.70, "Horváth Judit"), ("fiz", "fizika", 0.08, 3.6, 3.5, 3.41, "Nagy Gábor"),
+            ("kem", "kémia", 0.08, 3.5, 3.6, 3.30, "Kiss Márta"), ("bio", "biológia", 0.08, 4.0, 4.1, 3.76, "Molnár Zsuzsa"),
+            ("dig", "digitális kultúra", 0.06, 4.8, 4.8, 4.35, "Balogh Tamás"), ("tes", "testnevelés", 0.06, 4.9, 4.9, nil, "Farkas Ádám")]
+        let subjects = Dictionary(uniqueKeysWithValues: plan.enumerated().map { ($1.id, Subject(id: $1.id, raw: $1.name, order: $0)) })
+        let teacher = Dictionary(uniqueKeysWithValues: plan.map { ($0.id, $0.teacher) })
+        let day = { (y: Int, m: Int, d: Int) in Calendar.hu.date(from: DateComponents(year: y, month: m, day: d))! }
+        let first = day(2026, 9, 1), last = day(2027, 4, 16), yearEnd = day(2027, 6, 18), half = day(2027, 1, 22)
+        let holidays = [(day(2026, 10, 23), day(2026, 11, 1)), (day(2026, 12, 19), day(2027, 1, 3)), (day(2027, 3, 15), day(2027, 3, 15)),
+                        (day(2027, 3, 25), day(2027, 4, 2))]
+        let span = Double(Calendar.hu.dateComponents([.day], from: first, to: yearEnd).day!)
+        var grades: [Grade] = [], seq = 0
+        func add(_ s: String, _ date: Date, _ n: Int?, _ w: Int?, _ mode: String, id: String? = nil, kind: Grade.Kind = .midYear,
+                 value: Grade.Value = .grade, text: String? = nil, short: String? = nil) {
+            let at = date.addingTimeInterval(8 * 3600)
+            grades.append(Grade(id: id ?? "g\(seq)", date: at, recorded: at, subject: subjects[s]!, kind: kind, value: value, number: n,
+                                text: text, shortText: short, weight: w, mode: mode, teacher: teacher[s],
+                                kindText: kind == .halfYear ? "Félévi jegy" : "Évközi jegy"))
+            seq += 1
+        }
+        var r = Mulberry32(a: 20262027)
+        var d = first
+        while d <= last {
+            let weekday = Calendar.hu.component(.weekday, from: d)
+            if weekday != 1 && weekday != 7 && !holidays.contains(where: { d >= $0.0 && d <= $0.1 }) {
+                let elapsed = Double(Calendar.hu.dateComponents([.day], from: first, to: d).day!)
+                for s in plan {
+                    let a = r.next(), b = r.next(), c = r.next(), x = r.next(), y = r.next()
+                    guard a < s.p else { continue }
+                    var f = min(1, max(0, (elapsed / span - 0.15) / 0.6))
+                    f = f * f * (3 - 2 * f)
+                    let n = max(1, min(5, Int((s.b1 + (s.b2 - s.b1) * f + (b + c - 1) * 1.1).rounded())))
+                    var w = 100, mode = ["Röpdolgozat", "Szóbeli felelet", "Írásbeli feladat"][Int(y * 3)]
+                    if x < 0.12 { (w, mode) = (200, "Témazáró dolgozat") } else if x < 0.22 { (w, mode) = (50, "Házi feladat") }
+                    else if x < 0.25 { (w, mode) = (150, "Projektmunka") }
+                    add(s.id, d, n, w, mode)
+                }
+            }
+            d = d.adding(days: 1)
+        }
+        for (s, date, n, w, mode) in [("mat", day(2027, 1, 13), 3, 300, "Félévi dolgozat"), ("mag", day(2027, 1, 13), 4, 300, "Félévi dolgozat"),
+                                      ("fiz", day(2026, 11, 19), 2, 0, "Gyakorló feladat"), ("mat", day(2027, 2, 10), 5, 200, "Témazáró dolgozat"),
+                                      ("mat", day(2027, 2, 10), 4, 50, "Házi feladat")] { add(s, date, n, w, mode) }
+        add("ang", day(2026, 10, 7), 86, nil, "Szódolgozat", value: .percent)
+        add("ang", day(2027, 2, 24), 93, nil, "Szódolgozat", value: .percent)
+        add("dig", day(2026, 12, 10), nil, nil, "Projektmunka", value: .text, text: "Kiválóan megfelelt", short: "KM")
+        add("mat", day(2027, 4, 15), 5, 200, "Témazáró dolgozat", id: "h1")
+        add("tor", day(2027, 4, 16), 3, 100, "Szóbeli felelet", id: "h2")
+        for s in plan {  // the half-year grades: the first term's grades rounded, history's one lower
+            let term = grades.filter { $0.subject.id == s.id && $0.isMidYear && $0.date < half }
+            var sum = 0.0, weights = 0.0
+            for g in term where g.countsInAverage { sum += Double(g.number!) * Double(g.weight!) / 100; weights += Double(g.weight!) / 100 }
+            guard weights > 0 else { continue }
+            var n = Rounding().grade(sum / weights)
+            if s.id == "tor" { n = max(2, n - 1) }
+            add(s.id, half, n, nil, "Félévi jegy", kind: .halfYear)
+        }
+
+        let timetable = [2: ["mag", "mat", "ang", "tor", "fiz", "tes"], 3: ["mat", "nem", "bio", "mag", "kem", "dig"],
+                         4: ["ang", "mag", "mat", "tor", "tes", "nem"], 5: ["fiz", "mat", "kem", "bio", "ang", "mag"],
+                         6: ["tor", "nem", "mag", "mat", "dig", "tes"]]
+        let missed: [(Date, [Int]?, Absence.State, Int, String?)] = [
+            (day(2026, 9, 23), [1], .excused, 5, "Szülői igazolás"), (day(2026, 10, 14), nil, .excused, 0, "Orvosi igazolás"),
+            (day(2026, 11, 11), [3], .unexcused, 7, nil), (day(2026, 12, 3), nil, .excused, 0, "Szülői igazolás"),
+            (day(2027, 1, 14), [1], .excused, 12, "Szülői igazolás"), (day(2027, 2, 17), nil, .excused, 0, "Orvosi igazolás"),
+            (day(2027, 2, 18), nil, .excused, 0, "Orvosi igazolás"), (day(2027, 3, 10), [5], .unexcused, 0, nil),
+            (day(2027, 4, 8), [5], .pending, 3, nil), (day(2027, 4, 13), [1, 2, 3], .pending, 0, nil)]
+        let absences = missed.enumerated().flatMap { i, a in
+            let lessons = timetable[Calendar.hu.component(.weekday, from: a.0)]!
+            return (a.1 ?? Array(1...lessons.count)).map { n in
+                let start = a.0.addingTimeInterval(Double(7 * 60 + 55 * n) * 60)
+                return Absence(id: "a\(i)-\(n)", subject: subjects[lessons[n - 1]]!, date: a.0, lessonStart: start,
+                               lessonEnd: start.addingTimeInterval(45 * 60), lessonNumber: n, late: a.3 > 0, lateMinutes: a.3 > 0 ? a.3 : nil,
+                               state: a.2, excuse: a.2 == .excused ? a.4 : nil, recordedBy: teacher[lessons[n - 1]])
+            }
+        }
+        var s = Snapshot()
+        s.studentName = "Nagy László"
+        s.schoolName = "Demó Gimnázium"
+        s.grades = grades
+        s.absences = absences
+        s.classAverages = Dictionary(uniqueKeysWithValues: plan.compactMap { p in p.cls.map { (p.id, $0) } })
+        s.updated = last.addingTimeInterval(14 * 3600)
+        return s
+    }
+
+    /// FIRKA_DEMO=statsDecember (#140–#150): the owner's case on 20 December 2026, every value known. 3 hónap starts on
+    /// 21 September (an empty first month); December has only evaluations no average counts; every change is a fall
+    /// (Matematika 5,00 → 4,17, Történelem 4,00 → 3,75); a long name 0,00 → 3,00 against a class average of 4,16;
+    /// November late only; December 2 lessons to excuse and a 5-minute lateness; absences and class averages failed in
+    /// the last sync (their cached values shown).
+    static var statsDecemberDemo: Snapshot {
+        let names = [("mat", "matematika"), ("mozgo", "mozgóképkultúra és médiaismeret"), ("tor", "történelem"), ("tes", "testnevelés"),
+                     ("ang", "angol nyelv"), ("fiz", "fizika")]
+        let subjects = Dictionary(uniqueKeysWithValues: names.enumerated().map { ($1.0, Subject(id: $1.0, raw: $1.1, order: $0)) })
+        let day = { (m: Int, d: Int) in Calendar.hu.date(from: DateComponents(year: 2026, month: m, day: d, hour: 8))! }
+        var n = 0
+        let grade = { (s: String, m: Int, d: Int, v: Int?, w: Int?, value: Grade.Value, mode: String) -> Grade in
+            n += 1
+            return Grade(id: "d\(n)", date: day(m, d), recorded: day(m, d), subject: subjects[s]!, kind: .midYear, value: value, number: v,
+                         weight: w, mode: mode, teacher: "Kovács Anna", kindText: "Évközi jegy")
+        }
+        let g = { (s: String, m: Int, d: Int, v: Int, w: Int) in grade(s, m, d, v, w, .grade, w == 200 ? "Témazáró dolgozat" : "Röpdolgozat") }
+        var grades = [g("mat", 9, 2, 5, 100), g("mat", 9, 4, 5, 100), g("mat", 9, 7, 5, 100), g("mat", 10, 12, 4, 100), g("mat", 11, 16, 3, 200),
+                      g("mozgo", 9, 3, 3, 100), g("mozgo", 9, 8, 3, 100), g("mozgo", 9, 10, 3, 100), g("mozgo", 10, 6, 3, 100),
+                      g("tor", 9, 1, 4, 100), g("tor", 9, 9, 4, 100), g("tor", 9, 15, 4, 100), g("tor", 11, 3, 3, 100),
+                      g("tes", 9, 2, 5, 100), g("tes", 9, 9, 5, 100), g("tes", 9, 16, 5, 100), g("tes", 10, 7, 5, 100),
+                      g("ang", 10, 5, 4, 100), g("ang", 10, 20, 5, 100)]
+        grades.append(grade("ang", 12, 10, 88, nil, .percent, "Szódolgozat"))
+        grades.append(grade("fiz", 12, 15, 2, 0, .grade, "Gyakorló feladat"))
+        let absence = { (id: String, m: Int, d: Int, lesson: Int, s: String, late: Int?, state: Absence.State) in
+            Absence(id: id, subject: subjects[s]!, date: Calendar.hu.startOfDay(for: day(m, d)), lessonNumber: lesson, late: late != nil,
+                    lateMinutes: late, state: state, excuse: state == .excused ? "Orvosi igazolás" : nil, recordedBy: "Kovács Anna")
+        }
+        var s = Snapshot()
+        s.studentName = "Nagy László"
+        s.schoolName = "Demó Gimnázium"
+        s.grades = grades
+        s.absences = [absence("o1", 10, 14, 1, "mat", nil, .excused), absence("o2", 10, 14, 2, "tor", nil, .excused),
+                      absence("n1", 11, 18, 1, "ang", 3, .excused),
+                      absence("d1", 12, 9, 2, "mat", nil, .pending), absence("d2", 12, 9, 3, "mozgo", nil, .pending),
+                      absence("d3", 12, 11, 1, "tor", 5, .pending)]
+        s.classAverages = ["mat": 3.62, "mozgo": 4.16, "tor": 3.88, "ang": 4.05]
+        s.failed = ["absences", "classAverages"]
+        s.updated = Calendar.hu.date(from: DateComponents(year: 2026, month: 12, day: 20, hour: 12))!
+        return s
+    }
+
     /// A made-up university term in Neptun's shape (FIRKA_DEMO=neptun): courses with credits, classes, exams.
     static var universityDemo: Snapshot {
         let now = Date(), week = now.startOfWeek

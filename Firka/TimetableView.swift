@@ -189,8 +189,15 @@ struct TimetableView: View {
                       title: "\(week.hu("MMMd")) – \(landscapeDays(week).last!.hu("MMMd"))",
                       atToday: TimetableNav.isAtToday(week: week, today: today, lessonDays: lessonDays, synced: store.data.syncedWeeks),
                       todayWeek: TimetableNav.openingDay(today: today, lessonDays: lessonDays, synced: store.data.syncedWeeks).startOfWeek,
-                      move: move, open: { path.append($0) }) { w in
-                if w != week || loading { ProgressView() } else { noLessons(weekLevel: true) }
+                      move: move, open: { path.append($0) },
+                      // #174 a week that didn't load this time, shown from before: said, with the retry
+                      stale: !loading && !store.isLoaded(week: week) && lessons.contains { !$0.isEvent && $0.start.startOfWeek == week }
+                        ? { Task { await store.refresh(); await load() } } : nil) { w in
+                if w != week || loading { ProgressView() }
+                // #173 lessons there, all hidden: not a free week
+                else if lessons.contains(where: { !$0.isEvent && $0.start.startOfWeek == week }) {
+                    FreeTime(symbol: "eye.slash", title: "A hét minden óráját elrejtetted", detail: nil)
+                } else { noLessons(weekLevel: true) }
             }
             .task(id: week) { await load() }
             .onChange(of: store.data.updated) { Task { await load() } }
@@ -235,7 +242,7 @@ struct TimetableView: View {
         let real = items.filter { !$0.isEvent }
         let hidden = real.filter(HiddenLessons.shared.isHidden)
         let shown = showHidden ? real : real.filter { !hidden.contains($0) }
-        let tests = HomeLogic.dayTests(store.data.tests, lessons: shown, day: day)
+        let tests = HomeLogic.dayTests(store.data.tests, lessons: real, shown: shown, day: day)  // #155 the hidden ones decide too
         return List {
             if let note = ListState.staleNote(failed: !loading && !store.isLoaded(week: week), isEmpty: real.isEmpty && events.isEmpty && tests.rest.isEmpty) {
                 staleRow(note)
@@ -380,7 +387,7 @@ struct MonthTimetable: View {
                 let real = items.filter { !$0.isEvent }
                 let hidden = real.filter(HiddenLessons.shared.isHidden)
                 let shown = showHidden ? real : real.filter { !hidden.contains($0) }
-                let dayTests = HomeLogic.dayTests(tests[selected] ?? [], lessons: shown, day: selected)
+                let dayTests = HomeLogic.dayTests(tests[selected] ?? [], lessons: real, shown: shown, day: selected)
                 ForEach(shown) { l in
                     NavigationLink(value: l) { LessonRow(lesson: l, test: dayTests.inLesson[l.id]) }
                         .opacity(hidden.contains(l) ? 0.45 : 1)

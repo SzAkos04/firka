@@ -129,13 +129,13 @@ struct NotifierTests {
         }
     }
 
-    @Test("other notifications carry no link")
-    func otherNotificationsNoLink() throws {
+    @Test("#177 other notifications open their list, as the server's do")
+    func otherNotificationsLink() throws {
         let old = snapshot(grades: try grades(gradeJSON("a", 4, 100)))
         let new = snapshot(grades: try grades(gradeJSON("a", 4, 100), gradeJSON("b", 5, 100)))
         let a = try #require(changes(old, new).first)
-        #expect(a.day == nil && Notifier.content(a).userInfo.isEmpty)
-        #expect(NotificationTaps.link(Notifier.content(a).userInfo) == nil)
+        #expect(a.day == nil && NotificationTaps.link(Notifier.content(a).userInfo) == URL(string: "firka://grades"))
+        #expect(NotificationTaps.link(Notifier.content(Notifier.Alert(id: "unknown", title: "", lines: [])).userInfo) == nil, "a kind without a list")
         #expect(NotificationTaps.link(Notifier.content(Notifier.Alert(id: "cancelled", title: "", lines: [], day: budapest(2026, 11, 28))).userInfo)
                 == URL(string: "firka://timetable/2026-11-28"), "what a tap hands to the timetable")
     }

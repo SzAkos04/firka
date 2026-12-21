@@ -59,7 +59,8 @@ final class NeptunProvider: SchoolProvider {
         s.messageBodies = old?.messageBodies
         s.university = true
         s.updated = Date()
-        s.failed = Set((courseListUnavailable ? ["courses"] : []) + (fetchedMessages == nil ? ["messages.m"] : []))
+        s.failed = Set((courseListUnavailable ? ["courses"] : []) + (fetchedMessages == nil ? ["messages.m"] : [])
+            + (courses.contains { $0.resultUnavailable == true } ? ["courseResults"] : []))
         return s
     }
 
@@ -115,11 +116,11 @@ final class NeptunProvider: SchoolProvider {
         return rows.enumerated().map { i, s in
             let id = "\(term.value)/\(s.subjectId)"
             let date = seen[id] ?? now
-            var number = previous[id]?.number, text = previous[id]?.text, passed = previous[id]?.passed
-            if case .loaded(let r) = results[i] { (number, text, passed) = (r?.resultValue, r?.resultName, r?.passed) }
+            var number = previous[id]?.number, text = previous[id]?.text, passed = previous[id]?.passed, unavailable: Bool? = true
+            if case .loaded(let r) = results[i] { (number, text, passed, unavailable) = (r?.resultValue, r?.resultName, r?.passed, nil) }
             return Grade(id: id, date: date, recorded: date, subject: Subject(id: s.subjectId, raw: s.subjectName), kind: .other,
                          value: .grade, number: number, text: text, credit: s.subjectCredit, mode: s.subjectCode, kindText: term.text,
-                         passed: passed)
+                         passed: passed, resultUnavailable: unavailable)
         }
     }
 

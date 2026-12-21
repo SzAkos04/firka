@@ -65,6 +65,11 @@ enum MessageFilter: String, CaseIterable {
         university ? (loaded.contains("m") ? [] : [inbox.rawValue])
                    : [inbox, notices, notes].filter { !loaded.contains($0.source!) }.map(\.rawValue)
     }
+    /// #157 The account's sources that loaded before but failed in the last sync (Snapshot.failed): shown from before.
+    static func stale(_ failed: Set<String>, loaded: Set<String>, university: Bool) -> [String] {
+        let sources: [(String, String)] = university ? [("m", inbox.rawValue)] : [inbox, notices, notes].map { ($0.source!, $0.rawValue) }
+        return sources.filter { loaded.contains($0.0) && failed.contains("messages." + $0.0) }.map(\.1)
+    }
     static func menuTitle(university: Bool) -> String { university ? "Üzenetek" : "Üzenetek, feljegyzések" }
     /// Empty mailbox, empty search and empty source are told apart; "none starred / unread" only when the whole
     /// mailbox has none, otherwise it's the filters' "no match".

@@ -154,6 +154,25 @@ test('an endpoint that failed (null) keeps what was known and announces nothing'
   assert.deepEqual(lines(changes(r.state, data({ absences: [abs, late] }), now).alerts), ['Új hiányzás/késés', 'Kémia: Igazolt késés (5 perc)'])
 })
 
+test('#170a a lateness length as the app reads it: a whole 0–1440, else unknown; the lateness itself stays', () => {
+  const { state } = changes(null, data({ absences: [] }), now)
+  const say = (extra) => lines(changes(state, data({ absences: [{ Uid: 'x', Tantargy: subj('kémia'), IgazolasAllapota: 'Igazolando', ...extra }] }), now).alerts)[1]
+  const keses = { Tipus: { Nev: 'keses' } }
+  for (const [minutes, explicit, plain] of [
+    [undefined, 'Kémia: Igazolandó késés', 'Kémia: Igazolandó hiányzás'],
+    ['öt', 'Kémia: Igazolandó késés', 'Kémia: Igazolandó hiányzás'],
+    [-5, 'Kémia: Igazolandó késés', 'Kémia: Igazolandó hiányzás'],
+    [3.5, 'Kémia: Igazolandó késés', 'Kémia: Igazolandó hiányzás'],
+    [1441, 'Kémia: Igazolandó késés', 'Kémia: Igazolandó késés'],   // a whole number above 0: late (as the app), its length unknown
+    [0, 'Kémia: Igazolandó késés (0 perc)', 'Kémia: Igazolandó hiányzás'],
+    [5, 'Kémia: Igazolandó késés (5 perc)', 'Kémia: Igazolandó késés (5 perc)'],
+    [1440, 'Kémia: Igazolandó késés (1440 perc)', 'Kémia: Igazolandó késés (1440 perc)'],
+  ]) {
+    assert.equal(say({ ...keses, KesesPercben: minutes }), explicit, `typed late, ${minutes}`)
+    assert.equal(say({ KesesPercben: minutes }), plain, `untyped, ${minutes}`)
+  }
+})
+
 test('a tap on a notification opens Firka on the tab it is about', () => {
   assert.equal(link(undefined), undefined)
 })
@@ -1714,7 +1733,7 @@ test('other raw fields reaching a notification are text or a plain fallback: the
     ['test topic', { '/BejelentettSzamonkeresek': [{ Uid: 't1', Tantargy: kemia }, { Uid: 't2', Tantargy: kemia, Temaja: BAD(), Modja: { Leiras: BAD() } }] },
       { title: 'Új számonkérés', message: 'Kemia: ' }],
     ['minutes late', { '/Mulasztasok': [{ Uid: 'a1', Tantargy: kemia }, { Uid: 'a2', Tantargy: kemia, Tipus: { Nev: 'keses' }, KesesPercben: BAD() }] },
-      { title: 'Új hiányzás/késés', message: 'Kemia: Igazolandó késés (0 perc)' }],
+      { title: 'Új hiányzás/késés', message: 'Kemia: Igazolandó késés' }],
     ['excuse state', { '/Mulasztasok': [{ Uid: 'a1', Tantargy: kemia }, { Uid: 'a2', Tantargy: kemia, IgazolasAllapota: BAD() }] },
       { title: 'Új hiányzás/késés', message: 'Kemia: Igazolandó hiányzás' }],
     ['lesson number', { '/OrarendElemek': [lesson('L', future, { Oraszam: BAD() }), M] }, null],

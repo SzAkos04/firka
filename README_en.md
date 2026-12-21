@@ -35,8 +35,8 @@ is Hungarian.
 <p>
   <img src="docs/screenshots/home.png" width="200" alt="Home: the current lesson and what comes next, today's lessons with how many are left">
   <img src="docs/screenshots/timetable.png" width="200" alt="Timetable: the week strip and the selected day's lessons">
-  <img src="docs/screenshots/grades.png" width="200" alt="Grades: overall average, class average, subjects">
-  <img src="docs/screenshots/subject.png" width="200" alt="A subject: average, expected grade, a chart in its grades' colours, what-if calculator">
+  <img src="docs/screenshots/grades.png" width="200" alt="Grades: overall average, class average, the statistics button, subjects">
+  <img src="docs/screenshots/subject.png" width="200" alt="A subject: average, expected grade, a chart in its grades' colours, short statistics">
 </p>
 
 <details>
@@ -47,6 +47,10 @@ is Hungarian.
   <img src="docs/screenshots/messages.png" width="200" alt="Messages: teacher messages, notices and notes in one list">
   <img src="docs/screenshots/month.png" width="200" alt="Monthly timetable with dots for lessons, tests and changes">
   <img src="docs/screenshots/home-dark.png" width="200" alt="Home in dark mode">
+</p>
+<p>
+  <img src="docs/screenshots/stats.png" width="200" alt="Statistics: period, the average over time, the biggest changes">
+  <img src="docs/screenshots/absence-stats.png" width="200" alt="Absence statistics: missed lessons by month and by subject">
 </p>
 <p>
   <img src="docs/screenshots/landscape.png" width="420" alt="Landscape: the whole week on a time grid">
@@ -111,6 +115,14 @@ available in Neptun for now.
 - Overall and per-subject averages, class averages, grade distribution, an average chart, a what-if calculator.
 - Every point of the chart in the colour of the grade its average reaches at your own rounding thresholds (between data
   points too), with a soft transition in the fill at the thresholds.
+- Statistics (the button at the top right of Grades): the overall average over the last 30 days, 3 months or the school
+  year, the biggest rise and fall with their dates, a monthly summary (the month's own average and the overall average
+  at its end, kept apart), a subject comparison, the distribution of grades and weights. Every number opens the grades
+  behind it. A change shows only with enough earlier grades; unrevealed grades are left out.
+- A short Statistics section on a subject's page: the change over the last 3 months, the difference from the current
+  class average, and the next grade's boundary at your own rounding thresholds.
+- The class average is the value of the last refresh; the charts' dashed line shows it. Its past values aren't known.
+  A comparison counts only the subjects both averages have (yours and the class's), and says so.
 - A report card view with half-year and year-end grades, and expected grades where there are none yet.
 - Adjustable rounding thresholds.
 - Surprise grades: new grades wait as a question mark on Home and at the top of the Grades tab until a tap reveals them.
@@ -120,8 +132,14 @@ available in Neptun for now.
 - Teacher messages, notices and notes in one list: search, filters (read state, starred, sender), unread marks, stars,
   opening and sharing attachments.
 - Homework, tests, absences and lateness, renaming subjects and teachers.
+- Absence statistics (the button at the top right of Absences): missed lessons by month and by subject, excused,
+  unexcused and pending apart, lateness in occurrences and minutes (one without its minutes as of unknown length), each
+  opening its entries. No percentages: the full
+  timetable isn't known. When the last refresh couldn't download the absences or class averages, the statistics say
+  they show the earlier data.
 - Works offline with the last downloaded data.
-- Notifications about new grades, cancelled lessons, substitutions, homework, tests, absences and messages. By default
+- Notifications about new grades, cancelled lessons, substitutions, homework, tests, absences and messages; a tap opens
+  their list. By default
   from background refresh, whose timing iOS decides; for KRÉTA accounts also within minutes from your own server (see
   below).
 - A Home Screen and Lock Screen widget with the next lesson; a Live Activity on school days.
@@ -247,6 +265,8 @@ it deletes the saved logins, hidden lessons, renames, personalization and a few 
 |---|---|
 | `FIRKA_DEMO=1` | demo mode with fictional data (what the UI tests use) |
 | `FIRKA_DEMO=neptun` | university demo data |
+| `FIRKA_DEMO=stats` | Nagy László's 2026/27 school year up to 16 April 2027 (the statistics UI tests), two grades unrevealed |
+| `FIRKA_DEMO=statsDecember` | the statistics' check case on 20 December 2026: falling averages only, a long subject name, a late-only month, absences and class averages that failed to refresh |
 | `FIRKA_DEMO=schoolBreak` | a break at the end of `FIRKA_HOME_NOW`'s week: lessons that week, the next week empty; later weeks download in 1 s: one more empty, then lessons again |
 | `FIRKA_CUSTOM_ACCENT=<RRGGBB>` | the custom accent colour, as if picked before (Eredeti stays chosen) |
 | `FIRKA_DEMO=freeDays`, `finishedTest`, `reportCard`, `noClassAverages` | free days and a working Saturday; a finished test; half-year grades; no class averages |
@@ -257,6 +277,8 @@ it deletes the saved logins, hidden lessons, renames, personalization and a few 
 | `FIRKA_HIDE_NEWEST=N` | hides the N newest grades as surprises again |
 | `FIRKA_ACTIVITY_DEMO=1` or `=break` | a Live Activity with a fictional day, during a lesson or a break |
 | `FIRKA_CHART_PICK`, `FIRKA_FAIL_KEYCHAIN_DELETE=1` | UI test helpers: the chart point; a failing sign-out |
+| `FIRKA_DEMO=staleLists` | the last refresh missed the tests, homework and messages; the absences never downloaded |
+| `FIRKA_HOME_SECTIONS=a,b`, `FIRKA_HIDE_ALL=1`, `FIRKA_LATE_UNKNOWN=1` | only these Home sections; every lesson hidden; a pending lateness without its minutes |
 
 </details>
 
@@ -278,6 +300,7 @@ it deletes the saved logins, hidden lessons, renames, personalization and a few 
 | `Firka/Personalization.swift`, `PersonalizationView.swift` | Personalization settings and screen, the order of Home's sections |
 | `Firka/CalendarExport.swift`, `CalendarSection.swift`, `EventKitCalendars.swift` | Apple Calendar export: the plan, the setting, the EventKit adapter |
 | `Firka/HiddenLessons.swift`, `HiddenLessonsUI.swift`, `Renames.swift` | Hidden lessons; your own names for subjects and teachers |
+| `Firka/Stats.swift`, `StatsViews.swift` | The statistics' calculations without SwiftUI; their screens |
 | `Firka/SurpriseGrades.swift` | Surprise grades on Home and the Grades tab |
 | `Firka/Notifier.swift`, `Background.swift`, `ServerPush.swift` | Notifications, background refresh, notifications from your own server |
 | `Firka/LiveActivity.swift`, `FirkaWidget/` | The Live Activity; the widget and Live Activity views |

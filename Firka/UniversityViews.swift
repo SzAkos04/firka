@@ -54,6 +54,7 @@ struct UniversityGradesView: View {
                     }
                 } footer: {
                     if picked == current, data.courseListUnavailable == true, !courses.isEmpty { Text("A korábban letöltött tárgyak láthatók.") }
+                    if avg.unverified { Text("Egy vagy több tárgy eredményét nem sikerült frissíteni, ezért az összesítés a korábban letöltött eredményekkel számol.") }
                     if avg.incomplete { Text("Egy vagy több tárgy kreditszáma hiányzik, ezért az összesítés nem teljes.") }
                     else if courses.contains(where: store.isHidden) { Text("A rejtett jegyek a felfedésük után számítanak bele.") }
                     else if avg.awaiting > 0 { Text("\(avg.awaiting.creditText) kredit eredménye még nincs beírva, ezért az indexek csak a már beírt eredményekkel számolnak.") }
@@ -79,6 +80,10 @@ struct UniversityGradesView: View {
                                 Text(c.subject.name)
                                 Text([c.credit.map { "\($0.creditText) kredit" }, c.mode].compactMap { $0 }.joined(separator: " · "))
                                     .font(.caption).foregroundStyle(.secondary)
+                                if c.resultUnavailable == true {
+                                    Text(c.number == nil && c.text == nil ? "Az eredményét nem sikerült letölteni" : "Az eredményét nem sikerült frissíteni")
+                                        .font(.caption).foregroundStyle(Color.pending)
+                                }
                             }
                             Spacer()
                             if c.number != nil, store.isHidden(c) {  // no result yet is no surprise: "–"

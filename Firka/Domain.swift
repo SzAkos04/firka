@@ -63,6 +63,9 @@ struct Grade: Codable, Identifiable, Hashable {
     var kindText: String?
     /// Neptun: whether the subject counts as completed (also for a text result like "Aláírva"); nil in KRÉTA.
     var passed: Bool?
+    /// Neptun (#158): this course's result couldn't be downloaded; its result here is the last known one (none: unknown,
+    /// not "no result yet").
+    var resultUnavailable: Bool?
 }
 
 struct Absence: Codable, Identifiable, Hashable {

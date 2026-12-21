@@ -19,6 +19,8 @@ struct WeekLandscape<Empty: View>: View {
     let todayWeek: Date
     let move: (Int) -> Void
     let open: (Lesson) -> Void
+    /// The shown week is the cache's, its download failed (#174): the retry; nil when it's current.
+    var stale: (() -> Void)?
     /// A week without lessons (a break, one still loading, or one that didn't load).
     @ViewBuilder let empty: (Date) -> Empty
     @State private var position = ScrollPosition(idType: Date.self)
@@ -36,6 +38,15 @@ struct WeekLandscape<Empty: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             header
+            if let stale {
+                HStack(spacing: 8) {
+                    Label(ListState.staleNote(failed: true, isEmpty: false)!, systemImage: "exclamationmark.triangle")
+                        .font(.footnote).foregroundStyle(Color.pending).lineLimit(2)
+                        .accessibilityIdentifier("landscapeStale")
+                    Button("Újrapróbálás", action: stale).font(.footnote).buttonStyle(.borderless).accentAction()
+                }
+                .padding(.horizontal).padding(.bottom, 2)
+            }
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 0) {
                     ForEach(weeks, id: \.self) { w in

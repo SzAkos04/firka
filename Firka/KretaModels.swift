@@ -4,6 +4,29 @@ import Foundation
 // Property names are the KRÉTA JSON keys with the first letter lowercased
 // (see `Kreta.apiDecoder`), so "SzamErtek" -> `szamErtek`.
 
+/// #154 A label read if it can be: an odd value (a number for a text) is no label, not a lost row. Only on what
+/// describes a row (a topic, a teacher, a mode, a lateness's minutes), never on what it is (a grade's value, its weight,
+/// kind, subject or date): an unreadable one of those still fails the row.
+@propertyWrapper struct Lenient<T: Codable & Hashable>: Codable, Hashable {
+    var wrappedValue: T?
+    init(wrappedValue: T?) { self.wrappedValue = wrappedValue }
+    init(from decoder: Decoder) throws { wrappedValue = try? T(from: decoder) }
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.singleValueContainer()
+        try c.encode(wrappedValue)
+    }
+}
+
+/// The KRÉTA rows stay Sendable with their lenient labels (they cross from KretaClient's actor).
+extension Lenient: Sendable where T: Sendable {}
+
+extension KeyedDecodingContainer {
+    /// A missing key is no label too.
+    func decode<T>(_ type: Lenient<T>.Type, forKey key: Key) throws -> Lenient<T> {
+        try decodeIfPresent(type, forKey: key) ?? Lenient(wrappedValue: nil)
+    }
+}
+
 struct NUD: Codable, Hashable {  // KRÉTA's {Uid, Nev, Leiras} triple
     var uid: String?
     var nev: String?
@@ -22,15 +45,15 @@ struct Ertekeles: Codable, Identifiable, Hashable {
     var rogzitesDatuma: Date
     var keszitesDatuma: Date
     var tantargy: Tantargy
-    var tema: String?
+    @Lenient var tema: String?
     var tipus: NUD
-    var mod: NUD?
+    @Lenient var mod: NUD?
     var ertekFajta: NUD
-    var ertekeloTanarNeve: String?
+    @Lenient var ertekeloTanarNeve: String?
     var szamErtek: Int?
     var szovegesErtek: String?
     var sulySzazalekErteke: Int?
-    var szovegesErtekelesRovidNev: String?
+    @Lenient var szovegesErtekelesRovidNev: String?
     var id: String { uid }
 }
 
@@ -66,11 +89,12 @@ struct Mulasztas: Codable, Identifiable, Hashable {
     var tantargy: Tantargy
     var ora: OraInfo?
     var datum: Date
-    var rogzitoTanarNeve: String?
+    @Lenient var rogzitoTanarNeve: String?
     var tipus: NUD?
-    var kesesPercben: Int?
+    /// #170 an unreadable one is an unknown length: the lateness stays
+    @Lenient var kesesPercben: Int?
     var igazolasAllapota: String
-    var igazolasTipusa: NUD?
+    @Lenient var igazolasTipusa: NUD?
     var id: String { uid }
 }
 
@@ -78,7 +102,7 @@ struct Mulasztas: Codable, Identifiable, Hashable {
 struct HaziFeladat: Codable, Identifiable, Hashable {
     var uid: String
     var tantargy: Tantargy
-    var rogzitoTanarNeve: String?
+    @Lenient var rogzitoTanarNeve: String?
     var szoveg: String?
     var feladasDatuma: Date
     var hataridoDatuma: Date
@@ -98,11 +122,11 @@ struct Szamonkeres: Codable, Identifiable, Hashable {
     var uid: String
     var datum: Date
     var bejelentesDatuma: Date
-    var rogzitoTanarNeve: String?
+    @Lenient var rogzitoTanarNeve: String?
     var orarendiOraOraszama: Int?
     var tantargy: Tantargy
-    var temaja: String?
-    var modja: NUD?
+    @Lenient var temaja: String?
+    @Lenient var modja: NUD?
     var id: String { uid }
 }
 

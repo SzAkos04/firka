@@ -45,10 +45,36 @@ struct HomeView: View {
         // only worked out for a section that shows them (today's rows mark their tests too)
         let tests = sections.contains(.tests) || sections.contains(.today)
             ? HomeLogic.upcomingTests(data.tests, lessons: data.lessons, now: now) : []
+        // #157a a test marked in a lesson still to come today is the tests' data too
+        let rowTests = HomeLogic.rowTests(tests, lessons: data.lessons)
+        let stale = HomeLogic.staleNote(sections, failed: data.failed, testsInToday: dayLessons.contains { $0.end > now && rowTests[$0] != nil })
+        // #172 every section shown has nothing to show (and no problem to tell): one line, not a blank Home
+        let has = { (s: HomeSection) -> Bool in
+            switch s {
+            case .now: card != nil || free != nil || freshness != .fresh
+            case .surprise: !store.newGradeRows.isEmpty
+            case .today: !dayLessons.isEmpty || free != nil
+            case .tests: !tests.isEmpty
+            case .homework: !HomeLogic.openHomework(data.homework, today: now.startOfDay).isEmpty
+            case .grades: !store.visibleGrades.isEmpty
+            case .messages: !data.messages.isEmpty
+            case .absences: !data.absences.isEmpty
+            }
+        }
+        let nothing = !sections.isEmpty && data.updated != nil && stale == nil && store.error == nil && !sections.contains(where: has)
 
         List {
             if let err = store.error {
                 Label(err, systemImage: "exclamationmark.triangle").foregroundStyle(Color.pending).font(.footnote)
+            }
+            if let stale {
+                HStack {
+                    Label(stale, systemImage: "exclamationmark.triangle").foregroundStyle(Color.pending).font(.footnote)
+                        .accessibilityIdentifier("homeStale")
+                    Spacer(minLength: 8)
+                    Button("Újrapróbálás") { Task { await store.refresh() } }
+                        .font(.footnote).buttonStyle(.borderless).accentAction().disabled(store.loading)
+                }
             }
             // the timetable's state and the retry are never hidden along with the lesson card
             if !sections.contains(.now) { Section { FreshnessNotes(freshness: freshness) } }
@@ -57,7 +83,7 @@ struct HomeView: View {
                 switch section {
                 case .now: nowSection(card: card, now: now, freshness: freshness, free: free)
                 case .surprise: NewGradesSection()
-                case .today: todaySection(day: day, lessons: dayLessons, current: current, tests: tests, now: now, fresh: freshness == .fresh,
+                case .today: todaySection(day: day, lessons: dayLessons, current: current, rowTests: rowTests, now: now, fresh: freshness == .fresh,
                                           free: sections.contains(.now) ? nil : free)
                 case .tests: testsSection(tests, limit: p.home.limit(.tests))
                 case .homework: homeworkSection(now: now, limit: p.home.limit(.homework))
@@ -71,6 +97,16 @@ struct HomeView: View {
                 Section {
                     Button { openURL(AppTab.personalization) } label: {
                         Label("Minden szakasz el van rejtve. Kezdőlap testreszabása", systemImage: "slider.horizontal.3")
+                    }
+                    .accentAction()
+                    .accessibilityIdentifier("customizeHome")
+                }
+            } else if nothing {
+                Section {
+                    Text("A kiválasztott szakaszokban most nincs mit mutatni.").foregroundStyle(.secondary)
+                        .accessibilityIdentifier("homeNothing")
+                    Button { openURL(AppTab.personalization) } label: {
+                        Label("Kezdőlap testreszabása", systemImage: "slider.horizontal.3")
                     }
                     .accentAction()
                     .accessibilityIdentifier("customizeHome")
@@ -102,12 +138,11 @@ struct HomeView: View {
     }
 
     @ViewBuilder
-    private func todaySection(day: Date, lessons: [Lesson], current: Lesson?, tests: [AnnouncedTest], now: Date, fresh: Bool,
+    private func todaySection(day: Date, lessons: [Lesson], current: Lesson?, rowTests: [Lesson: AnnouncedTest], now: Date, fresh: Bool,
                               free: TimetableNav.Ahead?) -> some View {
         if lessons.isEmpty, let free {
             Section("Mai órák") { FreeRow(free: free) }
         } else if !lessons.isEmpty {
-            let rowTests = HomeLogic.rowTests(tests, lessons: store.data.lessons)
             // the finished ones in one row (Személyre szabás); never the one going on
             let finished = Personalization.shared.collapseFinished ? HomeLogic.finished(lessons, now: now) : []
             let shown = finishedOpen ? lessons : lessons.filter { !finished.contains($0) }
@@ -195,7 +230,7 @@ struct HomeView: View {
         if !messages.isEmpty {
             let (shown, more) = HomeLogic.preview(messages, limit: limit)
             Section("Legutóbbi üzenetek") {
-                ForEach(shown) { m in NavigationLink(value: m) { MessageRow(message: m, sender: nil, starred: false) } }
+                ForEach(shown) { m in NavigationLink(value: m) { MessageRow(message: m, sender: nil, starred: store.data.starredMessageIDs?.contains(m.id) == true) } }
                 if more { NavigationLink("Összes megtekintése", value: MoreView.Page.messages).accessibilityIdentifier("allMessages") }
             }
         }

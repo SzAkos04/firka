@@ -27,7 +27,7 @@ enum Notifier {
         var id: String
         var title: String
         var lines: [String]
-        /// A timetable change's day: tapping the notification opens the timetable there.
+        /// A timetable change's day: tapping the notification opens the timetable there (the others open their list).
         var day: Date? = nil
     }
 
@@ -134,7 +134,16 @@ enum Notifier {
         c.title = a.title
         c.body = a.lines.joined(separator: "\n")
         c.sound = .default
-        if let day = a.day { c.userInfo = ["url": AppTab.timetable(day: day).absoluteString] }  // the server's link (poll.mjs)
+        if let url = link(a) { c.userInfo = ["url": url.absoluteString] }
         return c
+    }
+
+    /// Where a tap opens Firka, as the server's notifications do (poll.mjs `tabs`, #177): a timetable change on its day,
+    /// the others their list.
+    static func link(_ a: Alert) -> URL? {
+        if let day = a.day { return AppTab.timetable(day: day) }
+        let lists = ["grades": "grades", "edited": "grades", "absences": "absences", "unexcused": "absences",
+                     "homework": "more/homework", "tests": "more/tests", "messages": "more/messages"]
+        return lists[a.id].flatMap { URL(string: "firka://\($0)") }
     }
 }

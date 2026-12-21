@@ -41,15 +41,16 @@ extension Snapshot {
         let schoolStart = sept1 > now ? Calendar.hu.date(byAdding: .year, value: -1, to: sept1)! : sept1
 
         async let student: TanuloAdatlap = c.get("TanuloAdatlap")
-        async let grades: [Ertekeles] = c.list("Ertekelesek")
+        async let grades: [Ertekeles] = c.list("Ertekelesek", complete: true)
         async let w1 = soft("OrarendElemek", nil) { try await c.week(week) }
         async let w2 = soft("OrarendElemek", nil) { try await c.week(week.adding(days: 7)) }
-        async let absences = soft("Mulasztasok", nil) { try await (c.list("Mulasztasok") as [Mulasztas]).map(Absence.init(kreta:)) }
+        // #154 the lists that count (grades, absences, homework, tests): whole and one row per id, or not loaded
+        async let absences = soft("Mulasztasok", nil) { try unique(try await (c.list("Mulasztasok", complete: true) as [Mulasztas]).map(Absence.init(kreta:))) }
         async let homework = soft("HaziFeladatok", nil) {
-            try await (c.list("HaziFeladatok", from: schoolStart) as [HaziFeladat]).map(Homework.init(kreta:))
+            try unique(try await (c.list("HaziFeladatok", from: schoolStart, complete: true) as [HaziFeladat]).map(Homework.init(kreta:)))
         }
         async let tests = soft("BejelentettSzamonkeresek", nil) {
-            try await (c.list("BejelentettSzamonkeresek") as [Szamonkeres]).map(AnnouncedTest.init(kreta:))
+            try unique(try await (c.list("BejelentettSzamonkeresek", complete: true) as [Szamonkeres]).map(AnnouncedTest.init(kreta:)))
         }
         // messages: nil when a source fails, so it keeps what it had (Message.merge)
         async let notices = soft("FaliujsagElemek", nil) { try await (c.list("FaliujsagElemek") as [FaliujsagElem]).map(Message.init(kreta:)) }
@@ -67,7 +68,7 @@ extension Snapshot {
         let weeks: [(start: Date, lessons: [Lesson]?)] = try await [(week, w1?.map(Lesson.init(kreta:))),
                                                                     (week.adding(days: 7), w2?.map(Lesson.init(kreta:)))]
         let (a, h, t) = try await (absences, homework, tests)
-        var snapshot = try await Snapshot(studentName: s.nev, schoolName: s.intezmenyNev, grades: grades.map(Grade.init(kreta:)),
+        var snapshot = try await Snapshot(studentName: s.nev, schoolName: s.intezmenyNev, grades: unique(grades.map(Grade.init(kreta:))),
                                   lessons: weeks.flatMap { w in
                                       w.lessons ?? (old?.lessons ?? []).filter { $0.start >= w.start && $0.start < w.start.adding(days: 7) }
                                   }, absences: a ?? old?.absences ?? [],
@@ -81,6 +82,20 @@ extension Snapshot {
         snapshot.loadedKinds = (old?.loadedHistory ?? []).union([("absences", a != nil), ("homework", h != nil), ("tests", t != nil)]
             .filter(\.1).map(\.0))
         return snapshot
+    }
+
+    /// #154 One row per id: an exact repeat counts once; two different rows under one id make the answer unreliable
+    /// (neither is picked): the list fails, and what was known stays.
+    static func unique<T: Identifiable & Equatable>(_ rows: [T]) throws -> [T] {
+        var seen: [T.ID: T] = [:]
+        return try rows.filter { r in
+            guard let first = seen[r.id] else { seen[r.id] = r; return true }
+            guard first == r else {
+                log.error("two different rows under one id: the list stays unloaded")
+                throw KretaError.badAnswer
+            }
+            return false
+        }
     }
 
     static func soft<T>(_ name: String, _ fallback: T, _ op: () async throws -> T) async throws -> T {

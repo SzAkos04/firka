@@ -54,6 +54,8 @@ struct MainTabs: View {
     @State private var morePath = NavigationPath()
     @State private var timetableDay: Date?  // a timetable notification's day, until the timetable shows it
     @State private var recentGrades = false  // Home's "Összes jegy", until the Jegyek tab shows Legutóbbiak
+    @State private var gradesList = false  // a link to Jegyek (#176), until it shows its list over what was open
+    @State private var absencesList = false  // the same for Hiányzások
 
     var body: some View {
         TabView(selection: $tab) {
@@ -63,8 +65,8 @@ struct MainTabs: View {
                 Tab("Jegyek", systemImage: "chart.line.uptrend.xyaxis", value: .grades) { UniversityGradesView().tint(.primary) }
                 Tab("Vizsgák", systemImage: "pencil.and.list.clipboard", value: .absences) { ExamsView().tint(.primary) }
             } else {
-                Tab("Jegyek", systemImage: "chart.line.uptrend.xyaxis", value: .grades) { GradesView(showRecent: $recentGrades).tint(.primary) }
-                Tab("Hiányzások", systemImage: "person.badge.clock", value: .absences) { AbsencesView().tint(.primary) }
+                Tab("Jegyek", systemImage: "chart.line.uptrend.xyaxis", value: .grades) { GradesView(showRecent: $recentGrades, showList: $gradesList).tint(.primary) }
+                Tab("Hiányzások", systemImage: "person.badge.clock", value: .absences) { AbsencesView(showList: $absencesList).tint(.primary) }
             }
             Tab("Egyebek", systemImage: "ellipsis.circle", value: AppTab.more) { MoreView(path: $morePath).tint(.primary) }
         }
@@ -75,7 +77,7 @@ struct MainTabs: View {
         // (on the tabs, not MainTabs: its onOpenURL must stay in place)
         .id(store.accountGeneration)
         .onChange(of: store.accountGeneration) {
-            (tab, morePath, timetableDay, recentGrades) = (.home, NavigationPath(), nil, false)
+            (tab, morePath, timetableDay, recentGrades, gradesList, absencesList) = (.home, NavigationPath(), nil, false, false, false)
         }
         .onChange(of: tab, initial: true) { Orientation.sideways(tab == .timetable) }
         .onDisappear { Orientation.sideways(false) }  // logged out
@@ -103,7 +105,9 @@ struct MainTabs: View {
         tab = t
         if let page = AppTab.page(url) { morePath = NavigationPath([page]) }  // that list, over whatever was open
         if let day = AppTab.day(url) { timetableDay = day }  // the day whose lesson changed
-        if AppTab.isRecentGrades(url) { recentGrades = true }
+        // a list's link opens that list over a page left open there (#176); a tab switch by hand keeps it
+        if AppTab.isRecentGrades(url) { recentGrades = true } else if t == .grades { gradesList = true }
+        if t == .absences { absencesList = true }
     }
 }
 
@@ -142,7 +146,7 @@ final class Orientation: NSObject, UIApplicationDelegate {
     }
 }
 
-/// Taps on the phone's own notifications: a timetable change opens its day; other kinds just open the app.
+/// Taps on the phone's own notifications: a timetable change opens its day, the others their list (Notifier.link).
 @MainActor @Observable final class NotificationTaps: NSObject, UNUserNotificationCenterDelegate {
     static let shared = NotificationTaps()
     /// The last tapped notification's link, until MainTabs opens it (it may not be on screen yet: a launch, the login).

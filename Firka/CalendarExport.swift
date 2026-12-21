@@ -113,7 +113,10 @@ struct CalendarSource: Hashable, Identifiable { let id: String; let title: Strin
         /// Settings' line after a refresh: what changed, the dates covered, and the weeks left as they were.
         var text: String {
             if let error { return error }
-            var t = changed == 0 ? "A naptár naprakész." : "Kész: \(added) új, \(updated) módosított, \(removed) törölt óra."
+            // #159 with weeks left as they were, never "the calendar is current"
+            let counts = "\(added) új, \(updated) módosított, \(removed) törölt óra."
+            var t = skipped.isEmpty ? (changed == 0 ? "A naptár naprakész." : "Kész: " + counts)
+                : (changed == 0 ? "Részben frissült: a letöltött hetek naprakészek." : "Részben frissült: " + counts)
             if let range { t += " Időszak: \(range.start.hu("MMMd")) – \(range.end.adding(days: -1).hu("MMMd"))" }
             if !skipped.isEmpty {
                 t += " Nem sikerült letölteni, ezért nem változott: \(skipped.map { "\($0.hu("MMMd")) – \($0.adding(days: 6).hu("MMMd"))" }.joined(separator: ", "))"  // the dates end in their own period
@@ -201,6 +204,11 @@ struct CalendarSource: Hashable, Identifiable { let id: String; let title: Strin
         guard backend.access == .full else { return Outcome(error: Self.noAccess) }
         guard let first = weeks.map(\.start).min(), let last = weeks.map(\.start).max() else { return Outcome() }
         var out = Outcome(range: DateInterval(start: first, end: last.adding(days: 7)), skipped: weeks.filter { !$0.loaded }.map(\.start))
+        // #159 no week known: nothing to write, no calendar made for it
+        guard weeks.contains(where: \.loaded) else {
+            out.error = "Az órarendet nem sikerült letölteni, ezért a naptár nem változott. Próbáld újra."
+            return out
+        }
         let id: String
         if let c = calendar { id = c } else if unverified { out.error = Self.unverifiedText; return out } else {
             guard let source, let made = try? backend.createCalendar(title: Self.title, source: source) else {

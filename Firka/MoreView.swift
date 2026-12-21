@@ -77,8 +77,8 @@ struct TestsList: View {
     @Environment(AppStore.self) private var store
 
     var body: some View {
-        let today = Date().startOfDay
-        let (upcoming, past) = HomeLogic.split(store.data.tests, today: today, date: \.date)
+        // #156 Home's rule: over when its certain lesson has ended, else at the end of its day
+        let (upcoming, past) = HomeLogic.testSections(store.data.tests, lessons: store.data.lessons, now: Date())
         List {
             if !upcoming.isEmpty { Section("Közelgő") { ForEach(upcoming) { t in NavigationLink(value: t) { TestRow(test: t) } } } }
             if !past.isEmpty { Section("Korábbi") { ForEach(past) { t in NavigationLink(value: t) { TestRow(test: t) } } } }

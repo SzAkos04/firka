@@ -34,8 +34,8 @@ A valódi app képei kitalált demóadatokkal (Nagy László, Demó Gimnázium),
 <p>
   <img src="docs/screenshots/home.png" width="200" alt="Kezdőlap: a mostani óra és ami utána jön, a mai órák a hátralévők számával">
   <img src="docs/screenshots/timetable.png" width="200" alt="Órarend: hétsáv és a kiválasztott nap órái">
-  <img src="docs/screenshots/grades.png" width="200" alt="Jegyek: összesített átlag, osztályátlag, tantárgyak">
-  <img src="docs/screenshots/subject.png" width="200" alt="Egy tantárgy: átlag, várható jegy, a jegyek színében rajzolt grafikon, „Mi lenne, ha…”">
+  <img src="docs/screenshots/grades.png" width="200" alt="Jegyek: összesített átlag, osztályátlag, a statisztikák gombja, tantárgyak">
+  <img src="docs/screenshots/subject.png" width="200" alt="Egy tantárgy: átlag, várható jegy, a jegyek színében rajzolt grafikon, rövid statisztika">
 </p>
 
 <details>
@@ -46,6 +46,10 @@ A valódi app képei kitalált demóadatokkal (Nagy László, Demó Gimnázium),
   <img src="docs/screenshots/messages.png" width="200" alt="Üzenetek: tanári üzenetek, faliújság és feljegyzések egy listában">
   <img src="docs/screenshots/month.png" width="200" alt="Havi órarend pöttyökkel az órákhoz, számonkérésekhez és változásokhoz">
   <img src="docs/screenshots/home-dark.png" width="200" alt="Kezdőlap sötét módban">
+</p>
+<p>
+  <img src="docs/screenshots/stats.png" width="200" alt="Statisztikák: időszak, az átlag alakulása, a legnagyobb változások">
+  <img src="docs/screenshots/absence-stats.png" width="200" alt="A hiányzások statisztikája: mulasztott órák havonta és tantárgyanként">
 </p>
 <p>
   <img src="docs/screenshots/landscape.png" width="420" alt="Fekvő nézet: az egész hét idővonalon">
@@ -109,6 +113,14 @@ Neptunban érhetők el.
 - Összesített és tantárgyankénti átlag, osztályátlag, jegyeloszlás, átlaggrafikon, „Mi lenne, ha…” kalkulátor.
 - A grafikon minden pontja annak a jegynek a színében, amelyet az átlag a saját kerekítési határaiddal ér (a pontok
   között is), a határoknál finom átmenettel a kitöltésben.
+- Statisztikák (a Jegyek jobb felső gombja): az összesített átlag alakulása az elmúlt 30 napban, 3 hónapban vagy a
+  tanévben, a legnagyobb javulás és csökkenés dátummal, havi összesítés (a hónap jegyeinek átlaga és az összesített
+  átlag a hónap végén külön), tantárgyak összehasonlítása, jegyek és súlyok megoszlása. Minden számból a mögötte lévő
+  jegyek nyílnak. Változást csak elég korábbi jegy mellett mutat; a felfedetlen jegyek kimaradnak.
+- A tantárgy oldalán rövid Statisztika: változás az elmúlt 3 hónapban, eltérés a jelenlegi osztályátlagtól, és a
+  következő jegy határa a saját kerekítési határaiddal.
+- Az osztályátlag a legutóbbi frissítés szerinti érték; a grafikonok szaggatott vonala ezt mutatja, korábbi értékei
+  nem ismertek. Az összevetés csak a közös tantárgyakból számol (a saját átlagodból és az osztályéból is), és ezt ki is írja.
 - Bizonyítvány nézet félévi és év végi jegyekkel, és várható jegyekkel ott, ahol még nincs.
 - Állítható kerekítési határok.
 - Meglepetésjegyek: az új jegyek kérdőjellel várnak a kezdőlapon és a Jegyek fül tetején, amíg fel nem fedi őket egy
@@ -118,10 +130,15 @@ Neptunban érhetők el.
 - Tanári üzenetek, faliújság és feljegyzések egy listában: keresés, szűrők (olvasottság, csillagozottak, küldő),
   olvasatlan jelölés, csillagok, mellékletek megnyitása és megosztása.
 - Házi feladatok, számonkérések, hiányzások és késések, tantárgyak és tanárok átnevezése.
+- A hiányzások statisztikája (a Hiányzások jobb felső gombja): mulasztott órák havonta és tantárgyanként, igazolt,
+  igazolatlan és igazolandó külön, a késések alkalmakban és percben (az időtartam nélküli késés ismeretlen hosszúként),
+  mindegyikből a mögötte lévő bejegyzések. Arányt nem
+  számol: a teljes órarend nem ismert. Ha a legutóbbi frissítés nem érte el a hiányzásokat vagy az osztályátlagot, a
+  statisztika jelzi, hogy a korábban letöltött adatokat mutatja.
 - Internet nélkül is működik a legutóbb letöltött adatokkal.
 - Értesítések új jegyről, elmaradt óráról, helyettesítésről, házi feladatról, számonkérésről, hiányzásról és
-  üzenetről. Alapból a háttérfrissítésből, amelynek időzítését az iOS dönti el; KRÉTA-fióknál saját szerverről
-  percek alatt is (lásd lent).
+  üzenetről; egy koppintás a hozzá tartozó listát nyitja meg. Alapból a háttérfrissítésből, amelynek időzítését az iOS
+  dönti el; KRÉTA-fióknál saját szerverről percek alatt is (lásd lent).
 - Widget a kezdőképernyőre és a zárolási képernyőre a következő órával; Élő tevékenység tanítási napokon.
 
 **Személyre szabás** (Beállítások › Személyre szabás)
@@ -250,6 +267,8 @@ néhány beállítást.
 |---|---|
 | `FIRKA_DEMO=1` | demó mód kitalált adatokkal (a UI-tesztek ezt használják) |
 | `FIRKA_DEMO=neptun` | egyetemi demóadatok |
+| `FIRKA_DEMO=stats` | Nagy László 2026/27-es tanéve 2027. április 16-ig (a statisztikák UI-tesztjei), két felfedetlen jeggyel |
+| `FIRKA_DEMO=statsDecember` | a statisztikák ellenőrző esete 2026. december 20-án: csak romló átlagok, hosszú tantárgynév, csak késéses hónap, sikertelenül frissített hiányzások és osztályátlagok |
 | `FIRKA_DEMO=schoolBreak` | szünet a `FIRKA_HOME_NOW` hetének végén: az a hét órákkal, a következő üres; a többi hét letöltése 1 mp: még egy üres, utána újra órák |
 | `FIRKA_CUSTOM_ACCENT=<RRGGBB>` | az egyéni kiemelőszín, mintha már kiválasztották volna (az Eredeti marad kiválasztva) |
 | `FIRKA_DEMO=freeDays`, `finishedTest`, `reportCard`, `noClassAverages` | szabad napok és munkanapos szombat; lezajlott számonkérés; félévi jegyek; osztályátlag nélkül |
@@ -260,6 +279,8 @@ néhány beállítást.
 | `FIRKA_HIDE_NEWEST=N` | a legújabb N jegyet újra meglepetésnek rejti |
 | `FIRKA_ACTIVITY_DEMO=1` vagy `=break` | Élő tevékenység egy kitalált nappal, óra vagy szünet közben |
 | `FIRKA_CHART_PICK`, `FIRKA_FAIL_KEYCHAIN_DELETE=1` | UI-tesztek segédei: a grafikon pontja; meghiúsuló kijelentkezés |
+| `FIRKA_DEMO=staleLists` | a legutóbbi frissítés nem érte el a számonkéréseket, házi feladatokat és üzeneteket; a hiányzások még sosem töltődtek le |
+| `FIRKA_HOME_SECTIONS=a,b`, `FIRKA_HIDE_ALL=1`, `FIRKA_LATE_UNKNOWN=1` | csak ezek a kezdőlapi szakaszok; minden óra elrejtve; egy igazolandó késés időtartam nélkül |
 
 </details>
 
@@ -281,6 +302,7 @@ néhány beállítást.
 | `Firka/Personalization.swift`, `PersonalizationView.swift` | A személyre szabás beállításai és képernyője, a kezdőlap szakaszainak sorrendje |
 | `Firka/CalendarExport.swift`, `CalendarSection.swift`, `EventKitCalendars.swift` | Export az Apple Naptárba: a terv, a beállítás, az EventKit-illesztő |
 | `Firka/HiddenLessons.swift`, `HiddenLessonsUI.swift`, `Renames.swift` | Elrejtett órák; saját nevek tantárgyaknak és tanároknak |
+| `Firka/Stats.swift`, `StatsViews.swift` | A statisztikák számításai SwiftUI nélkül; a képernyőik |
 | `Firka/SurpriseGrades.swift` | Meglepetésjegyek a kezdőlapon és a Jegyek fülön |
 | `Firka/Notifier.swift`, `Background.swift`, `ServerPush.swift` | Értesítések, háttérfrissítés, értesítések a saját szerverről |
 | `Firka/LiveActivity.swift`, `FirkaWidget/` | Élő tevékenység; a widget és az Élő tevékenység nézetei |
