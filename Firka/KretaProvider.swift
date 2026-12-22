@@ -52,12 +52,12 @@ extension Snapshot {
         async let tests = soft("BejelentettSzamonkeresek", nil) {
             try unique(try await (c.list("BejelentettSzamonkeresek", complete: true) as [Szamonkeres]).map(AnnouncedTest.init(kreta:)))
         }
-        // messages: nil when a source fails, so it keeps what it had (Message.merge)
-        async let notices = soft("FaliujsagElemek", nil) { try await (c.list("FaliujsagElemek") as [FaliujsagElem]).map(Message.init(kreta:)) }
-        async let notes = soft("Feljegyzesek", nil) { try await (c.list("Feljegyzesek") as [Feljegyzes]).map(Message.init(kreta:)) }
+        // messages: nil when a source fails, so it keeps what it had (Message.merge); one row per id here too (#214)
+        async let notices = soft("FaliujsagElemek", nil) { try unique(try await (c.list("FaliujsagElemek") as [FaliujsagElem]).map(Message.init(kreta:))) }
+        async let notes = soft("Feljegyzesek", nil) { try unique(try await (c.list("Feljegyzesek") as [Feljegyzes]).map(Message.init(kreta:))) }
         async let inbox = soft("postaladaelemek", nil) {
             let all: [PostaladaElem] = try await c.list(fullURL: "https://eugyintezes.e-kreta.hu/api/v1/kommunikacio/postaladaelemek/sajat")
-            return all.filter { $0.tipus?.kod == "BEERKEZETT" && $0.isToroltElem != true }.map(Message.init(kreta:))
+            return try unique(all.filter { $0.tipus?.kod == "BEERKEZETT" && $0.isToroltElem != true }.map(Message.init(kreta:)))
         }
         async let classAvg = classAverages(c)
 

@@ -34,6 +34,10 @@ enum Pref {
     static let serverTakeoverPrefs = "serverTakeoverPrefs"
     /// The server kept another installation's settings (412): Settings says so.
     static let serverConflict = "serverConflict"
+    /// #219 The account whose server is still to be paused (its switch went off here), until the server answers it.
+    static let serverPause = "serverPause"
+    /// The last settings save got no usable answer: Settings says so.
+    static let serverUnsent = "serverUnsent"
     /// Changes on every login (the same account's too) and logout: see AppStore.account.
     static let account = "account"
     /// This installation has launched (AppStore.forgetLoginsAfterReinstall).

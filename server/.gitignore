@@ -1,3 +1,5 @@
 .env
 data/
 ntfy/data/
+# backups made next to data/ (server/README.md puts them outside the repository now): the same secrets
+data.backup-*

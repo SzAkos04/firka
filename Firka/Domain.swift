@@ -21,6 +21,8 @@ struct Lesson: Codable, Identifiable, Hashable {
     var subject: Subject?
     /// The entry's own name (events have only this).
     var name: String?
+    /// true: `name` is only the entry's type ("Tanítási óra"), to show something: it tells no lesson from another (#226b).
+    var nameIsType: Bool?
     var number: Int?
     var teacher: String?
     var substitute: String?

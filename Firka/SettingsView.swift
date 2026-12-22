@@ -30,8 +30,24 @@ struct SettingsView: View {
         Task { await reader.reload(from: base, after: save) }
     }
 
+    /// #220 What there is to say of the server now, if anything.
+    private var serverNotice: ServerPush.Notice? {
+        guard server != nil else { return nil }
+        let current = ServerPush.currentAccount, conflict = ServerPush.conflict != nil
+        return serverPush ? ServerPush.notice(serverStatus, current: current, conflict: conflict, unsent: UserDefaults.standard.bool(forKey: Pref.serverUnsent))
+            : ServerPush.offNotice(serverStatus, current: current, conflict: conflict, pausing: ServerPush.pausing != nil)
+    }
+    /// #219 The server says it's paused: nothing else counts as switched off there.
+    private var serverPaused: Bool { !serverPush && (try? serverStatus?.get())?.isPaused(ServerPush.currentAccount) == true }
+
+    /// Asks the server again: the settings with the switch on, the pause with it off.
+    private func retryServer() {
+        guard let base = server else { return }
+        if serverPush { settingChanged() } else { ServerPush.pause(base: base, reader: reader) }
+    }
+
     var body: some View {
-        let delivery = delivery
+        let delivery = delivery, serverPaused = serverPaused
         Form {
             Section {
                 NavigationLink(value: MoreView.Page.personalization) {
@@ -52,20 +68,23 @@ struct SettingsView: View {
                 if serverPush, server != nil, let delivery {
                     LabeledContent("Értesítéseket küld", value: delivery.mode).accessibilityIdentifier("deliveryMode")
                 }
+                if serverPaused {
+                    LabeledContent("Szerveres értesítések", value: "szünetelnek").accessibilityIdentifier("serverPaused")
+                }
+                if let notice = serverNotice {
+                    Label { Text(notice.text) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
+                        .accessibilityIdentifier("serverNotice")
+                    if let action = notice.action {
+                        Button(action == .retry ? "Újrapróbálás" : "Kikapcsolás a szerveren", action: retryServer)
+                            .accentAction().accessibilityIdentifier("serverRetry")
+                    }
+                }
                 if serverPush, server != nil {
-                    switch serverStatus {
-                    case .success where ServerPush.conflict != nil:
-                        Label(ServerPush.conflict ?? "", systemImage: "exclamationmark.triangle.fill")
-                    case .success(let st) where st.note(current: ServerPush.currentAccount) != nil:
-                        Label(st.note(current: ServerPush.currentAccount) ?? "", systemImage: "exclamationmark.triangle.fill")
-                    case .success(let st) where !st.loggedIn:
-                        Label("A szerver nincs bejelentkezve a KRÉTÁ-ba", systemImage: "exclamationmark.triangle.fill")
-                    case .success(let st):
-                        LabeledContent("Szerver utolsó lekérdezése", value: st.lastPoll?.hu("MMMd. HH:mm") ?? "még nem volt")
-                    case .failure:
-                        Label("A szerver nem érhető el. Ellenőrizd, hogy be van-e kapcsolva a Tailscale.", systemImage: "exclamationmark.triangle.fill")
-                    case nil:
-                        LabeledContent("Szerver utolsó lekérdezése", value: "…")
+                    // a full check only: a failed or partial one isn't called successful
+                    let st = try? serverStatus?.get()
+                    if serverStatus == nil || st?.polls(ServerPush.currentAccount) == true {
+                        LabeledContent("Utolsó sikeres ellenőrzés", value: serverStatus == nil ? "…" : st?.lastOk?.hu("MMMd. HH:mm") ?? "még nem volt")
+                            .accessibilityIdentifier("serverLastOk")
                     }
                     Button("Tesztértesítés küldése") {
                         guard let base = server else { return }
@@ -107,11 +126,13 @@ struct SettingsView: View {
                 if serverPush, server != nil {
                     Text("A szervered értesít az ntfy appban; ha nem érhető el, a telefon.")
                 } else {
-                    Text("Az iOS dönti el, milyen gyakran frissül a Firka a háttérben.")
-                    // #179 #185 stays in view: the switch stops this phone's part only, the server keeps its last settings
-                    if server != nil {
-                        Text("A szerveres értesítések kikapcsolása csak ezt a telefont érinti: a szervered a korábban elküldött beállításokkal (meglepetésjegyek is) tovább értesíthet az ntfy appban. Ezt a szerveren vagy az ntfy-feliratkozás törlésével állíthatod le.")
-                            .accessibilityIdentifier("serverOffWarning")
+                    VStack(alignment: .leading, spacing: 8) {  // one view: a footer shows only its first (the warning never appeared)
+                        Text("Az iOS dönti el, milyen gyakran frissül a Firka a háttérben.")
+                        // #179 #185 #219 stays in view until the server itself says it's paused
+                        if server != nil, let warning = ServerPush.offWarning(serverStatus, current: ServerPush.currentAccount) {
+                            Text(warning)
+                                .accessibilityIdentifier("serverOffWarning")
+                        }
                     }
                 }
             }
@@ -169,9 +190,11 @@ struct SettingsView: View {
         .navigationTitle("Beállítások")
         // again on return from the iOS Settings
         .task(id: phase) { notifStatus = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus }
-        // Settings opening with the switch on: only read, after a save still out; the switch reads on its own (#200)
-        .task {
-            guard serverPush, let base = server else { return }
+        // Settings opening, or the app coming back to it: only read, after a save still out; the switch reads on its own
+        // (#200). Off too: whether the server is paused.
+        .task(id: phase) {
+            guard phase == .active, let base = server, ServerPush.asksStatus(on: serverPush, current: ServerPush.currentAccount) else { return }
+            await ServerPush.retryPause(to: base)
             await reader.reload(from: base, after: ServerPush.saving)
         }
         .onDisappear { Task { await ServerPush.sync() } }  // renames, toggles: the server should know before the next poll
@@ -208,6 +231,7 @@ private struct NotificationHelp: View {
             }
             Section("Értesítések a szerverről") {
                 Text("A saját szervered néhány percenként ellenőrzi a KRÉTÁ-t, és az ntfy appon keresztül értesít. Amíg a szerver működik, a Firka nem küld saját értesítést; ha nem érhető el, a telefon értesít.")
+                Text("Kikapcsoláskor a Firka a szerver szüneteltetését kéri, és a telefon értesít. Amit a szerver szünet közben már feldolgozott, arról a visszakapcsolás után nem küld értesítést.")
             }
             Section("Meglepetésjegyek") {
                 Text("Bekapcsolva az értesítés nem mondja meg a jegy értékét, csak hogy új jegyed jött.")

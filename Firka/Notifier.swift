@@ -6,7 +6,7 @@ import UserNotifications
 enum Notifier {
     static let kinds: [(key: String, label: String)] = [
         ("notifyGrades", "Új jegyek"),
-        ("notifyLessons", "Elmaradt órák, helyettesítések"),
+        ("notifyLessons", "Órarendi változások"),
         ("notifyHomework", "Házi feladatok, számonkérések"),
         ("notifyAbsences", "Hiányzások, késések"),
         ("notifyMessages", "Üzenetek, feljegyzések"),
@@ -45,9 +45,97 @@ enum Notifier {
     /// A test's time: its lesson's number and time only when that lesson is certain and current (`HomeLogic.confirmedLesson`),
     /// else KRÉTA's own number for it; `verified`: the weeks this sync downloaded.
     static func testWhen(_ t: AnnouncedTest, lessons: [Lesson], verified: Set<Date>) -> String {
-        guard let l = HomeLogic.confirmedLesson(of: t, in: lessons, verified: verified) else { return dayText(t.date) + (t.lessonNumber.map { ", \($0). óra" } ?? "") }
-        let n = l.number.map { ", \($0). óra" } ?? ""
-        return dayText(t.date) + n + (l.cancelled ? " · az óra elmarad" : " · \(l.start.time)–\(l.end.time)")
+        let (number, time) = testPlace(t, lessons: lessons, verified: verified)
+        return dayText(t.date) + (number.map { ", \($0)" } ?? "") + (time.map { " · \($0)" } ?? "")
+    }
+    /// #222 A lesson the test's own number contradicts (a link the timetable hasn't moved yet) proves nothing; when that
+    /// number is what changed (`renumbered`), neither does one without a number.
+    private static func testPlace(_ t: AnnouncedTest, lessons: [Lesson], verified: Set<Date>, renumbered: Bool = false) -> (number: String?, time: String?) {
+        guard let l = HomeLogic.confirmedLesson(of: t, in: lessons, verified: verified),
+              t.lessonNumber == nil || l.number == t.lessonNumber || (l.number == nil && !renumbered) else { return (t.lessonNumber.map { "\($0). óra" }, nil) }
+        return (l.number.map { "\($0). óra" }, l.cancelled ? "az óra elmarad" : "\(l.start.time)–\(l.end.time)")
+    }
+
+    /// A lesson still ahead against what was known of it (Package 4.5).
+    struct LessonNews {
+        var lesson: Lesson
+        /// The same lesson as last known, for sure; nil: new, or not known to be the same.
+        var was: Lesson?
+        /// #216 At another time than it was.
+        var moved = false
+        /// #215 "112 → 204"
+        var room: String?
+
+        var path: String {
+            guard let a = was?.start else { return "" }
+            let b = lesson.start, dates = a.startOfWeek != b.startOfWeek
+            func at(_ d: Date) -> String { "\(d.hu("EEEE"))\(dates ? ", \(d.hu("MMMd"))" : ""), \(d.time)" }
+            return a.startOfDay == b.startOfDay ? "\(at(a)) → \(b.time)" : "\(at(a)) → \(at(b))"
+        }
+    }
+
+    /// The timetable's lessons matched with the known ones: by id and time; a moved one only when KRÉTA kept its id and
+    /// nothing else can explain it (one lesson of that id and subject before and now, between weeks known both times). The
+    /// ambiguous ones `certain` leaves out still count there (#225): the id isn't at one place only.
+    static func lessonNews(old: Snapshot, new: Snapshot, now: Date, isHidden: (Lesson) -> Bool) -> [LessonNews] {
+        let known = old.compared.lessons.filter { !$0.isEvent }, current = Lesson.certain(new.lessons).filter { !$0.isEvent }
+        func places(_ ls: [Lesson]) -> [String: Set<Date>] {
+            Dictionary(grouping: ls.filter { !$0.isEvent }, by: \.id).mapValues { Set($0.map(\.start)) }
+        }
+        let knownBy = Dictionary(grouping: known, by: \.id), were = places(old.lessons + known), are = places(new.lessons)
+        let knownWeeks = old.syncedWeeks.union(known.map(\.start.startOfWeek)), weeks = Set(current.map(\.start.startOfWeek)).intersection(new.syncedWeeks)
+        return current.filter { $0.end > now && !isHidden($0) }.compactMap { l in
+            let before = knownBy[l.id] ?? [], day = l.start.startOfDay, was = were[l.id] ?? [], now_ = are[l.id] ?? []
+            var n = LessonNews(lesson: l, was: before.first { $0.start == l.start })
+            if n.was == nil, !new.university {
+                func onDay(_ ds: Set<Date>) -> Int { ds.count { $0.startOfDay == day } }
+                var one: Lesson?
+                if onDay(was) == 1, onDay(now_) == 1 {
+                    one = before.first { $0.start.startOfDay == day }
+                } else if was.count == 1, now_.count == 1, before.count == 1, before[0].start >= now.startOfDay, weeks.contains(before[0].start.startOfWeek),
+                          weeks.contains(l.start.startOfWeek), knownWeeks.contains(l.start.startOfWeek) {
+                    one = before[0]
+                }
+                if let one, let s = one.subject?.id.meaningful, s == l.subject?.id.meaningful {
+                    if isHidden(one) { return nil }
+                    (n.was, n.moved) = (one, true)
+                }
+            }
+            // #226 a room is its subject's: another subject under the same id didn't move from it
+            if !new.university, let w = n.was, let whose = w.roomOwner, whose == l.roomOwner,
+               let a = w.room?.spaced, let b = l.room?.spaced, a.lowercased() != b.lowercased() { n.room = "\(a) → \(b)" }
+            return n
+        }
+    }
+
+    /// #217 What changed on a known test, by its own record only; nil: nothing, or it's over.
+    private static func edited(_ t: AnnouncedTest, was: AnnouncedTest, new: Snapshot, now: Date) -> Item? {
+        func differ(_ a: String?, _ b: String?) -> Bool {
+            guard let a = a?.spaced, let b = b?.spaced else { return false }
+            return a.lowercased() != b.lowercased()
+        }
+        let date = t.date.startOfDay != was.date.startOfDay
+        let number = t.lessonNumber != nil && was.lessonNumber != nil && t.lessonNumber != was.lessonNumber
+        let news = [differ(was.topic, t.topic) ? "Új témakör: \(t.topic?.meaningful ?? "")" : nil, differ(was.mode, t.mode) ? "Új típus: \(t.mode?.meaningful ?? "")" : nil].compactMap { $0 }
+        guard t.date.startOfDay >= now.startOfDay, date || number || !news.isEmpty else { return nil }
+        let (lessons, verified) = new.testLessons
+        let place = testPlace(t, lessons: lessons, verified: verified, renumbered: number), type = t.mode?.lowercased() ?? ""
+        let word = ["dolgozat", "témazáró", "felelet"].first(where: type.contains) ?? "számonkérés"
+        let from = was.date.hu("MMMd"), to = t.date.hu("MMMd"), numbers = "\(was.lessonNumber ?? 0). óra → \(t.lessonNumber ?? 0). óra"
+        let at: [String?] = date ? ["\(from.capitalizedFirst) → \(to)", [place.number, place.time].compactMap { $0 }.joined(separator: " · ").nilIfEmpty]
+            : number ? ["\(dayText(t.date)) · \(numbers)", place.time] : [testWhen(t, lessons: lessons, verified: verified)]
+        let line = date ? "\(from) → \(to)" : number ? "\(to), \(numbers)" : news.joined(separator: " · ").replacingOccurrences(of: "Ú", with: "ú", options: .anchored)
+        return Item(title: "Módosult a \(word)\(date || number ? " időpontja" : ""): \(t.subject.name)", body: at.compactMap { $0 } + news,
+                    line: "\(t.subject.name) · \(line)", target: t.id)
+    }
+
+    /// #218 A known homework's deadline on another day; nil: the same, over, or the homework is done.
+    private static func edited(_ h: Homework, was: Homework, now: Date) -> Item? {
+        guard let days = Calendar.hu.dateComponents([.day], from: was.due.startOfDay, to: h.due.startOfDay).day, days != 0,
+              h.due.startOfDay >= now.startOfDay, h.done != true else { return nil }
+        let path = "\(was.due.hu("MMMd")) → \(h.due.hu("MMMd"))"
+        return Item(title: "Módosult a határidő: \(h.subject.name)", body: ["\(path.capitalizedFirst) (\(abs(days)) nappal \(days < 0 ? "korábban" : "később"))"],
+                    line: "\(h.subject.name) · \(path)", target: h.id)
     }
 
     #if DEBUG
@@ -86,8 +174,16 @@ enum Notifier {
                                         : Alert(id: id, title: many(items.count), lines: items.prefix(5).map(\.line), day: day))
         }
         /// One notification per day, so its tap has one day to open.
-        func byDay(_ ls: [Lesson]) -> [(day: Date, lessons: [Lesson])] {
-            Dictionary(grouping: ls) { $0.start.startOfDay }.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }
+        /// `once`: a weekly lesson's change that says exactly the same a week later is told once; another room or substitute
+        /// there is its own news (#227).
+        func addByDay(_ id: String, _ news: [LessonNews], once: Bool = false, many: (Int) -> String, item: (LessonNews) -> Item) {
+            var all = news.map { (day: $0.lesson.start.startOfDay, item: item($0)) }
+            if once {
+                var seen: Set<[String]> = []
+                all = news.sorted { $0.lesson.start < $1.lesson.start }.map { (day: $0.lesson.start.startOfDay, item: item($0)) }
+                    .filter { seen.insert([$0.item.title, $0.item.line] + $0.item.body).inserted }
+            }
+            for (day, ls) in Dictionary(grouping: all, by: \.day).sorted(by: { $0.key < $1.key }) { add(id, ls.map(\.item), many: many, day: day) }
         }
 
         // a kind that came back empty after a stale session is compared with the ids it had (knownIDs; messages also
@@ -111,21 +207,27 @@ enum Notifier {
             })
         }
         if enabled("notifyLessons"), !old.lessons.isEmpty {
-            // by occurrence: KRÉTA can use one id for a lesson on several days
-            func occurrence(_ l: Lesson) -> String { "\(l.id)|\(l.start.startOfDay.timeIntervalSince1970)" }
-            let wasCancelled = Set(old.lessons.filter(\.cancelled).map(occurrence))
-            let wasSubst = Dictionary(old.lessons.map { (occurrence($0), $0.substitute) }, uniquingKeysWith: { a, _ in a })
-            let future = new.lessons.filter { !$0.isEvent && $0.end > now && !isHidden($0) }
-            for (day, ls) in byDay(future.filter { $0.cancelled && !wasCancelled.contains(occurrence($0)) }) {
-                add("cancelled", ls.map { Item(title: "Elmarad: \($0.title)", body: [lessonWhen($0)], line: "\($0.title) · \(lessonWhen($0).lowercased())") },
-                    many: { "\($0) elmaradt óra" }, day: day)
+            // one alert per lesson: a cancellation says it all, a new time names the room and the substitute too, a substitution the room
+            let ahead = lessonNews(old: old, new: new, now: now, isHidden: isHidden), on = ahead.filter { !$0.lesson.cancelled }
+            func substituted(_ n: LessonNews) -> Bool { n.lesson.substitute != nil && n.was?.substitute != n.lesson.substitute }
+            func who(_ n: LessonNews) -> String { n.lesson.substitute?.renamedTeacher ?? "" }
+            addByDay("cancelled", ahead.filter { $0.lesson.cancelled && $0.was?.cancelled != true }, many: { "\($0) elmaradt óra" }) { n in
+                Item(title: "Elmarad: \(n.lesson.title)", body: [lessonWhen(n.lesson)], line: "\(n.lesson.title) · \(lessonWhen(n.lesson).lowercased())")
             }
-            for (day, ls) in byDay(future.filter { !$0.cancelled && $0.substitute != nil && wasSubst[occurrence($0)] != $0.substitute }) {
-                add("substituted", ls.map { l in
-                    let who = l.substitute?.renamedTeacher ?? ""
-                    return Item(title: "Helyettesítés: \(l.title)", body: [lessonWhen(l) + (l.room?.meaningful.map { " · \($0)" } ?? ""), "Helyettesít: \(who)"],
-                                line: "\(l.title) · \(l.start.hu("EEEE")) \(l.start.time): \(who)")
-                }, many: { "\($0) helyettesítés" }, day: day)
+            addByDay("moved", on.filter(\.moved), once: true, many: { "\($0) áthelyezett óra" }) { n in
+                Item(title: "Áthelyezett óra: \(n.lesson.title)",
+                     body: [n.path.capitalizedFirst, (n.room ?? n.lesson.room?.spaced).map { "Terem: \($0)" }, substituted(n) ? "Helyettesít: \(who(n))" : nil].compactMap { $0 },
+                     line: "\(n.lesson.title) · \(n.path)")
+            }
+            addByDay("substituted", on.filter { !$0.moved && substituted($0) }, many: { "\($0) helyettesítés" }) { n in
+                let l = n.lesson
+                return Item(title: "Helyettesítés: \(l.title)",
+                            body: [lessonWhen(l) + (n.room == nil ? l.room?.meaningful.map { " · \($0)" } ?? "" : ""), "Helyettesít: \(who(n))"] + (n.room.map { ["Terem: \($0)"] } ?? []),
+                            line: "\(l.title) · \(l.start.hu("EEEE")) \(l.start.time): \(who(n))" + (n.room.map { " · terem: \($0)" } ?? ""))
+            }
+            addByDay("room", on.filter { !$0.moved && !substituted($0) && $0.room != nil }, once: true, many: { "\($0) teremváltozás" }) { n in
+                Item(title: "Teremváltozás: \(n.lesson.title)", body: [lessonWhen(n.lesson), n.room ?? ""],
+                     line: "\(n.lesson.title) · \(n.lesson.start.hu("EEEE")) \(n.lesson.start.time): \(n.room ?? "")")
             }
         }
         if enabled("notifyHomework") {
@@ -133,11 +235,17 @@ enum Notifier {
                 Item(title: "Új házi feladat: \(h.subject.name)", body: ["Határidő: \(dayText(h.due).lowercased())"],
                      line: "\(h.subject.name) · határidő: \(h.due.hu("MMMd"))", target: h.id)
             }, many: { "\($0) új házi feladat" })
+            let known = old.compared
+            let dues = Dictionary(known.homework.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            add("homeworkEdited", new.homework.compactMap { h in dues[h.id].flatMap { edited(h, was: $0, now: now) } }, many: { "\($0) határidő módosult" })
+            let (lessons, verified) = new.testLessons
             add("tests", diff("tests", old.tests, new.tests).map { t in
-                Item(title: "Új számonkérés: \(t.subject.name)", body: [t.line, testWhen(t, lessons: new.lessons, verified: new.syncedWeeks)],
+                Item(title: "Új számonkérés: \(t.subject.name)", body: [t.line, testWhen(t, lessons: lessons, verified: verified)],
                      line: [t.subject.name, t.topic?.meaningful ?? t.mode?.meaningful].compactMap { $0 }.joined(separator: ": ")  // #204
                          + " · \(dayText(t.date).lowercased())", target: t.id)
             }, many: { "\($0) új számonkérés" })
+            let tests = Dictionary(known.tests.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            add("testsEdited", new.tests.compactMap { t in tests[t.id].flatMap { edited(t, was: $0, new: new, now: now) } }, many: { "\($0) számonkérés módosult" })
         }
         if enabled("notifyAbsences") {
             // "Jan. 18., 1. óra": the day and lesson an absence is for
@@ -186,15 +294,16 @@ enum Notifier {
     }
 
     /// Notifications stack by topic: grades, timetable, tests, homework, absences, messages.
-    static let threads = ["grades": "grades", "edited": "grades", "cancelled": "timetable", "substituted": "timetable", "tests": "tests",
-                          "homework": "homework", "absences": "absences", "unexcused": "absences", "messages": "messages"]
+    static let threads = ["grades": "grades", "edited": "grades", "cancelled": "timetable", "moved": "timetable", "substituted": "timetable",
+                          "room": "timetable", "tests": "tests", "testsEdited": "tests", "homework": "homework", "homeworkEdited": "homework",
+                          "absences": "absences", "unexcused": "absences", "messages": "messages"]
 
     /// Where a tap opens Firka, as the server's notifications do (poll.mjs `tabs`, #177): a timetable change on its day,
     /// the others their list.
     static func link(_ a: Alert) -> URL? {
         if let day = a.day { return AppTab.timetable(day: day) }
         let lists = ["grades": "grades", "edited": "grades", "absences": "absences", "unexcused": "absences",
-                     "homework": "more/homework", "tests": "more/tests", "messages": "more/messages"]
+                     "homework": "more/homework", "homeworkEdited": "more/homework", "tests": "more/tests", "testsEdited": "more/tests", "messages": "more/messages"]
         guard let list = lists[a.id], let url = URL(string: "firka://\(list)") else { return nil }
         // one message, test or homework: its own page (the app checks it's still there, else opens the list)
         if let target = a.target, list.hasPrefix("more/") { return url.appendingPathComponent(target) }

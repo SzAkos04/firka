@@ -147,7 +147,9 @@ available in Neptun for now.
   timetable isn't known. When the last refresh couldn't download the absences or class averages, the statistics say
   they show the earlier data.
 - Works offline with the last downloaded data.
-- Notifications about new grades, cancelled lessons, substitutions, homework, tests, absences and messages. One change
+- Notifications about new grades, cancelled lessons, substitutions, room changes, rescheduled lessons, homework and its
+  moved deadlines, tests and their changes (time, topic, type), absences and messages. A lesson counts as rescheduled
+  only when KRÉTA kept its identifier; a test gone from the list isn't called cancelled, since KRÉTA doesn't say why. One change
   names its subject in the title and its day, lesson and time (when certain) in the text; a message its sender and
   subject, never its text; grouped by topic. A tap opens that message, test or homework, several changes their list. By default
   from background refresh, whose timing iOS decides; for KRÉTA accounts also within minutes from your own server (see
@@ -231,7 +233,10 @@ it runs on waking. It notifies you when it renewed, or when less than a day is l
 Without a server, notifications come from background refresh: iOS decides when, and none arrive while the app is
 swiped away or in Low Power Mode. For KRÉTA accounts, a server of your own checks KRÉTA every few minutes and notifies
 you through the ntfy app; while it isn't working, the phone notifies you itself. The server's address is `PUSH_SERVER`
-in `Config/Local.xcconfig`; the public build has none. Setup and operation: [`server/README.md`](server/README.md).
+in `Config/Local.xcconfig`; the public build has none. Turning the switch off pauses the server: it keeps watching KRÉTA but
+sends nothing. What it read successfully while paused isn't announced after it's turned on again; what failed to download
+then, or changed after its last check, can be. Settings says it's paused only when the server confirmed it; until then, and
+with an older server that doesn't know the pause, the warning stays. Setup and operation: [`server/README.md`](server/README.md).
 
 ## Development and testing
 
@@ -287,6 +292,7 @@ it deletes the saved logins, hidden lessons, renames, personalization and a few 
 | `FIRKA_DEMO=offline`, `offlineFirst`, `slowWeeks`, `noMessages`, `partialMessages`, `reauth`, `loggedOut` | network and loading states, an expired login, signed out |
 | `FIRKA_HOME_NOW`, `FIRKA_TIMETABLE_ENTRY_NOW`, `FIRKA_TIMETABLE_RETURN_NOW` | the clock of Home and the timetable (ISO 8601) |
 | `FIRKA_TAPPED_NOTIFICATION` | launch through a tapped notification's link |
+| `FIRKA_PUSH_SERVER=<address>`, `FIRKA_SERVER=<state>` | the push server as Settings sees it, without a network (`ok`, `old`, `partial`, `undelivered`, `expired`, `stale`, `loggedOut`, `other`, `installation`, `busy`, `down`) |
 | `FIRKA_FORCE_REFRESH=1` | treats the token as expired |
 | `FIRKA_HIDE_NEWEST=N` | hides the N newest grades as surprises again |
 | `FIRKA_ACTIVITY_DEMO=1` or `=break` | a Live Activity with a fictional day, during a lesson or a break |

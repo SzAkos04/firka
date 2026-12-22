@@ -8,6 +8,7 @@ enum ServerPush {
     static var base: URL? {
         #if DEBUG
         if let s = ProcessInfo.processInfo.environment["FIRKA_PUSH_SERVER"] { return URL(string: s) }  // tests
+        if FirkaApp.underUnitTests { return nil }  // never the owner's real server
         #endif
         return (Bundle.main.object(forInfoDictionaryKey: "FirkaPushServer") as? String).flatMap { $0.isEmpty ? nil : URL(string: $0) }
     }
@@ -22,7 +23,12 @@ enum ServerPush {
         configured && switchedOn && current != nil && current == confirmed
     }
 
-    static var currentAccount: Prefs.Account? { Token.load().map { Prefs.Account(iss: $0.iss, user: $0.username) } }
+    static var currentAccount: Prefs.Account? {
+        #if DEBUG
+        if DemoServer.shared != nil { return DemoServer.account }  // the demo has no login
+        #endif
+        return Token.load().map { Prefs.Account(iss: $0.iss, user: $0.username) }
+    }
 
     /// Set when the server accepts a settings save, cleared when it refuses one as another account's.
     static var confirmedAccount: Prefs.Account? {
@@ -45,6 +51,9 @@ enum ServerPush {
         /// Taking over from another installation, decided on the server's takeover generation (`basis`).
         var takeover: Bool?
         var basis: Int?
+        /// #219 The server is to keep quiet. Only ever sent, as true, to a server that says it knows it (`Status.canPause`):
+        /// an older one refuses a save with an unknown field. A save without it resumes.
+        var paused: Bool?
 
         struct Account: Codable, Equatable { var iss: String; var user: String }
     }
@@ -53,12 +62,15 @@ enum ServerPush {
     static func current() -> Prefs {
         Prefs(kinds: Dictionary(uniqueKeysWithValues: Notifier.kinds.map { ($0.key, Notifier.enabled($0.key)) }),
               surprise: Pref.on(Pref.surpriseGrades), subjects: Renames.shared.subjects, teachers: Renames.shared.teachers,
-              hidden: HiddenLessons.shared.rules, account: Token.load().map { Prefs.Account(iss: $0.iss, user: $0.username) })
+              hidden: HiddenLessons.shared.rules, account: currentAccount)
     }
 
     /// Taken only with the server's 204: any other 2xx (a proxy's page, a 202) is no acknowledgement, an error like
     /// no answer at all; 409 and 412 keep their meaning (send).
     static func upload(_ p: Prefs, to base: URL) async throws {
+        #if DEBUG
+        if let demo = DemoServer.shared { return try demo.take(p) }
+        #endif
         var req = URLRequest(url: base.appendingPathComponent("api/prefs"), timeoutInterval: 15)
         req.httpMethod = "PUT"
         req.setValue("application/json", forHTTPHeaderField: "content-type")
@@ -74,18 +86,42 @@ enum ServerPush {
         UserDefaults.standard.removeObject(forKey: Pref.serverTakeoverBasis)
         UserDefaults.standard.removeObject(forKey: Pref.serverTakeoverVersion)
         UserDefaults.standard.removeObject(forKey: Pref.serverTakeoverPrefs)
+        UserDefaults.standard.removeObject(forKey: Pref.serverPause)
+        UserDefaults.standard.removeObject(forKey: Pref.serverUnsent)
         if !on { UserDefaults.standard.removeObject(forKey: Pref.serverConflict) }
+    }
+
+    /// The account a pause is still to be sent for; it goes with the login (`toggled`), so no other account inherits it.
+    private(set) static var pausing: Prefs.Account? {
+        get { UserDefaults.standard.data(forKey: Pref.serverPause).flatMap { try? JSONDecoder().decode(Prefs.Account.self, from: $0) } }
+        set { UserDefaults.standard.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: Pref.serverPause) }
     }
 
     /// Settings' switch, at once (quick off/on/off stays in order). On: one takeover save, and the status is read when it's
     /// answered (#200): the server's health depends on the settings it has, and the answer sets the confirmed account and
-    /// the conflict, which no view observes; the new status is what redraws them. Off: the on-period ends.
+    /// the conflict, which no view observes; the new status is what redraws them. Off: the on-period ends and
+    /// the server is asked to pause (#219).
     @MainActor @discardableResult static func switched(on: Bool, base: URL?, reader: StatusReader) -> Task<Void, Never>? {
         toggled(on: on)
-        guard on else { endPeriod(); return nil }
+        guard on else { endPeriod(); return pause(base: base, reader: reader) }
         guard let base else { return nil }
         let save = changed(base: base)
         return Task { await reader.reload(from: base, after: save) }
+    }
+
+    /// #219 Asks the server to stop sending for this account; kept until it answers (`retryPause`). The phone sends its own
+    /// meanwhile, whatever the answer.
+    @MainActor @discardableResult static func pause(base: URL?, reader: StatusReader) -> Task<Void, Never>? {
+        guard let base, let account = currentAccount else { return nil }
+        pausing = account
+        let save = enqueue(to: base, pause: true)
+        return Task { await reader.reload(from: base, after: save) }
+    }
+
+    /// A pause that got no answer yet, again (the app opened or left, Settings).
+    @MainActor static func retryPause(to base: URL) async {
+        guard !UserDefaults.standard.bool(forKey: Pref.serverPush), pausing != nil else { return }
+        await enqueue(to: base, pause: true).value
     }
 
     /// Answers to saves of the on-period that just ended don't count any more.
@@ -95,15 +131,13 @@ enum ServerPush {
     }
 
     /// Another installation's settings are the ones the server uses (it refused this phone's, 412).
-    static var conflict: String? {
-        UserDefaults.standard.bool(forKey: Pref.serverConflict)
-            ? "Egy másik telepítés beállításai vannak érvényben. Kapcsold ki és be a szerveres értesítéseket, hogy ez a telefon vegye át."
-            : nil
-    }
+    static var conflict: String? { UserDefaults.standard.bool(forKey: Pref.serverConflict) ? conflictText : nil }
+    private static let conflictText = "Egy másik telepítés beállításai vannak érvényben. Kapcsold ki és be a szerveres értesítéseket, hogy ez a telefon vegye át."
 
     @MainActor static func sync() async {
         guard UserDefaults.standard.bool(forKey: Pref.serverPush) else {
             endPeriod()
+            if let base { await retryPause(to: base) }
             return
         }
         guard let base, currentAccount != nil else { return }
@@ -129,18 +163,53 @@ enum ServerPush {
     /// One save at a time, in order; while one is out, only the newest waiting one goes next.
     @MainActor static func sync(to base: URL) async { await enqueue(to: base).value }
 
-    /// The on-period and account are taken now; when its turn comes it's dropped if either changed.
-    @MainActor private static func enqueue(to base: URL) -> Task<Void, Never> {
+    /// The on-period and account are taken now; when its turn comes it's dropped if either changed. A pause: if the switch
+    /// is on again.
+    @MainActor private static func enqueue(to base: URL, pause: Bool = false) -> Task<Void, Never> {
         wanted += 1
         let mine = wanted, previous = queue, since = period, account = currentAccount
         let task = Task { @MainActor in
             await previous?.value
             guard mine == wanted else { return }  // a newer save waits behind this one: it sends the latest
-            guard since == period, UserDefaults.standard.bool(forKey: Pref.serverPush), account != nil, account == currentAccount else { return }
+            guard account != nil, account == currentAccount else { return }
+            if pause { return await sendPause(to: base) }
+            guard since == period, UserDefaults.standard.bool(forKey: Pref.serverPush) else { return }
             await send(to: base)
         }
         queue = task
         return task
+    }
+
+    /// The number of the next save, kept before it goes: a restart counts on.
+    private static func nextVersion() -> Int {
+        let v = UserDefaults.standard.integer(forKey: Pref.serverVersion) + 1
+        UserDefaults.standard.set(v, forKey: Pref.serverVersion)
+        return v
+    }
+
+    /// #219 An ordinary save saying "paused", with a new number: anything older of this phone landing late changes nothing.
+    /// No answer, a server not signed in or one from before the pause: kept for the next try. Another installation in
+    /// charge (412) or another account: not this phone's to pause.
+    @MainActor private static func sendPause(to base: URL) async {
+        let account = currentAccount
+        let wanted = { !UserDefaults.standard.bool(forKey: Pref.serverPush) && pausing != nil && pausing == account && account == currentAccount }
+        guard wanted(), let st = try? await status(from: base), wanted(), st.loggedIn else { return }
+        guard st.account == account else { pausing = nil; return }
+        guard st.canPause else { return }
+        var prefs = current()
+        (prefs.client, prefs.version, prefs.paused) = (clientID, nextVersion(), true)
+        do {
+            try await upload(prefs, to: base)
+            guard wanted() else { return }
+            pausing = nil
+            UserDefaults.standard.set(false, forKey: Pref.serverConflict)
+        } catch KretaError.http(412) {
+            guard wanted() else { return }
+            pausing = nil
+            UserDefaults.standard.set(true, forKey: Pref.serverConflict)
+        } catch {
+            log.error("server pause: \(logSummary(error), privacy: .public)")
+        }
     }
 
     /// The answer counts only if the account and the on-period are still the same (checked with no await between).
@@ -148,11 +217,6 @@ enum ServerPush {
         let since = period
         var prefs = current()
         prefs.client = clientID
-        let nextVersion = {
-            let v = UserDefaults.standard.integer(forKey: Pref.serverVersion) + 1
-            UserDefaults.standard.set(v, forKey: Pref.serverVersion)  // kept before it goes: a restart counts on
-            return v
-        }
         // A pending takeover is decided once and resent unchanged after a lost answer or a restart; the server treats
         // a repeated number as already applied, so newer changes go after it (below).
         var takeover: (basis: Int, version: Int)?
@@ -196,6 +260,7 @@ enum ServerPush {
             log.error("server prefs: \(logSummary(error), privacy: .public)")
             confirmed = nil  // no answer: the last word stands
         }
+        if since == period, UserDefaults.standard.bool(forKey: Pref.serverPush) { UserDefaults.standard.set(confirmed == nil, forKey: Pref.serverUnsent) }
         guard let confirmed else { return }  // no answer: the takeover is still to do
         guard since == period, UserDefaults.standard.bool(forKey: Pref.serverPush), prefs.account == currentAccount else {
             confirmedAccount = nil  // switched off (and maybe on again), logged out or another account meanwhile
@@ -245,8 +310,76 @@ enum ServerPush {
         active && status?.serves(current) == true ? Delivery(mode: "a szerver (ntfy)", blocker: nil) : Delivery(mode: "ez a telefon", blocker: blocker)
     }
 
+    /// #220 What Settings says of the server when there is something to say, in one line, and what helps.
+    struct Notice: Equatable {
+        enum Action { case retry, pause }
+        var text: String
+        var action: Action?
+    }
+
+    /// The switch on: what keeps the server from sending (the phone sends then); nil while all is well or not read yet.
+    static func notice(_ status: Result<Status, Error>?, current: Prefs.Account?, conflict: Bool, unsent: Bool) -> Notice? {
+        switch status {
+        case nil: return nil
+        case .failure(KretaError.http(403)): return Notice(text: "A szerver nem ettől a Tailscale-fióktól fogad beállításokat.")
+        case .failure: return Notice(text: "A szerver nem érhető el. Ellenőrizd, hogy be van-e kapcsolva a Tailscale.", action: .retry)
+        case .success(let st):
+            if conflict { return Notice(text: conflictText) }
+            if let other = st.note(current: current) { return Notice(text: other) }
+            if !st.loggedIn { return Notice(text: "A szerver nincs bejelentkezve a KRÉTÁ-ba. Amíg nem jelentkezteted be, a telefon értesít.") }
+            if st.paused == true { return Notice(text: "A szerveres értesítések szünetelnek. Kapcsold ki és be őket a folytatáshoz.") }
+            if unsent { return Notice(text: "A beállításokat nem sikerült elküldeni a szervernek.", action: .retry) }
+            if st.healthy == true { return nil }
+            let why = switch st.state {
+            case "expired": "A szerver bejelentkezése lejárt. Jelentkeztesd be újra a KRÉTÁ-ba."
+            case "starting": "A szerver most indult, még nem ellenőrizte a KRÉTÁ-t."
+            case "partial": "A szerver nem kapott meg minden adatot a KRÉTÁ-ból."
+            case "undelivered": "A szerver nem tudott elküldeni egy értesítést az ntfy-nak."
+            default: "A szerver nem tudta ellenőrizni a KRÉTÁ-t."
+            }
+            return Notice(text: why + " Addig a telefon értesít.")
+        }
+    }
+
+    /// The switch off (#219): why the server isn't paused, when this phone asked for it or could, or that it's signed out
+    /// (#230: a session that expired while paused ends there; expiry is said only when the server says it). What can't be
+    /// confirmed as paused keeps the standing warning too (`offWarning`).
+    static func offNotice(_ status: Result<Status, Error>?, current: Prefs.Account?, conflict: Bool, pausing: Bool) -> Notice? {
+        switch status {
+        case nil: return nil
+        case .failure: return pausing ? Notice(text: "A szerveres értesítéseket nem sikerült kikapcsolni: a szerver nem érhető el.", action: .retry) : nil
+        case .success(let st):
+            if !st.loggedIn { return Notice(text: "A szerver nincs bejelentkezve a KRÉTÁ-ba. Jelentkeztesd be újra.") }
+            if let other = st.account, let current, other != current { return Notice(text: "A szerver egy másik KRÉTA-fiókot figyel, ezért innen nem szüneteltethető.") }
+            guard st.polls(current), st.paused != true, st.canPause else { return nil }
+            if conflict { return Notice(text: "A szervert egy másik telepítés kezeli. Kapcsold be, majd ki a szerveres értesítéseket, hogy innen is szüneteltethesd.") }
+            if st.state == "expired" { return Notice(text: "A szerver bejelentkezése lejárt. Jelentkeztesd be újra a KRÉTÁ-ba.", action: pausing ? .retry : nil) }
+            return pausing ? Notice(text: "A szerveres értesítéseket nem sikerült kikapcsolni.", action: .retry)
+                : Notice(text: "A szerver továbbra is értesít.", action: .pause)
+        }
+    }
+
+    /// Whether Settings, opening, asks the server how it is: with the switch off only for a signed-in account's sake.
+    static func asksStatus(on: Bool, current: Prefs.Account?) -> Bool { on || current != nil }
+
+    /// The switch off: Settings' standing warning (#179, #185) until the server itself says it's paused, true for what is
+    /// known of it (#230): one from before the pause can only be stopped there, a signed-out one sends nothing for now.
+    static func offWarning(_ status: Result<Status, Error>?, current: Prefs.Account?) -> String? {
+        if case .success(let st) = status {
+            if st.isPaused(current) { return nil }
+            if !st.loggedIn { return "A szerver most nem értesít, de újra bejelentkeztetve ismét küldhet értesítéseket az ntfy appban." }
+            if !st.canPause {
+                return "A szerveres értesítések kikapcsolása csak ezt a telefont érinti: a szervered a korábban elküldött beállításokkal (meglepetésjegyek is) tovább értesíthet az ntfy appban. Ezt a szerveren vagy az ntfy-feliratkozás törlésével állíthatod le."
+            }
+        }
+        return "A szerver továbbra is küldhet értesítéseket az ntfy appban a legutóbbi beállításokkal (meglepetésjegyek is)."
+    }
+
     /// Settings' test button: the server sends one notification through ntfy.
     static func sendTest(to base: URL) async throws {
+        #if DEBUG
+        if DemoServer.shared != nil { return }
+        #endif
         var req = URLRequest(url: base.appendingPathComponent("api/test"), timeoutInterval: 15)
         req.httpMethod = "POST"
         _ = try await send(req)
@@ -269,8 +402,16 @@ enum ServerPush {
         var generation: Int?
         /// It polled its current login within the hour (nil: an older server).
         var healthy: Bool?
+        /// Its last full check of KRÉTA: not a failed or a partial one.
+        var lastOk: Date?
+        /// What it's doing, for `notice` (poll.mjs `condition`), and whether it's paused; nil: an older server.
+        var state: String?
+        var paused: Bool?
+        /// What its settings API takes beyond the first shape.
+        var features: [String]?
+        var canPause: Bool { features?.contains("pause") == true }
 
-        enum CodingKeys: CodingKey { case lastPoll, result, loggedIn, account, generation, healthy }
+        enum CodingKeys: CodingKey { case lastPoll, result, loggedIn, account, generation, healthy, lastOk, state, paused, features }
         init(from d: Decoder) throws {
             let c = try d.container(keyedBy: CodingKeys.self)
             lastPoll = try c.decodeIfPresent(String.self, forKey: .lastPoll).flatMap(Kreta.parseDate)
@@ -279,10 +420,17 @@ enum ServerPush {
             account = try? c.decodeIfPresent(Prefs.Account.self, forKey: .account)
             generation = try? c.decodeIfPresent(Int.self, forKey: .generation)
             healthy = try? c.decodeIfPresent(Bool.self, forKey: .healthy)
+            lastOk = (try? c.decodeIfPresent(String.self, forKey: .lastOk)).flatMap { $0.flatMap(Kreta.parseDate) }
+            state = try? c.decodeIfPresent(String.self, forKey: .state)
+            paused = try? c.decodeIfPresent(Bool.self, forKey: .paused)
+            features = try? c.decodeIfPresent([String].self, forKey: .features)
         }
 
         /// Healthy, and polling `current`'s account.
-        func serves(_ current: Prefs.Account?) -> Bool { healthy == true && loggedIn && account != nil && account == current }
+        func serves(_ current: Prefs.Account?) -> Bool { healthy == true && paused != true && polls(current) }
+        func polls(_ current: Prefs.Account?) -> Bool { loggedIn && account != nil && account == current }
+        /// It says itself that it's paused for `current`: only then does Settings say so.
+        func isPaused(_ current: Prefs.Account?) -> Bool { paused == true && polls(current) }
 
         /// Set when it polls an account other than the phone's.
         func note(current: Prefs.Account?) -> String? {
@@ -299,6 +447,9 @@ enum ServerPush {
     }
 
     static func status(from base: URL, timeout: TimeInterval = 15) async throws -> Status {
-        try JSONDecoder().decode(Status.self, from: try await send(URLRequest(url: base.appendingPathComponent("api/status"), timeoutInterval: timeout)))
+        #if DEBUG
+        if let demo = DemoServer.shared { return try demo.status() }
+        #endif
+        return try JSONDecoder().decode(Status.self, from: try await send(URLRequest(url: base.appendingPathComponent("api/status"), timeoutInterval: timeout)))
     }
 }

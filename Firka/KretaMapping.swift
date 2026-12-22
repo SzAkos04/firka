@@ -11,7 +11,7 @@ extension Lesson {
     init(kreta o: Ora) {
         let event = o.tipus.nev == "TanevRendjeEsemeny"
         self.init(id: o.uid, kind: event ? .event : .lesson, start: o.kezdetIdopont, end: o.vegIdopont,
-                  subject: o.tantargy.map(Subject.init(kreta:)), name: o.nev ?? o.tipus.leiras, number: o.oraszam,
+                  subject: o.tantargy.map(Subject.init(kreta:)), name: o.nev ?? o.tipus.leiras, nameIsType: o.nev == nil ? true : nil, number: o.oraszam,
                   teacher: o.tanarNeve, substitute: o.helyettesTanarNeve, room: o.teremNeve, topic: o.tema,
                   cancelled: (o.allapot?.nev ?? "").lowercased().contains("elmarad") || o.tipus.nev == "UresOra",
                   stateText: o.allapot?.leiras, attendance: o.tanuloJelenlet?.leiras,

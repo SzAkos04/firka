@@ -357,4 +357,34 @@ final class OfflineDemo: SchoolProvider {
     func fullMessage(_ id: String) async throws -> String? { throw URLError(.notConnectedToInternet) }
     func download(_ a: Attachment) async throws -> Data { throw URLError(.notConnectedToInternet) }
 }
+
+/// FIRKA_SERVER=<state> (with FIRKA_PUSH_SERVER): the owner's push server as Settings sees it, without a network (UI tests):
+/// ok, old (from before the pause), partial, undelivered, expired, stale, loggedOut, other (another account), installation
+/// (another one's settings), busy (refuses the first pause), down.
+final class DemoServer: @unchecked Sendable {
+    static let shared = ProcessInfo.processInfo.environment["FIRKA_SERVER"].map(DemoServer.init)
+    static let account = ServerPush.Prefs.Account(iss: "demo", user: "demo")
+    private var state: String, paused = false
+    private init(_ state: String) { self.state = state }
+
+    func status() throws -> ServerPush.Status {
+        if state == "down" { throw URLError(.cannotConnectToHost) }
+        let ok = ["ok", "old", "busy", "installation", "other"].contains(state), f = ISO8601DateFormatter()
+        f.formatOptions.insert(.withFractionalSeconds)
+        var json: [String: Any] = ["loggedIn": state != "loggedOut", "healthy": ok && !paused, "generation": 0, "lastOk": f.string(from: Date().addingTimeInterval(-240))]
+        if state != "loggedOut" { json["account"] = ["iss": "demo", "user": state == "other" ? "more" : "demo"] }
+        if state != "old" { json.merge(["features": ["pause"], "paused": paused, "state": paused ? "paused" : ok ? "ok" : state]) { $1 } }
+        return try JSONDecoder().decode(ServerPush.Status.self, from: JSONSerialization.data(withJSONObject: json))
+    }
+
+    func take(_ p: ServerPush.Prefs) throws {
+        switch state {
+        case "down": throw URLError(.cannotConnectToHost)
+        case "installation": throw KretaError.http(412)
+        case "other", "loggedOut": throw KretaError.http(409)
+        case "busy" where p.paused == true: state = "ok"; throw KretaError.http(500)
+        default: paused = p.paused == true
+        }
+    }
+}
 #endif

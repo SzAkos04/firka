@@ -83,6 +83,49 @@ Data that stays out of git: `data/` (`publish-token`, `token.json` the KRÉTA se
 without `publish-token` it exits naming the file; with it, it serves `/health`, waits for the login and publishes
 to ntfy's root URL with `Authorization: Bearer <token>` and the topic.
 
+## What it announces
+
+New grades, corrected ones, cancelled and substituted lessons, homework, tests, absences (and ones turned unexcused) and
+messages, plus changes of what is already known, all worded as the app words them (`Notifier.swift`):
+
+| Change | Told when | Not told |
+|---|---|---|
+| Room (`room`) | a known lesson ahead has another room than its last known one | a room missing, unreadable or first learnt; another subject under the same id (without subject ids: another or no lesson name) |
+| Time (`moved`) | the same KRÉTA id and subject is at another time: its only lesson of that day, or its only one in the two weeks, both weeks known before and now | one lesson gone and another there, a new id, a week that failed or just entered the window. KRÉTA may give a moved lesson a new id: then nothing says it moved |
+| Test (`testsEdited`) | its own date, lesson number, type or topic changed; its lesson's time only when that is certain and the lesson numbers agree | a timetable change alone; a test gone from the list (KRÉTA has no "cancelled" for tests, and expiry, filtering and an incomplete answer look the same) |
+| Deadline (`homeworkEdited`) | another Budapest day, still ahead, homework not done | a missing or unreadable deadline (KRÉTA always sends one: added or removed deadlines aren't told apart from a bad answer) |
+
+One lesson gives one alert: a cancellation says only that; a move names the room and the substitute too; a substitution
+the room. A weekly lesson's change that says exactly the same a week later (time, room, substitute) is told once. Several of a kind on a day are one alert.
+
+**Identifiers.** A record listed twice identically counts once. Two different ones under one id, or one without an id, make
+that source unusable for the poll (the app's rule): its baseline stays, the poll is partial, the others go on. A lesson is
+its id at its start, since KRÉTA uses one id for a lesson on several days. `23`, `"23"` and `" 23 "` are one id. A lesson
+without a readable start, or an end after it, makes its week unusable in the same way: a change it hides is told when the
+week can be read again. A lesson listed with two different tests proves the time of neither.
+
+## Pausing it from the app
+
+Turning Értesítések a szerverről off sends an ordinary settings save with `"paused": true`, under the same rules as any
+save (the polled account, the installation in charge, a newer number). `GET /api/status` lists `"features": ["pause"]`; the app
+sends the field only to a server that does, so an older one is never sent something it refuses.
+
+- **Paused**, it polls as before and publishes nothing. So the session stays alive, and what a successful paused poll has read
+  isn't announced after the resume. What it hasn't read can be: a source that failed while paused, or a change between the
+  last paused poll and the resume, first shows afterwards and is announced then, even if the phone already told it. A save
+  without `paused` resumes (the switch turned on, an older app's too). What was found but not yet delivered when the pause
+  landed is dropped; the phone announces its own.
+- **`/health`** is 200 `ok (paused)`; a paused server that can't poll is still 503. **`/api/status`** says `paused: true`,
+  `state: "paused"` and `healthy: false`, so every phone, one with an older app included, announces for itself.
+- **The test button's** notification goes out anyway. **An expired KRÉTA session** sends no notification while paused: the
+  server signs itself out, `/health` is 503 and `/api/status` says `loggedIn: false`, which the app's Settings show as signed out
+  (not why, and no longer as paused: that is the account's).
+- **Signing in again** as the same student keeps the pause; another student starts without any settings.
+- **Offline**, the app keeps the request and repeats it when it's opened or left, and Settings; until the server answers, it
+  keeps its warning. Logging out of the app drops the request and leaves the server as it was: pause it first.
+- **A reinstalled app** is another installation: it can't pause the server the earlier one set up until its switch has been
+  turned on once (which takes over).
+
 ## Updating an existing installation
 
 Users, tokens, the KRÉTA session and the state are in `data/` and `ntfy/data/`, which an update keeps: nothing to
@@ -94,8 +137,36 @@ docker compose up -d --build push
 
 When `docker-compose.yml` changed (a new ntfy version, ports, environment), `docker compose up -d --build` instead,
 which also recreates ntfy. When the app's settings change shape, update the server before the app: a server that
-doesn't know a field refuses the save (400) and keeps what it has. Then check `curl -s http://127.0.0.1:8087/health` (`ok` once it has polled) and
+doesn't know a field refuses the save (400) and keeps what it has. (The pause is the exception: either order works, and until
+the server is updated the app keeps its warning.) Then check `curl -s http://127.0.0.1:8087/health` (`ok` once it has polled) and
 the app's test button.
+
+Back up first, with the poller stopped so the files belong together. The copy holds the same secrets as `data/`, so it goes
+outside this repository, into a new folder only you can open (`mktemp -d` makes a fresh one each time; `sudo` because the
+container writes some files as root). It prints where it put it:
+
+```bash
+docker compose stop push
+```
+```bash
+backup=$(mktemp -d "$HOME/firka-push-backup.$(date +%F).XXXXXX") && sudo cp -a data "$backup"/ && echo "$backup"
+```
+
+The KRÉTA refresh token is single-use, so the copy's `token.json` is good only until the next renewal. Delete the backup once
+the update has proved itself. Earlier versions of this page made `data.backup-<date>` next to `data/`: those are ignored by git
+now, but move or delete them, and check that none was ever committed (`git log --all -- 'server/data.backup-*'`).
+
+`state.json` needs no migration. The first poll adds what the comparisons need (`weeks.*.rows`, `due`, `exams`) as a baseline
+and announces none of it; `cancelled` and `subst` are still written as before, so an earlier version can read the same files. It
+ignores the new fields, a pause included: a paused server sends again. After a rollback keep the current
+`token.json`; don't restore the backed-up one. Kept data stays bounded: two weeks of lessons (id, subject id, or a hash of the
+lesson's name where KRÉTA gives none, number, room, substitute), a deadline or a hash of topic and type per listed homework and test.
+
+**Known limit of a rollback.** This version keeps every id as trimmed text; earlier ones compare ids exactly as KRÉTA wrote
+them. If KRÉTA sends an id as a number (`23`) or with spaces around it, an earlier version finds only `"23"` in the state, takes
+the item for a new one and announces it again, once (several of a kind as one "N új …"). Unpadded text
+ids (KRÉTA's usual form; the app can't read numeric ones at all) stay silent, and so does updating again. Nothing converts the
+ids back.
 
 ## Watching it
 
@@ -104,8 +175,9 @@ Dozzle lists both containers under the group "firka". Uptime Kuma joins `firka-p
 
 ### When `/health` says 503
 
-The phone notifies itself while `/health` isn't 200, so each field below fails towards "the phone announces".
-`healthy()` checks them in this order; `record()` and `step()` in `push/poll.mjs` set and clear them. Every field
+The phone notifies itself while `/api/status` isn't `healthy` (the same check, and not paused), so each field below fails towards "the phone announces".
+`condition()` checks them in this order and names the state the app words (`expired`, `partial`, `undelivered`, `failed`,
+`starting`, `stale`, `loggedOut`); `record()` and `step()` in `push/poll.mjs` set and clear them. Every field
 except `undelivered` counts only for the login in `token.json`.
 
 | Field | Set by | Cleared by | Unhealthy while |

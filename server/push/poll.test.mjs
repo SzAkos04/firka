@@ -420,8 +420,8 @@ test('the phone sends its settings; only the owner, as Tailscale names them', as
   assert.deepEqual(JSON.parse(readFileSync(join(d, 'prefs.json'))), { ...prefs, generation: 0 }, "kept with its account")
 
   const st = await fetch(url('/api/status'), { headers: who('owner@example.com') })
-  assert.deepEqual(await st.json(), { ...status, loggedIn: true, account: { iss: 'klik1', user: 'diak' }, generation: 0, healthy: false },
-    'which account it polls, and whether it polled that login well (not yet here)')
+  assert.deepEqual(await st.json(), { ...status, loggedIn: true, account: { iss: 'klik1', user: 'diak' }, generation: 0, healthy: false,
+    features: ['pause'], paused: false, state: 'starting' }, 'which account it polls, and whether it polled that login well (not yet here)')
   assert.equal((await fetch(url('/api/status'))).status, 403)
   assert.equal((await fetch(url('/nope'), { headers: who('owner@example.com') })).status, 404)
 })

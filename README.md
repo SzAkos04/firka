@@ -145,8 +145,10 @@ Neptunban érhetők el.
   számol: a teljes órarend nem ismert. Ha a legutóbbi frissítés nem érte el a hiányzásokat vagy az osztályátlagot, a
   statisztika jelzi, hogy a korábban letöltött adatokat mutatja.
 - Internet nélkül is működik a legutóbb letöltött adatokkal.
-- Értesítések új jegyről, elmaradt óráról, helyettesítésről, házi feladatról, számonkérésről, hiányzásról és
-  üzenetről. Egy változásnál a címben a tantárgy, a szövegben a nap, az óra és az idő (ha biztos), üzenetnél a küldő és
+- Értesítések új jegyről, elmaradt óráról, helyettesítésről, teremváltozásról, áthelyezett óráról, házi feladatról és
+  módosult határidejéről, számonkérésről és módosulásáról (időpont, téma, típus), hiányzásról és üzenetről. Áthelyezett
+  órát csak akkor jelez, ha a KRÉTA megtartotta az óra azonosítóját; a listából eltűnt számonkérést nem mondja
+  elmaradtnak, mert a KRÉTA nem közli az okát. Egy változásnál a címben a tantárgy, a szövegben a nap, az óra és az idő (ha biztos), üzenetnél a küldő és
   a tárgy, a szöveg soha; témánként csoportosítva. Egy koppintás az adott üzenetet, számonkérést vagy házi feladatot
   nyitja meg, több változásnál a listát. Alapból a háttérfrissítésből, amelynek időzítését az iOS
   dönti el; KRÉTA-fióknál saját szerverről percek alatt is (lásd lent).
@@ -234,7 +236,11 @@ A Mac legyen ébren és bejelentkezve, az iPhone ugyanazon a Wi-Fi-n vagy kábel
 Szerver nélkül az értesítések a háttérfrissítéssel jönnek: az iOS dönti el, mikor, az appváltóban bezárt appnál és
 alacsony fogyasztású módban nem. KRÉTA-fióknál egy saját szerver néhány percenként ellenőrzi a KRÉTÁ-t, és az ntfy
 appon keresztül értesít; amíg nem működik, a telefon értesít helyette. A szerver címe a `Config/Local.xcconfig`
-`PUSH_SERVER` értéke, a nyilvános buildben üres. Beállítás és üzemeltetés: [`server/README.md`](server/README.md).
+`PUSH_SERVER` értéke, a nyilvános buildben üres. A kapcsoló kikapcsolása szünetelteti a szervert: a KRÉTÁ-t tovább figyeli, de
+nem értesít. Amit szünet közben sikeresen feldolgozott, arról a visszakapcsolás után sem jön értesítés; ami akkor nem
+töltődött le, vagy az utolsó ellenőrzés után változott, arról jöhet. A Beállítások csak akkor írja, hogy szünetel, ha a
+szerver megerősítette; addig, és a szüneteltetést nem ismerő régebbi szervernél is, a figyelmeztetés marad. Beállítás és üzemeltetés:
+[`server/README.md`](server/README.md).
 
 ## Fejlesztés és tesztelés
 
@@ -291,6 +297,7 @@ néhány beállítást.
 | `FIRKA_DEMO=offline`, `offlineFirst`, `slowWeeks`, `noMessages`, `partialMessages`, `reauth`, `loggedOut` | hálózati és betöltési állapotok, lejárt bejelentkezés, kijelentkezett állapot |
 | `FIRKA_HOME_NOW`, `FIRKA_TIMETABLE_ENTRY_NOW`, `FIRKA_TIMETABLE_RETURN_NOW` | a kezdőlap és az órarend órája (ISO 8601) |
 | `FIRKA_TAPPED_NOTIFICATION` | indítás egy koppintott értesítés hivatkozásával |
+| `FIRKA_PUSH_SERVER=<cím>`, `FIRKA_SERVER=<állapot>` | a push szerver a Beállításokban, hálózat nélkül (`ok`, `old`, `partial`, `undelivered`, `expired`, `stale`, `loggedOut`, `other`, `installation`, `busy`, `down`) |
 | `FIRKA_FORCE_REFRESH=1` | lejártnak veszi a tokent |
 | `FIRKA_HIDE_NEWEST=N` | a legújabb N jegyet újra meglepetésnek rejti |
 | `FIRKA_ACTIVITY_DEMO=1` vagy `=break` | Élő tevékenység egy kitalált nappal, óra vagy szünet közben |

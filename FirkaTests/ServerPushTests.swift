@@ -53,6 +53,63 @@ struct ServerPushTests {
         #expect(ServerPush.delivery(active: false, status: try st(true), current: me, blocker: nil).mode == "ez a telefon", "not confirmed")
     }
 
+    @Test("#220 Settings says one thing about the server, and only when there is something to say")
+    func serverNotice() throws {
+        let me = ServerPush.Prefs.Account(iss: "klik1", user: "A")
+        func st(_ state: String?, healthy: Bool = false, paused: Bool = false, user: String? = "A", known: Bool = true) throws -> Result<ServerPush.Status, Error> {
+            var json: [String: Any] = ["loggedIn": user != nil, "healthy": healthy, "result": "Error: /data/state.json: EACCES", "lastOk": "2026-11-26T09:00:00.000Z"]
+            if let user { json["account"] = ["iss": "klik1", "user": user] }
+            if known { json["features"] = ["pause"]; json["paused"] = paused; json["state"] = state }
+            return .success(try JSONDecoder().decode(ServerPush.Status.self, from: JSONSerialization.data(withJSONObject: json)))
+        }
+        func on(_ s: Result<ServerPush.Status, Error>?, conflict: Bool = false, unsent: Bool = false) -> String? {
+            ServerPush.notice(s, current: me, conflict: conflict, unsent: unsent)?.text
+        }
+        #expect(try on(nil) == nil && on(st("ok", healthy: true)) == nil && on(st(nil, healthy: true, known: false)) == nil, "all well, or not read yet")
+        let down: Result<ServerPush.Status, Error> = .failure(URLError(.cannotConnectToHost))
+        var texts = [on(down), on(.failure(KretaError.http(403))), on(try st("ok", healthy: true), conflict: true), on(try st("ok", healthy: true, user: "B")),
+                     on(try st("loggedOut", user: nil)), on(try st("paused", paused: true)), on(try st("ok", healthy: true), unsent: true)]
+        for s in ["expired", "starting", "partial", "undelivered", "failed"] { texts.append(on(try st(s))) }
+        #expect(texts.allSatisfy { $0 != nil } && Set(texts).count == texts.count, "each its own words: \(texts)")
+        #expect(try on(st("stale")) == on(st("failed")) && on(st(nil, known: false)) == on(st("failed")), "an older server doesn't say which")
+        #expect(!texts.contains { $0?.contains("EACCES") == true || $0?.contains("HTTP") == true || $0?.contains("/data") == true })
+
+        func off(_ s: Result<ServerPush.Status, Error>?, conflict: Bool = false, pausing: Bool = false) -> ServerPush.Notice? {
+            ServerPush.offNotice(s, current: me, conflict: conflict, pausing: pausing)
+        }
+        #expect(try off(st("paused", paused: true), pausing: true) == nil && off(down) == nil)
+        // #230 a server signed out (an expired session ends there too), pausing or not, new or old; expiry only when it says so
+        let signedOut = "A szerver nincs bejelentkezve a KRÉTÁ-ba. Jelentkeztesd be újra."
+        for known in [true, false] { for pausing in [true, false] {
+            let n = try off(st("loggedOut", user: nil, known: known), pausing: pausing)
+            #expect(n == .init(text: signedOut), "\(known) \(pausing)")
+        } }
+        #expect(try off(st("expired"))?.text.contains("lejárt") == true && off(st("expired"))?.action == nil && off(st("expired"), pausing: true)?.action == .retry)
+        let other = try off(st("ok", healthy: true, user: "B"), pausing: true)
+        #expect(other != nil && other?.action == nil && other?.text.contains("B") == false, "another account: not ours to pause, not named")
+        // nobody signed in here (the demo): the server's account isn't "another" one, and Settings has nothing to ask it
+        #expect(try ServerPush.offNotice(st("ok", healthy: true, user: "B"), current: nil, conflict: false, pausing: false) == nil)
+        #expect(!ServerPush.asksStatus(on: false, current: nil) && ServerPush.asksStatus(on: false, current: me) && ServerPush.asksStatus(on: true, current: nil))
+        // #230 the standing warning goes only when the server says it's paused, and is true of each state
+        func warning(_ s: Result<ServerPush.Status, Error>?) -> String { ServerPush.offWarning(s, current: me) ?? "" }
+        let general = "A szerver továbbra is küldhet értesítéseket az ntfy appban a legutóbbi beállításokkal (meglepetésjegyek is)."
+        #expect(try warning(st("paused", paused: true)).isEmpty)
+        #expect(try [warning(nil), warning(down), warning(st("ok", healthy: true)), warning(st("partial")), warning(st("expired")),
+                     warning(st("paused", paused: true, user: "B"))].allSatisfy { $0 == general })
+        #expect(try warning(st(nil, healthy: true, known: false)).contains("csak ezt a telefont érinti") && !general.contains("csak ezt a telefont"))
+        #expect(try warning(st("loggedOut", user: nil)).hasPrefix("A szerver most nem értesít"))
+        #expect(try off(down, pausing: true)?.action == .retry && off(st("ok", healthy: true), pausing: true)?.action == .retry)
+        #expect(try off(st("ok", healthy: true))?.action == .pause, "a reinstalled app can still switch it off there")
+        #expect(try off(st("ok", healthy: true), conflict: true)?.action == nil && off(st("ok", healthy: true), conflict: true) != nil)
+        #expect(try off(st(nil, healthy: true, known: false), pausing: true) == nil, "an older server: the standing warning says it")
+
+        let paused = try st("paused", paused: true).get(), theirs = try st("paused", paused: true, user: "B").get(), old = try st(nil, healthy: true, known: false).get()
+        #expect(paused.isPaused(me) && !theirs.isPaused(me) && !old.isPaused(me) && !old.canPause && paused.canPause)
+        #expect(paused.lastOk == Kreta.parseDate("2026-11-26T09:00:00.000Z"))
+        // a paused server is never relied on, whatever its health says
+        #expect(try !st("paused", healthy: true, paused: true).get().serves(me) && old.serves(me))
+    }
+
     @Test("when the server sends the notifications, the phone sends none")
     func quietWhenTheServerSends() throws {
         var old = Snapshot(), new = Snapshot()
@@ -76,7 +133,7 @@ extension Global {
             await ServerPush.idle()
             let keys = [Pref.serverPush, Pref.serverAccount, Pref.serverClient, Pref.serverVersion, Pref.serverTakeover,
                         Pref.serverTakeoverBasis, Pref.serverTakeoverVersion, Pref.serverTakeoverPrefs, Pref.serverConflict,
-                        Pref.surpriseGrades] + Notifier.kinds.map(\.key)
+                        Pref.surpriseGrades, Pref.serverPause, Pref.serverUnsent] + Notifier.kinds.map(\.key)
             let was = keys.map { ($0, UserDefaults.standard.object(forKey: $0)) }, token = Token.load()
             for k in keys where k != Pref.serverClient && k != Pref.serverVersion { UserDefaults.standard.removeObject(forKey: k) }
             // written, not only removed: a value in a domain the app reads but can't remove from (the simulator's own
@@ -477,7 +534,7 @@ extension Global {
             /// Off, then on with the takeover's PUT held back while the status could already be read.
             func switchOn(_ code: Int) async throws {
                 UserDefaults.standard.set(false, forKey: Pref.serverPush)
-                ServerPush.switched(on: false, base: base, reader: reader)
+                await ServerPush.switched(on: false, base: base, reader: reader)?.value
                 await ServerPush.idle()
                 (answer.value, saved.value, gate.value) = (code, false, Gate())
                 Stub.start(route)
@@ -514,6 +571,120 @@ extension Global {
             await first?.value
             await second?.value
             #expect(shown() == "a szerver (ntfy)" && puts() == 2, "the held save and the last one's: \(trace())")
+        }
+
+        /// A server that knows the pause (or, `old`, one that doesn't), keeping its settings as poll.mjs does.
+        final class FakeServer: @unchecked Sendable {
+            var old = false, user = "X", active: String?, version = 0, paused = false, generation = 0, down = false, loseAnswer = false, signedOut = false
+            var gate: Gate?
+            func start() {
+                Stub.start { [self] r in
+                    if down { return .init(status: 502, body: "") }
+                    if signedOut { return r.url?.path == "/api/status" ? .init(body: #"{"loggedIn":false,"account":null,"features":["pause"],"paused":false,"state":"loggedOut","healthy":false}"#) : .init(status: 409, body: "") }
+                    if r.url?.path == "/api/status" {
+                        let more = old ? "" : #","features":["pause"],"paused":\#(paused),"state":"\#(paused ? "paused" : "ok")""#
+                        return .init(body: #"{"loggedIn":true,"generation":\#(generation),"healthy":\#(!paused),"account":{"iss":"klik000000001","user":"\#(user)"}\#(more)}"#)
+                    }
+                    let p = Self.body(r), code = take(p), g = gate
+                    return .init(status: loseAnswer ? 502 : code, body: "", until: { g?.isOpen ?? true })
+                }
+            }
+            private func take(_ p: [String: Any]) -> Int {
+                if old, p["paused"] != nil { return 400 }
+                if (p["account"] as? [String: String])?["user"] != user { return 409 }
+                let client = p["client"] as? String, v = p["version"] as? Int ?? 0
+                if active == client, version >= v { return 204 }
+                if p["takeover"] as? Bool == true {
+                    guard p["basis"] as? Int == generation else { return 412 }
+                    generation += 1
+                } else if active != nil, active != client { return 412 }
+                (active, version, paused) = (client, v, p["paused"] as? Bool == true)
+                return 204
+            }
+            static func body(_ r: URLRequest) -> [String: Any] { (try? JSONSerialization.jsonObject(with: r.httpBody ?? Data())) as? [String: Any] ?? [:] }
+            var puts: [[String: Any]] { Stub.requests.filter { $0.httpMethod == "PUT" }.map(Self.body) }
+        }
+
+        /// The Settings switch as the view does it: the stored value, then `switched`.
+        func flip(_ on: Bool, _ reader: ServerPush.StatusReader) -> Task<Void, Never>? {
+            UserDefaults.standard.set(on, forKey: Pref.serverPush)
+            return ServerPush.switched(on: on, base: base, reader: reader)
+        }
+
+        @Test("#219 switching off pauses the server; on resumes it; quick flips end on the last one")
+        func switchOffPauses() async throws {
+            let restore = await serverFixture()
+            defer { restore() }
+            testToken(user: "X").save()
+            let server = FakeServer(), reader = ServerPush.StatusReader()
+            server.start()
+            await flip(true, reader)?.value
+            #expect(!server.paused && server.active != nil && server.puts.allSatisfy { $0["paused"] == nil }, "an ordinary save never carries the new field")
+            await flip(false, reader)?.value
+            #expect(server.paused, "\(trace())")
+            await flip(true, reader)?.value
+            #expect(!server.paused)
+            for (flips, paused) in [([false, true, false], true), ([false, true], false), ([true, false, true], false), ([true, false], true)] {
+                let gate = Gate()
+                server.gate = gate
+                let tasks = flips.map { flip($0, reader) }
+                try await Task.sleep(for: .milliseconds(50))
+                gate.release()
+                for t in tasks { await t?.value }
+                server.gate = nil
+                #expect(server.paused == paused, "\(flips)")
+            }
+        }
+
+        @Test("#219 a pause not taken is kept and tried again: unreachable, its answer lost, an older server updated later, a signed-out one signed in")
+        func pauseIsRetried() async throws {
+            for problem in ["down", "lost", "old", "signedOut"] {
+                let restore = await serverFixture()
+                defer { restore() }
+                testToken(user: "X").save()
+                let server = FakeServer(), reader = ServerPush.StatusReader()
+                server.start()
+                await flip(true, reader)?.value
+                (server.down, server.loseAnswer, server.old, server.signedOut) = (problem == "down", problem == "lost", problem == "old", problem == "signedOut")
+                server.start()
+                await flip(false, reader)?.value
+                if problem == "old" { #expect(server.puts.isEmpty, "the field isn't sent to a server that doesn't say it knows it") }
+                (server.down, server.loseAnswer, server.old, server.signedOut) = (false, false, false, false)
+                await ServerPush.sync(to: base)  // an ordinary save asked for with the switch off: nothing goes
+                await ServerPush.retryPause(to: base)
+                #expect(server.paused, "\(problem): \(trace())")
+                Stub.start(Stub.route)
+                await ServerPush.retryPause(to: base)
+                #expect(trace().isEmpty, "\(problem): taken, nothing more to send")
+            }
+        }
+
+        @Test("#219 another installation's or account's server isn't paused from here; a logout forgets the pause")
+        func pauseOnlyOurs() async throws {
+            for who in ["installation", "account", "logout"] {
+                let restore = await serverFixture()
+                defer { restore() }
+                testToken(user: "X").save()
+                let server = FakeServer(), reader = ServerPush.StatusReader()
+                server.start()
+                await flip(true, reader)?.value
+                switch who {
+                case "installation": (server.active, server.generation) = ("Y", 2)
+                case "account": server.user = "B"
+                default: server.down = true
+                }
+                await flip(false, reader)?.value
+                #expect(!server.paused, "\(who)")
+                if who == "logout" {
+                    server.down = false
+                    ServerPush.toggled(on: false)  // what logging out does (AppStore.clearAccountData)
+                    testToken(user: "B").save()
+                    server.user = "B"
+                }
+                server.start()
+                await ServerPush.retryPause(to: base)
+                #expect(!server.paused && server.puts.isEmpty, "\(who): not tried again: \(trace())")
+            }
         }
 
         @Test("a stale held takeover is refused")
@@ -823,6 +994,10 @@ struct AppLinkTests {
         la.timeZone = TimeZone(identifier: "America/Los_Angeles")!
         let dated = try cases.compactMap(\.day).map(budapestDay)
         #expect(!dated.isEmpty)
+        // the phone's own notifications open the same places
+        for c in cases where c.alert != "test" && (c.day != nil || c.tab != "timetable") {
+            #expect(Notifier.link(Notifier.Alert(id: c.alert, title: "", lines: [], day: try c.day.map(budapestDay)))?.absoluteString == c.url, "\(c.alert)")
+        }
         for d in dated { #expect(la.startOfDay(for: d) != d && la.component(.day, from: d) != Calendar.hu.component(.day, from: d)) }
     }
 

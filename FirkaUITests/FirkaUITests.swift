@@ -11,6 +11,7 @@ final class FirkaUITests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait  // a test (or a hand) may have left it sideways
         app = XCUIApplication()
         app.launchEnvironment["FIRKA_DEMO"] = "1"  // fresh demo data on every launch
+        app.launchEnvironment["FIRKA_PUSH_SERVER"] = "https://push.invalid"  // never the owner's real server (Config/Local.xcconfig)
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Europe/Budapest")!
         app.launchEnvironment["FIRKA_TIMETABLE_ENTRY_NOW"] = ISO8601DateFormatter().string(from: calendar.startOfDay(for: Date()))
@@ -649,7 +650,7 @@ final class FirkaUITests: XCTestCase {
         launch()
         tab("Egyebek")
         app.buttons["Beállítások"].tap()
-        let toggle = app.switches["Mai órák a zárolt képernyőn"]
+        let toggle = reveal(app.switches["Mai órák a zárolt képernyőn"])
         XCTAssertTrue(shows(toggle))
         let before = toggle.value as? String
         toggle.switches.firstMatch.tap()
@@ -926,6 +927,102 @@ final class FirkaUITests: XCTestCase {
         XCTAssertTrue(shows(app.staticTexts["Nem sikerült elküldeni. Ellenőrizd, hogy be van-e kapcsolva a Tailscale."]))
         toggle.switches.firstMatch.tap()  // off again: the setting outlives the launch
         XCTAssertFalse(app.buttons["serverPushTest"].exists)
+    }
+
+    /// #219 #220 Settings with the owner's server (a fake one, FIRKA_SERVER): who sends, its last full check; off pauses it,
+    /// says so only when the server does, keeps the warning and offers a retry otherwise; on resumes.
+    func testServerPauseInSettings() {
+        openServerSettings("busy")
+        let toggle = app.switches["serverPushToggle"], mode = any("deliveryMode")
+        until(NSPredicate(format: "label == 'Értesítéseket küld, a szerver (ntfy)'"), mode, "healthy")
+        XCTAssertTrue(shows(any("serverLastOk")) && !any("serverNotice").exists, "all well: nothing to explain")
+        keepScreenshot("server-on")
+        toggle.switches.firstMatch.tap()  // this server refuses the first pause
+        XCTAssertTrue(shows(app.staticTexts["A szerveres értesítéseket nem sikerült kikapcsolni."]))
+        XCTAssertTrue(app.buttons["serverRetry"].exists && !any("serverPaused").exists)
+        keepScreenshot("server-off-failed")
+        XCTAssertEqual(reveal(app.staticTexts["serverOffWarning"]).label,
+                       "A szerver továbbra is küldhet értesítéseket az ntfy appban a legutóbbi beállításokkal (meglepetésjegyek is).",
+                       "not confirmed: the warning stays, and doesn't say the switch is this phone's alone (#230)")
+        bringUp(app.staticTexts["serverOffWarning"])
+        keepScreenshot("server-off-failed-footer")
+        app.swipeDown()
+        app.buttons["serverRetry"].tap()
+        XCTAssertTrue(shows(any("serverPaused")), "the server says it's paused")
+        XCTAssertEqual(any("serverPaused").label, "Szerveres értesítések, szünetelnek")
+        XCTAssertFalse(app.staticTexts["serverOffWarning"].exists || any("serverNotice").exists || mode.exists)
+        keepScreenshot("server-paused")
+        app.swipeDown()
+        toggle.switches.firstMatch.tap()
+        until(NSPredicate(format: "label == 'Értesítéseket küld, a szerver (ntfy)'"), mode, "resumed")
+        toggle.switches.firstMatch.tap()  // off again: the setting outlives the launch
+        XCTAssertTrue(shows(any("serverPaused")))
+    }
+
+    /// #220 What's wrong in one line with the last full check, in dark mode and at the largest text; an older server can't be paused.
+    func testServerProblemsInSettings() {
+        addTeardownBlock { @MainActor in XCUIDevice.shared.appearance = .light }
+        XCUIDevice.shared.appearance = .dark
+        openServerSettings("partial")
+        XCTAssertTrue(shows(app.staticTexts["A szerver nem kapott meg minden adatot a KRÉTÁ-ból. Addig a telefon értesít."]))
+        XCTAssertEqual(any("deliveryMode").label, "Értesítéseket küld, ez a telefon")
+        XCTAssertTrue(any("serverLastOk").exists)
+        keepScreenshot("server-partial-dark")
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        openServerSettings("partial")
+        for _ in 0..<10 where !(any("serverLastOk").exists && any("serverLastOk").isHittable) { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(any("serverNotice").frame.maxX <= app.frame.maxX && any("serverNotice").frame.minX >= 0)
+        keepScreenshot("server-partial-largest")
+        openServerSettings("old")
+        app.switches["serverPushToggle"].switches.firstMatch.tap()
+        let warning = app.staticTexts["serverOffWarning"]
+        for _ in 0..<10 where !warning.exists { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(warning.exists && !any("serverPaused").exists, "an older server can't be paused")
+        XCTAssertTrue(warning.label.hasPrefix("A szerveres értesítések kikapcsolása csak ezt a telefont érinti"), "and how to stop it there")
+        bringUp(warning)
+        keepScreenshot("server-old-largest")
+    }
+
+    /// #230 The switch off with the server signed out (a session that expired while paused ends there): said, not guessed why.
+    func testServerSignedOutInSettings() {
+        openServerSettings("loggedOut")
+        app.switches["serverPushToggle"].switches.firstMatch.tap()
+        XCTAssertTrue(shows(app.staticTexts["A szerver nincs bejelentkezve a KRÉTÁ-ba. Jelentkeztesd be újra."]))
+        XCTAssertFalse(any("serverPaused").exists || app.buttons["serverRetry"].exists, "not known to be paused, nothing to try from here")
+        keepScreenshot("server-signedout")
+        XCTAssertEqual(reveal(app.staticTexts["serverOffWarning"]).label,
+                       "A szerver most nem értesít, de újra bejelentkeztetve ismét küldhet értesítéseket az ntfy appban.")
+        bringUp(app.staticTexts["serverOffWarning"])
+        keepScreenshot("server-signedout-footer")
+        addTeardownBlock { @MainActor in XCUIDevice.shared.appearance = .light }
+        XCUIDevice.shared.appearance = .dark
+        app.launchArguments += Self.largestText
+        openServerSettings("loggedOut")
+        app.switches["serverPushToggle"].switches.firstMatch.tap()
+        let warning = app.staticTexts["serverOffWarning"], notice = any("serverNotice")
+        for _ in 0..<10 where !(notice.exists && notice.isHittable) { app.swipeUp(velocity: .slow) }
+        bringUp(notice)
+        keepScreenshot("server-signedout-largest")
+        for _ in 0..<10 where !warning.exists { app.swipeUp(velocity: .slow) }
+        bringUp(warning)
+        XCTAssertTrue(warning.frame.minX >= 0 && warning.frame.maxX <= app.frame.maxX)
+        keepScreenshot("server-signedout-footer-largest")
+    }
+
+    /// Scrolls until all of `e` is above the tab bar.
+    private func bringUp(_ e: XCUIElement) {
+        for _ in 0..<6 where e.frame.maxY > app.tabBars.firstMatch.frame.minY { app.swipeUp(velocity: .slow) }
+    }
+
+    /// Settings with the fake server in `state` and its switch on.
+    private func openServerSettings(_ state: String) {
+        launch(["FIRKA_PUSH_SERVER": "https://push.invalid", "FIRKA_SERVER": state])
+        tab("Egyebek")
+        reveal(app.buttons["Beállítások"]).tap()
+        let toggle = app.switches["serverPushToggle"]
+        XCTAssertTrue(shows(toggle))
+        for _ in 0..<4 where !toggle.isHittable { app.swipeUp(velocity: .slow) }
+        if (toggle.value as? String) != "1" { toggle.switches.firstMatch.tap() }
     }
 
     func testSurpriseGradesReveal() {

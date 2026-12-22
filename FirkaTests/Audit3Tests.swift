@@ -283,6 +283,24 @@ extension Global {
             #expect(s.error == nil && s.data.grades.isEmpty, "a genuinely empty list")
         }
 
+        @Test("#214 a message listed twice is one; two different ones under one id keep that source's last good ones, the others go on")
+        func messagesIntegrity() async throws {
+            var fake = FakeKreta()
+            fake.inbox = [inboxJSON(1, subject: "Első")]
+            let s = store(fake)
+            await s.refresh()
+            fake.inbox = [inboxJSON(1, subject: "Első"), inboxJSON(2, subject: "Második"), inboxJSON(2, subject: "Második")]
+            Stub.start(fake.reply)
+            await s.refresh()
+            #expect(s.data.messageList.map(\.id).sorted() == ["p1", "p2"], "\(s.data.messageList.map(\.id))")
+            fake.inbox = [inboxJSON(1, subject: "Első"), inboxJSON(2, subject: "Második"), inboxJSON(2, subject: "Más")]
+            fake.grades.append(gradeJSON("g3", 4, 100))
+            Stub.start(fake.reply)
+            await s.refresh()
+            #expect(s.data.messageList.map(\.title).sorted() == ["Első", "Második"] && s.data.failed.contains("messages.p"), "neither is picked")
+            #expect(s.data.grades.count == 3 && s.error == nil)
+        }
+
         @Test("#154 #170 an unreadable absence keeps the cached ones, marked; an odd minute count is an unknown duration")
         func absencesIntegrity() async throws {
             let row = { (id: String, extra: String) in
