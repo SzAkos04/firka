@@ -84,14 +84,20 @@ enum TimetableNav {
         return week >= first && week < first.adding(days: 7 * searchWeeks) ? week : nil
     }
 
+    /// Órarend's clock, the instant (#201): from midnight, today's finished lessons would still count as ahead and the
+    /// search past a break wouldn't start. UI tests: FIRKA_TIMETABLE_ENTRY_NOW.
+    static func entryClock(_ env: [String: String], now: Date) -> Date {
+        #if DEBUG
+        if let s = env["FIRKA_TIMETABLE_ENTRY_NOW"], let d = ISO8601DateFormatter().date(from: s) { return d }
+        #endif
+        return now
+    }
+
     /// "január 4., hétfő".
     static func dayText(_ day: Date) -> String { "\(day.hu("MMMMd")), \(day.hu("EEEE"))" }
 
     /// "december 27-ig".
-    static func untilText(_ day: Date) -> String {
-        let d = Calendar.hu.component(.day, from: day)
-        return "\(day.hu("MMMM")) \(d)-\(d == 1 ? "jéig" : "ig")"  // the 1st is read "elsejéig"
-    }
+    static func untilText(_ day: Date) -> String { day.until(month: "MMMM") }
 
     /// The week whose strip shows `day`; a free weekend day goes with the coming week.
     static func week(showing day: Date, lessonDays: Set<Date>) -> Date {

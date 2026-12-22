@@ -50,6 +50,8 @@ A valódi app képei kitalált demóadatokkal (Nagy László, Demó Gimnázium),
 <p>
   <img src="docs/screenshots/stats.png" width="200" alt="Statisztikák: időszak, az átlag alakulása, a legnagyobb változások">
   <img src="docs/screenshots/absence-stats.png" width="200" alt="A hiányzások statisztikája: mulasztott órák havonta és tantárgyanként">
+  <img src="docs/screenshots/search.png" width="200" alt="Keresés a kezdőlapról: tantárgyak, órák, számonkérések, jegyek">
+  <img src="docs/screenshots/widgets.png" width="200" alt="Widgetek lyukasórában: a terem és a visszaszámlálás; alattuk az Élő tevékenység, ahogy a telefon mutatja: a nap sávjai">
 </p>
 <p>
   <img src="docs/screenshots/landscape.png" width="420" alt="Fekvő nézet: az egész hét idővonalon">
@@ -90,7 +92,14 @@ Neptunban érhetők el.
   kinyitható sorba kerülnek. A nap változásai (később kezdesz, korábban végzel, elmarad egy óra, helyettesítés) a lista
   élén, csak a mai, friss órarendből.
 - Közelgő számonkérések, házi feladatok, legutóbbi jegyek; igény szerint legutóbbi üzenetek és hiányzás-összesítő.
-- Egy számonkérés az órája végén lekerül a listáról.
+- Egy számonkérésnél a nap, és ha biztos, melyik óra: „Holnap, 2. óra · 8:55–9:40”; ha nem biztos, csak a nap. A
+  házi feladatok határideje relatív („Holnap”), a pontos dátum a részleteknél. Egy számonkérés az órája végén lekerül a
+  listáról.
+- Keresés a jobb felső gombbal: tantárgyak (átnevezve és rövidítve is: „matek”, „töri”), tanárok, termek, órák,
+  számonkérések, házi feladatok, jegyek, üzenetek és hiányzások, csak a letöltött adatokból. A felfedetlen jegyek és az
+  elrejtett órák kimaradnak; a keresések nem maradnak meg.
+- Ha valami nem frissült, egy sor mondja meg a köszönés alatt, az érintett szakasznál pedig „korábbi adat” áll; a sorra
+  koppintva látszik, mi friss, mi korábbi és mi nem töltődött le, újrapróbálással.
 - Szünetben megmondja a következő tanítási napot. Ha a letöltött órarendben nincs több óra, legfeljebb négy további
   hetet tölt le, egyenként, amíg órát nem talál; ha így sem talál, csak azt mondja, meddig érhető el az órarend. A
   letöltött órarend vége sosem a szünet vége.
@@ -137,9 +146,16 @@ Neptunban érhetők el.
   statisztika jelzi, hogy a korábban letöltött adatokat mutatja.
 - Internet nélkül is működik a legutóbb letöltött adatokkal.
 - Értesítések új jegyről, elmaradt óráról, helyettesítésről, házi feladatról, számonkérésről, hiányzásról és
-  üzenetről; egy koppintás a hozzá tartozó listát nyitja meg. Alapból a háttérfrissítésből, amelynek időzítését az iOS
+  üzenetről. Egy változásnál a címben a tantárgy, a szövegben a nap, az óra és az idő (ha biztos), üzenetnél a küldő és
+  a tárgy, a szöveg soha; témánként csoportosítva. Egy koppintás az adott üzenetet, számonkérést vagy házi feladatot
+  nyitja meg, több változásnál a listát. Alapból a háttérfrissítésből, amelynek időzítését az iOS
   dönti el; KRÉTA-fióknál saját szerverről percek alatt is (lásd lent).
-- Widget a kezdőképernyőre és a zárolási képernyőre a következő órával; Élő tevékenység tanítási napokon.
+- Widgetek a kezdőképernyőre és a zárolási képernyőre: óra közben a hátralévő idő, szünetben a terem és a következő
+  óra, a közepesen a nap haladása és az „Utána”, a nagyon a nap hátralévő órái a változásokkal; lyukasóra csak
+  bizonyítékkal, mint a kezdőlapon. Élő tevékenység tanítási napokon: a nap órái önmagukat töltő sávokkal, a rövid
+  névvel és a teremmel; az utolsó óra alatt a mostani óra visszaszámlálással. Óra végén az iOS nem frissíti magától
+  (az app ilyenkor nem fut), ezért köztes órát és szünetet nem mutat külön: a lejárt „Most” vagy 0:00 helyett a nap
+  látszik.
 
 **Személyre szabás** (Beállítások › Személyre szabás)
 - Rendszer, világos vagy sötét megjelenés. Kiemelőszín: az eredeti Firka zöld, vagy egyéni szín az iOS színválasztójával;
@@ -279,6 +295,8 @@ néhány beállítást.
 | `FIRKA_HIDE_NEWEST=N` | a legújabb N jegyet újra meglepetésnek rejti |
 | `FIRKA_ACTIVITY_DEMO=1` vagy `=break` | Élő tevékenység egy kitalált nappal, óra vagy szünet közben |
 | `FIRKA_CHART_PICK`, `FIRKA_FAIL_KEYCHAIN_DELETE=1` | UI-tesztek segédei: a grafikon pontja; meghiúsuló kijelentkezés |
+| `FIRKA_WIDGET_GALLERY=<állapot>` | a widget és az Élő tevékenység nézetei egy képernyőn, az utóbbi úgy, ahogy a telefon mutatja, alatta jelölve a tervezet (`before`, `lesson`, `break`, `free`, `subst`, `last`, `after`, `stale`, `hidden`, `noMore`, `unknown`) |
+| `FIRKA_GALLERY_CLEAN=1`, `FIRKA_SCREENSHOT_ZONE=<másodperc>` | README-képhez: a galéria állapotnév és tervezet nélkül; az iskolai időzóna rögzített eltolással, hogy a kitalált reggel a valódi órán legyen, amelyen a rendszer visszaszámlálásai futnak (indítási argumentumként is: `-FIRKA_SCREENSHOT_ZONE 57780`, egész perc, pozitív) |
 | `FIRKA_DEMO=staleLists` | a legutóbbi frissítés nem érte el a számonkéréseket, házi feladatokat és üzeneteket; a hiányzások még sosem töltődtek le |
 | `FIRKA_HOME_SECTIONS=a,b`, `FIRKA_HIDE_ALL=1`, `FIRKA_LATE_UNKNOWN=1` | csak ezek a kezdőlapi szakaszok; minden óra elrejtve; egy igazolandó késés időtartam nélkül |
 
@@ -303,6 +321,8 @@ néhány beállítást.
 | `Firka/CalendarExport.swift`, `CalendarSection.swift`, `EventKitCalendars.swift` | Export az Apple Naptárba: a terv, a beállítás, az EventKit-illesztő |
 | `Firka/HiddenLessons.swift`, `HiddenLessonsUI.swift`, `Renames.swift` | Elrejtett órák; saját nevek tantárgyaknak és tanároknak |
 | `Firka/Stats.swift`, `StatsViews.swift` | A statisztikák számításai SwiftUI nélkül; a képernyőik |
+| `Firka/Search.swift`, `SearchView.swift` | A keresés helyi indexe és rangsora SwiftUI nélkül; a képernyője |
+| `Shared/LessonViews.swift` | A widget és az Élő tevékenység nézetei (az app hibakereső galériája ugyanezeket rajzolja) |
 | `Firka/SurpriseGrades.swift` | Meglepetésjegyek a kezdőlapon és a Jegyek fülön |
 | `Firka/Notifier.swift`, `Background.swift`, `ServerPush.swift` | Értesítések, háttérfrissítés, értesítések a saját szerverről |
 | `Firka/LiveActivity.swift`, `FirkaWidget/` | Élő tevékenység; a widget és az Élő tevékenység nézetei |

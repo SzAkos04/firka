@@ -4,6 +4,7 @@ struct AbsencesView: View {
     @Environment(AppStore.self) private var store
     @State private var filter = AbsenceFilter.all
     @State private var path = NavigationPath()
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// Set by a notification's link (#176): the list itself, every absence, over whatever was open.
     @Binding var showList: Bool
 
@@ -15,9 +16,9 @@ struct AbsencesView: View {
         NavigationStack(path: $path) {
             List {
                 // never downloaded (#171: a sync that failed only for them too): no zero counters
-                if store.data.updated != nil && (!all.isEmpty || store.data.loadedHistory.contains("absences")) { Section {
+                if HomeLogic.absenceCounters(store.data) { Section {
                     // missed lessons by state (#169); lateness apart, in minutes
-                    HStack(spacing: 8) {
+                    (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))) {
                         Stat(value: stats.justified, label: "Igazolt óra", color: .justified)
                         Stat(value: stats.unjustified, label: "Igazolatlan óra", color: .unjustified)
                         Stat(value: stats.pending, label: "Igazolandó óra", color: .pending)
@@ -143,14 +144,27 @@ private struct Stat: View {
     let label: String
     let color: Color?  // only non-zero counts get their color
     var spoken: String?
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let shown = text ?? "\(value)"
-        VStack(spacing: 2) {
-            Text(shown).font(.title2.bold().monospacedDigit())
-                .foregroundStyle(value > 0 || shown != "0" ? color ?? .primary : .secondary)
-                .accessibilityLabel(spoken ?? shown)
-            Text(label).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+        let number = Text(shown).font(.title2.bold().monospacedDigit())
+            .foregroundStyle(value > 0 || shown != "0" ? color ?? .primary : .secondary)
+            .accessibilityLabel(spoken ?? shown)
+        Group {
+            if typeSize.isAccessibilitySize {  // #206 four in a row would leave "Igazo…" three times: a line each
+                HStack(spacing: 12) {
+                    Text(label).font(.caption2).foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                    number.fixedSize()
+                }
+                .padding(.horizontal, 16)
+            } else {
+                VStack(spacing: 2) {
+                    number
+                    Text(label).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                }
+            }
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 10)

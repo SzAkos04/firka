@@ -254,10 +254,11 @@ struct NotifierKindsTests {
         new.messageList = try inbox("[\(inboxJSON(9, subject: "Fogadóóra"))]")
         let all = Notifier.changes(old: old, new: new, now: now, enabled: { _ in true }, surprise: false, isHidden: { _ in false })
         #expect(all == [
-            .init(id: "homework", title: "Új házi feladat", lines: ["Matematika"]),
-            .init(id: "tests", title: "Új számonkérés", lines: ["Matematika: Törtek"]),
-            .init(id: "absences", title: "Új hiányzás/késés", lines: ["Matematika: Igazolandó hiányzás"]),
-            .init(id: "messages", title: "Új üzenet", lines: ["Fogadóóra"]),
+            // Package 4: one change in its own words: the subject in the title, the day (and lesson) in the text
+            .init(id: "homework", title: "Új házi feladat: Matematika", lines: ["Határidő: szerda, nov. 25."], target: "h1"),
+            .init(id: "tests", title: "Új számonkérés: Matematika", lines: ["Törtek", "Csütörtök, nov. 26."], target: "t1"),
+            .init(id: "absences", title: "Új hiányzás: Matematika", lines: ["Nov. 20. · igazolandó"]),
+            .init(id: "messages", title: "Új üzenet: Varga Szabolcs", lines: ["Fogadóóra"], target: "p9"),
         ])
         for (key, id) in [("notifyHomework", "homework"), ("notifyAbsences", "absences"), ("notifyMessages", "messages")] {
             let some = Notifier.changes(old: old, new: new, now: now, enabled: { $0 != key }, surprise: false, isHidden: { _ in false })

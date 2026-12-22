@@ -46,10 +46,7 @@ struct SettingsView: View {
                 if server != nil {
                     Toggle("Értesítések a szerverről", isOn: $serverPush)
                         .accessibilityIdentifier("serverPushToggle")
-                        .onChange(of: serverPush) {
-                            ServerPush.toggled(on: serverPush)  // on: this phone takes over the server's settings
-                            Task { await ServerPush.sync() }
-                        }
+                        .onChange(of: serverPush) { _, on in ServerPush.switched(on: on, base: server, reader: reader) }
                 }
                 ForEach(Notifier.kinds, id: \.key) { k in NotifToggle(key: k.key, label: k.label, changed: settingChanged) }
                 if serverPush, server != nil, let delivery {
@@ -97,6 +94,8 @@ struct SettingsView: View {
                     }
                     .accentAction()
                 }
+                NavigationLink("Hogyan érkeznek az értesítések?") { NotificationHelp() }
+                    .accessibilityIdentifier("notificationHelp")
                 if delivery?.mode != "a szerver (ntfy)" {
                     LabeledContent("Utolsó háttérfrissítés",
                                    value: (UserDefaults.standard.object(forKey: Pref.lastBackgroundRun) as? Date)?.hu("MMMd. HH:mm") ?? "még nem volt")
@@ -104,13 +103,15 @@ struct SettingsView: View {
             } header: {
                 Text("Értesítések")
             } footer: {
+                // Package 4: the gist here, the rest a tap away (Hogyan érkeznek az értesítések?)
                 if serverPush, server != nil {
-                    Text("A szervered néhány percenként ellenőrzi a KRÉTÁ-t, és az ntfy appon keresztül értesít. Amíg a szerver működik, a Firka nem küld saját értesítést; ha nem érhető el, a telefon értesít.")
+                    Text("A szervered értesít az ntfy appban; ha nem érhető el, a telefon.")
                 } else {
-                    Text("Az értesítés akkor érkezik, amikor az iOS a háttérben frissíti a Firkát. Hogy ez milyen gyakran történik, azt az iOS dönti el. Ha az appváltóban bezárod a Firkát, a következő megnyitásig nem frissül.")
-                    // #179 the switch stops this phone's part only: the server isn't told, and keeps its last settings
+                    Text("Az iOS dönti el, milyen gyakran frissül a Firka a háttérben.")
+                    // #179 #185 stays in view: the switch stops this phone's part only, the server keeps its last settings
                     if server != nil {
                         Text("A szerveres értesítések kikapcsolása csak ezt a telefont érinti: a szervered a korábban elküldött beállításokkal (meglepetésjegyek is) tovább értesíthet az ntfy appban. Ezt a szerveren vagy az ntfy-feliratkozás törlésével állíthatod le.")
+                            .accessibilityIdentifier("serverOffWarning")
                     }
                 }
             }
@@ -121,7 +122,7 @@ struct SettingsView: View {
             } header: {
                 Text("Élő tevékenység")
             } footer: {
-                Text("Tanítási napon a zárolt képernyőn a mostani vagy a következő óra, visszaszámlálással. A fejléc akkor frissül, amikor a Firka fut.")
+                Text("A zárolt képernyőn követheted, hol tartasz a mai óráidban. Az utolsó órán a hátralévő idő is megjelenhet.")
             }
 
             CalendarSection()
@@ -168,9 +169,10 @@ struct SettingsView: View {
         .navigationTitle("Beállítások")
         // again on return from the iOS Settings
         .task(id: phase) { notifStatus = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus }
-        .task(id: serverPush) {
+        // Settings opening with the switch on: only read, after a save still out; the switch reads on its own (#200)
+        .task {
             guard serverPush, let base = server else { return }
-            await reader.reload(from: base)
+            await reader.reload(from: base, after: ServerPush.saving)
         }
         .onDisappear { Task { await ServerPush.sync() } }  // renames, toggles: the server should know before the next poll
         .alert("Biztosan kijelentkezel?", isPresented: $confirmLogout) {
@@ -195,4 +197,23 @@ private struct NotifToggle: View {
     }
 
     var body: some View { Toggle(label, isOn: $on).onChange(of: on) { changed() } }
+}
+
+/// Settings' "Hogyan érkeznek az értesítések?": what the footer leaves out.
+private struct NotificationHelp: View {
+    var body: some View {
+        List {
+            Section("A telefon értesítései") {
+                Text("Az értesítés akkor érkezik, amikor az iOS a háttérben frissíti a Firkát. Hogy ez milyen gyakran történik, azt az iOS dönti el. Ha az appváltóban bezárod a Firkát, a következő megnyitásig nem frissül.")
+            }
+            Section("Értesítések a szerverről") {
+                Text("A saját szervered néhány percenként ellenőrzi a KRÉTÁ-t, és az ntfy appon keresztül értesít. Amíg a szerver működik, a Firka nem küld saját értesítést; ha nem érhető el, a telefon értesít.")
+            }
+            Section("Meglepetésjegyek") {
+                Text("Bekapcsolva az értesítés nem mondja meg a jegy értékét, csak hogy új jegyed jött.")
+            }
+        }
+        .navigationTitle("Értesítések")
+        .navigationBarTitleDisplayMode(.inline)
+    }
 }

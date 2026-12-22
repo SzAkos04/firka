@@ -51,6 +51,8 @@ is Hungarian.
 <p>
   <img src="docs/screenshots/stats.png" width="200" alt="Statistics: period, the average over time, the biggest changes">
   <img src="docs/screenshots/absence-stats.png" width="200" alt="Absence statistics: missed lessons by month and by subject">
+  <img src="docs/screenshots/search.png" width="200" alt="Search from Home: subjects, lessons, tests, grades">
+  <img src="docs/screenshots/widgets.png" width="200" alt="Widgets in a free period: the room and the countdown; below, the Live Activity as the phone shows it: the day's bars">
 </p>
 <p>
   <img src="docs/screenshots/landscape.png" width="420" alt="Landscape: the whole week on a time grid">
@@ -91,7 +93,14 @@ available in Neptun for now.
   lessons fold into one row you can open. The day's changes (a later start, an earlier end, a cancelled lesson, a
   substitute) at the top, only from today's up-to-date timetable.
 - Upcoming tests, homework and recent grades; optionally recent messages and an absence summary.
-- An announced test leaves the list once its lesson has ended.
+- A test shows its day and, when certain, its lesson: "Holnap, 2. óra · 8:55–9:40"; when not, the day alone. Homework
+  deadlines are relative ("Holnap"), the exact date on its page. An announced test leaves the list once its lesson has
+  ended.
+- Search from the button at the top right: subjects (renamed and by students' words: "matek", "töri"), teachers,
+  rooms, lessons, tests, homework, grades, messages and absences, from the downloaded data only. Unrevealed grades and
+  hidden lessons are left out; searches aren't remembered.
+- When something didn't refresh, one line under the greeting says so and the affected section is marked "korábbi
+  adat"; a tap shows what is current, what is from before and what never downloaded, with a retry.
 - During a break it says the next school day. When the downloaded timetable has no lesson left, it downloads up to four
   more weeks, one at a time, until it finds one; if it still doesn't, it only says how far the timetable is known. The
   end of the downloaded timetable is never presented as the end of the break.
@@ -138,11 +147,16 @@ available in Neptun for now.
   timetable isn't known. When the last refresh couldn't download the absences or class averages, the statistics say
   they show the earlier data.
 - Works offline with the last downloaded data.
-- Notifications about new grades, cancelled lessons, substitutions, homework, tests, absences and messages; a tap opens
-  their list. By default
+- Notifications about new grades, cancelled lessons, substitutions, homework, tests, absences and messages. One change
+  names its subject in the title and its day, lesson and time (when certain) in the text; a message its sender and
+  subject, never its text; grouped by topic. A tap opens that message, test or homework, several changes their list. By default
   from background refresh, whose timing iOS decides; for KRÉTA accounts also within minutes from your own server (see
   below).
-- A Home Screen and Lock Screen widget with the next lesson; a Live Activity on school days.
+- Home Screen and Lock Screen widgets: in a lesson the time left, in a break the room and the next lesson, the medium
+  one the day's progress and what comes after, the large one the rest of the day with its changes; a free period only on
+  evidence, as on Home. A Live Activity on school days: the day's lessons as self-filling bars with short names and
+  rooms; during the last lesson, that lesson with its countdown. iOS doesn't refresh it at a lesson's end (the app isn't
+  running then), so it shows no lesson or break in between: the day instead of an expired "Most" or 0:00.
 
 **Personalization** (Beállítások › Személyre szabás)
 - System, light or dark appearance. Accent colour: the original Firka green, or a custom colour from the iOS colour
@@ -277,6 +291,8 @@ it deletes the saved logins, hidden lessons, renames, personalization and a few 
 | `FIRKA_HIDE_NEWEST=N` | hides the N newest grades as surprises again |
 | `FIRKA_ACTIVITY_DEMO=1` or `=break` | a Live Activity with a fictional day, during a lesson or a break |
 | `FIRKA_CHART_PICK`, `FIRKA_FAIL_KEYCHAIN_DELETE=1` | UI test helpers: the chart point; a failing sign-out |
+| `FIRKA_WIDGET_GALLERY=<state>` | the widget's and the Live Activity's views on one screen, the latter as the phone shows it, the design below it marked as such (`before`, `lesson`, `break`, `free`, `subst`, `last`, `after`, `stale`, `hidden`, `noMore`, `unknown`) |
+| `FIRKA_GALLERY_CLEAN=1`, `FIRKA_SCREENSHOT_ZONE=<seconds>` | for the README image: the gallery without its state name or the design; the school time zone at a fixed offset so the fictional morning falls on the real clock the system countdowns run on (also as launch arguments: `-FIRKA_SCREENSHOT_ZONE 57780`, whole minutes, positive) |
 | `FIRKA_DEMO=staleLists` | the last refresh missed the tests, homework and messages; the absences never downloaded |
 | `FIRKA_HOME_SECTIONS=a,b`, `FIRKA_HIDE_ALL=1`, `FIRKA_LATE_UNKNOWN=1` | only these Home sections; every lesson hidden; a pending lateness without its minutes |
 
@@ -301,6 +317,8 @@ it deletes the saved logins, hidden lessons, renames, personalization and a few 
 | `Firka/CalendarExport.swift`, `CalendarSection.swift`, `EventKitCalendars.swift` | Apple Calendar export: the plan, the setting, the EventKit adapter |
 | `Firka/HiddenLessons.swift`, `HiddenLessonsUI.swift`, `Renames.swift` | Hidden lessons; your own names for subjects and teachers |
 | `Firka/Stats.swift`, `StatsViews.swift` | The statistics' calculations without SwiftUI; their screens |
+| `Firka/Search.swift`, `SearchView.swift` | Search's local index and ranking without SwiftUI; its screen |
+| `Shared/LessonViews.swift` | The widget's and the Live Activity's views (the app's debug gallery draws the same ones) |
 | `Firka/SurpriseGrades.swift` | Surprise grades on Home and the Grades tab |
 | `Firka/Notifier.swift`, `Background.swift`, `ServerPush.swift` | Notifications, background refresh, notifications from your own server |
 | `Firka/LiveActivity.swift`, `FirkaWidget/` | The Live Activity; the widget and Live Activity views |

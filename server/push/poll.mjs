@@ -131,10 +131,11 @@ async function fetchAll(s, now, k) {
   // three sources, each on its own: a failed one is null (the inbox lives on another host and fails apart)
   const messages = {
     // titles as text from here on: a known id with an unusable title is still a message, with a plain title
-    n: notices?.map((n) => ({ id: 'n' + n.Uid, title: text(n.Cim, 'Üzenet') })),
-    f: notes?.map((n) => ({ id: 'f' + n.Uid, title: text(n.Cim, text(n.Tipus?.Leiras, 'Feljegyzés')) })),
+    // and who sent it (Package 4: a notification says sender and subject, never the text)
+    n: notices?.map((n) => ({ id: 'n' + n.Uid, title: text(n.Cim, 'Üzenet'), from: text(n.RogzitoNeve, null) })),
+    f: notes?.map((n) => ({ id: 'f' + n.Uid, title: text(n.Cim, text(n.Tipus?.Leiras, 'Feljegyzés')), from: text(n.KeszitoTanarNeve, null) })),
     p: inbox?.filter((p) => p.tipus?.kod === 'BEERKEZETT' && p.isToroltElem !== true)
-      .map((p) => ({ id: 'p' + p.azonosito, title: text(p.uzenet?.targy, 'Üzenet') })),
+      .map((p) => ({ id: 'p' + p.azonosito, title: text(p.uzenet?.targy, 'Üzenet'), from: text(p.uzenet?.feladoNev, null) })),
   }
   const timetable = { [day(m)]: w1, [day(addDays(m, 7))]: w2 }
   return { grades, lessons: [...(w1 ?? []), ...(w2 ?? [])], timetable, absences, homework, tests, messages }
@@ -145,10 +146,28 @@ async function fetchAll(s, now, k) {
 const cap = (s) => s.slice(0, 1).toUpperCase() + s.slice(1)
 // a display field KRÉTA sent as something else than text (the row's id is fine): a plain label, not a failed poll
 const text = (v, plain) => (typeof v === 'string' ? v : plain)
+// text with something in it, trimmed; null otherwise (#204): an empty field gets no separator
+const said = (v) => (typeof v === 'string' && v.trim()) || null
 const count = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+// an identifier: non-empty text or a finite number; anything else identifies nothing
+const id = (v) => (typeof v === 'string' && v.trim() ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : null)
 const pick = (custom, original) => custom?.trim() || original
 const weekday = new Intl.DateTimeFormat('hu-HU', { weekday: 'long' })
-const when = (iso) => { const d = new Date(iso); return `${weekday.format(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}` }
+// Package 4, as the app words them (Notifier.swift): "9:50", "Hétfő, 3. óra · 9:50–10:35", "Kedd, jan. 19.", "Jan. 18."
+// A date KRÉTA sent unusably is left out of the words, never a failed poll: each returns null for it.
+// only a non-empty text that parses is a date: null, 0 or '' would be 1 January 1970
+const valid = (iso) => { if (typeof iso !== 'string' || !iso.trim()) return null; const d = new Date(iso); return Number.isNaN(d.getTime()) ? null : d }
+const when = (iso) => { const d = valid(iso); return d ? `${weekday.format(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}` : null }
+// a lesson's end only when it is after its start
+const endOf = (o) => { const s = valid(o.KezdetIdopont), e = valid(o.VegIdopont); return s && e && e > s ? hm(o.VegIdopont) : null }
+const hm = (iso) => { const d = valid(iso); return d && `${d.getHours()}:${pad(d.getMinutes())}` }
+const monthDay = new Intl.DateTimeFormat('hu-HU', { month: 'short', day: 'numeric' })
+const md = (iso) => { const d = valid(iso); return d && monthDay.format(d) }
+const dayText = (iso) => { const d = valid(iso); return d && `${cap(weekday.format(d))}, ${monthDay.format(d)}` }
+const lessonWhen = (o) => {
+  const d = valid(o.KezdetIdopont), n = count(o.Oraszam), end = endOf(o)
+  return `${d ? cap(weekday.format(d)) : 'Óra'}${n !== null ? `, ${n}. óra` : ''}${d ? ` · ${hm(o.KezdetIdopont)}${end ? `–${end}` : ''}` : ''}`
+}
 
 /**
  * The alerts between the last poll's state and new data, and the state to keep: ids, plus what a change of a known
@@ -183,6 +202,37 @@ export function changes(old, d, now, prefs = {}) {
   const out = []
   const add = (id, one, many, ls, day, uids) => {
     if (ls.length) out.push({ id, title: ls.length === 1 ? one : many(ls.length), lines: ls.slice(0, 5), ...(day && { day, uids }) })
+  }
+  // one change in its own words (title, body, the item it opens), several of a kind a count and a line each (the app's way)
+  const addItems = (id, items, many, day, uids) => {
+    if (!items.length) return
+    const one = items.length === 1 ? items[0] : null
+    out.push({ id, title: one ? one.title : many(items.length), lines: one ? one.body : items.slice(0, 5).map((x) => x.line),
+      ...(one?.target && { target: one.target }), ...(day && { day, uids }) })
+  }
+  // a test's lesson only when certain, as the app's HomeLogic.lesson(of:in:): KRÉTA's link on one lesson, else the day's
+  // only lesson of its subject (with its number, if it has one)
+  const testLesson = (t) => {
+    const date = valid(t.Datum)
+    if (!date) return null
+    const of = (d.lessons ?? []).filter((o) => o.Tipus?.Nev !== 'TanevRendjeEsemeny' && valid(o.KezdetIdopont) && day(valid(o.KezdetIdopont)) === day(date))
+    // #190 only a real id identifies: two missing ones (undefined === undefined) are no match
+    const test = id(t.Uid), subjectId = id(t.Tantargy?.Uid)
+    const linked = test === null ? [] : of.filter((o) => id(o.BejelentettSzamonkeresUid) === test)
+    if (linked.length) return linked.length === 1 ? linked[0] : null
+    if (subjectId === null) return null
+    const n = count(t.OrarendiOraOraszama)
+    const same = of.filter((o) => id(o.Tantargy?.Uid) === subjectId && (n === null || count(o.Oraszam) === n))
+    return same.length === 1 ? same[0] : null
+  }
+  const testWhen = (t) => {
+    const o = testLesson(t), n = o && count(o.Oraszam), own = count(t.OrarendiOraOraszama)
+    const date = dayText(t.Datum)
+    if (!date) return date
+    // no certain lesson: KRÉTA's own number for the test, as the app (#189)
+    if (!o) return own !== null ? `${date}, ${own}. óra` : date
+    const span = endOf(o) ? `${hm(o.KezdetIdopont)}–${endOf(o)}` : null
+    return `${date}${n !== null ? `, ${n}. óra` : ''}${cancelled(o) ? ' · az óra elmarad' : span ? ` · ${span}` : ''}`
   }
   const fresh = (kind, items, idOf = (x) => x.Uid) => {
     const seen = old?.[kind] && new Set(old[kind])
@@ -252,39 +302,58 @@ export function changes(old, d, now, prefs = {}) {
   if (on('notifyLessons') && old?.lessons) {
     // one alert per school day (Budapest's), so a tap has one day to open, as in the app (Notifier.changes)
     const byDay = (ls) => Object.entries(Object.groupBy(ls, (o) => day(new Date(o.KezdetIdopont)))).sort(([a], [b]) => (a < b ? -1 : 1))
-    const future = (items) => items.filter((o) => o.Tipus?.Nev !== 'TanevRendjeEsemeny' && new Date(o.VegIdopont) > now && !hidden(o, prefs.hidden))
+    const future = (items) => items.filter((o) => o.Tipus?.Nev !== 'TanevRendjeEsemeny' && valid(o.KezdetIdopont) && valid(o.VegIdopont) > now && !hidden(o, prefs.hidden))
     const off = Object.values(checked).flatMap(({ items, base }) => future(items).filter((o) => cancelled(o) && !base.cancelled.includes(o.Uid)))
     for (const [d, ls] of byDay(off)) {
-      add('cancelled', 'Elmaradt óra', (n) => `${n} elmaradt óra`, ls.map((o) => `${title(o)} – ${when(o.KezdetIdopont)}`), d, ls.map((o) => o.Uid))
+      addItems('cancelled', ls.map((o) => ({ title: `Elmarad: ${title(o)}`, body: [lessonWhen(o)], line: `${title(o)} · ${lessonWhen(o).toLowerCase()}` })),
+        (n) => `${n} elmaradt óra`, d, ls.map((o) => o.Uid))
     }
     // subst was a list of uids before it kept the names: then only a lesson not in it is news
     const subst = Object.values(checked).flatMap(({ items, base }) => future(items).filter((o) => !cancelled(o) && sub(o) &&
       (Array.isArray(base.subst) ? !base.subst.includes(o.Uid) : base.subst?.[o.Uid] !== sub(o))))
     for (const [d, ls] of byDay(subst)) {
-      add('substituted', 'Helyettesítés', (n) => `${n} helyettesítés`,
-        ls.map((o) => `${title(o)}: ${teacher(sub(o))} (${when(o.KezdetIdopont)})`), d, ls.map((o) => o.Uid))
+      addItems('substituted', ls.map((o) => ({ title: `Helyettesítés: ${title(o)}`,
+        body: [lessonWhen(o) + (said(o.TeremNeve) ? ` · ${said(o.TeremNeve)}` : ''), `Helyettesít: ${teacher(sub(o))}`],
+        line: `${[title(o), when(o.KezdetIdopont)].filter(Boolean).join(' · ')}: ${teacher(sub(o))}` })), (n) => `${n} helyettesítés`, d, ls.map((o) => o.Uid))
     }
   }
   if (on('notifyHomework')) {
-    add('homework', 'Új házi feladat', (n) => `${n} új házi feladat`, fresh('homework', d.homework).map((h) => of(h)))
-    add('tests', 'Új számonkérés', (n) => `${n} új számonkérés`,
-      fresh('tests', d.tests).map((t) => `${of(t)}: ${text(t.Temaja, text(t.Modja?.Leiras, ''))}`))
+    addItems('homework', fresh('homework', d.homework).map((h) => ({ title: `Új házi feladat: ${of(h)}`,
+      body: [`Határidő: ${dayText(h.HataridoDatuma)?.toLowerCase() ?? 'nem ismert'}`],
+      line: md(h.HataridoDatuma) ? `${of(h)} · határidő: ${md(h.HataridoDatuma)}` : of(h),
+      target: h.Uid })), (n) => `${n} új házi feladat`)
+    addItems('tests', fresh('tests', d.tests).map((t) => {
+      const what = [said(t.Modja?.Leiras), said(t.Temaja)].filter(Boolean).join(' · ') || 'Számonkérés'
+      const date = dayText(t.Datum)
+      return { title: `Új számonkérés: ${of(t)}`, body: [what, testWhen(t)].filter(Boolean),
+        line: `${[of(t), said(t.Temaja) ?? said(t.Modja?.Leiras)].filter(Boolean).join(': ')}${date ? ` · ${date.toLowerCase()}` : ''}`, target: t.Uid }
+    }), (n) => `${n} új számonkérés`)
   }
   if (on('notifyAbsences')) {
-    add('absences', 'Új hiányzás/késés', (n) => `${n} új hiányzás/késés`,
-      fresh('absences', d.absences).map((a) => `${of(a)}: ${absence(a)}`))
+    // "Jan. 18., 1. óra": the day and lesson an absence is for
+    const at = (a) => [md(a.Datum) && cap(md(a.Datum)), count(a.Ora?.Oraszam) !== null ? `${a.Ora.Oraszam}. óra` : null].filter(Boolean).join(', ')
+    const isLate = (a) => text(a.Tipus?.Nev, '').toLowerCase() === 'keses' || (Number.isInteger(a.KesesPercben) ? a.KesesPercben : 0) > 0
+    const minutes = (a) => { const m = Number.isInteger(a.KesesPercben) && a.KesesPercben >= 0 && a.KesesPercben <= 1440 ? a.KesesPercben : null; return m === null ? '' : `${m} perc · ` }
+    const stateWord = (a) => ({ Igazolt: 'igazolt', Igazolatlan: 'igazolatlan' }[text(a.IgazolasAllapota, '')] ?? 'igazolandó')
+    addItems('absences', fresh('absences', d.absences).map((a) => ({ title: `${isLate(a) ? 'Új késés' : 'Új hiányzás'}: ${of(a)}`,
+      body: [[at(a), isLate(a) ? minutes(a).replace(' · ', '') : '', stateWord(a)].filter(Boolean).join(' · ')], line: `${of(a)}: ${absence(a)}` })),
+    (n) => `${n} új hiányzás/késés`)
     // KRÉTA keeps the absence and changes its state; unexcused is the one that matters
-    add('unexcused', 'Igazolatlan lett', (n) => `${n} mulasztás igazolatlan lett`, d.absences && old?.unexcused && old.absences ? d.absences
+    addItems('unexcused', d.absences && old?.unexcused && old.absences ? d.absences
       .filter((a) => a.IgazolasAllapota === 'Igazolatlan' && old.absences.includes(a.Uid) && !old.unexcused.includes(a.Uid))
-      .map((a) => `${of(a)}: ${absence(a)}`) : [])
+      .map((a) => ({ title: `Igazolatlan lett: ${of(a)}`, body: [[at(a), isLate(a) ? 'késés' : 'hiányzás'].filter(Boolean).join(' · ')], line: `${of(a)}: ${absence(a)}` })) : [],
+    (n) => `${n} mulasztás igazolatlan lett`)
   }
   // Messages by source (the id's first letter): a source that failed keeps its ids; one never loaded before is a baseline.
   const loaded = Object.keys(d.messages).filter((src) => d.messages[src])
   const knew = old?.sources ?? (old?.messages ? ['n', 'f', 'p'] : [])
   const msgs = loaded.flatMap((src) => d.messages[src])
   if (on('notifyMessages')) {
-    add('messages', 'Új üzenet', (n) => `${n} új üzenet`,
-      fresh('messages', msgs.filter((m) => knew.includes(m.id[0])), (m) => m.id).map((m) => m.title))
+    // sender and subject only (#186), the sender as the phone renamed them
+    addItems('messages', fresh('messages', msgs.filter((m) => knew.includes(m.id[0])), (m) => m.id).map((m) => {
+      const from = m.from ? teacher(m.from) : null
+      return { title: from ? `Új üzenet: ${from}` : 'Új üzenet', body: [m.title], line: from ? `${from}: ${m.title}` : m.title, target: m.id }
+    }), (n) => `${n} új üzenet`)
   }
 
   const ids = (kind, items, idOf = (x) => x.Uid) => (items ? items.map(idOf) : old?.[kind] ?? null)
@@ -330,12 +399,13 @@ function hidden(o, rules = []) {
 
 /** Where a tap on the notification opens Firka (its URL scheme, AppTab in the app). */
 const tabs = { test: 'home', grades: 'grades', edited: 'grades', unexcused: 'absences', cancelled: 'timetable', substituted: 'timetable', absences: 'absences', homework: 'more/homework', tests: 'more/tests', messages: 'more/messages' }
-export const link = (id, day) => tabs[id] && `firka://${tabs[id]}${day ? `/${day}` : ''}`
+// one message, test or homework: its own page (the app opens it only if the account has it, else the list)
+export const link = (id, day, target) => tabs[id] && `firka://${tabs[id]}${day ? `/${day}` : ''}${target && tabs[id].startsWith('more/') ? `/${encodeURIComponent(target)}` : ''}`
 
 async function publish(ntfy, a, timeout = 15_000) {
   const r = await fetch(ntfy.url, {
     method: 'POST', headers: { authorization: `Bearer ${ntfy.token}` },
-    body: JSON.stringify({ topic: ntfy.topic, title: a.title, message: a.lines.join('\n'), click: link(a.id, a.day) }),
+    body: JSON.stringify({ topic: ntfy.topic, title: a.title, message: a.lines.join('\n'), click: link(a.id, a.day, a.target) }),
     signal: AbortSignal.timeout(timeout),
   })
   if (!r.ok) throw new Http(`ntfy: HTTP ${r.status}`)

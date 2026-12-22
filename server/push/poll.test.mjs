@@ -19,6 +19,8 @@ const lesson = (uid, start, extra = {}) => ({
 })
 const data = (o = {}) => ({ grades: [], lessons: [], absences: [], homework: [], tests: [], messages: { n: [], f: [], p: [] }, ...o })
 const lines = (alerts) => alerts.flatMap((a) => [a.title, ...a.lines])
+// an alert's kind as its title starts (Package 4: one change names its subject after a colon)
+const kindOf = (title) => title.replace(/:.*$/, '')
 /** A save as the app sends it: its client id and a newer number each time (ServerPush.send). */
 let saveNumber = 0
 const numbered = (p) => ({ client: 'phone1', version: ++saveNumber, ...p })
@@ -105,8 +107,8 @@ test('changes to known items: an absence turned unexcused, another substitute, a
   })
   const r = changes(state, after, now)
   assert.deepEqual(r.alerts.map((a) => a.id), ['edited', 'substituted', 'unexcused'])
-  assert.deepEqual(lines(r.alerts), ['Módosult egy jegy', 'Irodalom: módosult', 'Helyettesítés', 'Matematika: Nagy Béla (csütörtök 12:00)',
-    'Igazolatlan lett', 'Matematika: Igazolatlan hiányzás'])
+  assert.deepEqual(lines(r.alerts), ['Módosult egy jegy', 'Irodalom: módosult', 'Helyettesítés: Matematika', 'Csütörtök · 12:00–12:45',
+    'Helyettesít: Nagy Béla', 'Igazolatlan lett: Matematika', 'hiányzás'])
   assert.deepEqual(lines(changes(state, after, now, { surprise: false }).alerts).slice(0, 2), ['Módosult egy jegy', 'Irodalom: 3 → 4'])
   assert.deepEqual(changes(r.state, after, now).alerts, [])
 })
@@ -120,7 +122,8 @@ test('cancelled and substituted lessons: only future ones, only once', () => {
     lesson('l3', thu12, { HelyettesTanarNeve: 'Kiss Anna' }),
   ] })
   const r = changes(state, d, now, { teachers: { 'Kiss Anna': 'Anna néni' } })
-  assert.deepEqual(lines(r.alerts), ['Elmaradt óra', 'Matematika – csütörtök 12:00', 'Helyettesítés', 'Matematika: Anna néni (csütörtök 12:00)'])
+  assert.deepEqual(lines(r.alerts), ['Elmarad: Matematika', 'Csütörtök · 12:00–12:45', 'Helyettesítés: Matematika', 'Csütörtök · 12:00–12:45',
+    'Helyettesít: Anna néni'])
   assert.deepEqual(changes(r.state, d, now).alerts, [])
 })
 
@@ -151,12 +154,13 @@ test('an endpoint that failed (null) keeps what was known and announces nothing'
   assert.deepEqual(r.alerts, [])
   assert.deepEqual(r.state.absences, ['a1'])
   const late = { Uid: 'a2', Tantargy: subj('kémia'), IgazolasAllapota: 'Igazolt', KesesPercben: 5 }
-  assert.deepEqual(lines(changes(r.state, data({ absences: [abs, late] }), now).alerts), ['Új hiányzás/késés', 'Kémia: Igazolt késés (5 perc)'])
+  assert.deepEqual(lines(changes(r.state, data({ absences: [abs, late] }), now).alerts), ['Új késés: Kémia', '5 perc · igazolt'])
 })
 
 test('#170a a lateness length as the app reads it: a whole 0–1440, else unknown; the lateness itself stays', () => {
   const { state } = changes(null, data({ absences: [] }), now)
-  const say = (extra) => lines(changes(state, data({ absences: [{ Uid: 'x', Tantargy: subj('kémia'), IgazolasAllapota: 'Igazolando', ...extra }] }), now).alerts)[1]
+  const other = { Uid: 'z', Tantargy: subj('fizika'), IgazolasAllapota: 'Igazolt' }
+  const say = (extra) => lines(changes(state, data({ absences: [{ Uid: 'x', Tantargy: subj('kémia'), IgazolasAllapota: 'Igazolando', ...extra }, other] }), now).alerts)[1]
   const keses = { Tipus: { Nev: 'keses' } }
   for (const [minutes, explicit, plain] of [
     [undefined, 'Kémia: Igazolandó késés', 'Kémia: Igazolandó hiányzás'],
@@ -173,6 +177,76 @@ test('#170a a lateness length as the app reads it: a whole 0–1440, else unknow
   }
 })
 
+test('Package 4: one change in its own words: a message by sender and subject only (#186), a test with its certain lesson, an exact link', () => {
+  const { state } = changes(null, data({ messages: { n: [], f: [], p: [] } }), now)
+  const m = changes(state, data({ messages: { n: [], f: [], p: [{ id: 'p7', title: 'Szülői értekezlet', from: 'Kovács Anna' }] } }), now).alerts[0]
+  assert.deepEqual([m.title, m.lines, m.target], ['Új üzenet: Kovács Anna', ['Szülői értekezlet'], 'p7'])
+  assert.equal(link(m.id, m.day, m.target), 'firka://more/messages/p7')
+  const two = changes(state, data({ messages: { n: [], f: [], p: [{ id: 'p7', title: 'Szülői értekezlet', from: 'Kovács Anna' }, { id: 'p8', title: 'Kirándulás' }] } }), now).alerts[0]
+  assert.deepEqual([two.title, two.lines, two.target], ['2 új üzenet', ['Kovács Anna: Szülői értekezlet', 'Kirándulás'], undefined], 'several: the list')
+  // a test: its lesson's time only when certain (the day's only lesson of its subject, with its number)
+  const day = '2026-12-01T09:00:00+01:00'
+  const t = { Uid: 't3', Tantargy: subj('történelem'), Datum: day, OrarendiOraOraszama: 2, Temaja: 'Reformkor', Modja: { Leiras: 'Szóbeli felelet' } }
+  const base = changes(null, data({ tests: [] }), now).state
+  const lessons = [lesson('L2', day, { Tantargy: subj('történelem'), Oraszam: 2 })]
+  const sure = changes(base, data({ tests: [t], lessons }), now).alerts[0]
+  assert.deepEqual([sure.title, sure.lines, link(sure.id, sure.day, sure.target)],
+    ['Új számonkérés: Történelem', ['Szóbeli felelet · Reformkor', 'Kedd, dec. 1., 2. óra · 9:00–9:45'], 'firka://more/tests/t3'])
+  const unsure = changes(base, data({ tests: [t], lessons: [...lessons, lesson('L2b', day, { Tantargy: subj('történelem'), Oraszam: 2 })] }), now).alerts[0]
+  assert.deepEqual(unsure.lines, ['Szóbeli felelet · Reformkor', 'Kedd, dec. 1., 2. óra'], 'two candidates: no time, KRÉTA\'s own number (#189)')
+})
+
+test('#190 #196 a test lesson only by real ids; an unusable date or time range is left out, never invented', () => {
+  const day = '2026-12-01T08:00:00+01:00'
+  const base = changes(null, data({ tests: [], homework: [] }), now).state
+  const test1 = (extra = {}) => ({ Uid: 't1', Tantargy: { Nev: 'matematika' }, Datum: day, Temaja: 'Törtek', ...extra })
+  const physics = (extra = {}) => lesson('L1', day, { Tantargy: { Nev: 'fizika' }, ...extra })
+  const when = (t, ls) => changes(base, data({ tests: [t], lessons: ls }), now).alerts[0].lines[1]
+  // #190 missing, null or empty subject ids (and links) are no identity: the day alone
+  for (const id of [undefined, null, '', '  ']) {
+    assert.equal(when(test1({ Tantargy: { Nev: 'matematika', Uid: id } }), [physics({ Tantargy: { Nev: 'fizika', Uid: id } })]), 'Kedd, dec. 1.', `subject id ${id}`)
+    assert.equal(when(test1({ Uid: id }), [physics({ BejelentettSzamonkeresUid: id })]), 'Kedd, dec. 1.', `link ${id}`)
+  }
+  assert.equal(when(test1({ Tantargy: subj('matematika') }), [physics({ Tantargy: subj('fizika') })]), 'Kedd, dec. 1.', 'another subject')
+  assert.equal(when(test1({ Tantargy: subj('matematika') }), [physics({ Tantargy: subj('matematika'), Oraszam: 1 })]), 'Kedd, dec. 1., 1. óra · 8:00–8:45', 'a real id')
+  assert.equal(when(test1(), [physics({ BejelentettSzamonkeresUid: 't1', Oraszam: 1 })]), 'Kedd, dec. 1., 1. óra · 8:00–8:45', 'a real link')
+  // #196 null end, an end before the start: no range
+  const math = (extra) => lesson('L2', day, { Tantargy: subj('matematika'), Oraszam: 1, ...extra })
+  assert.equal(when(test1({ Tantargy: subj('matematika') }), [math({ VegIdopont: null })]), 'Kedd, dec. 1., 1. óra')
+  assert.equal(when(test1({ Tantargy: subj('matematika') }), [math({ VegIdopont: '2026-12-01T06:00:00+01:00' })]), 'Kedd, dec. 1., 1. óra')
+  assert.equal(when(test1({ Datum: null }), []), undefined, 'a test without a date: no date line')
+  // a homework deadline that is null, empty or not a date is unknown, not 1 January 1970
+  for (const due of [null, '', 'soon', 0]) {
+    const h = changes(base, data({ homework: [{ Uid: 'h1', Tantargy: subj('matematika'), HataridoDatuma: due }] }), now).alerts[0]
+    assert.deepEqual(h.lines, ['Határidő: nem ismert'], `deadline ${due}`)
+  }
+  // a cancelled or substituted lesson without a usable end or start: no impossible range, and the poll goes on
+  const { state } = changes(null, data({ lessons: [lesson('l0', '2026-11-27T08:00:00+01:00')] }), now)
+  const off = lesson('l1', '2026-12-02T08:00:00+01:00', { Allapot: { Nev: 'Elmaradt' }, Oraszam: 1 })
+  const cancelledLines = (o) => changes(state, data({ lessons: [o] }), now).alerts.find((a) => a.id === 'cancelled')?.lines
+  assert.deepEqual(cancelledLines(off), ['Szerda, 1. óra · 8:00–8:45'])
+  assert.deepEqual(cancelledLines({ ...off, VegIdopont: '2026-12-02T06:00:00+01:00' }), ['Szerda, 1. óra · 8:00'], 'an end before the start')
+  assert.equal(cancelledLines({ ...off, VegIdopont: null }), undefined, 'without an end it is not known to be ahead: not announced (as before)')
+  const sub = lesson('l3', '2026-12-02T08:00:00+01:00', { HelyettesTanarNeve: 'Kiss Anna', KezdetIdopont: 'x' })
+  assert.doesNotThrow(() => changes(state, data({ lessons: [sub, { ...sub, Uid: 'l4' }] }), now), 'several substitutions, one without a start')
+})
+
+test('#204 a line without a topic or mode has no empty separator; the first meaningful one counts; a blank room adds nothing', () => {
+  const day = '2026-12-01T09:00:00+01:00'
+  const base = changes(null, data({ tests: [] }), now).state
+  const t = (Uid, extra) => ({ Uid, Tantargy: subj('matematika'), Datum: day, ...extra })
+  const many = changes(base, data({ tests: [t('a', {}), t('b', { Temaja: '', Modja: { Leiras: 'Felelet' } }),
+    t('c', { Temaja: 'Törtek', Modja: { Leiras: 'Felelet' } }), t('d', { Temaja: '  ', Modja: { Leiras: ' ' } })] }), now).alerts[0]
+  assert.deepEqual(many.lines, ['Matematika · kedd, dec. 1.', 'Matematika: Felelet · kedd, dec. 1.', 'Matematika: Törtek · kedd, dec. 1.',
+    'Matematika · kedd, dec. 1.'])
+  const one = (extra) => changes(base, data({ tests: [t('x', extra)] }), now).alerts[0].lines[0]
+  assert.equal(one({ Temaja: ' ', Modja: { Leiras: 'Felelet' } }), 'Felelet')
+  assert.equal(one({ Temaja: '  ', Modja: { Leiras: ' ' } }), 'Számonkérés')
+  const { state } = changes(null, data({ lessons: [lesson('l0', '2026-11-27T08:00:00+01:00')] }), now)
+  const sub = changes(state, data({ lessons: [lesson('s', '2026-12-01T08:55:00+01:00', { HelyettesTanarNeve: 'Kiss Anna', TeremNeve: '  ', Oraszam: 2 })] }), now).alerts[0]
+  assert.equal(sub.lines[0], 'Kedd, 2. óra · 8:55–9:40')
+})
+
 test('a tap on a notification opens Firka on the tab it is about', () => {
   assert.equal(link(undefined), undefined)
 })
@@ -184,9 +258,9 @@ test('a timetable change opens its school day: one alert per day, other alerts j
   const off = lesson('l3', '2026-12-03T07:15:00+01:00', { Allapot: { Nev: 'Elmaradt' } })
   const r = changes(state, data({ lessons: [wed, tue, off], grades: [] }), now)
   assert.deepEqual(r.alerts.map((a) => [a.id, a.day, a.lines.length]),
-    [['cancelled', '2026-12-03', 1], ['substituted', '2026-12-01', 1], ['substituted', '2026-12-02', 1]])
-  assert.match(r.alerts[1].lines[0], /Nagy Béla/)
-  assert.match(r.alerts[2].lines[0], /Kiss Anna/)
+    [['cancelled', '2026-12-03', 1], ['substituted', '2026-12-01', 2], ['substituted', '2026-12-02', 2]])  // a substitution: when, then who
+  assert.match(r.alerts[1].lines.join('\n'), /Nagy Béla/)
+  assert.match(r.alerts[2].lines.join('\n'), /Kiss Anna/)
   // 23:30 in Budapest is the next day in UTC: still the Monday it is held on
   const late = lesson('l4', '2026-11-30T23:30:00+01:00', { Allapot: { Nev: 'Elmaradt' } })
   assert.deepEqual(changes(state, data({ lessons: [late] }), now).alerts.map((a) => a.day), ['2026-11-30'])
@@ -204,7 +278,7 @@ test('substitutions on Tuesday and Wednesday: two notifications; Wednesday faili
   // a baseline with a lesson in the week the fake answers (a week answered empty where it had one would be held back)
   writeFileSync(join(d, 'state.json'), JSON.stringify(changes(null, data({ grades: known, lessons: [lesson('l0', '2026-11-30T08:00:00+01:00')] }), now).state))
   await assert.rejects(pollOnce(d, { k: f.k, ntfy: f.ntfy, now }))
-  assert.deepEqual(f.sent.map((m) => [m.click, m.message]), [['firka://timetable/2026-12-01', 'Matematika: Nagy Béla (kedd 09:00)']])
+  assert.deepEqual(f.sent.map((m) => [m.click, m.message]), [['firka://timetable/2026-12-01', 'Kedd · 9:00–9:45\nHelyettesít: Nagy Béla']])
   assert.deepEqual(JSON.parse(readFileSync(join(d, 'state.json'))).subst, { s1: 'Nagy Béla' }, "only Tuesday's is known")
   down = false
   assert.equal(await pollOnce(d, { k: f.k, ntfy: f.ntfy, now }), '1 sent')
@@ -477,14 +551,14 @@ test('/health is ok only after a good poll of the current login: not a replaced 
 
 test('two alerts, the second one failing: the next poll sends only the second, not the first again', async (t) => {
   let down = true
-  const f = await fakes({ homework: [{ Uid: 'h1', Tantargy: subj('fizika') }], ntfyFails: (m) => down && m.title === 'Új házi feladat' })
+  const f = await fakes({ homework: [{ Uid: 'h1', Tantargy: subj('fizika') }], ntfyFails: (m) => down && m.title.startsWith('Új házi feladat') })
   t.after(f.close)
   const d = dir()
   await assert.rejects(pollOnce(d, { k: f.k, ntfy: f.ntfy, now }))
   assert.deepEqual(f.sent.map((m) => m.title), ['Új jegy érkezett'])
   down = false
   assert.equal(await pollOnce(d, { k: f.k, ntfy: f.ntfy, now }), '1 sent')
-  assert.deepEqual(f.sent.map((m) => m.title), ['Új jegy érkezett', 'Új házi feladat'])
+  assert.deepEqual(f.sent.map((m) => kindOf(m.title)), ['Új jegy érkezett', 'Új házi feladat'])
   // and after a restart (state read back from the file) nothing is sent again
   assert.equal(await pollOnce(d, { k: f.k, ntfy: f.ntfy, now }), 'ok')
 })
@@ -492,16 +566,16 @@ test('two alerts, the second one failing: the next poll sends only the second, n
 test('a new absence already unexcused, its alert out, the "became unexcused" one failing: next poll it is not taken for a change', async (t) => {
   const abs = (uid, state) => ({ Uid: uid, Tantargy: subj('kémia'), IgazolasAllapota: state, Tipus: { Nev: 'hianyzas' } })
   let down = true
-  const f = await fakes({ absences: [abs('y', 'Igazolatlan'), abs('x', 'Igazolatlan')], ntfyFails: (m) => down && m.title === 'Igazolatlan lett' })
+  const f = await fakes({ absences: [abs('y', 'Igazolatlan'), abs('x', 'Igazolatlan')], ntfyFails: (m) => down && m.title.startsWith('Igazolatlan lett') })
   t.after(f.close)
   const d = dir()
   // known before: both grades, and y waiting to be excused
   writeFileSync(join(d, 'state.json'), JSON.stringify(changes(null, data({ grades: [grade('g1'), grade('g2', 'történelem')], absences: [abs('y', 'Igazolando')] }), now).state))
   await assert.rejects(pollOnce(d, { k: f.k, ntfy: f.ntfy, now }))
-  assert.deepEqual(f.sent.map((m) => m.title), ['Új hiányzás/késés'])
+  assert.deepEqual(f.sent.map((m) => kindOf(m.title)), ['Új hiányzás'])
   down = false
   assert.equal(await pollOnce(d, { k: f.k, ntfy: f.ntfy, now }), '1 sent')
-  assert.deepEqual(f.sent.slice(1).map((m) => [m.title, m.message]), [['Igazolatlan lett', 'Kémia: Igazolatlan hiányzás']], 'y only: x was new, already announced')
+  assert.deepEqual(f.sent.slice(1).map((m) => [m.title, m.message]), [['Igazolatlan lett: Kémia', 'hiányzás']], 'y only: x was new, already announced')
 })
 
 test('a publish that never answers times out instead of hanging the poll loop', async (t) => {
@@ -517,7 +591,7 @@ test("a row without a subject name or with a broken date doesn't stop the valid 
   }), now)
   const all = lines(alerts)
   assert.ok(all.includes('Irodalom: új jegy'))
-  assert.ok(all.some((l) => l.startsWith('Matematika –')), 'the cancelled lesson is still announced')
+  assert.ok(all.includes('Elmarad: Matematika'), 'the cancelled lesson is still announced')
 })
 
 test('a missing file is the default quietly; a broken one is the default too, but reported', (t) => {
@@ -647,7 +721,7 @@ test('one timetable week failing holds back neither the grades nor the other wee
     assert.equal(await poll(), 'ok', 'the baseline')
     const r = await poll()
     assert.match(r, /^partial/, `${failing} failing: said to be partial: ${r}`)
-    assert.deepEqual(f.sent.map((m) => m.title), ['Új jegy érkezett', 'Helyettesítés'], `${failing} failing: the grade and the other week`)
+    assert.deepEqual(f.sent.map((m) => kindOf(m.title)), ['Új jegy érkezett', 'Helyettesítés'], `${failing} failing: the grade and the other week`)
     const saved = readJSON(join(d, 'state.json'), {})
     assert.deepEqual(saved.grades, ['old', 'new'])
     assert.deepEqual(saved.subst, { c1: other === '2026-11-22' ? 'Kiss Anna' : 'Demo', n1: other === '2026-11-29' ? 'Kiss Anna' : 'Demo' },
@@ -764,12 +838,12 @@ test("push settings belong to the account they were sent for: B starts on the de
   saveLogin(d, grant, who('A'))
   assert.equal((await put(aPrefs)).status, 204)
   assert.ok(notify(prefsFor(d)).includes('A saját neve: 4'), "A's own settings apply to A")
-  assert.ok(!notify(prefsFor(d)).some((l) => l.startsWith('Matematika')), "A's hidden lesson")
+  assert.ok(!notify(prefsFor(d)).some((l) => l.includes('Matematika')), "A's hidden lesson")
 
   saveLogin(d, grant, who('B'))
   const b = notify(prefsFor(d))
   assert.ok(b.includes('Fizika: új jegy'), `B on the defaults, got ${b}`)
-  assert.ok(b.some((l) => l.startsWith('Matematika –')), "A's hidden lesson isn't hidden for B")
+  assert.ok(b.includes('Elmarad: Matematika'), "A's hidden lesson isn't hidden for B")
 
   assert.equal((await put(aPrefs)).status, 409, "A's save arriving after B's login")
   assert.ok(notify(prefsFor(d)).includes('Fizika: új jegy'))
@@ -1042,7 +1116,7 @@ test('a delivery failing midway keeps the old baseline of every week: a retry se
     const d = freshDir()
     const f = kretaMock(t, (path, q) => path.endsWith('/OrarendElemek')
       ? lessons.filter((o) => weekStart(o) === q.datumTol) : [],
-    (m) => (ntfyDown && /new-b/i.test(m.message) ? 500 : 200))
+    (m) => (ntfyDown && /new-b/i.test(`${m.title}\n${m.message}`) ? 500 : 200))
     const poll = () => pollOnce(d, { k: f.k, ntfy: f.ntfy, now })
     if (from === 'legacy') {
       writeFileSync(join(d, 'state.json'), JSON.stringify({ grades: [], homework: [], tests: [], absences: [], lessons: 2,
@@ -1053,11 +1127,11 @@ test('a delivery failing midway keeps the old baseline of every week: a retry se
     lessons = all; ntfyDown = true
     await assert.rejects(poll(), /ntfy: HTTP 500/, `${what}: the second alert fails`)
     assert.equal(f.sent.length, 1, `${what}: the first alert went out`)
-    assert.match(f.sent[0].message, /new-a/i)
+    assert.match(`${f.sent[0].title}\n${f.sent[0].message}`, /new-a/i)
     ntfyDown = false
     assert.equal(await poll(), '1 sent', `${what}: the retry`)
     assert.equal(f.sent.length, 2)
-    assert.match(f.sent[1].message, /new-b/i, `${what}: the one that failed`)
+    assert.match(`${f.sent[1].title}\n${f.sent[1].message}`, /new-b/i, `${what}: the one that failed`)
     assert.doesNotMatch(f.sent[1].message, /known/i, `${what}: nothing known before`)
     assert.equal(await poll(), 'ok', `${what}: then nothing`)
     const counts = Object.fromEntries(Object.entries(Object.groupBy(all, weekStart)).map(([k, ls]) => [day1(k), ls.length]))
@@ -1087,7 +1161,7 @@ test('a week new to the window answered empty is recorded empty, also when a del
       if (path.endsWith('/Ertekelesek')) return [grade('g', 'fizika')]
       if (path.endsWith('/HaziFeladatok')) return [{ Uid: 'h', Tantargy: subj('kemia') }]
       return []
-    }, (m) => (ntfyDown && m.title === 'Új házi feladat' ? 500 : 200))
+    }, (m) => (ntfyDown && m.title.startsWith('Új házi feladat') ? 500 : 200))
     const poll = () => pollOnce(d, { k: f.k, ntfy: f.ntfy, now })
     const week = () => readJSON(join(d, 'state.json'), {}).weeks?.['2026-11-30']
     await assert.rejects(poll(), /ntfy: HTTP 500/, `${next}: the homework alert fails`)
@@ -1095,7 +1169,7 @@ test('a week new to the window answered empty is recorded empty, also when a del
     assert.ok(!week()?.lessons, `${next}: saved midway, the new week has no lessons it never had: ${JSON.stringify(week())}`)
     ntfyDown = false
     assert.equal(await poll(), next === 'empty' ? '1 sent' : 'partial: 1 sent', `${next}: the retry`)
-    assert.deepEqual(f.sent.map((m) => m.title), ['Új jegy érkezett', 'Új házi feladat'], `${next}: the grade once, the homework once`)
+    assert.deepEqual(f.sent.map((m) => kindOf(m.title)), ['Új jegy érkezett', 'Új házi feladat'], `${next}: the grade once, the homework once`)
     if (next === 'empty') assert.equal(week()?.lessons, 0, 'the confirmed empty week is recorded as such')
     else assert.ok(!week()?.lessons, 'unavailable: nothing known of it')
     assert.equal(readJSON(join(d, 'state.json'), {}).weeks['2026-11-23'].lessons, 1)
@@ -1165,7 +1239,7 @@ test('a poll whose delivery fails still tells that timetable weeks were held bac
     const poll = async () => {
       const m = kretaMock(t, (path, q) => path.endsWith('/OrarendElemek') ? (q.datumTol === '2026-11-22' ? weeks[0] : weeks[1])
         : path.endsWith('/Ertekelesek') ? grades.map((g) => grade(g)) : path.endsWith('/HaziFeladatok') ? homework.map((h) => ({ Uid: h, Tantargy: subj('kemia') })) : [],
-      (msg) => (refusing && msg.title === refused ? 500 : 200))
+      (msg) => (refusing && msg.title.startsWith(refused) ? 500 : 200))
       await step(d, status, { k: m.k, ntfy: m.ntfy, now })
       sent.push(...m.sent.map((x) => x.title))
       t.mock.restoreAll()   // the api is asked through the real fetch
@@ -1177,7 +1251,7 @@ test('a poll whose delivery fails still tells that timetable weeks were held bac
     assert.match(status.result, /ntfy: HTTP 500/)
     refusing = false
     assert.deepEqual(await poll(), [503, false], `${what}: delivered now, the timetable still held back`)
-    const expected = what.startsWith('homework') ? ['Új jegy érkezett', 'Új házi feladat'] : ['Új jegy érkezett']
+    const expected = what.startsWith('homework') ? ['Új jegy érkezett', 'Új házi feladat: Kemia'] : ['Új jegy érkezett']
     assert.deepEqual(sent, expected, `${what}: each alert once`)
     weeks = [[L], []]
     assert.deepEqual(await poll(), [200, true], `${what}: a full poll: healthy again`)
@@ -1283,7 +1357,7 @@ test('a delivery refused or timed out on a full poll: not healthy at once (the p
     const poll = async () => {
       const m = kretaMock(t, (path, q) => path.endsWith('/OrarendElemek') ? (q.datumTol === '2026-11-22' ? [L] : [M])
         : path.endsWith('/Ertekelesek') ? grades.map((g) => grade(g)) : path.endsWith('/HaziFeladatok') ? homework.map((h) => ({ Uid: h, Tantargy: subj('kemia') })) : [],
-      (msg) => (refusing && msg.title === refused ? how : 200))
+      (msg) => (refusing && msg.title.startsWith(refused) ? how : 200))
       await step(d, status, { k: m.k, ntfy: m.ntfy, now, timeout: 50 })
       sent.push(...m.sent.map((x) => x.title))
       t.mock.restoreAll()
@@ -1298,7 +1372,7 @@ test('a delivery refused or timed out on a full poll: not healthy at once (the p
     assert.match(healthy(status, {}, new Date()), /deliver/, `${what}: said why`)
     refusing = false
     assert.deepEqual(await poll(), [200, true], `${what}: the next poll delivers: the server serves again`)
-    const expected = what.startsWith('homework') ? ['Új jegy érkezett', 'Új házi feladat'] : ['Új jegy érkezett']
+    const expected = what.startsWith('homework') ? ['Új jegy érkezett', 'Új házi feladat: Kemia'] : ['Új jegy érkezett']
     assert.deepEqual(sent, expected, `${what}: the refused one retried, the delivered one not repeated`)
     assert.deepEqual(await poll(), [200, true])
     assert.deepEqual(sent, expected)
@@ -1570,10 +1644,10 @@ test('a row with a known id but an unusable display field is announced with a pl
   const base = { '/Ertekelesek': [g1], [INBOX]: [letter(1)], '/Mulasztasok': [{ Uid: 'a1', Tantargy: kemia }], '/HaziFeladatok': [{ Uid: 'h1', Tantargy: kemia }] }
   for (const [what, bad, expected] of [
     ['grade subject a number', { '/Ertekelesek': [g1, grade('g2', 42)] }, { title: 'Új jegy érkezett', message: 'Tantárgy: új jegy' }],
-    ['homework subject an object', { '/HaziFeladatok': [{ Uid: 'h1', Tantargy: kemia }, { Uid: 'h2', Tantargy: { Nev: {} } }] }, { title: 'Új házi feladat', message: 'Tantárgy' }],
-    ['absence type a number', { '/Mulasztasok': [{ Uid: 'a1', Tantargy: kemia }, { Uid: 'a2', Tantargy: kemia, Tipus: { Nev: 42 } }] }, { title: 'Új hiányzás/késés', message: 'Kemia: Igazolandó hiányzás' }],
+    ['homework subject an object', { '/HaziFeladatok': [{ Uid: 'h1', Tantargy: kemia }, { Uid: 'h2', Tantargy: { Nev: {} } }] }, { title: 'Új házi feladat: Tantárgy', message: 'Határidő: nem ismert' }],
+    ['absence type a number', { '/Mulasztasok': [{ Uid: 'a1', Tantargy: kemia }, { Uid: 'a2', Tantargy: kemia, Tipus: { Nev: 42 } }] }, { title: 'Új hiányzás: Kemia', message: 'igazolandó' }],
     ['lesson state a number', { '/OrarendElemek': [lesson('L', future, { Allapot: { Nev: 42 } }), lesson('M', '2026-12-01T09:00:00+01:00')] }, null],
-    ['substituted lesson subject a number', { '/OrarendElemek': [lesson('L', future, { Tantargy: { Nev: 42 }, HelyettesTanarNeve: 'Demo' }), lesson('M', '2026-12-01T09:00:00+01:00')] }, { title: 'Helyettesítés', message: 'Óra: Demo (péntek 09:00)' }],
+    ['substituted lesson subject a number', { '/OrarendElemek': [lesson('L', future, { Tantargy: { Nev: 42 }, HelyettesTanarNeve: 'Demo' }), lesson('M', '2026-12-01T09:00:00+01:00')] }, { title: 'Helyettesítés: Óra', message: 'Péntek · 9:00–9:45\nHelyettesít: Demo' }],
   ]) {
     const { d, status, look } = await served(t)
     const sent = []
@@ -1731,16 +1805,16 @@ test('other raw fields reaching a notification are text or a plain fallback: the
     '/OrarendElemek': [lesson('L', future), M] }
   for (const [what, bad, expected] of [
     ['test topic', { '/BejelentettSzamonkeresek': [{ Uid: 't1', Tantargy: kemia }, { Uid: 't2', Tantargy: kemia, Temaja: BAD(), Modja: { Leiras: BAD() } }] },
-      { title: 'Új számonkérés', message: 'Kemia: ' }],
+      { title: 'Új számonkérés: Kemia', message: 'Számonkérés' }],
     ['minutes late', { '/Mulasztasok': [{ Uid: 'a1', Tantargy: kemia }, { Uid: 'a2', Tantargy: kemia, Tipus: { Nev: 'keses' }, KesesPercben: BAD() }] },
-      { title: 'Új hiányzás/késés', message: 'Kemia: Igazolandó késés' }],
+      { title: 'Új késés: Kemia', message: 'igazolandó' }],
     ['excuse state', { '/Mulasztasok': [{ Uid: 'a1', Tantargy: kemia }, { Uid: 'a2', Tantargy: kemia, IgazolasAllapota: BAD() }] },
-      { title: 'Új hiányzás/késés', message: 'Kemia: Igazolandó hiányzás' }],
+      { title: 'Új hiányzás: Kemia', message: 'igazolandó' }],
     ['lesson number', { '/OrarendElemek': [lesson('L', future, { Oraszam: BAD() }), M] }, null],
     ['substitute name', { '/OrarendElemek': [lesson('L', future, { HelyettesTanarNeve: BAD() }), M] },
-      { title: 'Helyettesítés', message: 'Matematika: helyettes tanár (péntek 09:00)' }],
+      { title: 'Helyettesítés: Matematika', message: 'Péntek · 9:00–9:45\nHelyettesít: helyettes tanár' }],
     ['substitute name an object', { '/OrarendElemek': [lesson('L', future, { HelyettesTanarNeve: { nev: 'Demo' } }), M] },
-      { title: 'Helyettesítés', message: 'Matematika: helyettes tanár (péntek 09:00)' }],
+      { title: 'Helyettesítés: Matematika', message: 'Péntek · 9:00–9:45\nHelyettesít: helyettes tanár' }],
     ['grade recorded at', { '/Ertekelesek': [grade('g1'), grade('g2', 'fizika', 5, { RogzitesDatuma: BAD() })] },
       { title: 'Új jegy érkezett', message: 'Fizika: új jegy' }],
   ]) {
@@ -1839,9 +1913,9 @@ test('a per-alert checkpoint adds what its alert announced and keeps the rest: a
       { '/OrarendElemek': week(C0, L, X) }, [], { '/OrarendElemek': week(L, X) }, ['X']],
   ]
   const announcedIn = { 'new grade; the missing one back corrected': 'Új jegy érkezett / Kemia: 3', 'new grade; the missing one back unchanged': 'Új jegy érkezett / Kemia: 3',
-    'edited grade; the missing one back corrected': 'Módosult egy jegy / Kemia: 4 → 5', 'new homework': 'Új házi feladat / Kemia', 'new tests': 'Új számonkérés / Kemia: ',
-    'new absences': 'Új hiányzás/késés / Kemia: Igazolandó hiányzás', 'seven new homework, five lines: the title counts and acknowledges all': '7 új házi feladat / Kemia\nKemia\nKemia\nKemia\nKemia',
-    'absence became unexcused': 'Igazolatlan lett / Kemia: Igazolatlan hiányzás', 'cancelled lesson, by day': 'Elmaradt óra / Matematika – péntek 11:00' }
+    'edited grade; the missing one back corrected': 'Módosult egy jegy / Kemia: 4 → 5', 'new homework': 'Új házi feladat: Kemia / Határidő: nem ismert', 'new tests': 'Új számonkérés: Kemia / Számonkérés',
+    'new absences': 'Új hiányzás: Kemia / igazolandó', 'seven new homework, five lines: the title counts and acknowledges all': '7 új házi feladat / Kemia\nKemia\nKemia\nKemia\nKemia',
+    'absence became unexcused': 'Igazolatlan lett: Kemia / hiányzás', 'cancelled lesson, by day': 'Elmarad: Matematika / Péntek · 11:00–11:45' }
   for (const [what, base, cut, pick, checkpoint, retry, alerts, gone, after] of rows) {
     const { d, status, look } = await served(t)
     writeFileSync(join(d, 'prefs.json'), JSON.stringify({ surprise: false, account: { iss: 'klik1' }, client: 'c', version: 1 }))
@@ -1882,7 +1956,7 @@ test('a per-alert checkpoint adds what its alert announced and keeps the rest: a
   assert.deepEqual(await poll({ '/Mulasztasok': [x('a1', { IgazolasAllapota: 'Igazolt' })] }), [200, true])
   assert.deepEqual(readJSON(join(d, 'state.json'), {}).unexcused, [], 'excused: recorded')
   await poll({ '/Mulasztasok': [x('a1', { IgazolasAllapota: 'Igazolatlan' })] })
-  assert.deepEqual(sent, ['Igazolatlan lett / Kemia: Igazolatlan hiányzás'], 'unexcused again: announced')
+  assert.deepEqual(sent, ['Igazolatlan lett: Kemia / hiányzás'], 'unexcused again: announced')
 })
 
 test('lessons turned off: a timetable week failing is no missing coverage (the phone keeps quiet); turned on, it is; the baseline stays either way', async (t) => {

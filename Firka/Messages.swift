@@ -103,3 +103,15 @@ enum MessageFilter: String, CaseIterable {
         }
     }
 }
+
+extension Message {
+    /// The sender picker's order (#208): the names as shown (renamed), in Hungarian order (Cukor before Csizmadia); two
+    /// shown alike by KRÉTA's name, which stays the one picked and filtered by.
+    static func senderOrder(_ names: Set<String>) -> [String] {
+        let hu = Locale(identifier: "hu_HU")
+        return names.map { ($0, $0.renamedTeacher) }.sorted { a, b in
+            let shown = a.1.compare(b.1, options: .caseInsensitive, locale: hu)
+            return shown == .orderedSame ? a.0.compare(b.0, locale: hu) == .orderedAscending : shown == .orderedAscending
+        }.map(\.0)
+    }
+}

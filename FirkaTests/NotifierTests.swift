@@ -99,14 +99,14 @@ struct NotifierTests {
             lesson("h", day: day, from: 600, cancelled: true),              // hidden by the user → no
         ])
         let a = changes(old, new, hidden: ["h"])
-        #expect(a.map(\.id) == ["cancelled"] && a[0].lines.count == 1 && a[0].lines[0].hasPrefix("Matematika"))
+        #expect(a.map(\.id) == ["cancelled"] && a[0].lines.count == 1 && a[0].title == "Elmarad: Matematika", "\(a)")
     }
 
     @Test func substitution() {
         let day = budapest(2026, 11, 23)
         let old = snapshot(lessons: [lesson("a", day: day, from: 480)])
         let new = snapshot(lessons: [lesson("a", day: day, from: 480, substitute: "Fekete Lili")])
-        #expect(changes(old, new).first?.lines.first?.contains("Fekete Lili") == true)
+        #expect(changes(old, new).first?.title == "Helyettesítés: Matematika" && changes(old, new).first?.lines.last == "Helyettesít: Fekete Lili")
     }
 
     @Test("timetable changes: one notification per day")
@@ -120,7 +120,7 @@ struct NotifierTests {
         let a = changes(old, new)
         #expect(a.map(\.id) == ["cancelled", "cancelled", "cancelled", "substituted", "substituted"])
         #expect(a.map(\.day) == [fri, sat, dec, sat, dec])
-        #expect(a.map(\.lines.count) == [1, 1, 1, 1, 1])
+        #expect(a.map(\.lines.count) == [1, 1, 1, 2, 2], "a substitution: when, then who")
         let links = a.map { Notifier.content($0).userInfo["url"] as? String }
         #expect(links == ["firka://timetable/2026-11-27", "firka://timetable/2026-11-28", "firka://timetable/2026-12-01",
                           "firka://timetable/2026-11-28", "firka://timetable/2026-12-01"])
@@ -148,7 +148,7 @@ struct NotifierTests {
         var old = snapshot(), new = snapshot()
         old.absences = [try absence("a", "Igazolando"), try absence("b", "Igazolando"), try absence("c", "Igazolatlan")]
         new.absences = [try absence("a", "Igazolatlan"), try absence("b", "Igazolt"), try absence("c", "Igazolatlan")]
-        #expect(changes(old, new) == [Notifier.Alert(id: "unexcused", title: "Igazolatlan lett", lines: ["Matematika: Igazolatlan hiányzás"])])
+        #expect(changes(old, new) == [Notifier.Alert(id: "unexcused", title: "Igazolatlan lett: Matematika", lines: ["Nov. 17. · hiányzás"])])
         #expect(changes(old, new, off: ["notifyAbsences"]).isEmpty)
     }
 
@@ -158,7 +158,7 @@ struct NotifierTests {
         let old = snapshot(lessons: [lesson("a", day: day, from: 480, substitute: "Fekete Lili"), lesson("b", day: day, from: 540, substitute: "Kiss Ede")])
         let new = snapshot(lessons: [lesson("a", day: day, from: 480, substitute: "Nagy Béla"), lesson("b", day: day, from: 540, substitute: "Kiss Ede")])
         let a = changes(old, new)
-        #expect(a.map(\.id) == ["substituted"] && a[0].lines.count == 1 && a[0].lines[0].contains("Nagy Béla"))
+        #expect(a.map(\.id) == ["substituted"] && a[0].lines.last == "Helyettesít: Nagy Béla")
     }
 
     @Test("a grade the teacher corrects is news (its value only without surprise grades)")

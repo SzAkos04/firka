@@ -83,17 +83,19 @@ struct GradeRow: View {
     }
 }
 
+/// Package 4 (concept A), on Home and in the list alike: the subject, what it is, and when: "Holnap, 2. óra · 08:55–09:40"
+/// only when its lesson is certain (`HomeLogic.testWhen`), else the day.
 struct TestRow: View {
     let test: AnnouncedTest
+    @Environment(AppStore.self) private var store
 
     var body: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(test.subject.name)
-                Text([test.mode, test.topic].compactMap { $0 }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
-            }
-            Spacer()
-            Text(test.date.hu("MMMd EEE")).font(.caption)
+        let when = HomeLogic.testWhen(test, lessons: store.knownLessons, verified: store.trustedWeeks(at: HomeLogic.now(Date())), now: HomeLogic.now(Date()))
+        VStack(alignment: .leading, spacing: 2) {
+            Text(test.subject.name)
+            Text(test.line).font(.caption).foregroundStyle(.secondary)
+            Text(when).font(.caption).foregroundStyle(when.hasSuffix("az óra elmarad") ? Color.cancelled : .primary)
+                .accessibilityIdentifier("testWhen")
         }
     }
 }
@@ -111,7 +113,10 @@ struct HomeworkRow: View {
             if hw.done == true {
                 Label("Megoldva", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(.secondary)
             } else {
-                Text("Határidő: \(hw.due.hu("MMMd"))").font(.caption)
+                // relative, by Budapest's days ("Holnap"); the date stays on its page
+                Text(HomeLogic.dayText(hw.due, now: HomeLogic.now(Date()))).font(.caption)
+                    .accessibilityLabel("Határidő: \(HomeLogic.dayText(hw.due, now: HomeLogic.now(Date())).lowercased())")
+                    .accessibilityIdentifier("homeworkDue")
             }
         }
     }
@@ -120,7 +125,6 @@ struct HomeworkRow: View {
 extension AnnouncedTest {
     /// Its kind and topic for a lesson's row ("Írásbeli témazáró · Az Árpád-kor").
     var line: String {
-        let text = [mode, topic].compactMap { $0 }.joined(separator: " · ")
-        return text.isEmpty ? "Számonkérés" : text
+        [mode, topic].compactMap { $0?.meaningful }.joined(separator: " · ").nilIfEmpty ?? "Számonkérés"
     }
 }

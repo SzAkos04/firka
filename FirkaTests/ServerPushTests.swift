@@ -455,6 +455,67 @@ extension Global {
             #expect(ServerPush.changed(base: base) == nil && Stub.requests.isEmpty, "switched off: nothing goes")
         }
 
+        @Test("#200 switching on: the status shown is read once the takeover save is answered (204, 412, 409, no answer); quick toggles")
+        func switchOnReadsAfterTheSave() async throws {
+            let restore = await serverFixture()
+            defer { restore() }
+            testToken(user: "X").save()
+            let answer = Box(204), saved = Box(false), gate = Box(Gate())
+            let route: (URLRequest) -> Stub.Reply = { r in
+                if r.url?.path == "/api/status" {  // the server's health depends on the settings it has saved
+                    return .init(body: #"{"loggedIn":true,"generation":0,"healthy":\#(saved.value),"result":"ok","account":{"iss":"klik000000001","user":"X"}}"#)
+                }
+                let g = gate.value
+                return .init(status: answer.value, body: "", until: { g.isOpen })
+            }
+            let reader = ServerPush.StatusReader()
+            func shown() -> String {
+                ServerPush.delivery(active: ServerPush.isActive(configured: true, switchedOn: UserDefaults.standard.bool(forKey: Pref.serverPush)),
+                                    status: try? reader.status?.get(), current: ServerPush.currentAccount, blocker: nil).mode
+            }
+            func puts() -> Int { Stub.requests.filter { $0.httpMethod == "PUT" }.count }
+            /// Off, then on with the takeover's PUT held back while the status could already be read.
+            func switchOn(_ code: Int) async throws {
+                UserDefaults.standard.set(false, forKey: Pref.serverPush)
+                ServerPush.switched(on: false, base: base, reader: reader)
+                await ServerPush.idle()
+                (answer.value, saved.value, gate.value) = (code, false, Gate())
+                Stub.start(route)
+                UserDefaults.standard.set(true, forKey: Pref.serverPush)
+                let on = ServerPush.switched(on: true, base: base, reader: reader)
+                try await Stub.waitForRequest { $0.httpMethod == "PUT" }
+                try await Task.sleep(for: .milliseconds(100))  // a status read not waiting for the save would land now
+                if code == 204 { saved.value = true }
+                gate.value.release()
+                await on?.value
+            }
+            try await switchOn(204)
+            #expect(shown() == "a szerver (ntfy)" && ServerPush.conflict == nil, "the saved settings' status: \(trace())")
+            #expect(trace() == ["GET /api/status", "PUT /api/prefs", "GET /api/status"] && puts() == 1, "one upload, read after it: \(trace())")
+            try await switchOn(412)
+            #expect(ServerPush.conflict != nil, "another installation's settings: said as soon as it shows")
+            try await switchOn(409)
+            #expect(shown() == "ez a telefon" && ServerPush.confirmedAccount == nil, "it polls another account")
+            try await switchOn(500)
+            #expect(shown() == "ez a telefon" && UserDefaults.standard.bool(forKey: Pref.serverTakeover), "no answer: still to take over")
+
+            // on (held), off, on: only the last switch-on counts, and what shows is read after its save
+            try await switchOn(204)
+            (saved.value, gate.value) = (false, Gate())
+            Stub.start(route)
+            let first = ServerPush.switched(on: true, base: base, reader: reader)
+            try await Stub.waitForRequest { $0.httpMethod == "PUT" }
+            UserDefaults.standard.set(false, forKey: Pref.serverPush)
+            ServerPush.switched(on: false, base: base, reader: reader)
+            UserDefaults.standard.set(true, forKey: Pref.serverPush)
+            let second = ServerPush.switched(on: true, base: base, reader: reader)
+            saved.value = true
+            gate.value.release()
+            await first?.value
+            await second?.value
+            #expect(shown() == "a szerver (ntfy)" && puts() == 2, "the held save and the last one's: \(trace())")
+        }
+
         @Test("a stale held takeover is refused")
         func heldTakeover() async throws {
             let restore = await serverFixture()

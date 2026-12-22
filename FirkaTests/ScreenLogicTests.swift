@@ -508,7 +508,7 @@ struct ScreenLogicTests {
                       lessonNumber: n, topic: "5-ös tétel", mode: "Szóbeli felelet")
     }
     static func upcoming(_ tests: [AnnouncedTest], _ lessons: [Lesson], at minutes: Double) -> [String] {
-        HomeLogic.upcomingTests(tests, lessons: lessons, now: examDay.addingTimeInterval(minutes * 60)).map(\.id)
+        HomeLogic.upcomingTests(tests, lessons: lessons, verified: weeks(lessons), now: examDay.addingTimeInterval(minutes * 60)).map(\.id)
     }
 
     @Test("home tests: shown until their lesson ends, by KRÉTA's times", arguments: [
@@ -611,11 +611,11 @@ struct ScreenLogicTests {
         let day = Self.examDay
         let early = (1...2).map { lesson("e\($0)", day: day, from: 420 + $0 * 50, number: $0) }
         let tests = early.map { Self.test("done\($0.number!)", $0.number) } + (1...5).map { Self.test("next\($0)", 1, on: day.adding(days: $0)) }
-        let left = HomeLogic.upcomingTests(tests, lessons: early, now: day.addingTimeInterval(600 * 60))
+        let left = HomeLogic.upcomingTests(tests, lessons: early, verified: weeks(early), now: day.addingTimeInterval(600 * 60))
         let (shown, more) = HomeLogic.preview(left)
         #expect(shown.map(\.id) == (1...5).map { "next\($0)" } && !more, "no \"Összes megtekintése\" for a sixth that's over")
 
-        let none = HomeLogic.upcomingTests(Array(tests.prefix(2)), lessons: early, now: day.addingTimeInterval(600 * 60))
+        let none = HomeLogic.upcomingTests(Array(tests.prefix(2)), lessons: early, verified: weeks(early), now: day.addingTimeInterval(600 * 60))
         #expect(none.isEmpty, "the section goes")
         #expect(early[0].announcedTest(in: none, lessons: early) == nil, "nor does Home's row keep its mark")
         #expect(early[0].announcedTest(in: tests, lessons: early)?.id == "done1", "Órarend's row keeps it")
@@ -662,7 +662,7 @@ struct ScreenLogicTests {
         #expect(s.tests.map(\.date) == [Self.examDay])
         // the UI test's clock (11:45): the test's lesson is over, the other one on, both listed for today
         let at = Self.examDay.addingTimeInterval(11 * 3600 + 45 * 60)
-        #expect(HomeLogic.upcomingTests(s.tests, lessons: s.lessons, now: at).isEmpty)
+        #expect(HomeLogic.upcomingTests(s.tests, lessons: s.lessons, verified: weeks(s.lessons), now: at).isEmpty)
         let home = HomeLogic.today(s.lessons, now: at, isHidden: { _ in false })
         #expect(home.current?.id == "running" && home.day == Self.examDay && Set(home.lessons.map(\.id)) == ["finished", "running"])
     }

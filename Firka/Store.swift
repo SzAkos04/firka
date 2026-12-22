@@ -13,13 +13,13 @@ import UserNotifications
 
 @MainActor @Observable
 final class AppStore {
-    var data = Snapshot.load() ?? Snapshot()
+    var data = Snapshot.load() ?? Snapshot() { didSet { if data.lessons != oldValue.lessons { timetableRevision += 1 } } }
     var loggedIn: Bool
     var needsReauth = false
     var loading = false
     var error: String?
     /// This session's downloaded weeks; emptied by a sync (or another account), which starts the search past a break over.
-    private var weeks: [Date: [Lesson]] = [:] { didSet { if weeks.isEmpty { weeksCleared += 1; aheadSearch = nil } } }
+    private var weeks: [Date: [Lesson]] = [:] { didSet { timetableRevision += 1; if weeks.isEmpty { weeksCleared += 1; aheadSearch = nil } } }
     /// The newest request per week (a late answer is older).
     @ObservationIgnored private var weekAsked: [Date: Int] = [:]
     @ObservationIgnored private var weeksCleared = 0
@@ -66,6 +66,13 @@ final class AppStore {
             throw error
         }
     }
+    /// Search's index: counts every change of the known lessons (a sync's, a week's own download), one of the same size too (#192).
+    private(set) var timetableRevision = 0
+    /// The last sync failed as a whole: not a week downloaded on its own, nor a cache that couldn't be saved (#195).
+    var syncFailed: Bool { syncFailure != nil }
+    /// That failure's message, to clear it (and only it) once a newer sync succeeds, a background one too (#195a).
+    private var syncFailure: String?
+
     /// New with every account change: the screens start over (MainTabs' id), keeping no previous student's page.
     private(set) var accountGeneration = 0
     var isDemo: Bool { UserDefaults.standard.bool(forKey: Pref.demo) }
@@ -465,6 +472,7 @@ final class AppStore {
         revealedAs = []
         notesAtReveal = [:]
         error = nil
+        syncFailure = nil
     }
 
     func refresh() async {
@@ -493,6 +501,7 @@ final class AppStore {
             seedSeenGrades()
             weeks = [:]
             error = saved ? nil : Self.cacheNotSaved
+            syncFailure = nil
             await LessonLive.sync(data.widgetLessons, canStart: true)
         } catch KretaError.reauth {
             if self.provider === provider { needsReauth = true }
@@ -501,6 +510,7 @@ final class AppStore {
             guard self.provider === provider else { return }
             log.error("refresh failed: \(logSummary(error), privacy: .public)")
             self.error = Self.message(for: error)
+            syncFailure = self.error
         }
     }
 
@@ -510,6 +520,11 @@ final class AppStore {
         data = disk
         appliedOrder = SyncOrder.committed
         weeks = [:]
+        // a newer sync saved meanwhile (a background one) succeeded: the failed one's message goes, nothing else (#195a)
+        if let f = syncFailure {
+            syncFailure = nil
+            if error == f { error = nil }
+        }
     }
 
     func refreshIfStale() async {
@@ -545,6 +560,10 @@ final class AppStore {
         if data.syncedWeeks.contains(week), let u = data.updated, u >= since { return true }
         return weeks[week] != nil && (weekFetched[week] ?? .distantPast) >= since
     }
+
+    /// The weeks downloaded today (Budapest's): by today's sync or on their own (#189a). A test's lesson time and end
+    /// come only from these; yesterday's sync or a failed week's cached copy isn't one. The demo's always are.
+    func trustedWeeks(at now: Date) -> Set<Date> { loadedWeeks.filter { isVerified(week: $0, since: now.startOfDay) } }
 
     /// Whether a week's lessons are known, so an empty day there is free rather than failed (the demo: always).
     func isLoaded(week: Date) -> Bool { data.syncedWeeks.contains(week) || weeks[week] != nil || provider == nil }
@@ -625,6 +644,12 @@ final class AppStore {
         guard weekOut[r] == 0 else { return }
         weekOut[r] = nil
         weekSettled.removeValue(forKey: r)?.forEach { $0.resume() }
+    }
+
+    /// Every lesson known now, hidden ones too, each week once (this session's copy over the sync's): what a test's lesson
+    /// is looked up in (`HomeLogic.lesson(of:in:)`) and what the search finds.
+    var knownLessons: [Lesson] {
+        Set(data.lessons.map(\.start.startOfWeek)).union(weeks.keys).flatMap(cachedLessons(week:))
     }
 
     /// A week's lessons at hand without a download: this session's copy, or the last sync's (a failed week's cache).

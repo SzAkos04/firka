@@ -9,9 +9,9 @@ enum AppTab: String {
         self.init(rawValue: host)
     }
 
-    /// firka://more/<list>: the list a notification is about (messages, homework, tests); nil leaves the tab as it is.
+    /// firka://more/<list>[/<id>]: the list a notification is about (messages, homework, tests); nil leaves the tab as it is.
     static func page(_ url: URL) -> MoreView.Page? {
-        guard AppTab(url: url) == .more, url.pathComponents.count == 2 else { return nil }
+        guard AppTab(url: url) == .more, (2...3).contains(url.pathComponents.count) else { return nil }
         return switch url.pathComponents[1] {
         case "messages": .messages
         case "homework": .homework
@@ -19,6 +19,13 @@ enum AppTab: String {
         case "personalization": .personalization
         default: nil
         }
+    }
+
+    /// firka://more/<list>/<id>: the one message, test or homework a notification is about. The app opens it only if
+    /// this account has it now (deleted, another account's: the list).
+    static func item(_ url: URL) -> String? {
+        guard let page = page(url), [.messages, .tests, .homework].contains(page), url.pathComponents.count == 3 else { return nil }
+        return url.pathComponents[2]
     }
 
     /// Home's "every section hidden" shortcut: Személyre szabás.

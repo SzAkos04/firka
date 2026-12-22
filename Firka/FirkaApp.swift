@@ -7,6 +7,13 @@ struct FirkaApp: App {
     @State private var store = AppStore()
     @Environment(\.scenePhase) private var phase
 
+    /// UI tests: the widget's and the Live Activity's views in a debug gallery (WidgetGallery), not the app.
+    #if DEBUG
+    static var widgetGallery: String? {
+        ProcessInfo.processInfo.environment["FIRKA_WIDGET_GALLERY"] ?? UserDefaults.standard.string(forKey: "FIRKA_WIDGET_GALLERY")  // or a launch argument
+    }
+    #endif
+
     /// Unit tests run inside the app: it stays idle so it doesn't sync or touch the data the tests use.
     static let underUnitTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
@@ -26,11 +33,20 @@ struct FirkaApp: App {
         #endif
     }
 
+    /// Unit tests: idle; otherwise the app, or its login.
+    @ViewBuilder private var root: some View {
+        if Self.underUnitTests { Color.clear } else if store.loggedIn { MainTabs() } else { LoginScreen() }
+    }
+
     var body: some Scene {
         WindowGroup {
             Group {
-                if Self.underUnitTests { Color.clear }
-                else if store.loggedIn { MainTabs() } else { LoginScreen() }
+                #if DEBUG
+                // the gallery exists in debug builds only (#187): Release never names it
+                if !Self.underUnitTests, let gallery = Self.widgetGallery { WidgetGallery(state: gallery) } else { root }
+                #else
+                root
+                #endif
             }
             .environment(store)
             .fullScreenCover(isPresented: Binding(get: { store.needsReauth }, set: { store.needsReauth = $0 })) {
@@ -87,11 +103,13 @@ struct MainTabs: View {
             NotificationTaps.shared.link = nil
             open(url)
         }
-        // While the app is open, move the Live Activity headline along at lesson changes.
+        // While the app is open, move the Live Activity headline along at lesson changes, and once the last lesson known
+        // is over look past the break (#201): the store asks once per sync, this only gives it the chance.
         .task {
             while !Task.isCancelled {
                 // starting is only allowed in the foreground
                 await LessonLive.sync(store.data.widgetLessons, canStart: phase == .active)
+                if phase == .active { store.searchAhead(from: HomeLogic.now(Date())) }
                 try? await Task.sleep(for: .seconds(30))
             }
         }
@@ -103,7 +121,15 @@ struct MainTabs: View {
         #endif
         guard let t = AppTab(url: url) else { return }
         tab = t
-        if let page = AppTab.page(url) { morePath = NavigationPath([page]) }  // that list, over whatever was open
+        if let page = AppTab.page(url) {  // that list, over whatever was open; the item on it when this account has it
+            var path = NavigationPath([page])
+            if let id = AppTab.item(url) {
+                if page == .messages, let m = store.data.messages.first(where: { $0.id == id }) { path.append(m) }
+                if page == .tests, let t = store.data.tests.first(where: { $0.id == id }) { path.append(t) }
+                if page == .homework, let h = store.data.homework.first(where: { $0.id == id }) { path.append(h) }
+            }
+            morePath = path
+        }
         if let day = AppTab.day(url) { timetableDay = day }  // the day whose lesson changed
         // a list's link opens that list over a page left open there (#176); a tab switch by hand keeps it
         if AppTab.isRecentGrades(url) { recentGrades = true } else if t == .grades { gradesList = true }

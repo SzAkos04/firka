@@ -1,9 +1,5 @@
 import SwiftUI
 
-extension String {
-    var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
-}
-
 extension Lesson {
     var title: String { Renames.shared.subject((subject?.raw ?? name ?? "Óra").capitalizedFirst) }
 }
@@ -42,6 +38,8 @@ extension Absence {
 
 extension String {
     var nilIfEmpty: String? { isEmpty ? nil : self }
+    /// Its text without the spaces around it; nil when that leaves nothing.
+    var meaningful: String? { trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty }
 }
 
 extension View {

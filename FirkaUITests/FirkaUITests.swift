@@ -1280,8 +1280,7 @@ final class FirkaUITests: XCTestCase {
         tab("Egyebek")
         app.buttons["Beállítások"].tap()
         keepScreenshot("settings")
-        app.swipeUp()
-        app.buttons["Kijelentkezés"].firstMatch.tap()
+        reveal(app.buttons["Kijelentkezés"].firstMatch).tap()
         XCTAssertTrue(shows(app.alerts.firstMatch))
         keepScreenshot("logout-alert")
         app.alerts.buttons["Kijelentkezés"].tap()
@@ -1376,6 +1375,8 @@ final class FirkaUITests: XCTestCase {
     /// A university's data (FIRKA_DEMO=neptun): credit averages and courses on Grades, exams instead of absences.
     func testUniversityGradesAndExams() {
         launch(["FIRKA_DEMO": "neptun"])
+        XCTAssertTrue(shows(app.navigationBars.firstMatch))
+        XCTAssertFalse(app.buttons["homeSearch"].exists, "#197 Package 4's search is KRÉTA's")
         tab("Jegyek")
         XCTAssertTrue(shows(app.staticTexts["Kreditindex"]))
         XCTAssertTrue(app.staticTexts["Korrigált kreditindex"].exists && app.staticTexts["Súlyozott átlag"].exists)
@@ -2347,10 +2348,11 @@ final class FirkaUITests: XCTestCase {
     func testStatisticsLargestText() {
         addTeardownBlock { XCUIDevice.shared.appearance = .light }
         app.launchArguments += Self.largestText
-        launch(["FIRKA_DEMO": "stats"])
+        launch(["FIRKA_DEMO": "stats", "FIRKA_CHART_PLOT": "1"])
         openStats()
         XCTAssertTrue(statsHeader.isHittable && statsHeader.label.contains("jan. 17. óta"), statsHeader.label)
         keepScreenshot("stats-large")
+        checkLargeChart("stats", legend: false)
         scrollTo(app.buttons["nextMonth"], 20)
         XCTAssertTrue(app.buttons["previousMonth"].isHittable && monthTitle.label.hasPrefix("Kiválasztott hónap:"), monthTitle.label)
         keepScreenshot("stats-months-large")
@@ -2512,6 +2514,23 @@ final class FirkaUITests: XCTestCase {
         XCTAssertTrue(openLink("firka://grades/recent", until: app.segmentedControls.buttons["Legutóbbiak"]), "the control still works")
     }
 
+    /// Package 4: a notification about one message, test or homework opens it over its list (the real path: a tapped
+    /// notification's link handed over at launch, then links while running); one this account doesn't have (deleted
+    /// since, another account's) opens just the list.
+    func testNotificationOpensItsItem() {
+        continueAfterFailure = true
+        launch(["FIRKA_TAPPED_NOTIFICATION": "firka://more/messages/p1"])
+        XCTAssertTrue(shows(app.staticTexts["Szülői értekezlet"]) && app.navigationBars.buttons["Üzenetek"].exists, "the message, over its list")
+        keepScreenshot("p4-link-message")
+        XCTAssertTrue(openLink("firka://more/tests/t0", until: app.staticTexts["Bejelentve"]), "the test's page")
+        XCTAssertTrue(app.navigationBars.buttons["Számonkérések"].exists, "over its list")
+        XCTAssertTrue(openLink("firka://more/homework/h1", until: app.navigationBars.buttons["Házi feladatok"]), "the homework, over its list")
+        XCTAssertTrue(openLink("firka://more/messages/p404", until: app.navigationBars["Üzenetek"]), "not this account's: the list")
+        XCTAssertFalse(app.navigationBars.buttons["Üzenetek"].exists, "and no page of someone else's")
+        XCTAssertTrue(openLink("firka://more/tests/x", until: app.navigationBars["Számonkérések"]))
+        XCTAssertFalse(app.staticTexts["Bejelentve"].exists)
+    }
+
     /// #157 #171 lists the last sync couldn't refresh say so; absences never downloaded aren't zeros.
     func testStaleListsAreMarked() {
         continueAfterFailure = true
@@ -2624,5 +2643,241 @@ final class FirkaUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Átlagba számító jegyek"].exists, "not \"0\" grades")
         XCUIDevice.shared.appearance = .dark
         keepScreenshot("qa-fallback-subject-dark")
+    }
+
+    // MARK: Package 4: everyday experience
+
+    /// Search from Home's navigation bar: a subject by a student's word, a room's next lesson, nothing found; back to Home.
+    func testSearchFromHome() {
+        continueAfterFailure = true
+        addTeardownBlock { XCUIDevice.shared.appearance = .light }
+        launch(["FIRKA_DEMO": "1"])
+        let search = app.buttons["homeSearch"]
+        XCTAssertTrue(shows(search), "the search in Home's bar")
+        search.tap()
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(shows(field))
+        field.typeText("matek")
+        let first = app.buttons.matching(identifier: "searchResult").firstMatch
+        XCTAssertTrue(shows(first) && first.label.contains("Matematika"), first.label)
+        keepScreenshot("p4-search-matek")
+        XCUIDevice.shared.appearance = .dark
+        keepScreenshot("p4-search-matek-dark")
+        XCUIDevice.shared.appearance = .light
+        first.tap()
+        XCTAssertTrue(shows(app.staticTexts["Várható jegy"]), "the subject's own page")
+        app.buttons["BackButton"].firstMatch.tap()
+        field.buttons.firstMatch.tap()  // clear
+        field.typeText("xyzq")
+        XCTAssertTrue(shows(any("searchEmpty")), "nothing found, said")
+        keepScreenshot("p4-search-empty")
+        app.navigationBars.buttons.firstMatch.tap()  // the field's own close: iOS hides Back while it's active
+        let backButton = app.buttons["BackButton"].firstMatch
+        if shows(backButton) { backButton.tap() }
+        XCTAssertTrue(shows(app.buttons["homeSearch"]), "back on Home, as it was")
+    }
+
+    func testSearchLargestText() {
+        app.launchArguments += Self.largestText
+        launch(["FIRKA_DEMO": "1"])
+        app.buttons["homeSearch"].tap()
+        app.searchFields.firstMatch.typeText("matek")
+        XCTAssertTrue(shows(app.buttons.matching(identifier: "searchResult").firstMatch))
+        keepScreenshot("p4-search-large")
+    }
+
+    /// Concept A: a test's day, and its lesson and time when certain, on Home and in the list alike.
+    func testAssessmentTimes() {
+        continueAfterFailure = true
+        launch(["FIRKA_DEMO": "1"])
+        let when = any("testWhen")
+        scrollTo(when)
+        XCTAssertTrue(shows(when) && !when.label.isEmpty, "the when line")
+        keepScreenshot("p4-home-tests")
+        let all = app.buttons["allTests"]
+        if all.exists { all.tap() } else { tab("Egyebek"); app.buttons["Számonkérések"].firstMatch.tap() }
+        XCTAssertTrue(shows(any("testWhen")))
+        keepScreenshot("p4-tests-list")
+    }
+
+    /// Concept C: one line when something's wrong, its details and the retry a tap away; the affected section marked.
+    func testHomeStatusDetails() {
+        continueAfterFailure = true
+        launch(["FIRKA_DEMO": "staleLists"])
+        let line = app.buttons["homeStatus"]
+        XCTAssertTrue(shows(line))
+        let tag = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'korábbi adat'")).firstMatch
+        scrollTo(tag)
+        XCTAssertTrue(tag.exists, "a section from before says so, quietly")
+        keepScreenshot("p4-status-tag")
+        for _ in 0..<6 where !line.isHittable { app.swipeDown(velocity: .fast) }
+        keepScreenshot("p4-status-line")
+        line.tap()
+        XCTAssertTrue(shows(app.navigationBars["Adatok állapota"]))
+        let has = { (s: String) in self.app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", s, s)).firstMatch.exists }
+        XCTAssertTrue(has("korábbi adat") && has("nem töltődött le"), "from before vs never downloaded")
+        XCTAssertTrue(app.buttons["statusRetry"].exists)
+        keepScreenshot("p4-status-details")
+    }
+
+    /// #206 #207 the absence counters, the grade distribution and the report card, at the ordinary and the largest text size,
+    /// light and dark.
+    func testCountersAndReportCardAtLargestText() {
+        continueAfterFailure = true
+        addTeardownBlock { XCUIDevice.shared.appearance = .light }
+        for size in ["standard", "largest"] {
+            if size == "largest" { app.launchArguments += Self.largestText }
+            relaunch(["FIRKA_DEMO": "reportCard"])
+            func shots(_ name: String) {
+                for mode in [XCUIDevice.Appearance.light, .dark] {
+                    XCUIDevice.shared.appearance = mode
+                    keepScreenshot("qa-\(name)-\(size)\(mode == .dark ? "-dark" : "")")
+                }
+                XCUIDevice.shared.appearance = .light
+            }
+            tab("Hiányzások")
+            XCTAssertTrue(shows(app.staticTexts["Igazolandó óra"]))
+            shots("absences")
+            tab("Jegyek")
+            for _ in 0..<4 where !(app.staticTexts["5-ös"].firstMatch.exists && app.staticTexts["5-ös"].firstMatch.isHittable) { app.swipeUp(velocity: .slow) }
+            XCTAssertTrue(app.staticTexts["5-ös"].firstMatch.exists)
+            shots("distribution")
+            let card = app.buttons["Bizonyítvány"]
+            for _ in 0..<6 where !(card.exists && card.isHittable) { app.swipeUp(velocity: .slow) }
+            card.tap()
+            app.swipeUp(velocity: .slow)
+            shots("report-card")
+        }
+    }
+
+    /// #212 at the largest text the chart on screen is one to read: a real plot, its three y labels apart, and the class
+    /// average's legend whole and below the chart (`legend`: there is one). Light and dark screenshots.
+    private func checkLargeChart(_ name: String, legend: Bool) {
+        let chart = any("averageChart"), plot = any("chartPlot"), line = any("classLine")
+        let bottom = app.tabBars.firstMatch.frame.minY
+        for _ in 0..<14 where !(plot.exists && (legend ? line : chart).exists && (legend ? line : chart).frame.maxY < bottom) { app.swipeUp(velocity: .slow) }
+        guard shows(plot) else { return XCTFail("\(name): no chart") }
+        settle(plot)
+        for mode in [XCUIDevice.Appearance.light, .dark] {
+            XCUIDevice.shared.appearance = mode
+            keepScreenshot("chart-\(name)-largest\(mode == .dark ? "-dark" : "")")
+        }
+        XCUIDevice.shared.appearance = .light
+        let p = plot.frame, c = chart.frame
+        XCTAssertGreaterThan(p.height, 140, "\(name): the plot; its labels 1, 3 and 5 need about 50 pt each")
+        XCTAssertGreaterThan(p.width, 200, name)
+        XCTAssertTrue(c.insetBy(dx: -1, dy: -1).contains(p), "\(name): plot \(p) in the chart \(c)")
+        // Charts hides its axis labels from UI tests: the room they get, a date's line below the y axis' 1 (53 pt: over it)
+        XCTAssertGreaterThan(c.maxY - p.maxY, 65, "\(name): the dates' room under the line")
+        XCTAssertEqual(line.exists, legend, "\(name): the class average's legend")
+        guard legend else { return }
+        XCTAssertGreaterThanOrEqual(line.frame.minY, c.maxY - 1, "\(name): the legend under the axis, not over it \(line.frame) \(c)")
+        XCTAssertGreaterThan(line.frame.height, 70, "\(name): the legend wraps, not cut to one line")
+    }
+
+    /// #212 #213 the average chart (overall, a subject's, with and without a class average) and Jegyek's subject rows, at the
+    /// ordinary and the largest text size.
+    func testChartsAndSubjectRowsAtLargestText() {
+        continueAfterFailure = true
+        addTeardownBlock { XCUIDevice.shared.appearance = .light }
+        let names = ["Matematika", "Magyar nyelv és irodalom", "Testnevelés"]
+        let row = { (name: String) in self.app.buttons.matching(NSPredicate(format: "label CONTAINS %@", ", \(name),")).firstMatch }
+        var spoken: [String: String] = [:], heights: [String: CGFloat] = [:]
+        func eachRow(_ size: String, _ check: (String, XCUIElement) -> Void) {
+            for (i, name) in names.enumerated() {
+                let r = row(name)
+                for _ in 0..<14 where !(r.exists && r.frame.maxY < app.tabBars.firstMatch.frame.minY) { app.swipeUp(velocity: .slow) }
+                guard shows(r) else { XCTFail("\(size): no row \(name)"); continue }
+                settle(r)
+                for mode in [XCUIDevice.Appearance.light, .dark] {
+                    XCUIDevice.shared.appearance = mode
+                    keepScreenshot("row-\(i)-\(size)\(mode == .dark ? "-dark" : "")")
+                }
+                XCUIDevice.shared.appearance = .light
+                check(name, r)
+            }
+        }
+        relaunch(["FIRKA_CHART_PLOT": "1"])
+        tab("Jegyek")
+        eachRow("standard") { name, r in (spoken[name], heights[name]) = (r.label, r.frame.height) }
+        XCTAssertTrue(heights.values.allSatisfy { $0 < 90 }, "the compact rows: \(heights)")
+
+        app.launchArguments += Self.largestText
+        relaunch(["FIRKA_CHART_PLOT": "1"])
+        tab("Jegyek")
+        checkLargeChart("overall", legend: true)
+        let screen = app.windows.firstMatch.frame
+        eachRow("largest") { name, r in
+            XCTAssertEqual(r.label, spoken[name], "VoiceOver reads the row as at the ordinary size")
+            let texts = r.staticTexts.allElementsBoundByIndex
+            XCTAssertFalse(texts.isEmpty, name)
+            for t in texts {  // the badge, the name, the grades, the class average: inside the card, clear of the chevron
+                XCTAssertTrue(t.frame.minX >= screen.minX + 30 && t.frame.maxX <= screen.maxX - 45, "\(name): '\(t.label)' \(t.frame)")
+            }
+            let title = r.staticTexts[name].frame  // the whole name, not "Mat…": a short one in its width, a long one wrapped
+            if name.count > 20 { XCTAssertGreaterThan(title.height, 100, "\(name) \(title)") } else { XCTAssertGreaterThan(title.width, 200, "\(name) \(title)") }
+        }
+        // a subject's page: its own chart, with a class average, then in a school without them
+        let math = row("Matematika")
+        for _ in 0..<14 where !(math.exists && math.isHittable) { app.swipeDown(velocity: .slow) }
+        math.tap()
+        XCTAssertTrue(shows(app.navigationBars["Matematika"]))
+        checkLargeChart("subject", legend: true)
+        // without class averages, opened in dark mode, a point picked: its readout above the line, on the screen
+        XCUIDevice.shared.appearance = .dark
+        relaunch(["FIRKA_CHART_PLOT": "1", "FIRKA_CHART_PICK": "middle", "FIRKA_DEMO": "noClassAverages"])
+        tab("Jegyek")
+        let readout = any("chartReadout")
+        for _ in 0..<14 where !(readout.exists && any("chartPlot").frame.maxY < app.tabBars.firstMatch.frame.minY - 90) { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(shows(readout))
+        settle(readout)
+        keepScreenshot("chart-opened-dark")
+        XCTAssertTrue(readout.frame.maxY <= any("chartPlot").frame.minY && readout.frame.minX >= screen.minX && readout.frame.maxX <= screen.maxX,
+                      "the readout \(readout.frame) above \(any("chartPlot").frame)")
+        checkLargeChart("overall-no-class", legend: false)
+    }
+
+    /// #202 the chart on a phone in Los Angeles: its marks and labels are the school's days, as the readout's.
+    func testChartDaysInLosAngeles() {
+        launch(["TZ": "America/Los_Angeles", "FIRKA_CHART_PICK": "last"])
+        tab("Jegyek")
+        let readout = any("chartReadout")
+        for _ in 0..<4 where !(readout.exists && readout.isHittable) { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(shows(readout))
+        app.swipeUp(velocity: .slow)  // the axis under the chart clear of the tab bar
+        settle(readout)
+        keepScreenshot("qa-chart-los-angeles")
+    }
+
+    /// The widget's and the Live Activity's own views (FIRKA_WIDGET_GALLERY), one state each.
+    func testWidgetGallery() {
+        continueAfterFailure = true
+        addTeardownBlock { XCUIDevice.shared.appearance = .light }
+        for state in ["before", "lesson", "break", "free", "subst", "last", "after", "stale", "hidden", "noMore", "unknown"] {
+            app.launchEnvironment["FIRKA_WIDGET_GALLERY"] = state
+            if app.state != .notRunning { app.terminate() }
+            app.launch()
+            XCTAssertTrue(shows(any("galleryState")), state)
+            if state == "free" { XCTAssertTrue(any("gallery-systemSmall").label.contains("LYUKASÓRA"), any("gallery-systemSmall").label) }
+            // #188a the phone's view (the day's bars) first, the design only marked as such; the last lesson has no gap
+            if ["free", "break", "lesson"].contains(state) { XCTAssertTrue(any("galleryActivity").exists && any("galleryActivityDesign").exists, state) }
+            if state == "last" { XCTAssertTrue(any("galleryActivity").exists && !any("galleryActivityDesign").exists) }
+            if state == "lesson" { XCTAssertFalse(any("gallery-systemSmall").label.contains("LYUKASÓRA")) }
+            keepScreenshot("p4-gallery-\(state)")
+            if ["lesson", "free", "last"].contains(state) {
+                app.swipeUp(velocity: .slow)
+                keepScreenshot("p4-gallery-\(state)-large")
+            }
+            if ["lesson", "free"].contains(state) {
+                XCUIDevice.shared.appearance = .dark
+                keepScreenshot("p4-gallery-\(state)-dark")
+                XCUIDevice.shared.appearance = .light
+            }
+        }
+        app.launchArguments += Self.largestText
+        app.launchEnvironment["FIRKA_WIDGET_GALLERY"] = "subst"
+        app.terminate()
+        app.launch()
+        keepScreenshot("p4-gallery-subst-largest")
     }
 }

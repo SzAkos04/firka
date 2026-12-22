@@ -145,17 +145,17 @@ private func pg(_ i: Int, _ n: Int?, _ w: Int?, subject: String = "mat", kind: G
         let tests = [AnnouncedTest(id: "t", date: day, announced: day, subject: math, lessonNumber: 4)]
         let now = day.addingTimeInterval(700 * 60)
         // red with the list's old rule (date only: still "upcoming"); now Home's, and the test stays reachable under Korábbi
-        let s = HomeLogic.testSections(tests, lessons: lessons, now: now)
-        #expect(s.upcoming.map(\.id) == HomeLogic.upcomingTests(tests, lessons: lessons, now: now).map(\.id))
+        let s = HomeLogic.testSections(tests, lessons: lessons, verified: weeks(lessons), now: now)
+        #expect(s.upcoming.map(\.id) == HomeLogic.upcomingTests(tests, lessons: lessons, verified: weeks(lessons), now: now).map(\.id))
         #expect(s.upcoming.isEmpty && s.past.map(\.id) == ["t"])
-        #expect(HomeLogic.testSections(tests, lessons: lessons, now: lessons[0].end.addingTimeInterval(-60)).upcoming.map(\.id) == ["t"])
-        #expect(HomeLogic.testSections(tests, lessons: lessons, now: lessons[0].end).past.map(\.id) == ["t"], "at its end exactly")
+        #expect(HomeLogic.testSections(tests, lessons: lessons, verified: weeks(lessons), now: lessons[0].end.addingTimeInterval(-60)).upcoming.map(\.id) == ["t"])
+        #expect(HomeLogic.testSections(tests, lessons: lessons, verified: weeks(lessons), now: lessons[0].end).past.map(\.id) == ["t"], "at its end exactly")
         var cancelled = lessons[0]
         cancelled.cancelled = true
-        #expect(HomeLogic.testSections(tests, lessons: [cancelled], now: now).past.map(\.id) == ["t"], "a cancelled lesson's end, as Home")
+        #expect(HomeLogic.testSections(tests, lessons: [cancelled], verified: weeks([cancelled]), now: now).past.map(\.id) == ["t"], "a cancelled lesson's end, as Home")
         // no timetable for it: its whole day, to Budapest's midnight
-        #expect(HomeLogic.testSections(tests, lessons: [], now: day.addingTimeInterval(24 * 3600 - 60)).upcoming.map(\.id) == ["t"])
-        #expect(HomeLogic.testSections(tests, lessons: [], now: day.adding(days: 1)).past.map(\.id) == ["t"])
+        #expect(HomeLogic.testSections(tests, lessons: [], verified: weeks([]), now: day.addingTimeInterval(24 * 3600 - 60)).upcoming.map(\.id) == ["t"])
+        #expect(HomeLogic.testSections(tests, lessons: [], verified: weeks([]), now: day.adding(days: 1)).past.map(\.id) == ["t"])
     }
 
     @Test("#159 no week downloaded: no calendar made or changed, and no \"naprakész\"")

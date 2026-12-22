@@ -48,3 +48,6 @@ func widgetLesson(_ subject: String, _ start: Date, minutes: Int = 45, cancelled
     WidgetLesson(subject: subject, room: nil, start: start, end: start.addingTimeInterval(Double(minutes) * 60),
                  number: nil, cancelled: cancelled, substituted: false)
 }
+
+/// Every week of these lessons, as downloaded today: what tests of verified timetables pass as `verified`.
+func weeks(_ lessons: [Lesson]) -> Set<Date> { Set(lessons.map(\.start.startOfWeek)) }

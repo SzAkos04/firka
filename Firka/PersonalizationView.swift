@@ -159,6 +159,7 @@ struct HomeLayoutView: View {
             }
         }
         .scrollDisabled(drag != nil)
+        .modifier(ReorderFeel(picked: drag?.section, place: drag == nil ? nil : to))
         .navigationTitle("Kezdőlap")
         // #110 as the personalization reset: a centred native alert; only Home's order, visibility and preview lengths
         .alert("Kezdőlap visszaállítása?", isPresented: $confirmReset) {
@@ -200,5 +201,21 @@ struct HomeLayoutView: View {
         }
         .padding(.leading, 20).padding(.trailing, 4).padding(.vertical, 4)
         .background(Color(.secondarySystemGroupedBackground))  // the dragged row covers the ones it passes
+    }
+}
+
+/// Package 4: a light tap when a section is picked up by its handle, a tick at each place it moves to (not for the
+/// arrows or VoiceOver's actions).
+private struct ReorderFeel: ViewModifier {
+    let picked: HomeSection?
+    let place: Int?
+
+    func body(content: Content) -> some View {
+        content
+            .sensoryFeedback(.impact(weight: .light), trigger: picked) { (old: HomeSection?, new: HomeSection?) -> Bool in old == nil && new != nil }
+            .sensoryFeedback(.selection, trigger: place) { (old: Int?, new: Int?) -> Bool in
+                guard let old, let new else { return false }
+                return old != new
+            }
     }
 }

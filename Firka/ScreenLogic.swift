@@ -61,13 +61,16 @@ enum HomeLogic {
 
     /// Home's upcoming tests: from today on, without the ones whose lesson has ended (KRÉTA's times). `lessons` is the
     /// whole timetable, ended and hidden lessons too; a test whose lesson isn't certain stays for its whole day.
-    static func upcomingTests(_ tests: [AnnouncedTest], lessons: [Lesson], now: Date) -> [AnnouncedTest] { testSections(tests, lessons: lessons, now: now).upcoming }
+    static func upcomingTests(_ tests: [AnnouncedTest], lessons: [Lesson], verified: Set<Date>, now: Date) -> [AnnouncedTest] {
+        testSections(tests, lessons: lessons, verified: verified, now: now).upcoming
+    }
 
     /// Számonkérések' Közelgő and Korábbi (#156), by Home's rule: a test is over when its certain lesson has ended,
     /// else at the end of its day. Korábbi the latest first.
-    static func testSections(_ tests: [AnnouncedTest], lessons: [Lesson], now: Date) -> (upcoming: [AnnouncedTest], past: [AnnouncedTest]) {
+    static func testSections(_ tests: [AnnouncedTest], lessons: [Lesson], verified: Set<Date>, now: Date) -> (upcoming: [AnnouncedTest], past: [AnnouncedTest]) {
         let (upcoming, past) = split(tests, today: now.startOfDay, date: \.date)
-        let over = upcoming.filter { t in lesson(of: t, in: lessons).map { $0.end <= now } ?? false }
+        // only a trusted lesson's end ends a test (#189a); without one it stays its whole Budapest day
+        let over = upcoming.filter { t in confirmedLesson(of: t, in: lessons, verified: verified).map { $0.end <= now } ?? false }
         let ended = Set(over.map(\.id))
         return (upcoming.filter { !ended.contains($0.id) }, over.sorted { $0.date > $1.date } + past)
     }
@@ -88,6 +91,75 @@ enum HomeLogic {
         Dictionary(tests.compactMap { t in lesson(of: t, in: lessons).map { ($0, t) } }) { a, _ in a }
     }
 
+    /// "Ma", "Holnap", "Tegnap", a weekday of the coming week ("Csütörtök"), else the date ("Febr. 3."): Budapest's days.
+    static func dayText(_ d: Date, now: Date) -> String {
+        let days = Calendar.hu.dateComponents([.day], from: now.startOfDay, to: d.startOfDay).day ?? 0
+        switch days {
+        case 0: return "Ma"
+        case 1: return "Holnap"
+        case -1: return "Tegnap"
+        case 2...6: return d.hu("EEEE").capitalizedFirst
+        default: return d.hu("MMMd").capitalizedFirst
+        }
+    }
+
+    /// When a test is (Package 4, concept A): its lesson's number and time only when that lesson is certain and current
+    /// (`confirmedLesson`): "Holnap, 2. óra · 8:55–9:40"; a cancelled lesson says so without a time (the test itself may
+    /// still be on); otherwise the day, with KRÉTA's own lesson number for the test if it gave one (#189).
+    /// `lessons`: the known timetable, hidden lessons too.
+    static func testWhen(_ t: AnnouncedTest, lessons: [Lesson], verified: Set<Date>, now: Date) -> String {
+        let day = dayText(t.date, now: now)
+        guard let l = confirmedLesson(of: t, in: lessons, verified: verified) else { return day + (t.lessonNumber.map { ", \($0). óra" } ?? "") }
+        let n = l.number.map { ", \($0). óra" } ?? ""
+        return day + n + (l.cancelled ? " · az óra elmarad" : " · \(l.start.time)–\(l.end.time)")
+    }
+
+    /// A test's lesson to say when it is: certain (`lesson(of:in:)`) and of a week downloaded since the last sync
+    /// (`verified`, the store's `trustedWeeks`), not a failed week's cached copy nor yesterday's sync (#189, #189a). Its
+    /// time, room and end (a test's expiry) come only from it; Home's placing of tests keeps `lesson(of:in:)` (#155).
+    static func confirmedLesson(of t: AnnouncedTest, in lessons: [Lesson], verified: Set<Date>) -> Lesson? {
+        guard let l = lesson(of: t, in: lessons), verified.contains(l.start.startOfWeek) else { return nil }
+        return l
+    }
+
+    /// One downloaded part of the account and how current it is (the status details, concept C).
+    struct Source: Equatable {
+        enum State: Equatable { case fresh, partial, cached, missing }
+        var name: String
+        var state: State
+    }
+
+    /// Each part as Home's details tell it: this sync's, an earlier one's (a failed download, or the whole sync
+    /// failing), or never downloaded: never "cached" for what never came, never "fresh" for what failed.
+    static func sources(_ data: Snapshot, syncFailed: Bool, freshness: Freshness, now: Date) -> [Source] {
+        let loaded = data.loadedHistory
+        func list(_ name: String, _ kind: String) -> Source {
+            let had = loaded.contains(kind)
+            if data.failed.contains(kind) || syncFailed { return Source(name: name, state: had ? .cached : .missing) }
+            return Source(name: name, state: .fresh)
+        }
+        let anyMessages = !data.messageSources.isEmpty
+        // KRÉTA's three mailboxes: some failing while others came is part current (#195)
+        let failedSources = data.failed.filter { $0.hasPrefix("messages.") }
+        let messages: Source.State = syncFailed || failedSources.isSuperset(of: ["messages.n", "messages.f", "messages.p"]) ? (anyMessages ? .cached : .missing)
+            : failedSources.isEmpty ? .fresh : .partial
+        // a week this sync failed: its earlier copy where there is one, never "from before" for what never came (#195)
+        let timetable: Source.State
+        switch freshness {
+        case .neverLoaded: timetable = .missing
+        case .fresh: timetable = syncFailed ? .cached : .fresh
+        case .stale: timetable = .cached
+        case .incomplete:
+            let week = now.startOfWeek, failedWeeks = Set([week, week.adding(days: 7)]).subtracting(data.syncedWeeks)
+            timetable = data.lessons.contains { failedWeeks.contains($0.start.startOfWeek) } ? .cached : failedWeeks.count < 2 ? .partial : .missing
+        }
+        guard data.updated != nil else { return ["Órarend", "Jegyek", "Számonkérések", "Házi feladatok", "Üzenetek", "Hiányzások"].map { Source(name: $0, state: .missing) } }
+        return [Source(name: "Órarend", state: timetable), Source(name: "Jegyek", state: syncFailed ? .cached : .fresh),
+                list("Számonkérések", "tests"), list("Házi feladatok", "homework"),
+                Source(name: "Üzenetek", state: messages),
+                list("Hiányzások", "absences")]
+    }
+
     /// #157 The shown lists the last sync couldn't refresh, so what they show (or don't) is from before:
     /// "Nem sikerült frissíteni: számonkérések, házi feladatok."; nil when there's none. Each list named once.
     /// - testsInToday: Mai órák marks lessons with their tests (#157a), so the tests show there too; false only when
@@ -101,6 +173,12 @@ enum HomeLogic {
         ]
         let stale = lists.filter { $0.shown && $0.failed }.map(\.name)
         return stale.isEmpty ? nil : "Nem sikerült frissíteni: \(stale.joined(separator: ", "))."
+    }
+
+    /// Whether Absences shows its counters: with records (an earlier download's too), or for a list that is really empty;
+    /// never zeros above "couldn't be loaded" (#171, #210).
+    static func absenceCounters(_ data: Snapshot) -> Bool {
+        data.updated != nil && (!data.absences.isEmpty || (data.loadedHistory.contains("absences") && !data.failed.contains("absences")))
     }
 
     /// A home section's preview: five, and whether a link to the whole list is needed (only with a sixth).
@@ -122,7 +200,8 @@ enum HomeLogic {
     /// to on the day (every lesson, or the last ones, cancelled, #132): `next` (`today(…).next`) on its own day. During a
     /// lesson the next is the first still to start, so overlapping entries never make it the last (#134). A timetable not
     /// confirmed today (#135): what is on and what comes, nothing it can't know ("utolsó óra", "lyukasóra").
-    static func card(_ day: [Lesson], now: Date, next: Lesson? = nil, freshness: Freshness = .fresh) -> Card? {
+    /// - hidden: the day's lessons the student hid: a gap they stand in isn't a free period on its own (`FreePeriod`).
+    static func card(_ day: [Lesson], now: Date, next: Lesson? = nil, freshness: Freshness = .fresh, hidden: [Lesson] = []) -> Card? {
         let all = day.filter { !$0.isEvent }.sorted { $0.start < $1.start }, toGo = all.filter { !$0.cancelled }
         let nextDay = next.map { Card(kind: .nextDay, lesson: $0) }
         guard let first = toGo.first else { return nextDay }
@@ -135,15 +214,14 @@ enum HomeLogic {
         guard let coming = toGo.first(where: { $0.start > now }) else { return nextDay }
         guard let previous = toGo.last(where: { $0.end <= now }) else { return Card(kind: .before, lesson: coming) }
         let cancelledBetween = all.contains { $0.cancelled && $0.start >= previous.end && $0.end <= coming.start }
-        if !(cancelledBetween || numberMissing(previous.number, coming.number)) { return Card(kind: .gap, lesson: coming) }
+        let free = FreePeriod.isFree(previousNumber: previous.number, nextNumber: coming.number, cancelledBetween: cancelledBetween,
+                                     hiddenBetween: hidden.contains { $0.start < coming.start && $0.end > previous.end })
+        if !free { return Card(kind: .gap, lesson: coming) }
         return Card(kind: sure ? .free : .before, lesson: coming)
     }
 
     /// A lesson number skipped between two lessons; numbers out of any school day's range (malformed data, #138) say nothing.
-    static func numberMissing(_ previous: Int?, _ next: Int?) -> Bool {
-        guard let p = previous, let n = next, (0...99).contains(p), (0...99).contains(n) else { return false }
-        return n - p > 1
-    }
+    static func numberMissing(_ previous: Int?, _ next: Int?) -> Bool { FreePeriod.numberMissing(previous, next) }
 
     /// The day's section header: how many lessons are still to come (the whole day's before it starts) and when the last
     /// one ends. nil when none is left to come (the last lesson: the card says so).

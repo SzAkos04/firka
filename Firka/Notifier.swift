@@ -29,6 +29,25 @@ enum Notifier {
         var lines: [String]
         /// A timetable change's day: tapping the notification opens the timetable there (the others open their list).
         var day: Date? = nil
+        /// The one message, test or homework it's about: its own page (a list of several: the list).
+        var target: String? = nil
+    }
+
+    /// One change: its notification alone (`title`, `body`), or its line among several of a kind (`line`).
+    struct Item { var title: String; var body: [String]; var line: String; var target: String? = nil }
+
+    /// "Hétfő, 3. óra · 09:50–10:35": a lesson's day and time; the number only when KRÉTA gives one.
+    static func lessonWhen(_ l: Lesson) -> String {
+        "\(l.start.hu("EEEE").capitalizedFirst)\(l.number.map { ", \($0). óra" } ?? "") · \(l.start.time)–\(l.end.time)"
+    }
+    /// "Kedd, jan. 19.": a date, with its weekday, that stays right whenever it's read.
+    static func dayText(_ d: Date) -> String { "\(d.hu("EEEE").capitalizedFirst), \(d.hu("MMMd"))" }
+    /// A test's time: its lesson's number and time only when that lesson is certain and current (`HomeLogic.confirmedLesson`),
+    /// else KRÉTA's own number for it; `verified`: the weeks this sync downloaded.
+    static func testWhen(_ t: AnnouncedTest, lessons: [Lesson], verified: Set<Date>) -> String {
+        guard let l = HomeLogic.confirmedLesson(of: t, in: lessons, verified: verified) else { return dayText(t.date) + (t.lessonNumber.map { ", \($0). óra" } ?? "") }
+        let n = l.number.map { ", \($0). óra" } ?? ""
+        return dayText(t.date) + n + (l.cancelled ? " · az óra elmarad" : " · \(l.start.time)–\(l.end.time)")
     }
 
     #if DEBUG
@@ -59,6 +78,12 @@ enum Notifier {
         var out: [Alert] = []
         func add(_ id: String, _ one: String, _ many: (Int) -> String, _ lines: [String], day: Date? = nil) {
             if !lines.isEmpty { out.append(Alert(id: id, title: lines.count == 1 ? one : many(lines.count), lines: Array(lines.prefix(5)), day: day)) }
+        }
+        /// One change says the most in its own words; several of a kind are a count and a line each.
+        func add(_ id: String, _ items: [Item], many: (Int) -> String, day: Date? = nil) {
+            guard let first = items.first else { return }
+            out.append(items.count == 1 ? Alert(id: id, title: first.title, lines: first.body, day: day, target: first.target)
+                                        : Alert(id: id, title: many(items.count), lines: items.prefix(5).map(\.line), day: day))
         }
         /// One notification per day, so its tap has one day to open.
         func byDay(_ ls: [Lesson]) -> [(day: Date, lessons: [Lesson])] {
@@ -92,31 +117,52 @@ enum Notifier {
             let wasSubst = Dictionary(old.lessons.map { (occurrence($0), $0.substitute) }, uniquingKeysWith: { a, _ in a })
             let future = new.lessons.filter { !$0.isEvent && $0.end > now && !isHidden($0) }
             for (day, ls) in byDay(future.filter { $0.cancelled && !wasCancelled.contains(occurrence($0)) }) {
-                add("cancelled", "Elmaradt óra", { "\($0) elmaradt óra" }, ls.map { "\($0.title) – \($0.start.hu("EEEE HH:mm"))" }, day: day)
+                add("cancelled", ls.map { Item(title: "Elmarad: \($0.title)", body: [lessonWhen($0)], line: "\($0.title) · \(lessonWhen($0).lowercased())") },
+                    many: { "\($0) elmaradt óra" }, day: day)
             }
             for (day, ls) in byDay(future.filter { !$0.cancelled && $0.substitute != nil && wasSubst[occurrence($0)] != $0.substitute }) {
-                add("substituted", "Helyettesítés", { "\($0) helyettesítés" },
-                    ls.map { "\($0.title): \($0.substitute?.renamedTeacher ?? "") (\($0.start.hu("EEEE HH:mm")))" }, day: day)
+                add("substituted", ls.map { l in
+                    let who = l.substitute?.renamedTeacher ?? ""
+                    return Item(title: "Helyettesítés: \(l.title)", body: [lessonWhen(l) + (l.room?.meaningful.map { " · \($0)" } ?? ""), "Helyettesít: \(who)"],
+                                line: "\(l.title) · \(l.start.hu("EEEE")) \(l.start.time): \(who)")
+                }, many: { "\($0) helyettesítés" }, day: day)
             }
         }
         if enabled("notifyHomework") {
-            add("homework", "Új házi feladat", { "\($0) új házi feladat" }, diff("homework", old.homework, new.homework).map { $0.subject.name })
-            add("tests", "Új számonkérés", { "\($0) új számonkérés" },
-                diff("tests", old.tests, new.tests).map { "\($0.subject.name): \($0.topic ?? $0.mode ?? "")" })
+            add("homework", diff("homework", old.homework, new.homework).map { h in
+                Item(title: "Új házi feladat: \(h.subject.name)", body: ["Határidő: \(dayText(h.due).lowercased())"],
+                     line: "\(h.subject.name) · határidő: \(h.due.hu("MMMd"))", target: h.id)
+            }, many: { "\($0) új házi feladat" })
+            add("tests", diff("tests", old.tests, new.tests).map { t in
+                Item(title: "Új számonkérés: \(t.subject.name)", body: [t.line, testWhen(t, lessons: new.lessons, verified: new.syncedWeeks)],
+                     line: [t.subject.name, t.topic?.meaningful ?? t.mode?.meaningful].compactMap { $0 }.joined(separator: ": ")  // #204
+                         + " · \(dayText(t.date).lowercased())", target: t.id)
+            }, many: { "\($0) új számonkérés" })
         }
         if enabled("notifyAbsences") {
-            add("absences", "Új hiányzás/késés", { "\($0) új hiányzás/késés" },
-                diff("absences", old.absences, new.absences).map { "\($0.subject.name): \($0.stateLabel)" })
+            // "Jan. 18., 1. óra": the day and lesson an absence is for
+            let at = { (a: Absence) in a.date.hu("MMMd").capitalizedFirst + (a.lessonNumber.map { ", \($0). óra" } ?? "") }
+            add("absences", diff("absences", old.absences, new.absences).map { a in
+                let minutes = a.late ? Absence.validLateMinutes(a.lateMinutes).map { "\($0) perc · " } ?? "" : ""
+                return Item(title: "\(a.late ? "Új késés" : "Új hiányzás"): \(a.subject.name)", body: ["\(at(a)) · \(minutes)\(a.stateShort.lowercased())"],
+                            line: "\(a.subject.name): \(a.stateLabel)")
+            }, many: { "\($0) új hiányzás/késés" })
             // KRÉTA keeps the absence and changes its state; unexcused is the one that matters
             let wasUnexcused = Dictionary(old.absences.map { ($0.id, $0.state == .unexcused) }, uniquingKeysWith: { a, _ in a })
-            add("unexcused", "Igazolatlan lett", { "\($0) mulasztás igazolatlan lett" },
-                new.absences.filter { $0.state == .unexcused && wasUnexcused[$0.id] == false }
-                    .map { "\($0.subject.name): \($0.stateLabel)" })
+            add("unexcused", new.absences.filter { $0.state == .unexcused && wasUnexcused[$0.id] == false }.map { a in
+                Item(title: "Igazolatlan lett: \(a.subject.name)", body: ["\(at(a)) · \(a.late ? "késés" : "hiányzás")"],
+                     line: "\(a.subject.name): \(a.stateLabel)")
+            }, many: { "\($0) mulasztás igazolatlan lett" })
         }
         if enabled("notifyMessages") {
             // A source's first list (e.g. the first sync with teacher messages) would otherwise announce years of them.
             let baseline = old.messages + new.messages.filter { !old.messageSources.contains($0.source) }
-            add("messages", "Új üzenet", { "\($0) új üzenet" }, diff("messages", baseline, new.messages).map(\.title))
+            // who and what (#186: never the text); the sender as renamed, without the role
+            let sender = Dictionary(new.messageList.map { ($0.id, $0.author?.renamedTeacher) }, uniquingKeysWith: { a, _ in a })
+            add("messages", diff("messages", baseline, new.messages).map { m in
+                let who = sender[m.id] ?? nil
+                return Item(title: who.map { "Új üzenet: \($0)" } ?? "Új üzenet", body: [m.title], line: who.map { "\($0): \(m.title)" } ?? m.title, target: m.id)
+            }, many: { "\($0) új üzenet" })
         }
         return out
     }
@@ -135,8 +181,13 @@ enum Notifier {
         c.body = a.lines.joined(separator: "\n")
         c.sound = .default
         if let url = link(a) { c.userInfo = ["url": url.absoluteString] }
+        if let thread = threads[a.id] { c.threadIdentifier = thread }  // iOS stacks them by topic
         return c
     }
+
+    /// Notifications stack by topic: grades, timetable, tests, homework, absences, messages.
+    static let threads = ["grades": "grades", "edited": "grades", "cancelled": "timetable", "substituted": "timetable", "tests": "tests",
+                          "homework": "homework", "absences": "absences", "unexcused": "absences", "messages": "messages"]
 
     /// Where a tap opens Firka, as the server's notifications do (poll.mjs `tabs`, #177): a timetable change on its day,
     /// the others their list.
@@ -144,6 +195,9 @@ enum Notifier {
         if let day = a.day { return AppTab.timetable(day: day) }
         let lists = ["grades": "grades", "edited": "grades", "absences": "absences", "unexcused": "absences",
                      "homework": "more/homework", "tests": "more/tests", "messages": "more/messages"]
-        return lists[a.id].flatMap { URL(string: "firka://\($0)") }
+        guard let list = lists[a.id], let url = URL(string: "firka://\(list)") else { return nil }
+        // one message, test or homework: its own page (the app checks it's still there, else opens the list)
+        if let target = a.target, list.hasPrefix("more/") { return url.appendingPathComponent(target) }
+        return url
     }
 }

@@ -77,6 +77,23 @@ enum ServerPush {
         if !on { UserDefaults.standard.removeObject(forKey: Pref.serverConflict) }
     }
 
+    /// Settings' switch, at once (quick off/on/off stays in order). On: one takeover save, and the status is read when it's
+    /// answered (#200): the server's health depends on the settings it has, and the answer sets the confirmed account and
+    /// the conflict, which no view observes; the new status is what redraws them. Off: the on-period ends.
+    @MainActor @discardableResult static func switched(on: Bool, base: URL?, reader: StatusReader) -> Task<Void, Never>? {
+        toggled(on: on)
+        guard on else { endPeriod(); return nil }
+        guard let base else { return nil }
+        let save = changed(base: base)
+        return Task { await reader.reload(from: base, after: save) }
+    }
+
+    /// Answers to saves of the on-period that just ended don't count any more.
+    @MainActor private static func endPeriod() {
+        period += 1
+        confirmedAccount = nil
+    }
+
     /// Another installation's settings are the ones the server uses (it refused this phone's, 412).
     static var conflict: String? {
         UserDefaults.standard.bool(forKey: Pref.serverConflict)
@@ -86,8 +103,7 @@ enum ServerPush {
 
     @MainActor static func sync() async {
         guard UserDefaults.standard.bool(forKey: Pref.serverPush) else {
-            period += 1  // answers to saves of the on-period that just ended don't count any more
-            confirmedAccount = nil
+            endPeriod()
             return
         }
         guard let base, currentAccount != nil else { return }
@@ -103,6 +119,9 @@ enum ServerPush {
 
     @MainActor private static var queue: Task<Void, Never>?
     @MainActor private static var wanted = 0, period = 0
+
+    /// The newest save queued or in flight: a status read waits for it.
+    @MainActor static var saving: Task<Void, Never>? { queue }
 
     /// Waits until no save is queued or in flight (tests).
     @MainActor static func idle() async { await queue?.value }

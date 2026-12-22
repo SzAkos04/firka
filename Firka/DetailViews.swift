@@ -82,11 +82,22 @@ struct HomeworkDetail: View {
 
 struct TestDetail: View {
     let test: AnnouncedTest
+    @Environment(AppStore.self) private var store
 
     var body: some View {
+        // its lesson only when certain and current (`HomeLogic.confirmedLesson`, #189); otherwise KRÉTA's number, not a guess
+        let lesson = HomeLogic.confirmedLesson(of: test, in: store.knownLessons, verified: store.trustedWeeks(at: Date()))
         List {
             LabeledContent("Dátum", value: test.date.hu("MMMMd EEEE"))
-            if let n = test.lessonNumber { LabeledContent("Óra", value: "\(n).") }
+            if let l = lesson {
+                LabeledContent("Óra", value: [l.number.map { "\($0). óra" }, l.cancelled ? "az óra elmarad" : "\(l.start.time)–\(l.end.time)"]
+                    .compactMap { $0 }.joined(separator: " · "))
+                if let r = l.room, !l.cancelled { LabeledContent("Terem", value: r) }
+            } else if let n = test.lessonNumber {
+                LabeledContent("Óra", value: "\(n).")
+            } else {
+                LabeledContent("Óra", value: "nem ismert")
+            }
             if let m = test.mode { LabeledContent("Mód", value: m) }
             if let t = test.topic { LabeledContent("Téma", value: t) }
             if let t = test.teacher { LabeledContent("Tanár", value: t.renamedTeacher) }

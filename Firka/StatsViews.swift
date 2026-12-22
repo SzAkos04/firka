@@ -111,7 +111,7 @@ private struct PeriodChart: View {
         if points.isEmpty {
             Text(empty ?? "Ebben az időszakban nincs értékelés.").font(.caption).foregroundStyle(.secondary)
         } else {
-            AverageChart(grades: [], fixed: points).frame(height: 150)
+            AverageChart(grades: [], fixed: points)
         }
     }
 }
@@ -269,6 +269,11 @@ private struct MonthSlotChart: View {
         // a finger dragging across (leftwards: rightwards is iOS's swipe back), or a tap on a month
         .chartXSelection(value: $touching)
         .onChange(of: touching) { _, t in if let t, let i = slots.firstIndex(where: { $0.key == t }) { selected = i } }
+        // Package 4: a light tick as a dragging finger crosses into another month (not on a tap or the arrows)
+        .sensoryFeedback(.selection, trigger: touching) { (old: String?, new: String?) -> Bool in
+            guard let old, let new else { return false }
+            return old != new
+        }
         .chartOverlay { proxy in
             GeometryReader { geo in
                 let frame = proxy.plotFrame.map { geo[$0] } ?? .zero

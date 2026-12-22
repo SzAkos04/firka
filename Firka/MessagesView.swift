@@ -14,7 +14,7 @@ struct MessagesList: View {
         let stars = store.data.starredMessageIDs ?? []
         let authors = Dictionary(store.data.messageList.compactMap { m in m.author.map { (m.id, $0) } },
                                  uniquingKeysWith: { first, _ in first })
-        let senders = Set(authors.values).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        let senders = Message.senderOrder(Set(authors.values))
         let selectedSender = sender.flatMap { senders.contains($0) ? $0 : nil }
         let messages = filter.apply(all, search: search).filter { m in
             readFilter.includes(m) && (!starredOnly || stars.contains(m.id)) &&

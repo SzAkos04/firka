@@ -79,11 +79,33 @@ struct Snapshot: Codable {
     }
 
     /// Lessons in the form the widget and the Live Activity use.
+    /// The free-period evidence (`FreePeriod`) is worked out here, with the hidden lessons only the app knows, so the
+    /// widget and the Live Activity say "lyukasóra" exactly when Home does.
     var widgetLessons: [WidgetLesson] {
-        lessons.filter { $0.start < $0.end && !$0.isEvent && !HiddenLessons.shared.isHidden($0) }.sorted { $0.start < $1.start }.map {
-            WidgetLesson(subject: $0.title, room: $0.room, start: $0.start, end: $0.end,
-                         number: $0.number, cancelled: $0.cancelled, substituted: $0.substitute != nil)
+        let real = lessons.filter { $0.start < $0.end && !$0.isEvent }
+        let hidden = real.filter(HiddenLessons.shared.isHidden)
+        let shown = real.filter { !hidden.contains($0) }.sorted { $0.start < $1.start }
+        return shown.map { l in
+            // a week the last sync couldn't download, or a sync from before the lesson's day (#188b): a cached copy,
+            // which proves no free period and no last lesson (#188)
+            let confirmed = syncedWeeks.contains(l.start.startOfWeek) && (updated.map { $0 >= l.start.startOfDay } ?? false)
+            let prev = shown.last { !$0.cancelled && $0.end <= l.start && $0.start.startOfDay == l.start.startOfDay }
+            // evidence as Home sees it: a visible cancelled lesson; a hidden one, cancelled or not, proves nothing (#193)
+            let free = confirmed && !l.cancelled && prev.map { p in
+                FreePeriod.isFree(previousNumber: p.number, nextNumber: l.number,
+                                  cancelledBetween: shown.contains { $0.cancelled && $0.start >= p.end && $0.end <= l.start },
+                                  hiddenBetween: hidden.contains { $0.start < l.start && $0.end > p.end })
+            } == true
+            return WidgetLesson(subject: l.title, room: l.room, start: l.start, end: l.end, number: l.number, cancelled: l.cancelled,
+                                substituted: l.substitute != nil, substitute: l.substitute?.renamedTeacher, freeBefore: free ? true : nil,
+                                unconfirmed: confirmed ? nil : true)
         }
+    }
+
+    /// Days with lessons, every one of them hidden by the student.
+    var hiddenDays: Set<Date> {
+        let real = lessons.filter { $0.start < $0.end && !$0.isEvent }
+        return Set(Dictionary(grouping: real) { $0.start.startOfDay }.filter { $0.value.allSatisfy(HiddenLessons.shared.isHidden) }.keys)
     }
 
     /// What the widget file holds: with an older version's hide still on (#129, no switch any more), the subject or the
@@ -91,7 +113,7 @@ struct Snapshot: Codable {
     var widgetData: WidgetData {
         let p = Personalization.shared
         return WidgetData(lessons: widgetLessons.map { $0.masked(subject: p.hideWidgetSubject, room: p.hideWidgetRoom) },
-                          syncedWeeks: syncedWeeks, updated: updated)
+                          syncedWeeks: syncedWeeks, updated: updated, hiddenDays: hiddenDays.isEmpty ? nil : hiddenDays)
     }
 
     enum WidgetWrite: Equatable { case written, removed, failed }

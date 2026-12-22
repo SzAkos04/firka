@@ -5,6 +5,11 @@ struct HomeView: View {
     @Environment(AppStore.self) private var store
     /// The finished lessons' row opened by hand: kept across the timeline's redraws.
     @State private var finishedOpen = false
+    /// The data's state, on demand (Package 4, concept C).
+    @State private var statusOpen = false
+
+    /// Home's own pushed page.
+    enum Route: Hashable { case search }
 
     var body: some View {
         NavigationStack {
@@ -12,6 +17,16 @@ struct HomeView: View {
                 let now = HomeLogic.now(ctx.date)
                 list(now: now)
                     .navigationTitle(HomeLogic.greeting(name: store.data.studentName, hour: Calendar.hu.component(.hour, from: now)))
+                    .toolbar {
+                        // KRÉTA's: its results open the school's pages (a university's come with Neptun, #197)
+                        if !store.data.university {
+                            ToolbarItem(placement: .topBarTrailing) {
+                                NavigationLink(value: Route.search) { Image(systemName: "magnifyingglass") }
+                                    .accessibilityLabel("Keresés")
+                                    .accessibilityIdentifier("homeSearch")
+                            }
+                        }
+                    }
             }
             .refreshable { await store.refresh() }
             // past a break, the next school day (#117): once per sync, whichever of Home and Órarend asks first
@@ -21,6 +36,11 @@ struct HomeView: View {
             .navigationDestination(for: Homework.self) { HomeworkDetail(hw: $0) }
             .navigationDestination(for: AnnouncedTest.self) { TestDetail(test: $0) }
             .navigationDestination(for: Message.self) { MessageDetail(message: $0) }
+            .navigationDestination(for: Route.self) { _ in SearchView() }
+            .navigationDestination(for: Subject.self) { SubjectView(subject: $0) }  // a search result
+            .navigationDestination(for: Absence.self) { AbsenceDetail(absence: $0) }
+            .navigationDestination(for: StatsRoute.self) { StatsDestination(route: $0) }
+            .sheet(isPresented: $statusOpen) { StatusDetails().presentationDetents([.medium, .large]) }
             .navigationDestination(for: MoreView.Page.self) { page in
                 switch page {
                 case .tests: TestsList()
@@ -38,13 +58,14 @@ struct HomeView: View {
         let sections = p.home.visible(university: data.university)
         let (current, next, day, dayLessons) = HomeLogic.today(data.lessons, now: now, isHidden: HiddenLessons.shared.isHidden)
         let freshness = HomeLogic.freshness(updated: data.updated, syncedWeeks: data.syncedWeeks, error: store.error, now: now)
-        let card = HomeLogic.card(dayLessons, now: now, next: next, freshness: freshness)
+        let hiddenToday = data.lessons.filter { $0.start.startOfDay == day && !$0.isEvent && HiddenLessons.shared.isHidden($0) }
+        let card = HomeLogic.card(dayLessons, now: now, next: next, freshness: freshness, hidden: hiddenToday)
         // only told from a timetable that is today's, and once: in the lesson card's place, else in Mai órák (#108)
         let free = freshness == .fresh
             ? HomeLogic.lessonFree(data.lessons, now: now, isHidden: HiddenLessons.shared.isHidden, ahead: store.ahead(after: now)) : nil
         // only worked out for a section that shows them (today's rows mark their tests too)
         let tests = sections.contains(.tests) || sections.contains(.today)
-            ? HomeLogic.upcomingTests(data.tests, lessons: data.lessons, now: now) : []
+            ? HomeLogic.upcomingTests(data.tests, lessons: data.lessons, verified: store.trustedWeeks(at: now), now: now) : []
         // #157a a test marked in a lesson still to come today is the tests' data too
         let rowTests = HomeLogic.rowTests(tests, lessons: data.lessons)
         let stale = HomeLogic.staleNote(sections, failed: data.failed, testsInToday: dayLessons.contains { $0.end > now && rowTests[$0] != nil })
@@ -64,16 +85,25 @@ struct HomeView: View {
         let nothing = !sections.isEmpty && data.updated != nil && stale == nil && store.error == nil && !sections.contains(where: has)
 
         List {
-            if let err = store.error {
-                Label(err, systemImage: "exclamationmark.triangle").foregroundStyle(Color.pending).font(.footnote)
-            }
-            if let stale {
-                HStack {
-                    Label(stale, systemImage: "exclamationmark.triangle").foregroundStyle(Color.pending).font(.footnote)
-                        .accessibilityIdentifier("homeStale")
-                    Spacer(minLength: 8)
-                    Button("Újrapróbálás") { Task { await store.refresh() } }
-                        .font(.footnote).buttonStyle(.borderless).accentAction().disabled(store.loading)
+            // concept C: one line when something is wrong (a failed sync says it; else the lists kept from before, else the
+            // timetable weeks that didn't come, #195), its details and the retry a tap away; nothing while everything is
+            // current. The details are KRÉTA's parts: a university's line is just the line (#197).
+            if let line = store.error ?? stale ?? (freshness == .incomplete ? "Az órarend egy részét még nem sikerült letölteni." : nil) {
+                let label = Label(line, systemImage: "exclamationmark.triangle").foregroundStyle(Color.pending).font(.footnote)
+                    .multilineTextAlignment(.leading)
+                    .accessibilityIdentifier(store.error == nil ? "homeStale" : "homeError")
+                if data.university {
+                    label
+                } else {
+                    Button { statusOpen = true } label: {
+                        HStack {
+                            label
+                            Spacer(minLength: 8)
+                            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                        }
+                    }
+                    .accessibilityHint("Megmutatja, mely adatok frissek.")
+                    .accessibilityIdentifier("homeStatus")
                 }
             }
             // the timetable's state and the retry are never hidden along with the lesson card
@@ -119,6 +149,17 @@ struct HomeView: View {
             }
         }
         .overlay { if store.loading && data.updated == nil { ProgressView("Betöltés…") } }
+    }
+
+    /// A section's title; one shown from an earlier download says so, quietly (the line on top has the details).
+    private func header(_ title: String, cached: Bool) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title)
+            if cached {
+                Spacer(minLength: 8)
+                Text("korábbi adat").font(.caption).foregroundStyle(Color.pending).textCase(nil).accessibilityIdentifier("cachedTag")
+            }
+        }
     }
 
     /// Arriving at the lesson comes first: what and where.
@@ -192,10 +233,10 @@ struct HomeView: View {
     private func testsSection(_ tests: [AnnouncedTest], limit: Int) -> some View {
         if !tests.isEmpty {
             let (shown, more) = HomeLogic.preview(tests, limit: limit)
-            Section("Közelgő számonkérések") {
+            Section {
                 ForEach(shown) { t in NavigationLink(value: t) { TestRow(test: t) } }
                 if more { NavigationLink("Összes megtekintése", value: MoreView.Page.tests).accessibilityIdentifier("allTests") }
-            }
+            } header: { header("Közelgő számonkérések", cached: store.data.failed.contains("tests")) }
         }
     }
 
@@ -204,10 +245,10 @@ struct HomeView: View {
         let homework = HomeLogic.openHomework(store.data.homework, today: now.startOfDay)
         if !homework.isEmpty {
             let (shown, more) = HomeLogic.preview(homework, limit: limit)
-            Section("Házi feladatok") {
+            Section {
                 ForEach(shown) { h in NavigationLink(value: h) { HomeworkRow(hw: h) } }
                 if more { NavigationLink("Összes megtekintése", value: MoreView.Page.homework).accessibilityIdentifier("allHomework") }
-            }
+            } header: { header("Házi feladatok", cached: store.data.failed.contains("homework")) }
         }
     }
 
@@ -229,10 +270,10 @@ struct HomeView: View {
         let messages = store.data.messages.sorted { $0.date > $1.date }
         if !messages.isEmpty {
             let (shown, more) = HomeLogic.preview(messages, limit: limit)
-            Section("Legutóbbi üzenetek") {
+            Section {
                 ForEach(shown) { m in NavigationLink(value: m) { MessageRow(message: m, sender: nil, starred: store.data.starredMessageIDs?.contains(m.id) == true) } }
                 if more { NavigationLink("Összes megtekintése", value: MoreView.Page.messages).accessibilityIdentifier("allMessages") }
-            }
+            } header: { header("Legutóbbi üzenetek", cached: store.data.failed.contains { $0.hasPrefix("messages.") }) }
         }
     }
 
@@ -240,7 +281,7 @@ struct HomeView: View {
     private func absencesSection() -> some View {
         if !store.data.absences.isEmpty {
             let stats = AbsenceStats(store.data.absences)
-            Section("Hiányzások") {
+            Section {
                 Button { openURL(URL(string: "firka://absences")!) } label: {
                     LabeledContent {
                         Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
@@ -249,12 +290,12 @@ struct HomeView: View {
                     }
                 }
                 .accessibilityIdentifier("homeAbsences")
-            }
+            } header: { header("Hiányzások", cached: store.data.failed.contains("absences")) }
         }
     }
 }
 
-/// The timetable's state on Home: since when it's out of date, or that part of it didn't load, and a retry.
+/// The timetable's state on Home: since when it's out of date, and a retry (that part of it didn't load: the line on top).
 private struct FreshnessNotes: View {
     @Environment(AppStore.self) private var store
     let freshness: HomeLogic.Freshness
@@ -262,9 +303,6 @@ private struct FreshnessNotes: View {
     var body: some View {
         if case .stale(let since) = freshness {
             Text("Az órarend legutóbbi sikeres frissítése: \(since.hu("MMMd HH:mm"))").font(.footnote).foregroundStyle(.secondary)
-        }
-        if freshness == .incomplete {
-            Text("Az órarend egy részét még nem sikerült letölteni.").font(.footnote).foregroundStyle(.secondary)
         }
         if freshness != .fresh && !store.loading {
             Button("Újrapróbálás") { Task { await store.refresh() } }.accentAction().accessibilityIdentifier("homeRetry")
@@ -367,6 +405,42 @@ struct NowCard: View {
         case .nextDay:
             let tomorrow = lesson.start.startOfDay == now.startOfDay.adding(days: 1)
             return "\(tomorrow ? "Holnap" : lesson.start.hu("MMMd").capitalizedFirst) · \(span)"
+        }
+    }
+}
+
+/// What is current and what is from before (concept C): each part, the last good sync, and the retry.
+struct StatusDetails: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let d = store.data, now = HomeLogic.now(Date())
+        let fresh = HomeLogic.freshness(updated: d.updated, syncedWeeks: d.syncedWeeks, error: store.error, now: now)
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(HomeLogic.sources(d, syncFailed: store.syncFailed, freshness: fresh, now: now), id: \.name) { s in
+                        LabeledContent(s.name) {
+                            switch s.state {
+                            case .fresh: Text("friss")
+                            case .partial: Text("részben friss").foregroundStyle(Color.pending)
+                            case .cached: Text("korábbi adat").foregroundStyle(Color.pending)
+                            case .missing: Text("nem töltődött le").foregroundStyle(Color.pending)
+                            }
+                        }
+                    }
+                } footer: {
+                    if let u = d.updated { Text("Utolsó sikeres frissítés: \(u.hu("MMMd HH:mm")). A korábbi adat a legutóbb letöltött változat.") }
+                }
+                Section {
+                    Button("Újrapróbálás") { Task { await store.refresh() }; dismiss() }
+                        .accentAction().disabled(store.loading).accessibilityIdentifier("statusRetry")
+                }
+            }
+            .navigationTitle("Adatok állapota")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Kész") { dismiss() } } }
         }
     }
 }

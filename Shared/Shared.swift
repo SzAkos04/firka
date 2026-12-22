@@ -43,6 +43,29 @@ struct WidgetLesson: Codable, Hashable {
     var number: Int?
     var cancelled: Bool
     var substituted: Bool
+    /// The substitute teacher's name as the student renamed it, when known (Package 4; older files: nil).
+    var substitute: String? = nil
+    /// The time before it, after the day's previous held lesson, is a free period on evidence (`FreePeriod`), worked
+    /// out by the app with what only it knows (hidden lessons); nil: not one, or an older file.
+    var freeBefore: Bool? = nil
+    /// Not confirmed on its own day: its week is a cached copy the last sync couldn't download, or that sync was before
+    /// the lesson's day (Package 4; older files: nil).
+    var unconfirmed: Bool? = nil
+}
+
+/// A free period ("lyukasóra") between two held lessons only on evidence, the same on Home, the widget and the Live
+/// Activity: a cancelled lesson in the gap, or a skipped lesson number no hidden lesson stands in. Elapsed time,
+/// missing data or a lesson the student hid prove nothing; times are the lessons' own, never a 45-minute guess.
+enum FreePeriod {
+    /// A lesson number skipped between two lessons; numbers out of any school day's range (malformed, #138) say nothing.
+    static func numberMissing(_ previous: Int?, _ next: Int?) -> Bool {
+        guard let p = previous, let n = next, (0...99).contains(p), (0...99).contains(n) else { return false }
+        return n - p > 1
+    }
+
+    static func isFree(previousNumber: Int?, nextNumber: Int?, cancelledBetween: Bool, hiddenBetween: Bool) -> Bool {
+        cancelledBetween || (!hiddenBetween && numberMissing(previousNumber, nextNumber))
+    }
 }
 
 /// The lessons for the widget and how far they're known, so "no more lessons" is only said when it's true.
@@ -50,8 +73,11 @@ struct WidgetData: Codable {
     var lessons: [WidgetLesson]
     var syncedWeeks: Set<Date>
     var updated: Date?
+    /// Days whose every lesson the student hid (Package 4; older files: nil): not "no lessons".
+    var hiddenDays: Set<Date>? = nil
 
-    enum Shown: Equatable { case lessons(current: WidgetLesson?, upcoming: [WidgetLesson]), noMore, unknown }
+    /// - allHidden: today's lessons are all hidden; `next`: the next visible one, on a later day.
+    enum Shown: Equatable { case lessons(current: WidgetLesson?, upcoming: [WidgetLesson]), allHidden(next: WidgetLesson?), noMore, unknown }
 
     private static let encoder: JSONEncoder = { let e = JSONEncoder(); e.dateEncodingStrategy = .iso8601; return e }()
     func encoded() -> Data? { try? Self.encoder.encode(self) }
@@ -67,6 +93,10 @@ struct WidgetData: Codable {
     /// A known lesson always shows; none means "no more" only when this week and the next loaded today.
     func shown(at now: Date) -> Shown {
         let v = lessons.widgetView(at: now)
+        let first = v.current ?? v.upcoming.first
+        if hiddenDays?.contains(now.startOfDay) == true, first.map({ $0.start.startOfDay != now.startOfDay }) ?? true {
+            return .allHidden(next: first)
+        }
         if v.current != nil || !v.upcoming.isEmpty { return .lessons(current: v.current, upcoming: v.upcoming) }
         let week = now.startOfWeek
         let known = syncedWeeks.contains(week) && syncedWeeks.contains(week.adding(days: 7)) && (updated ?? .distantPast) >= now.startOfDay
@@ -79,7 +109,7 @@ extension WidgetLesson {
     /// "Óra", no room; times, number and state stay. Applied before the data leaves the app.
     func masked(subject hideSubject: Bool, room hideRoom: Bool) -> WidgetLesson {
         var l = self
-        if hideSubject { l.subject = "Óra" }
+        if hideSubject { l.subject = "Óra"; l.substitute = nil }
         if hideRoom { l.room = nil }
         return l
     }
@@ -107,6 +137,14 @@ extension Array where Element == WidgetLesson {
         // still to end, not still to start: an overlapping lesson already running stays listed
         let later = self[(h.index + 1)...].filter { !$0.cancelled && $0.end > now && $0.start.startOfDay == first.start.startOfDay }
         return h.inProgress ? (first, Array(later)) : (nil, [first] + later)
+    }
+
+    /// The held lesson after the one at `i` still to start at `now` ("Utána"), as Home's card has it (#194): one starting
+    /// before the other ends counts, one already running alongside it doesn't; cancelled ones are skipped.
+    /// One starting with it isn't either (#194a): before school, P and Q both at 8:00, "Utána" is the one after both.
+    func after(_ i: Int, at now: Date) -> WidgetLesson? {
+        let from = Swift.max(now, self[i].start)
+        return self[(i + 1)...].first { !$0.cancelled && $0.start > from }
     }
 
     /// Every future lesson start and end, sorted: when the widget and the Live Activity change.
@@ -171,7 +209,16 @@ extension Color {
 
 extension TimeZone {
     /// The school's: days, weeks, times and date keys are Budapest's, whatever the phone's time zone.
-    static let school = TimeZone(identifier: "Europe/Budapest")!
+    static let school: TimeZone = {
+        #if DEBUG
+        // README screenshots of the widget gallery only (FIRKA_SCREENSHOT_ZONE=<seconds from GMT>, in the environment or as
+        // a launch argument): its fictional morning on the real clock, which the system's countdowns and bars run on.
+        let key = "FIRKA_SCREENSHOT_ZONE"
+        if let s = (ProcessInfo.processInfo.environment[key] ?? UserDefaults.standard.string(forKey: key)).flatMap(Int.init),
+           let z = TimeZone(secondsFromGMT: s) { return z }
+        #endif
+        return TimeZone(identifier: "Europe/Budapest")!
+    }()
 }
 
 extension Calendar {

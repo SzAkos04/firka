@@ -46,13 +46,9 @@ struct TimetableView: View {
         !loading && store.isLoaded(week: week) && !lessons.contains { $0.start.startOfWeek == week }
             && !store.data.tests.contains { $0.date.startOfWeek == week }
     }
-    /// Today, for "Ma", the strip and the notes (UI tests: FIRKA_TIMETABLE_ENTRY_NOW's day).
-    private var today: Date {
-        #if DEBUG
-        if let s = ProcessInfo.processInfo.environment["FIRKA_TIMETABLE_ENTRY_NOW"], let d = ISO8601DateFormatter().date(from: s) { return d.startOfDay }
-        #endif
-        return Date().startOfDay
-    }
+    private var clock: Date { TimetableNav.entryClock(ProcessInfo.processInfo.environment, now: Date()) }
+    /// Today, for "Ma", the strip and the notes.
+    private var today: Date { clock.startOfDay }
 
     private func show(_ d: Date) {
         day = TimetableNav.openingDay(today: d, lessonDays: lessonDays, synced: store.data.syncedWeeks)
@@ -299,7 +295,7 @@ struct TimetableView: View {
     private func load() async {
         let asked = week
         // paged to another week meanwhile: its own load sets the list
-        store.searchAhead(from: today)  // past a break, the next school day (#117): once per sync, as on Home
+        store.searchAhead(from: clock)  // past a break, the next school day (#117): once per sync, as on Home
         guard await loader.load({ await store.lessons(week: asked) }, stillShown: { asked == week }) != nil else { return }
         day = TimetableNav.landing(asked: steppedBack, week: week, day: day, lessonDays: lessonDays)  // a working Saturday found
         steppedBack = nil

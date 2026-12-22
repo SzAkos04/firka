@@ -47,7 +47,7 @@ struct GradesView: View {
                             .accessibilityIdentifier("gradesClassAverage")
                         }
                         Distribution(grades: grades)
-                        AverageChart(grades: grades, overall: true, classAverage: classes?.theirs).frame(height: 150)
+                        AverageChart(grades: grades, overall: true, classAverage: classes?.theirs)
                     }
 
                     let hasTermGrades = grades.contains { $0.term != nil }
@@ -68,23 +68,7 @@ struct GradesView: View {
                     if mode == 0 {
                         ForEach(subjects) { s in
                             NavigationLink(value: s.subject) {
-                                HStack(spacing: 12) {
-                                    AverageBadge(value: s.grades.average, size: 42)
-                                    VStack(alignment: .leading, spacing: 5) {
-                                        Text(s.subject.name).lineLimit(1)
-                                        GradeStrip(grades: s.grades)
-                                    }
-                                    Spacer(minLength: 0)
-                                    if let c = store.data.classAverages?[s.subject.id] {
-                                        VStack(alignment: .trailing, spacing: 1) {
-                                            Text("osztály")
-                                            Text(c.hu2).monospacedDigit()
-                                        }
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .fixedSize()
-                                    }
-                                }
+                                SubjectAverageRow(subject: s.subject, grades: s.grades, classAverage: store.data.classAverages?[s.subject.id])
                             }
                         }
                     } else if mode == 1 {
@@ -177,7 +161,7 @@ struct SubjectView: View {
                     LabeledContent(StatsLogic.classAverageTitle(current: StatsLogic.classAveragesCurrent(store.data)), value: c.hu2)
                         .accessibilityIdentifier("subjectClassAverage")
                 }
-                AverageChart(grades: grades, classAverage: classAverage).frame(height: 160)
+                AverageChart(grades: grades, classAverage: classAverage, height: 160)
             }
 
             if grades.contains(where: StatsLogic.eligible) { SubjectStatsSection(subject: subject, grades: grades) }
@@ -236,6 +220,47 @@ struct SubjectView: View {
     }
 }
 
+/// Jegyek's subject row: your average, the name and the last grades, the class average.
+private struct SubjectAverageRow: View {
+    let subject: Subject
+    let grades: [Grade]
+    let classAverage: Double?
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        if typeSize.isAccessibilitySize {
+            // #213 side by side they don't fit (the badge was cut to ",00", the name to "Mat…"): one under the other, read
+            // in the same order
+            VStack(alignment: .leading, spacing: 8) {
+                AverageBadge(value: grades.average, size: 42)
+                Text(subject.name)
+                GradeStrip(grades: grades)
+                if let c = classAverage {
+                    HStack { Text("osztály"); Text(c.hu2).monospacedDigit() }.font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        } else {
+            HStack(spacing: 12) {
+                AverageBadge(value: grades.average, size: 42)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(subject.name).lineLimit(1)
+                    GradeStrip(grades: grades)
+                }
+                Spacer(minLength: 0)
+                if let c = classAverage {
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text("osztály")
+                        Text(c.hu2).monospacedDigit()
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+                }
+            }
+        }
+    }
+}
+
 struct AverageChart: View {
     let grades: [Grade]
     /// All subjects: the same average as the badge above it (the mean of the subject averages), not all grades pooled.
@@ -243,12 +268,16 @@ struct AverageChart: View {
     var classAverage: Double?
     /// A statistics period's own points (StatsLogic.chartPoints) instead of the grades'.
     var fixed: [(date: Date, value: Double)]?
+    /// All of it, axis, readout room and legend included, at ordinary text sizes.
+    var height: CGFloat = 150
     @Environment(AppStore.self) private var store
     @State private var selected: Date?
     @State private var readoutSize = CGSize.zero
     @Environment(\.dynamicTypeSize) private var typeSize
     /// Above the line, for the readout: grows with the text size so a large one stays inside the chart.
     @ScaledMetric(relativeTo: .caption) private var readoutRoom = 26.0
+    /// Under the line, for the dates (accessibility sizes, #212).
+    @ScaledMetric(relativeTo: .caption) private var axisRoom = 20.0
 
     nonisolated static func points(_ grades: [Grade], overall: Bool) -> [(date: Date, value: Double)] {
         overall ? grades.overallRunning : grades.runningAverage
@@ -257,6 +286,26 @@ struct AverageChart: View {
     /// At accessibility text sizes the labels keep their size and fewer of them fit.
     nonisolated static func yLabels(large: Bool) -> [Double] { large ? [1, 3, 5] : [1, 2, 3, 4, 5] }
     nonisolated static func xLabelCount(large: Bool) -> Int { large ? 2 : 4 }
+    /// A day on the chart, its marks' and its readout's alike.
+    nonisolated static func xLabel(_ d: Date) -> String { d.hu("MMMd") }
+    /// The marked days, at most `count`: Budapest's midnights (#202; Charts' own marks are the phone's, hours off the
+    /// school's days in another zone). Every so many days, Mondays, or firsts of months, the densest that fits.
+    nonisolated static func xTicks(from a: Date, to b: Date, count: Int) -> [Date] {
+        func every(_ unit: Calendar.Component, _ n: Int, from first: Date) -> [Date] {
+            var out: [Date] = [], d = first, i = 0
+            while d <= b, out.count <= count {  // one more than fits is enough to know
+                if d >= a { out.append(d) }
+                i += n
+                d = Calendar.hu.date(byAdding: unit, value: i, to: first)!
+            }
+            return out
+        }
+        let firstDay = a == a.startOfDay ? a : a.startOfDay.adding(days: 1)
+        let monday = firstDay == firstDay.startOfWeek ? firstDay : firstDay.startOfWeek.adding(days: 7)
+        let choices = (1...6).lazy.map { every(.day, $0, from: firstDay) } + [7, 14].lazy.map { every(.day, $0, from: monday) }
+            + [1, 2, 3, 6, 12].lazy.map { every(.month, $0, from: a.startOfMonth) }
+        return choices.first { (1...count).contains($0.count) } ?? []
+    }
 
     /// The readout's leading edge: centred on the point, kept over the plot so it never covers the y-axis labels;
     /// one wider than the plot starts at its leading edge.
@@ -266,6 +315,38 @@ struct AverageChart: View {
 
     var body: some View {
         let points = fixed ?? Self.points(grades, overall: overall)
+        if typeSize.isAccessibilitySize {
+            // #212 in a fixed height the grown readout, dates and legend would leave the line 1 pt: the line keeps its own
+            // height, they get theirs on top of it, and the legend wraps in its own place under the chart
+            VStack(alignment: .leading, spacing: 8) {
+                if points.count < 2 { chart(points) } else {
+                    chart(points).frame(height: 180 + readoutRoom + axisRoom * 1.4)
+                    legend
+                }
+            }
+        } else {
+            chart(points)
+                .safeAreaInset(edge: .bottom, spacing: 4) { if points.count >= 2 { legend } }
+                .frame(height: height)
+        }
+    }
+
+    /// The class average's dashed line, named.
+    @ViewBuilder private var legend: some View {
+        if let classAverage {
+            HStack(spacing: 5) {
+                Path { p in p.move(to: CGPoint(x: 0, y: 4)); p.addLine(to: CGPoint(x: 16, y: 4)) }
+                    .stroke(.secondary, style: StrokeStyle(lineWidth: 1, dash: [4, 3])).frame(width: 16, height: 8)
+                Text("\(StatsLogic.classAverageName(current: StatsLogic.classAveragesCurrent(store.data))) \(classAverage.hu2)")
+            }
+            .font(.caption2).foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("classLine")
+        }
+    }
+
+    @ViewBuilder private func chart(_ points: [(date: Date, value: Double)]) -> some View {
         // dragging along the chart: the point nearest the finger
         let picked = selected.flatMap { s in points.min { abs($0.date.timeIntervalSince(s)) < abs($1.date.timeIntervalSince(s)) } }
         if points.count < 2 {
@@ -288,7 +369,7 @@ struct AverageChart: View {
                 ForEach(points.indices, id: \.self) { i in
                     PointMark(x: .value("Dátum", points[i].date), y: .value("Átlag", points[i].value))
                         .foregroundStyle(.clear)
-                        .accessibilityLabel(points[i].date.hu("MMMd"))
+                        .accessibilityLabel(Self.xLabel(points[i].date))
                         .accessibilityValue(points[i].value.hu2)
                 }
                 if let picked {
@@ -345,8 +426,16 @@ struct AverageChart: View {
             .chartOverlay { proxy in
                 // Not a Charts annotation: its material rendered black or grey-violet, and UI tests can't see its views.
                 GeometryReader { geo in
+                    #if DEBUG
+                    // UI tests (FIRKA_CHART_PLOT): the plot's own frame, without the axes (#212)
+                    if ProcessInfo.processInfo.environment["FIRKA_CHART_PLOT"] != nil, let plot = proxy.plotFrame.map({ geo[$0] }) {
+                        Color.clear.frame(width: plot.width, height: plot.height).accessibilityElement()
+                            .accessibilityLabel("plot").accessibilityIdentifier("chartPlot")
+                            .offset(x: plot.minX, y: plot.minY).allowsHitTesting(false)
+                    }
+                    #endif
                     if let picked, let plot = proxy.plotFrame.map({ geo[$0] }), let x = proxy.position(forX: picked.date) {
-                        Text("\(picked.date.hu("MMMd")): \(picked.value.hu2)")
+                        Text("\(Self.xLabel(picked.date)): \(picked.value.hu2)")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.primary)
                             .padding(.horizontal, 6).padding(.vertical, 2)
@@ -382,44 +471,41 @@ struct AverageChart: View {
             .chartYScale(domain: 1...5)
             .chartYAxis { AxisMarks(values: Self.yLabels(large: typeSize.isAccessibilitySize)) }
             .chartXAxis {
-                // dates only; with grades a few days apart Charts would otherwise label hours
-                let span = points.last!.date.timeIntervalSince(points.first!.date)
-                let count = Self.xLabelCount(large: typeSize.isAccessibilitySize)
-                AxisMarks(values: span < 5 * 86400 ? .stride(by: .day, count: count > 2 ? 1 : 2) : .automatic(desiredCount: count)) { _ in
+                AxisMarks(values: Self.xTicks(from: points.first!.date, to: points.last!.date,
+                                              count: Self.xLabelCount(large: typeSize.isAccessibilitySize))) { mark in
                     AxisGridLine()
-                    AxisValueLabel(format: .dateTime.month(.abbreviated).day())
+                    AxisValueLabel {
+                        if let d = mark.as(Date.self) {
+                            // at the large sizes below the y axis' 1, which reaches under the line's bottom
+                            Text(Self.xLabel(d)).padding(.top, typeSize.isAccessibilitySize ? axisRoom * 0.4 : 0)
+                        }
+                    }
                 }
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("averageChart")  // the whole chart with the room above it
-            .safeAreaInset(edge: .bottom, spacing: 4) {
-                if let classAverage {
-                    HStack(spacing: 5) {
-                        Path { p in p.move(to: CGPoint(x: 0, y: 4)); p.addLine(to: CGPoint(x: 16, y: 4)) }
-                            .stroke(.secondary, style: StrokeStyle(lineWidth: 1, dash: [4, 3])).frame(width: 16, height: 8)
-                        Text("\(StatsLogic.classAverageName(current: StatsLogic.classAveragesCurrent(store.data))) \(classAverage.hu2)")
-                    }
-                    .font(.caption2).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("classLine")
-                }
-            }
         }
     }
 }
 
 struct Distribution: View {
     let grades: [Grade]
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let counted = grades.filter { $0.countsInAverage && $0.weight! > 0 }  // #160 the grades "N jegy alapján" counts
-        HStack(spacing: 8) {
+        let large = typeSize.isAccessibilitySize  // #207 five columns would break "13" and "5-ös" in two: a line each
+        (large ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 8))) {
             ForEach(1...5, id: \.self) { n in
                 let count = counted.filter { $0.number == n }.count
-                VStack(spacing: 1) {
-                    Text("\(count)").font(.system(.headline, design: .rounded).monospacedDigit())
-                    Text(["1-es", "2-es", "3-as", "4-es", "5-ös"][n - 1]).font(.caption2)
+                let number = Text("\(count)").font(.system(.headline, design: .rounded).monospacedDigit())
+                let name = Text(["1-es", "2-es", "3-as", "4-es", "5-ös"][n - 1]).font(.caption2)
+                Group {
+                    if large {
+                        HStack { name; Spacer(); number }.padding(.horizontal, 14)
+                    } else {
+                        VStack(spacing: 1) { number; name }
+                    }
                 }
                 .foregroundStyle(Color.onGrade(n))
                 .frame(maxWidth: .infinity)
@@ -455,41 +541,60 @@ struct ReportCardSection: View {
     let grades: [Grade]
     @Environment(AppStore.self) private var store
     @ScaledMetric private var column = 56.0
+    @ScaledMetric private var scale = 1.0
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let card = grades.reportCard(store.rounding)
+        let half = columnAverage(card.rows.map { $0.half?.level ?? (card.upcoming == .half ? $0.expected : nil) })
+        let end = columnAverage(card.rows.map { $0.end?.level ?? (card.upcoming == .end ? $0.expected : nil) })
         Section {
-            HStack {
-                Text("Tantárgy")
-                Spacer()
-                Text("Félév").frame(width: column)
-                Text("Év vége").frame(width: column)
-            }
-            .font(.caption)
-            .foregroundStyle(.secondary)
-
-            ForEach(card.rows) { row in
-                HStack {
-                    Text(row.subject.name).lineLimit(2)
-                    Spacer()
-                    cell(row.half, expected: card.upcoming == .half ? row.expected : nil).frame(width: column)
-                    cell(row.end, expected: card.upcoming == .end ? row.expected : nil).frame(width: column)
+            if typeSize.isAccessibilitySize {
+                // #207 two columns would leave the names no room: the values under each name, labelled
+                ForEach(card.rows) { row in
+                    stacked(row.subject.name) { cell(row.half, expected: card.upcoming == .half ? row.expected : nil) }
+                        end: { cell(row.end, expected: card.upcoming == .end ? row.expected : nil) }
                 }
-            }
+                stacked("Átlag") { Text(half) } end: { Text(end) }.font(.headline.monospacedDigit())
+            } else {
+                HStack {
+                    Text("Tantárgy")
+                    Spacer()
+                    Text("Félév").frame(width: column)
+                    Text("Év vége").frame(width: column)
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
 
-            HStack {
-                Text("Átlag").font(.headline)
-                Spacer()
-                Text(columnAverage(card.rows.map { $0.half?.level ?? (card.upcoming == .half ? $0.expected : nil) }))
-                    .frame(width: column)
-                Text(columnAverage(card.rows.map { $0.end?.level ?? (card.upcoming == .end ? $0.expected : nil) }))
-                    .frame(width: column)
+                ForEach(card.rows) { row in
+                    HStack {
+                        Text(row.subject.name).lineLimit(2)
+                        Spacer()
+                        cell(row.half, expected: card.upcoming == .half ? row.expected : nil).frame(width: column)
+                        cell(row.end, expected: card.upcoming == .end ? row.expected : nil).frame(width: column)
+                    }
+                }
+
+                HStack {
+                    Text("Átlag").font(.headline)
+                    Spacer()
+                    Text(half).frame(width: column)
+                    Text(end).frame(width: column)
+                }
+                .font(.headline.monospacedDigit())
             }
-            .font(.headline.monospacedDigit())
         } footer: {
             if card.upcoming != nil {
                 Text("A halvány, szaggatott keretes jegy a jelenlegi átlagod alapján várható jegy.")
             }
+        }
+    }
+
+    private func stacked(_ name: String, @ViewBuilder half: () -> some View, @ViewBuilder end: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(name)
+            HStack { Text("Félév").font(.caption).foregroundStyle(.secondary); Spacer(); half() }
+            HStack { Text("Év vége").font(.caption).foregroundStyle(.secondary); Spacer(); end() }
         }
     }
 
@@ -498,12 +603,13 @@ struct ReportCardSection: View {
         if let g {
             GradeBadge(text: g.display, grade: g.level, size: 34)
         } else if let e = expected {
+            let s = typeSize.isAccessibilitySize ? scale : 1  // as big as the given grades beside it
             Text("\(e)")
-                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                .font(.system(size: 15 * s, weight: .semibold, design: .rounded))
                 .foregroundStyle(Color.onGrade(e).opacity(0.8))
-                .frame(width: 34, height: 34)
-                .background(Color.grade(e).opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.onGrade(e).opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
+                .frame(width: 34 * s, height: 34 * s)
+                .background(Color.grade(e).opacity(0.35), in: RoundedRectangle(cornerRadius: 8 * s))
+                .overlay(RoundedRectangle(cornerRadius: 8 * s).strokeBorder(Color.onGrade(e).opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
                 .accessibilityLabel("várható \(e)")
         } else {
             Text("–").foregroundStyle(.tertiary)

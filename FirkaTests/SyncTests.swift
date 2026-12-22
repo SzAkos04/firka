@@ -1417,6 +1417,52 @@ extension Global {
             #expect(s.data.studentName == "Háttérben frissült" && Stub.requests.isEmpty)
         }
 
+        @Test("#195a a background sync saved after a failed one in front: its data, no failed sync left; an unrelated error stays")
+        func backgroundSuccessClearsFailure() async {
+            var c = Snapshot()
+            c.studentName = "Régi"
+            c.updated = Date().addingTimeInterval(-3600)
+            let s = store(cache: c)
+            s.provider = ScriptedWeeks([])  // offline in front
+            await s.refresh()
+            #expect(s.syncFailed && s.error != nil)
+            var newer = c
+            newer.studentName = "Háttérben"
+            newer.updated = Date()
+            newer.generation = c.generation + 1
+            newer.failed = ["homework"]  // a partial success
+            newer.save(widget: false)
+            await s.refreshIfStale()  // under five minutes old: adopted, nothing downloaded
+            #expect(s.data.studentName == "Háttérben" && !s.syncFailed && s.error == nil)
+            #expect(HomeLogic.sources(s.data, syncFailed: s.syncFailed, freshness: .fresh, now: Date()).first { $0.name == "Jegyek" }?.state == .fresh)
+            s.error = "Nem sikerült betölteni az órarendet."  // a week of its own: not the sync's
+            newer.generation += 1
+            newer.save(widget: false)
+            await s.refreshIfStale()
+            #expect(s.error == "Nem sikerült betölteni az órarendet.")
+        }
+
+        @Test("#189a trusted weeks: today's sync or a week downloaded today; not yesterday's sync nor a failed week's copy")
+        func trustedWeeks() async {
+            let now = Date(), week = now.startOfWeek
+            var c = Snapshot()
+            c.updated = now.adding(days: -1)
+            c.syncedWeeks = [week, week.adding(days: 7)]
+            let s = store(cache: c)
+            let fake = FakeProvider()
+            s.provider = fake
+            #expect(s.trustedWeeks(at: now).isEmpty, "yesterday's sync, today's failed")
+            s.data.updated = now
+            s.data.syncedWeeks = [week.adding(days: 7)]
+            #expect(s.trustedWeeks(at: now) == [week.adding(days: 7)], "this week failed: its copy isn't")
+            fake.weeks[week] = []
+            _ = await s.lessons(week: week)  // recovery: downloaded on its own
+            #expect(s.trustedWeeks(at: now).contains(week))
+            let far = week.adding(days: 35)
+            _ = await s.lessons(week: far)
+            #expect(s.trustedWeeks(at: now).contains(far), "a week of its own, downloaded today")
+        }
+
         @Test("logout forgets the token, the cache and the seen grades")
         func logout() async {
             let s = store()
@@ -1497,6 +1543,26 @@ extension Global {
             #expect(p.weekCalls.count == 2, "not again")
             #expect(s.data.lessons.allSatisfy { $0.start < dec28 } && !s.data.syncedWeeks.contains(jan4),
                     "the weeks found stay out of the saved sync")
+        }
+
+        @Test("#201 Órarend opened straight after school searches past the break from now, not from midnight; Home agrees")
+        func searchAheadFromNow() async {
+            let p = FakeProvider()
+            p.weeks[jan4] = [lesson("j", day: jan4, from: 480)]
+            let s = await breakStore(p)  // Friday 18 December's last lesson 8:00–8:45, the next week empty
+            let friday = budapest(2026, 12, 18), after = friday.addingTimeInterval(14 * 3600)
+            let env = ["FIRKA_TIMETABLE_ENTRY_NOW": ISO8601DateFormatter().string(from: after)]
+            #expect(TimetableNav.entryClock(env, now: Date()) == after, "Órarend's clock is the instant, its day the day")
+            s.searchAhead(from: friday)
+            s.searchAhead(from: friday.addingTimeInterval(524 * 60))
+            #expect(s.aheadSearch == nil, "from midnight or 8:44 the morning's lesson is still ahead: nothing to search")
+            #expect(TimetableNav.weekToSearch(now: friday.addingTimeInterval(525 * 60), ahead: s.ahead(after: friday.addingTimeInterval(525 * 60), search: false))
+                    == dec28, "at its end exactly: the week after the empty one")
+            s.searchAhead(from: TimetableNav.entryClock(env, now: Date()))
+            await s.aheadTask?.value
+            let next = TimetableNav.Ahead.lesson(budapest(2027, 1, 4, 8))
+            #expect(s.ahead(after: after) == next, "the teaching day found")
+            #expect(HomeLogic.lessonFree(s.data.lessons, now: after, isHidden: { _ in false }, ahead: s.ahead(after: after)) == next, "Home")
         }
 
         @Test("#117 every week empty: four past next week, then only what is known")
