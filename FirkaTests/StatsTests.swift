@@ -139,7 +139,7 @@ struct StatsTests {
         #expect(StatsLogic.overallChange(gs, running: gs.overallRunning, in: early) == .insufficientHistory, "nothing to compare with yet")
     }
 
-    @Test("biggest changes: ties shown together; the sorts leave the unranked apart")
+    @Test("Javuló and Romló: only changes that way; the sorts leave the unranked apart")
     func ranking() {
         let from = budapest(2027, 1, 17)
         let row = { (id: String, before: Double, after: Double) in
@@ -148,8 +148,6 @@ struct StatsTests {
         }
         let rows = [row("a", 3, 3.4), row("b", 4, 4.4), row("c", 4, 3.75), row("d", 4, 4.01),
                     StatsLogic.SubjectRow(subject: Subject(id: "e", raw: "e"), average: 4, count: 1, change: .insufficientHistory)]
-        let top = StatsLogic.biggest(rows)
-        #expect(top.up.map(\.id) == ["a", "b"] && top.down.map(\.id) == ["c"])
         // #142 Javuló / Romló: only meaningful changes in that direction, the largest first
         let up = StatsLogic.sorted(rows, by: .improvement)
         #expect(up.ranked.map(\.id) == ["b", "a"] && up.unranked.map(\.id) == ["e"], "no fall, no unchanged one among the rises")
@@ -157,24 +155,6 @@ struct StatsTests {
         #expect(StatsLogic.sorted([rows[2], rows[3]], by: .improvement).ranked.isEmpty, "a fall and an unchanged one: no rise at all")
         #expect(StatsLogic.Sort.improvement.title == "Javuló" && StatsLogic.Sort.decline.title == "Romló")
         #expect(StatsLogic.sorted(rows, by: .average).ranked.first?.id == "b" && StatsLogic.sorted(rows, by: .average).unranked.isEmpty)
-        #expect(StatsLogic.biggest([rows[3]]).up.isEmpty, "unchanged isn't a rise")
-        #expect(StatsLogic.changesNote(rows) == nil)
-        #expect(StatsLogic.changesNote([rows[3], rows[4]]) == "Nincs érdemi változás ebben az időszakban.")
-        #expect(StatsLogic.changesNote([rows[4]]) == "Kevés adat az összevetéshez.")
-        let quiet = StatsLogic.SubjectRow(subject: Subject(id: "q", raw: "q"), average: 4, count: 0, change: .noNewGrades)
-        #expect(StatsLogic.changesNote([quiet]) == "Ebben az időszakban nincs új súlyozott évközi jegy.")
-    }
-
-    @Test("best and worst month: 3 months of 5+ grades needed, ties shown together, none when all equal")
-    func extremes() {
-        let month = { (m: Int, n: Int) in (1...5).map { g("\(m)-\($0)", n, 100, budapest(2026, m, $0 + 1, 8)) } }
-        let year = StatsLogic.range(.year, lastDay: budapest(2026, 12, 31))
-        let ms = { (gs: [Grade]) in StatsLogic.months(gs, in: year, average: { _ in nil }, minBefore: 5) }
-        let e = StatsLogic.extremes(ms(month(10, 4) + month(11, 5) + month(12, 4)))
-        #expect(e?.best.map(\.title) == ["november"] && e?.worst.map(\.title) == ["október", "december"])
-        #expect(StatsLogic.extremes(ms(month(10, 4) + month(11, 5))) == nil, "2 months")
-        #expect(StatsLogic.extremes(ms(month(10, 4) + month(11, 4) + month(12, 4))) == nil, "all equal")
-        #expect(StatsLogic.extremes(ms(month(10, 4) + month(11, 5) + Array(month(12, 3).prefix(4)))) == nil, "4 grades isn't enough")
     }
 
     @Test("a month's change: how its average moved, with enough before it")

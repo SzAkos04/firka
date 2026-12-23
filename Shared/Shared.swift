@@ -183,6 +183,9 @@ extension Color {
     static let substituted = pending
     static let cancelled = unjustified
 
+    /// A school break behind the month's days (#247): the events' purple, faint enough for the numbers on it.
+    static let breakBand = Color(light: 0xF1E3FA, dark: 0x3A2748)
+
     // The Live Activity's colours.
     static let liveAccent = Color(light: 0x3A7A0C, dark: 0xA7DC22)
     /// The bars' empty part: the system's own is near black on the dark card.

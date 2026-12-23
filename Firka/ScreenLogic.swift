@@ -16,7 +16,7 @@ extension Lesson {
     var status: String? { cancelled ? "Elmarad" : substitute != nil ? "Helyettesítés" : nil }
     /// What VoiceOver reads for a lesson row: subject, state, time, room.
     var spoken: String {
-        [title, status, "\(start.time)–\(end.time)", room.map { "terem: \($0)" }].compactMap { $0 }.joined(separator: ", ")
+        [title, status, "\(start.time)–\(end.time)", room?.knownRoom.map { "terem: \($0)" }].compactMap { $0 }.joined(separator: ", ")
     }
 }
 
@@ -324,9 +324,32 @@ extension Absence {
     static func validLateMinutes(_ m: Int?) -> Int? { m.flatMap { (0...24 * 60).contains($0) ? $0 : nil } }
 }
 
+extension Absence {
+    /// #235 A day's header: "December 11., péntek", another calendar year's "2025. december 11., csütörtök".
+    static func dayHeader(_ day: Date, now: Date) -> String {
+        let thisYear = Calendar.hu.isDate(day, equalTo: now, toGranularity: .year)
+        return "\(day.hu(thisYear ? "MMMMd" : "yMMMMd").capitalizedFirst), \(day.hu("EEEE"))"
+    }
+
+    /// A row's second line: "3. óra · 5 perc késés"; only what is known, nil without any. `day`: in a list across days.
+    func rowDetail(day: Bool = false) -> String? {
+        [day ? date.hu("MMMd") : nil, lessonNumber.map { "\($0). óra" }, late ? lateText : nil, state == .excused ? excuse?.meaningful : nil]
+            .compactMap { $0 }.joined(separator: " · ").capitalizedFirst.nilIfEmpty
+    }
+}
+
 /// The absences screen's filter.
 enum AbsenceFilter: String, CaseIterable {
     case all = "Mind", unexcused = "Igazolatlan", pending = "Igazolandó", subjects = "Tantárgyak"
+
+    /// As the filter menu says it (#234).
+    var title: String {
+        switch self {
+        case .all: "Minden hiányzás"
+        case .unexcused, .pending: rawValue
+        case .subjects: "Tantárgyanként"
+        }
+    }
 
     var emptyText: String {
         switch self {
@@ -364,7 +387,7 @@ struct AbsenceStats: Equatable {
     /// Of `lates`, the ones without their minutes: `lateMinutes` is then only what's known.
     var unknownLates = 0
     /// The lateness still to excuse, apart from the missed lessons (#169).
-    var pendingLates = 0, pendingLateMinutes = 0, pendingUnknownLates = 0
+    var pendingLates = 0
 
     /// "5 perc", "legalább 5 perc", "ismeretlen időtartam".
     static func minutes(_ known: Int, unknown: Int, of count: Int) -> String {
@@ -375,12 +398,11 @@ struct AbsenceStats: Equatable {
     var lateLine: String? {
         lates == 0 ? nil : unknownLates == 0 ? "\(lateMinutes) perc késés" : "\(lates) késés, \(Self.minutes(lateMinutes, unknown: unknownLates, of: lates))"
     }
-    /// The absences screen's line under the counters: "1 igazolandó késés · 5 perc"; nil without one.
-    var pendingLateText: String? {
-        pendingLates == 0 ? nil : "\(pendingLates) igazolandó késés · \(Self.minutes(pendingLateMinutes, unknown: pendingUnknownLates, of: pendingLates))"
+    /// The absences screen's lateness (#233): how long in all ("5 perc", "legalább 5 perc", "ismeretlen időtartam"), and how
+    /// many are to excuse; nil without lateness.
+    var lateSummary: (length: String, pending: String?)? {
+        lates == 0 ? nil : (Self.minutes(lateMinutes, unknown: unknownLates, of: lates), pendingLates == 0 ? nil : "\(pendingLates) igazolandó")
     }
-    /// The counter's value: the known minutes, "5+" when some are unknown, "?" when none is known.
-    var lateMinutesText: String { unknownLates == 0 ? "\(lateMinutes)" : lateMinutes == 0 ? "?" : "\(lateMinutes)+" }
 
     /// Home's one line: "3 igazolt óra · 2 igazolandó óra · 2 késés (15 perc)", the empty kinds left out.
     static func summary(_ s: AbsenceStats) -> String {
@@ -400,11 +422,7 @@ struct AbsenceStats: Equatable {
                 lateMinutes += m ?? 0
                 lates += 1
                 if m == nil { unknownLates += 1 }
-                if a.state == .pending {
-                    pendingLates += 1
-                    pendingLateMinutes += m ?? 0
-                    if m == nil { pendingUnknownLates += 1 }
-                }
+                if a.state == .pending { pendingLates += 1 }
                 continue
             }
             switch a.state {

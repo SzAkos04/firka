@@ -1545,6 +1545,32 @@ extension Global {
                     "the weeks found stay out of the saved sync")
         }
 
+        @Test("#248 a break's range follows its weeks: downloaded, one failed (its copy still shown), recovered; yesterday's whole sync still counts; no request of its own")
+        func breakRangeFollowsWeeks() async {
+            let names = (0..<14).map { i in
+                Lesson(id: "w\(i)", kind: .event, start: budapest(2026, 12, 21).adding(days: i), end: budapest(2026, 12, 21).adding(days: i), name: "Téli szünet (Nem órarendi nap)")
+            }
+            let p = FakeProvider(), weeks: Set = [budapest(2026, 12, 14), budapest(2026, 12, 21), dec28, jan4]
+            p.snapshot.lessons = [lesson("a", day: budapest(2026, 12, 18), from: 480), lesson("b", day: jan4, from: 480)] + names
+            p.snapshot.syncedWeeks = weeks
+            let s = store()
+            s.provider = p
+            await s.refresh()
+            #expect(s.schoolBreaks.map(\.range) == ["December 21. – január 3."])
+            p.snapshot.syncedWeeks = weeks.subtracting([dec28])
+            await s.refresh()
+            #expect(s.schoolBreaks.allSatisfy { $0.range == nil } && s.schoolBreaks.contains { $0.contains(budapest(2026, 12, 30)) },
+                    "the failed week's copy is no proof, but still there: \(s.schoolBreaks.map(\.range))")
+            #expect(p.weekCalls.isEmpty, "nothing downloaded for it")
+            p.weeks[dec28] = names.filter { $0.start >= dec28 }
+            _ = await s.lessons(week: dec28)
+            #expect(s.schoolBreaks.map(\.range) == ["December 21. – január 3."], "recovered")
+            p.snapshot.syncedWeeks = weeks
+            await s.refresh()
+            s.data.updated = Date().adding(days: -1)
+            #expect(s.schoolBreaks.map(\.range) == ["December 21. – január 3."], "offline the next day: every week was downloaded, as for the next school day (#117)")
+        }
+
         @Test("#201 Órarend opened straight after school searches past the break from now, not from midnight; Home agrees")
         func searchAheadFromNow() async {
             let p = FakeProvider()

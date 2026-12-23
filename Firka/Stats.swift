@@ -72,11 +72,23 @@ enum StatsLogic {
         return r.start == r.last ? "\(r.start.hu("MMM")) \(day(r.start))." : "\(r.start.hu("MMM")) \(day(r.start))–\(day(r.last))."
     }
 
+    /// "December": a month's own name, whatever part of it the period covers.
+    static func monthName(_ r: DayRange) -> String { r.start.hu("LLLL").capitalizedFirst }
+    /// "dec. 1–22.": the part covered; nil for a whole month.
+    static func monthPart(_ r: DayRange) -> String? {
+        let month = Calendar.hu.dateInterval(of: .month, for: r.start)!
+        return r.start == month.start && r.end == month.end ? nil : monthTitle(r)
+    }
+
     /// A month's label under the charts ("szept."): each month one equal slot, its label centred under it.
     static func slotLabel(_ r: DayRange) -> String { r.start.hu("LLL") }
 
     /// How many month labels fit across `width` points: about 34 pt each, 80 at the largest text sizes (measured).
     static func labelCapacity(width: Double, large: Bool) -> Int { width > 0 ? max(1, Int(width / (large ? 80 : 34))) : (large ? 3 : 7) }
+
+    /// #237 Whether each month's bar can carry its average (`value` wide at the text's size, #251) without coming near the next
+    /// one's; else only the picked month's does.
+    static func everyValueFits(width: Double, count: Int, value: Double) -> Bool { count > 0 && width / Double(count) >= value + 11 }
 
     /// Every how many months a label is shown so that they fit; the newest month always labelled.
     static func labelStride(count: Int, capacity: Int) -> Int {
@@ -247,6 +259,17 @@ enum StatsLogic {
         var note: String? { if case let .notMidYear(_, _, _, cause) = self { cause } else { nil } }
     }
 
+    /// #241 A change in words: its number and since when, or why there is none. An unchanged average has no number: a "0,00", or
+    /// one too small to mean anything, would read as a change.
+    static func changeWords(_ c: Change) -> (value: String?, note: String?) {
+        let since = c.from.map { "\($0.hu("MMMMd").capitalizedFirst) óta" }
+        return switch c {
+        case .changed, .notMidYear: (c.delta?.signedHu2, [since, c.note].compactMap { $0 }.joined(separator: " · "))
+        case .unchanged: (nil, since.map { "\($0) nincs érdemi változás." })
+        case .noData, .noNewGrades, .insufficientHistory: (nil, c.reason)
+        }
+    }
+
     static let minOverallBefore = 5, minOverallNew = 3, minSubjectBefore = 3, minDays = 14
 
     /// #145 A change counts from ±0,05 as shown (to the hundredth), so a displayed "+0,05" is never "unchanged", whatever
@@ -328,24 +351,6 @@ enum StatsLogic {
         }
     }
 
-    /// The largest rise and fall among `rows`; equal ones (to the hundredth shown) all, at most 3.
-    static func biggest(_ rows: [SubjectRow]) -> (up: [SubjectRow], down: [SubjectRow]) {
-        let changed = rows.filter { if case .changed = $0.change { true } else { false } }
-        let key = { (r: SubjectRow) in (r.change.delta! * 100).rounded() }
-        let top = { (rows: [SubjectRow], best: Double?) in Array(rows.filter { best != nil && key($0) == best }.prefix(3)) }
-        let up = changed.filter { $0.change.delta! > 0 }, down = changed.filter { $0.change.delta! < 0 }
-        return (top(up, up.map(key).max()), top(down, down.map(key).min()))
-    }
-
-    /// What the overview says instead of a biggest change.
-    static func changesNote(_ rows: [SubjectRow]) -> String? {
-        let top = biggest(rows)
-        if !top.up.isEmpty || !top.down.isEmpty { return nil }
-        if rows.contains(where: { $0.change.delta != nil }) { return "Nincs érdemi változás ebben az időszakban." }
-        if !rows.isEmpty && rows.allSatisfy({ $0.change == .noNewGrades }) { return "Ebben az időszakban nincs új súlyozott évközi jegy." }
-        return "Kevés adat az összevetéshez."
-    }
-
     /// A Javuló / Romló list with nothing in it: no such change, or nothing to compare.
     static func directionNote(_ rows: [SubjectRow], _ sort: Sort) -> String? {
         guard sort == .improvement || sort == .decline, sorted(rows, by: sort).ranked.isEmpty else { return nil }
@@ -410,17 +415,6 @@ enum StatsLogic {
             return Month(range: m, grades: inside, distribution: distribution(inside), own: ownAverage(inside), average: now,
                          change: touched ? now.flatMap { n in before.map { n - $0 } } : nil)
         }
-    }
-
-    /// The highest and lowest own averages among months with at least 5 grades, when there are 3 such months and they
-    /// differ; equal ones (to the hundredth shown) all.
-    static func extremes(_ months: [Month]) -> (best: [Month], worst: [Month])? {
-        let ok = months.filter { $0.grades.count >= 5 && $0.own != nil }
-        guard ok.count >= 3 else { return nil }
-        let key = { (m: Month) in (m.own! * 100).rounded() }
-        let hi = ok.map(key).max()!, lo = ok.map(key).min()!
-        guard hi > lo else { return nil }
-        return (ok.filter { key($0) == hi }, ok.filter { key($0) == lo })
     }
 
     // MARK: Subject extras

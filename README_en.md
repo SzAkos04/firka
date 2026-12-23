@@ -43,13 +43,13 @@ is Hungarian.
 <summary>More screens</summary>
 
 <p>
-  <img src="docs/screenshots/absences.png" width="200" alt="Absences: counters, filter, by day">
+  <img src="docs/screenshots/absences.png" width="200" alt="Absences: a summary card, the absences by day below; the filter is one of the buttons at the top right">
   <img src="docs/screenshots/messages.png" width="200" alt="Messages: teacher messages, notices and notes in one list">
-  <img src="docs/screenshots/month.png" width="200" alt="Monthly timetable with dots for lessons, tests and changes">
+  <img src="docs/screenshots/month.png" width="200" alt="Monthly timetable: dots with their legend, the winter break as one band, the selected day below">
   <img src="docs/screenshots/home-dark.png" width="200" alt="Home in dark mode">
 </p>
 <p>
-  <img src="docs/screenshots/stats.png" width="200" alt="Statistics: period, the average over time, the biggest changes">
+  <img src="docs/screenshots/stats.png" width="200" alt="Statistics: period, the average over time and its change, the monthly summary">
   <img src="docs/screenshots/absence-stats.png" width="200" alt="Absence statistics: missed lessons by month and by subject">
   <img src="docs/screenshots/search.png" width="200" alt="Search from Home: subjects, lessons, tests, grades">
   <img src="docs/screenshots/widgets.png" width="200" alt="Widgets in a free period: the room and the countdown; below, the Live Activity as the phone shows it: the day's bars">
@@ -92,7 +92,7 @@ available in Neptun for now.
 - Today's lessons (in the evening, the next school day's), the header saying how many are left and until when. Finished
   lessons fold into one row you can open. The day's changes (a later start, an earlier end, a cancelled lesson, a
   substitute) at the top, only from today's up-to-date timetable.
-- Upcoming tests, homework and recent grades; optionally recent messages and an absence summary.
+- Upcoming tests, homework and recent grades; optionally recent messages (title, sender, day) and an absence summary.
 - A test shows its day and, when certain, its lesson: "Holnap, 2. óra · 8:55–9:40"; when not, the day alone. Homework
   deadlines are relative ("Holnap"), the exact date on its page. An announced test leaves the list once its lesson has
   ended.
@@ -109,6 +109,8 @@ available in Neptun for now.
 **Timetable**
 - A week view with a day strip and swipeable days, a month view with dots, and a landscape view of the whole week on a
   time grid.
+- The month view has a legend and shows a school break as one continuous band; tapping one of its days gives its name
+  and, when the downloaded timetable settles it, its first and last day.
 - Cancelled lessons in red, substitutions in orange, tests as red dots on the day strip.
 - Working Saturdays appear; a free weekend takes no column. The teacher and the room always show when known.
 - During a break: "Hétvége van" (it's the weekend) or "Ezen a héten nincs órád" (no lessons this week), and the next
@@ -125,8 +127,8 @@ available in Neptun for now.
 - Every point of the chart in the colour of the grade its average reaches at your own rounding thresholds (between data
   points too), with a soft transition in the fill at the thresholds.
 - Statistics (the button at the top right of Grades): the overall average over the last 30 days, 3 months or the school
-  year, the biggest rise and fall with their dates, a monthly summary (the month's own average and the overall average
-  at its end, kept apart), a subject comparison, the distribution of grades and weights. Every number opens the grades
+  year and its change, a monthly summary (the month's own average as bars, the overall average at its end kept apart),
+  a subject comparison, the distribution of grades and weights. Every number opens the grades
   behind it. A change shows only with enough earlier grades; unrevealed grades are left out.
 - A short Statistics section on a subject's page: the change over the last 3 months, the difference from the current
   class average, and the next grade's boundary at your own rounding thresholds.
@@ -140,7 +142,8 @@ available in Neptun for now.
 **Messages and more**
 - Teacher messages, notices and notes in one list: search, filters (read state, starred, sender), unread marks, stars,
   opening and sharing attachments.
-- Homework, tests, absences and lateness, renaming subjects and teachers.
+- Homework, tests, absences and lateness (a filter at the top right: unexcused, pending, by subject), renaming subjects
+  and teachers.
 - Absence statistics (the button at the top right of Absences): missed lessons by month and by subject, excused,
   unexcused and pending apart, lateness in occurrences and minutes (one without its minutes as of unknown length), each
   opening its entries. No percentages: the full
@@ -286,8 +289,10 @@ it deletes the saved logins, hidden lessons, renames, personalization and a few 
 | `FIRKA_DEMO=neptun` | university demo data |
 | `FIRKA_DEMO=stats` | Nagy László's 2026/27 school year up to 16 April 2027 (the statistics UI tests), two grades unrevealed |
 | `FIRKA_DEMO=statsDecember` | the statistics' check case on 20 December 2026: falling averages only, a long subject name, a late-only month, absences and class averages that failed to refresh |
+| `FIRKA_DEMO=december`, `manyMonths` | 22 December 2026 with long subject names, messages with the same title and a winter break; the same up to 20 June 2027, one month without grades |
+| `FIRKA_DEMO=breakGap`, `shortSeptember` | the `december` data: one week of the winter break failed to download, the retry has it; four grades on four consecutive days |
 | `FIRKA_DEMO=schoolBreak` | a break at the end of `FIRKA_HOME_NOW`'s week: lessons that week, the next week empty; later weeks download in 1 s: one more empty, then lessons again |
-| `FIRKA_CUSTOM_ACCENT=<RRGGBB>` | the custom accent colour, as if picked before (Eredeti stays chosen) |
+| `FIRKA_CUSTOM_ACCENT=<RRGGBB>` | the custom accent colour, as if picked before (Eredeti stays chosen); `FIRKA_ACCENT=<RRGGBB>`: chosen too |
 | `FIRKA_DEMO=freeDays`, `finishedTest`, `reportCard`, `noClassAverages` | free days and a working Saturday; a finished test; half-year grades; no class averages |
 | `FIRKA_DEMO=offline`, `offlineFirst`, `slowWeeks`, `noMessages`, `partialMessages`, `reauth`, `loggedOut` | network and loading states, an expired login, signed out |
 | `FIRKA_HOME_NOW`, `FIRKA_TIMETABLE_ENTRY_NOW`, `FIRKA_TIMETABLE_RETURN_NOW` | the clock of Home and the timetable (ISO 8601) |

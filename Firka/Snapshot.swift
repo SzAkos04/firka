@@ -98,7 +98,7 @@ struct Snapshot: Codable {
                                   cancelledBetween: shown.contains { $0.cancelled && $0.start >= p.end && $0.end <= l.start },
                                   hiddenBetween: hidden.contains { $0.start < l.start && $0.end > p.end })
             } == true
-            return WidgetLesson(subject: l.title, room: l.room, start: l.start, end: l.end, number: l.number, cancelled: l.cancelled,
+            return WidgetLesson(subject: l.title, room: l.room?.knownRoom, start: l.start, end: l.end, number: l.number, cancelled: l.cancelled,
                                 substituted: l.substitute != nil, substitute: l.substitute?.renamedTeacher, freeBefore: free ? true : nil,
                                 unconfirmed: confirmed ? nil : true)
         }

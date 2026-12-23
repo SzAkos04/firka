@@ -192,13 +192,15 @@ final class AppStore {
         //   FIRKA_HOME_NOW=<ISO 8601>   Home's clock, fixed
         //   FIRKA_DEMO=stats            Nagy László's 2026/27 year to 16 April 2027 (Snapshot.statsDemo), two grades to reveal
         //   FIRKA_DEMO=statsDecember    the statistics' QA case on 20 December 2026 (Snapshot.statsDecemberDemo)
+        //   FIRKA_DEMO=december, manyMonths  Package 4.6's screens (Snapshot.decemberDemo); breakGap: a week inside its break
+        //                                failed, the retry has it; shortSeptember: four grades in four days
         //   FIRKA_DEMO=reauth           the demo with its login expired (the re-login screen)
         //   FIRKA_DEMO=staleLists       the last sync failed for tests, homework and the inbox (cached), absences never loaded
         //   FIRKA_HOME_SECTIONS=a,b     only these Home sections shown (HomeSection ids)
         //   FIRKA_HIDE_ALL=1            every lesson hidden, as by the user
         //   FIRKA_LATE_UNKNOWN=1        one more lateness, to excuse, without its minutes
         //   FIRKA_FAIL_KEYCHAIN_DELETE=1  the Keychain refuses deletions (a failed logout)
-        //   FIRKA_CUSTOM_ACCENT=<RRGGBB>  the custom accent colour, as if picked (Eredeti stays chosen)
+        //   FIRKA_CUSTOM_ACCENT=<RRGGBB>  the custom accent colour, as if picked (Eredeti stays chosen); FIRKA_ACCENT: chosen too
         let env = ProcessInfo.processInfo.environment
         if env["FIRKA_FORCE_REFRESH"] != nil { token?.expiry = .distantPast }
         if env["FIRKA_DEMO"] != nil {
@@ -231,6 +233,8 @@ final class AppStore {
         try? FileManager.default.removeItem(at: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("probe"))
         #if DEBUG
+        // FIRKA_ACCENT=<RRGGBB>: that custom accent, chosen
+        if let hex = env["FIRKA_ACCENT"].flatMap({ UInt32($0, radix: 16) }) { (Personalization.shared.customAccent, Personalization.shared.accent) = (hex, .custom) }
         if let demo = env["FIRKA_DEMO"], demo != "loggedOut" { startDemo(university: demo == "neptun") }
         if env["FIRKA_DEMO"] == "noClassAverages" { data.classAverages = nil; data.save() }
         if env["FIRKA_DEMO"] == "noMessages" { data.messageList = []; data.save() }
@@ -290,6 +294,24 @@ final class AppStore {
             data.syncedWeeks = [Date().startOfWeek, Date().startOfWeek.adding(days: 7)]
             data.save()
             seenGrades = Set(data.grades.map(\.id)).subtracting(["h1", "h2"])  // the newest two still to reveal
+        }
+        if let demo = env["FIRKA_DEMO"], ["december", "manyMonths", "breakGap", "shortSeptember"].contains(demo) {
+            data = .decemberDemo(manyMonths: demo == "manyMonths")
+            if demo == "breakGap" {
+                provider = GapDemo()
+                data.syncedWeeks = GapDemo.weeks.subtracting([GapDemo.failed])
+                data.updated = Date()  // no sync of its own at launch
+            }
+            if demo == "shortSeptember" {  // #251 one grade a day, 10–13 September: four long dates close together
+                data.grades = data.grades.prefix(4).enumerated().map { i, g in
+                    var g = g
+                    g.date = Calendar.hu.date(from: DateComponents(year: 2026, month: 9, day: 10 + i, hour: i == 3 ? 16 : 0))!
+                    g.subject = data.grades[0].subject
+                    return g
+                }
+            }
+            data.save()
+            seenGrades = Set(data.grades.map(\.id))
         }
         if env["FIRKA_DEMO"] == "staleLists" {
             // the last sync failed for these: tests, homework and the inbox kept from before, absences never loaded

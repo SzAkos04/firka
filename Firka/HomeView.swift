@@ -99,7 +99,7 @@ struct HomeView: View {
                         HStack {
                             label
                             Spacer(minLength: 8)
-                            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                            Disclosure()
                         }
                     }
                     .accessibilityHint("Megmutatja, mely adatok frissek.")
@@ -235,7 +235,7 @@ struct HomeView: View {
             let (shown, more) = HomeLogic.preview(tests, limit: limit)
             Section {
                 ForEach(shown) { t in NavigationLink(value: t) { TestRow(test: t) } }
-                if more { NavigationLink("Összes megtekintése", value: MoreView.Page.tests).accessibilityIdentifier("allTests") }
+                if more { NavigationLink("Összes számonkérés", value: MoreView.Page.tests).accessibilityIdentifier("allTests") }
             } header: { header("Közelgő számonkérések", cached: store.data.failed.contains("tests")) }
         }
     }
@@ -247,7 +247,7 @@ struct HomeView: View {
             let (shown, more) = HomeLogic.preview(homework, limit: limit)
             Section {
                 ForEach(shown) { h in NavigationLink(value: h) { HomeworkRow(hw: h) } }
-                if more { NavigationLink("Összes megtekintése", value: MoreView.Page.homework).accessibilityIdentifier("allHomework") }
+                if more { NavigationLink("Összes házi feladat", value: MoreView.Page.homework).accessibilityIdentifier("allHomework") }
             } header: { header("Házi feladatok", cached: store.data.failed.contains("homework")) }
         }
     }
@@ -259,7 +259,16 @@ struct HomeView: View {
             Section("Legutóbbi jegyek") {
                 ForEach(Array(recent)) { g in NavigationLink(value: g) { GradeRow(grade: g) } }
                 if store.visibleGrades.count > recent.count {
-                    Button("Összes jegy") { openURL(AppTab.recentGrades) }.accentAction().accessibilityIdentifier("allGrades")
+                    // it goes to the Jegyek tab, so it isn't a NavigationLink; it looks and taps like the others (#231)
+                    Button { openURL(AppTab.recentGrades) } label: {
+                        HStack {
+                            Text("Összes jegy").foregroundStyle(Color.primary)
+                            Spacer(minLength: 8)
+                            Disclosure()
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .accessibilityIdentifier("allGrades")
                 }
             }
         }
@@ -271,8 +280,11 @@ struct HomeView: View {
         if !messages.isEmpty {
             let (shown, more) = HomeLogic.preview(messages, limit: limit)
             Section {
-                ForEach(shown) { m in NavigationLink(value: m) { MessageRow(message: m, sender: nil, starred: store.data.starredMessageIDs?.contains(m.id) == true) } }
-                if more { NavigationLink("Összes megtekintése", value: MoreView.Page.messages).accessibilityIdentifier("allMessages") }
+                ForEach(shown) { m in
+                    NavigationLink(value: m) { MessagePreviewRow(message: m, starred: store.data.starredMessageIDs?.contains(m.id) == true) }
+                        .accessibilityIdentifier("homeMessage")
+                }
+                if more { NavigationLink("Összes üzenet", value: MoreView.Page.messages).accessibilityIdentifier("allMessages") }
             } header: { header("Legutóbbi üzenetek", cached: store.data.failed.contains { $0.hasPrefix("messages.") }) }
         }
     }
@@ -284,7 +296,7 @@ struct HomeView: View {
             Section {
                 Button { openURL(URL(string: "firka://absences")!) } label: {
                     LabeledContent {
-                        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                        Disclosure()
                     } label: {
                         Text(AbsenceStats.summary(stats)).foregroundStyle(.primary)
                     }
@@ -292,6 +304,46 @@ struct HomeView: View {
                 .accessibilityIdentifier("homeAbsences")
             } header: { header("Hiányzások", cached: store.data.failed.contains("absences")) }
         }
+    }
+}
+
+/// The chevron a List draws after a NavigationLink, for a row that opens something else.
+struct Disclosure: View {
+    var body: some View {
+        Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).accessibilityHidden(true)
+    }
+}
+
+/// #232 A message on Home: what about, from whom, when; never its text. Two messages with one title are told apart by their
+/// sender (each has its own id, none is left out).
+private struct MessagePreviewRow: View {
+    let message: Message
+    let starred: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let m = message, large = typeSize.isAccessibilitySize
+        (large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    if m.unread {
+                        Circle().fill(Color.accent).frame(width: 8, height: 8).alignmentGuide(.firstTextBaseline) { $0[.bottom] + 1 }
+                            .accessibilityLabel("Olvasatlan")
+                    }
+                    Text(m.title).fontWeight(m.unread ? .semibold : .regular).lineLimit(large ? nil : 2)
+                }
+                if let sender = m.author?.meaningful { Text(sender).font(.subheadline).foregroundStyle(.secondary).lineLimit(large ? nil : 1) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 5) {
+                if starred { Image(systemName: "star.fill").foregroundStyle(Color.accent).accessibilityLabel("Csillagozva") }
+                if !m.attachments.isEmpty { Image(systemName: "paperclip").foregroundStyle(.secondary).accessibilityLabel("Csatolmány") }
+                Text(m.date.hu(Calendar.hu.isDate(m.date, equalTo: HomeLogic.now(Date()), toGranularity: .year) ? "MMMd" : "yMMMd")).foregroundStyle(.secondary)
+            }
+            .font(.subheadline)
+            .fixedSize()
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -326,7 +378,7 @@ private struct FreeRow: View {
         }
         Button { openURL(URL(string: "firka://timetable")!) } label: {
             LabeledContent {
-                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                Disclosure()
             } label: {
                 Label {
                     VStack(alignment: .leading, spacing: 2) {
@@ -361,7 +413,7 @@ struct NowCard: View {
                     }
                 }
                 Spacer(minLength: 8)
-                if let room = lesson.room { Text(room).font(.headline).foregroundStyle(.secondary).fixedSize() }
+                if let room = lesson.room?.knownRoom { Text(room).font(.headline).foregroundStyle(.secondary).fixedSize() }
             }
             if card.kind == .lesson || card.kind == .last {
                 let total = lesson.end.timeIntervalSince(lesson.start)
@@ -374,7 +426,7 @@ struct NowCard: View {
                     Text("UTÁNA").font(.caption.bold()).foregroundStyle(.secondary)
                     Text(then.title).font(.body.weight(.semibold))
                     Spacer(minLength: 8)
-                    Text([then.start.time, then.room].compactMap { $0 }.joined(separator: " · "))
+                    Text([then.start.time, then.room?.knownRoom].compactMap { $0 }.joined(separator: " · "))
                         .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
                 }
                 .accessibilityElement(children: .combine)

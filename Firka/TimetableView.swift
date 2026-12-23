@@ -234,17 +234,21 @@ struct TimetableView: View {
 
     private var dayList: some View {
         let items = lessons.filter { $0.start.startOfDay == day }.sorted { $0.start < $1.start }
-        let events = items.filter(\.isEvent)
+        let events = SchoolBreak.day(day, events: items.filter(\.isEvent), breaks: store.schoolBreaks)
+        let noEvents = events.breaks.isEmpty && events.others.isEmpty
         let real = items.filter { !$0.isEvent }
         let hidden = real.filter(HiddenLessons.shared.isHidden)
         let shown = showHidden ? real : real.filter { !hidden.contains($0) }
         let tests = HomeLogic.dayTests(store.data.tests, lessons: real, shown: shown, day: day)  // #155 the hidden ones decide too
         return List {
-            if let note = ListState.staleNote(failed: !loading && !store.isLoaded(week: week), isEmpty: real.isEmpty && events.isEmpty && tests.rest.isEmpty) {
+            if let note = ListState.staleNote(failed: !loading && !store.isLoaded(week: week), isEmpty: real.isEmpty && noEvents && tests.rest.isEmpty) {
                 staleRow(note)
             }
-            ForEach(events) { e in
-                Label(e.name ?? "Esemény", systemImage: "flag.fill").foregroundStyle(.purple)
+            DayEvents(breaks: events.breaks, others: events.others)
+            // #249 the break's free weekend or week, KRÉTA listing nothing on this day: under its card still the next school
+            // day (#107); a picked day has its card alone, as any other day of the break
+            if items.isEmpty && !noEvents && tests.rest.isEmpty && store.isLoaded(week: week) && (kept == nil || (weekEmpty && !picked)) {
+                Section { noLessons().listRowBackground(Color.clear).listRowInsets(EdgeInsets()) }
             }
             ForEach(shown) { l in
                 NavigationLink(value: l) {
@@ -260,8 +264,8 @@ struct TimetableView: View {
             }
         }
         .overlay {
-            if loading && items.isEmpty { ProgressView() }
-            else if real.isEmpty && events.isEmpty && tests.rest.isEmpty { noLessons() }
+            if loading && items.isEmpty && noEvents { ProgressView() }
+            else if real.isEmpty && noEvents && tests.rest.isEmpty { noLessons() }
         }
         .scrollContentBackground(.hidden)  // the strip's grey all the way down, also with nothing in the list
         .onChange(of: day) { showHidden = false }
@@ -323,6 +327,8 @@ struct MonthTimetable: View {
     private var loading: Bool { loader.loading }
     @State private var showHidden = false
 
+    /// The same today as the week view's.
+    private var now: Date { TimetableNav.entryClock(ProcessInfo.processInfo.environment, now: Date()).startOfDay }
     private var days: [Date] { TimetableNav.monthDays(month) }
     private var leadingBlanks: Int { TimetableNav.leadingBlanks(month: month) }
 
@@ -330,45 +336,54 @@ struct MonthTimetable: View {
         let byDay = Dictionary(grouping: lessons) { $0.start.startOfDay }
         let tests = Dictionary(grouping: store.data.tests) { $0.date.startOfDay }
         let cols = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
+        let breaks = store.schoolBreaks
 
         List {
+            // no line through the calendar (#242); its dots' key in the card, under its last week (#243)
             Section {
                 HStack {
                     Button { change(-1) } label: { Image(systemName: "chevron.left") }
                         .accessibilityLabel("Előző hónap")
-                    Spacer()
-                    Text(month.hu("yMMMM").capitalizedFirst).font(.headline)
-                    Spacer()
+                    Text(month.hu("yMMMM").capitalizedFirst).font(.headline).lineLimit(1).minimumScaleFactor(0.5).frame(maxWidth: .infinity)
                     Button { change(1) } label: { Image(systemName: "chevron.right") }
                         .accessibilityLabel("Következő hónap")
                 }
                 .buttonStyle(.borderless)
+                .listRowSeparator(.hidden)
 
-                HStack(spacing: 0) {
-                    ForEach(Array(["H", "K", "Sz", "Cs", "P", "Szo", "V"].enumerated()), id: \.offset) { _, d in
-                        Text(d).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                VStack(spacing: 10) {
+                    HStack(spacing: 0) {
+                        ForEach(Array(["H", "K", "Sz", "Cs", "P", "Szo", "V"].enumerated()), id: \.offset) { _, d in
+                            Text(d).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                        }
                     }
-                }
-                LazyVGrid(columns: cols, spacing: 6) {
-                    // ids must not clash with the day cells' ids (dates), so blanks get negative numbers
-                    ForEach(0..<leadingBlanks, id: \.self) { i in Color.clear.frame(height: 44).id(-1 - i) }
-                    ForEach(days, id: \.self) { d in
-                        DayCell(date: d, lessons: byDay[d] ?? [], hasTest: tests[d] != nil,
-                                selected: d == selected, today: d == Date().startOfDay)
-                            .onTapGesture { selected = d; picked = true }
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)  // seven to a line
+                    LazyVGrid(columns: cols, spacing: 6) {
+                        // ids must not clash with the day cells' ids (dates), so blanks get negative numbers
+                        ForEach(0..<leadingBlanks, id: \.self) { i in Color.clear.frame(height: 44).id(-1 - i) }
+                        ForEach(days, id: \.self) { d in
+                            DayCell(date: d, lessons: byDay[d] ?? [], hasTest: tests[d] != nil,
+                                    selected: d == selected, today: d == now, schoolBreak: breaks.first { $0.contains(d) })
+                                .onTapGesture { selected = d; picked = true }
+                        }
                     }
+                    .overlay(alignment: .topTrailing) { if loading { ProgressView().controlSize(.small) } }
+                    .gesture(DragGesture(minimumDistance: 40).onEnded { v in
+                        guard abs(v.translation.width) > abs(v.translation.height) * 2 else { return }
+                        change(v.translation.width < 0 ? 1 : -1)
+                    })
+                    MonthLegend()
                 }
-                .overlay(alignment: .topTrailing) { if loading { ProgressView().controlSize(.small) } }
-                .gesture(DragGesture(minimumDistance: 40).onEnded { v in
-                    guard abs(v.translation.width) > abs(v.translation.height) * 2 else { return }
-                    change(v.translation.width < 0 ? 1 : -1)
-                })
+                .listRowSeparator(.hidden)
+                .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 14, trailing: 20))
             }
 
             Section(selected.hu("MMMMd EEEE").capitalizedFirst) {
                 let items = (byDay[selected] ?? []).sorted { $0.start < $1.start }
+                let events = SchoolBreak.day(selected, events: items.filter(\.isEvent), breaks: breaks)
+                let nothing = items.isEmpty && events.breaks.isEmpty && tests[selected] == nil
                 let weekFailed = !loader.isLoading(week: selected.startOfWeek) && !store.isLoaded(week: selected.startOfWeek)
-                if let note = ListState.staleNote(failed: weekFailed, isEmpty: items.isEmpty && tests[selected] == nil) {
+                if let note = ListState.staleNote(failed: weekFailed, isEmpty: nothing) {
                     HStack {
                         Label(note, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Color.pending)
                             .accessibilityIdentifier("timetableStale")
@@ -377,9 +392,7 @@ struct MonthTimetable: View {
                             .font(.footnote).buttonStyle(.borderless).accentAction().accessibilityIdentifier("timetableStaleRetry")
                     }
                 }
-                ForEach(items.filter(\.isEvent)) { e in
-                    Label(e.name ?? "Esemény", systemImage: "flag.fill").foregroundStyle(.purple)
-                }
+                DayEvents(breaks: events.breaks, others: events.others)
                 let real = items.filter { !$0.isEvent }
                 let hidden = real.filter(HiddenLessons.shared.isHidden)
                 let shown = showHidden ? real : real.filter { !hidden.contains($0) }
@@ -391,7 +404,7 @@ struct MonthTimetable: View {
                 }
                 HiddenFooter(count: hidden.count, showing: $showHidden)
                 ForEach(dayTests.rest) { t in NavigationLink(value: t) { TestRow(test: t) } }
-                if items.isEmpty && tests[selected] == nil {
+                if nothing {
                     // the selected day's own week: another week still loading doesn't hold it
                     let weekLoading = loader.isLoading(week: selected.startOfWeek)
                     let failed = !weekLoading && !store.isLoaded(week: selected.startOfWeek)
@@ -405,22 +418,10 @@ struct MonthTimetable: View {
                     }
                 }
             }
-
-            Section {
-                HStack(spacing: 14) {
-                    Legend(color: .accent, text: "óra")
-                    Legend(color: .red, text: "dolgozat")
-                    Legend(color: .orange, text: "változás")
-                    Legend(color: .purple, text: "esemény")
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .listRowBackground(Color.clear)
-            }
         }
         .toolbar {
             // where the week view's "Ma" leads too: on a free weekend, the next school day
-            let opening = TimetableNav.openingDay(today: Date().startOfDay, lessonDays: TimetableNav.lessonDays(store.data.lessons + lessons),
+            let opening = TimetableNav.openingDay(today: now, lessonDays: TimetableNav.lessonDays(store.data.lessons + lessons),
                                                    synced: store.data.syncedWeeks)
             Button("Ma") { month = opening.startOfMonth; selected = opening; picked = false }
                 .disabled(month == opening.startOfMonth && selected == opening)
@@ -436,7 +437,7 @@ struct MonthTimetable: View {
 
     private func change(_ dir: Int) {
         month = Calendar.hu.date(byAdding: .month, value: dir, to: month)!
-        selected = month == Date().startOfMonth ? Date().startOfDay : month
+        selected = month == now.startOfMonth ? now : month
         picked = false
     }
 
@@ -459,44 +460,78 @@ private struct DayCell: View {
     let hasTest: Bool
     let selected: Bool
     let today: Bool
+    /// The break it's in: its band runs behind the days instead of a dot on each (#247).
+    let schoolBreak: SchoolBreak?
 
     var body: some View {
         let real = lessons.filter { !$0.isEvent && !HiddenLessons.shared.isHidden($0) }
         let changed = real.contains { $0.cancelled || $0.substitute != nil }
-        let event = lessons.contains { $0.isEvent }
+        // the break's own daily event is the band; another one that day keeps its dot
+        let events = SchoolBreak.day(date, events: lessons.filter(\.isEvent), breaks: schoolBreak.map { [$0] } ?? []).others
         VStack(spacing: 3) {
             Text(date.hu("d"))
-                .font(.callout.monospacedDigit().weight(today ? .bold : .regular))
+                .font(.callout.monospacedDigit().weight(today && selected ? .bold : .regular))
+                .lineLimit(1).minimumScaleFactor(0.3)  // the largest text shrinks into the circle
                 .frame(width: 32, height: 32)
-                // today in the accent colour, no tinted circle (it failed the contrast audit)
-                .background(selected ? Color.accent : .clear, in: Circle())
-                .foregroundStyle(selected ? Color(.systemBackground) : today ? Color.accent : real.isEmpty ? .secondary : .primary)
+                // #245 the picked day is filled, today only outlined unless it's the picked one
+                .background { if selected { Circle().fill(Color.accent) } else if today { Circle().strokeBorder(Color.accent, lineWidth: 1.5) } }
+                .foregroundStyle(selected ? Color(.systemBackground) : today || !real.isEmpty || schoolBreak != nil ? .primary : .secondary)
+                .frame(maxWidth: .infinity)
+                .background { if let b = schoolBreak { band(b) } }
             HStack(spacing: 3) {
                 if !real.isEmpty { Dot(color: .accent) }
                 if hasTest { Dot(color: .red) }
                 if changed { Dot(color: .orange) }
-                if event { Dot(color: .purple) }
+                if !events.isEmpty { Dot(color: .purple) }
             }
             .frame(height: 5)
         }
         .frame(maxWidth: .infinity, minHeight: 44)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(date.hu("MMMMd")), \(real.count) óra\(hasTest ? ", dolgozat" : "")\(changed ? ", változás" : "")")
+        .accessibilityLabel(["\(date.hu("MMMMd"))", today ? "ma" : nil, "\(real.count) óra", hasTest ? "dolgozat" : nil, changed ? "változás" : nil, schoolBreak?.title]
+            .compactMap { $0 }.joined(separator: ", ") + events.map { ", " + $0.eventTitle }.joined())
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("monthDay")
+    }
+
+    /// Its piece of the break's band, one with its neighbours'; round only where the break is known to start or end.
+    private func band(_ b: SchoolBreak) -> some View {
+        let left: CGFloat = b.startKnown && date == b.start ? 18 : 0, right: CGFloat = b.endKnown && date == b.last ? 18 : 0
+        return UnevenRoundedRectangle(topLeadingRadius: left, bottomLeadingRadius: left, bottomTrailingRadius: right, topTrailingRadius: right)
+            .fill(Color.breakBand)
+            .frame(height: 36)
     }
 }
 
 private struct Dot: View {
     let color: Color
-    var body: some View { Circle().fill(color).frame(width: 5, height: 5) }
+    var size = 5.0
+    var body: some View { Circle().fill(color).frame(width: size, height: size) }
 }
 
-private struct Legend: View {
-    let color: Color
-    let text: String
-    var body: some View { HStack(spacing: 4) { Dot(color: color); Text(text) } }
+/// The month's dots, centred in the calendar's card; two by two or one under the other when larger text needs it.
+private struct MonthLegend: View {
+    @ScaledMetric(relativeTo: .caption) private var dot = 5.0
+    private let items: [(Color, String)] = [(.accent, "Óra"), (.red, "Dolgozat"), (.orange, "Változás"), (.purple, "Esemény")]
+
+    var body: some View {
+        let item = { (i: Int) in HStack(spacing: 5) { Dot(color: items[i].0, size: dot); Text(items[i].1).lineLimit(1) }.fixedSize() }
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 16) { ForEach(0..<4, id: \.self) { item($0) } }
+            Grid(alignment: .leading, horizontalSpacing: 20, verticalSpacing: 4) {
+                GridRow { item(0); item(1) }
+                GridRow { item(2); item(3) }
+            }
+            VStack(alignment: .leading, spacing: 4) { ForEach(0..<4, id: \.self) { item($0) } }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)  // two by two at most, not a screen of its own
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("monthLegend")
+    }
 }
 
 /// A day in the week strip: filled circle when chosen (green if today), light green for today, red dot for a test.

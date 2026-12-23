@@ -259,6 +259,82 @@ extension Snapshot {
         return s
     }
 
+    /// FIRKA_DEMO=december (Package 4.6): 22 December 2026, everything made up. Months at exactly 4,90, 4,40, 4,42 and 4,00;
+    /// 6 excused and 2 pending lessons and a 5-minute lateness; two different messages with one title and date; lessons in
+    /// numbered, coded and named rooms, a working Saturday (the 12th), and a winter break in KRÉTA's own words, weekdays only,
+    /// with another event on one of its days. FIRKA_DEMO=manyMonths: the year to 20 June 2027 with months at exactly 1,00
+    /// and 5,00 and an empty one.
+    static func decemberDemo(manyMonths: Bool = false) -> Snapshot {
+        let names = ["irodalom", "német nyelv", "matematika", "állampolgári ismeretek", "mozgóképkultúra és médiaismeret", "testnevelés"]
+        let subjects = names.enumerated().map { Subject(id: "p\($0)", raw: $1, order: $0) }
+        let teachers = ["Kovács Anna", "Horváth Ildikó Margit", "Nagy Péter", "Szabó Éva", "Tóth-Kerekes Zsuzsanna", "Varga Béla"]
+        let rooms: [String?] = ["21", "7", "204", "F9", "Fizika labor", "Tornaterem"]
+        let day = { (y: Int, m: Int, d: Int) in Calendar.hu.date(from: DateComponents(year: y, month: m, day: d))! }
+        var s = Snapshot()
+        s.studentName = "Nagy László"
+        s.schoolName = "Demó Gimnázium"
+
+        let months: [(Int, Int, [Int])] = manyMonths
+            ? [(2026, 9, [5, 5, 5]), (2026, 10, [1, 1]), (2026, 11, [5, 5, 4, 4, 4]), (2026, 12, [2, 2, 3]), (2027, 1, [3, 3, 4]), (2027, 2, []),
+               (2027, 3, [1]), (2027, 4, [5, 4]), (2027, 5, [4, 4, 3, 5]), (2027, 6, [5])]
+            : [(2026, 9, [5, 5, 5, 5, 5, 5, 5, 5, 5, 4]), (2026, 10, [5, 5, 4, 4, 4]), (2026, 11, [5, 5, 5, 5, 5, 4, 4, 4, 4, 4, 4, 4]), (2026, 12, [5, 4, 5, 1, 4, 5])]
+        s.grades = months.flatMap { y, m, values in
+            values.enumerated().map { i, v in
+                let at = day(y, m, 2 + i).addingTimeInterval(8 * 3600)
+                return Grade(id: "m\(m)-\(i)", date: at, recorded: at, subject: subjects[i % 5], kind: .midYear, value: .grade, number: v, weight: 100,
+                             topic: "Röpdolgozat", mode: "Írásbeli", teacher: teachers[i % 5], kindText: "Évközi jegy")
+            }
+        }
+        s.classAverages = [subjects[0].id: 4.1, subjects[2].id: 3.7]
+
+        let absence = { (id: String, m: Int, d: Int, n: Int?, subject: Int, late: Int?, state: Absence.State) in
+            Absence(id: id, subject: subjects[subject], date: day(2026, m, d), lessonNumber: n, late: late != nil, lateMinutes: late, state: state,
+                    excuse: state == .excused ? "Szülői igazolás" : nil, recordedBy: teachers[subject])
+        }
+        s.absences = (1...6).map { absence("a\($0)", 10, 14, $0, $0 - 1, nil, .excused) }
+            + [absence("b1", 12, 11, 3, 3, 5, .pending), absence("b2", 12, 11, 4, 1, nil, .pending), absence("b3", 12, 11, 5, 4, nil, .pending)]
+
+        for week in 0..<8 {  // 30 November to 22 January, without the break
+            for d in 0..<5 {
+                let date = day(2026, 11, 30).adding(days: 7 * week + d)
+                guard date < day(2026, 12, 21) || date > day(2027, 1, 3) else { continue }
+                for n in 1...6 {
+                    let i = (d + n) % 6, start = date.addingTimeInterval(Double(8 * 60 + (n - 1) * 55) * 60)
+                    s.lessons.append(Lesson(id: "d\(week)-\(d)-\(n)", start: start, end: start.addingTimeInterval(45 * 60), subject: subjects[i], name: names[i], number: n,
+                                            teacher: teachers[i], substitute: week == 2 && d == 1 && n == 3 ? "Fekete Lili" : nil, room: rooms[i],
+                                            cancelled: week == 2 && d == 1 && n == 5, testID: week == 2 && d == 2 && n == 2 ? "q1" : nil))
+                }
+            }
+        }
+        for n in 1...3 {
+            let start = day(2026, 12, 12).addingTimeInterval(Double(8 * 60 + (n - 1) * 55) * 60)
+            s.lessons.append(Lesson(id: "sat\(n)", start: start, end: start.addingTimeInterval(45 * 60), subject: subjects[n], name: names[n], number: n, teacher: teachers[n], room: rooms[n]))
+        }
+        let event = { (id: String, date: Date, name: String) in Lesson(id: id, kind: .event, start: date, end: date, name: name) }
+        for i in 0..<14 {
+            let d = day(2026, 12, 21).adding(days: i)
+            if !Calendar.hu.isDateInWeekend(d) { s.lessons.append(event("w\(i)", d, "Téli szünet (Nem órarendi nap) (\(d.hu("EEEE").capitalizedFirst))")) }
+        }
+        s.lessons.append(event("e1", day(2026, 12, 24), "Szenteste (Nem órarendi nap) (Csütörtök)"))
+        s.lessons.append(event("e2", day(2026, 12, 12), "Áthelyezett munkanap (Órarendi nap) (Szombat)"))
+        s.lessons.append(event("e3", day(2026, 12, 18), "Karácsonyi műsor (díszterem)"))
+        s.syncedWeeks = [day(2026, 12, 21), day(2026, 12, 28)]
+        s.tests = [AnnouncedTest(id: "q1", date: day(2026, 12, 16), announced: day(2026, 12, 9), subject: subjects[(2 + 2) % 6], lessonNumber: 2, topic: "Filmnyelv",
+                                 mode: "Írásbeli témazáró", teacher: teachers[4])]
+
+        let message = { (id: String, title: String, by: String, d: Int, text: String, unread: Bool) in
+            Message(id: id, title: title, author: by, date: day(2026, 12, d).addingTimeInterval(9 * 3600), html: "<p>\(text)</p>", unread: unread)
+        }
+        s.messageList = [message("p1", "Téli sportnap", "Varga Béla", 21, "Kedves Szülők és Diákok! Tájékoztatom Önöket, hogy", true),
+                         message("n1", "Téli sportnap", "Igazgatóság", 21, "Kedves Szülők és Diákok! Tájékoztatom Önöket, hogy", false),
+                         message("p2", "Az Állampolgári ismeretek és a Mozgóképkultúra tantárgy projektjeinek leadása", "Tóth-Kerekes Zsuzsanna", 18, "Kedves Diákok!", false),
+                         message("p3", "Szülői értekezlet", "Kovács Anna", 15, "Kedves Szülők!", false), message("n2", "Könyvtár", "Igazgatóság", 10, "Nyitva", false)]
+        s.messageSources = ["n", "f", "p"]
+        s.starredMessageIDs = ["p2"]
+        s.updated = (manyMonths ? day(2027, 6, 20) : day(2026, 12, 22)).addingTimeInterval(12 * 3600)
+        return s
+    }
+
     /// A made-up university term in Neptun's shape (FIRKA_DEMO=neptun): courses with credits, classes, exams.
     static var universityDemo: Snapshot {
         let now = Date(), week = now.startOfWeek
@@ -345,6 +421,20 @@ final class BreakDemo: SchoolProvider {
             (m.start, m.end) = (l.start.adding(days: 7 * n), l.end.adding(days: 7 * n))
             return m
         }
+    }
+    func fullMessage(_ id: String) async throws -> String? { nil }
+    func download(_ a: Attachment) async throws -> Data { Data() }
+}
+
+/// FIRKA_DEMO=breakGap (#248): decemberDemo whose week of 28 December failed in the last sync and fails again on its own (its
+/// cached copy stays); the retry's sync has it.
+final class GapDemo: SchoolProvider {
+    static let failed = Calendar.hu.date(from: DateComponents(year: 2026, month: 12, day: 28))!
+    static let weeks = Set((-4...3).map { failed.adding(days: 7 * $0) })
+    func fetch(old: Snapshot?) async throws -> Snapshot { var s = old ?? Snapshot(); s.syncedWeeks = Self.weeks; s.updated = Date(); return s }
+    func week(_ start: Date) async throws -> [Lesson] {
+        if start == Self.failed { throw URLError(.notConnectedToInternet) }
+        return []
     }
     func fullMessage(_ id: String) async throws -> String? { nil }
     func download(_ a: Attachment) async throws -> Data { Data() }

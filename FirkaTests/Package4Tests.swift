@@ -163,6 +163,26 @@ import Testing
         #expect(SearchLogic.roomName("128") == "128-as terem" && SearchLogic.roomName("305") == "305-ös terem" && SearchLogic.roomName("Tornaterem") == "Tornaterem")
     }
 
+    @Test("#252a a room KRÉTA fills with dashes or spaces is no search result; its lesson still is, and real rooms are")
+    func placeholderRooms() {
+        let at = { (room: String?) in
+            var l = lesson("p", day: monday.adding(days: 1), from: 480, number: 1)
+            l.room = room
+            return l
+        }
+        for raw in ["-", "–", "--", " - ", "— —", "   ", "", nil] as [String?] {
+            let items = index(lessons: [at(raw)])
+            #expect(!items.contains { $0.kind == .room }, "\(raw ?? "nil")")
+            #expect(SearchLogic.search("matek", in: items, now: now).contains { $0.kind == .lesson }, "\(raw ?? "nil"): the lesson itself")
+        }
+        for (raw, title, typed) in [("0", "0-s terem", "0-s terem"), ("112", "112-es terem", "112"), ("A-12", "A-12", "a-12"), ("F9", "F9", "f9"),
+                                    ("IB.025", "IB.025", "ib.025"), ("Tornaterem", "Tornaterem", "torna")] {
+            let items = index(lessons: [at(raw)])
+            #expect(items.filter { $0.kind == .room }.map(\.title) == [title] && items.contains { $0.id == "r:" + raw }, "\(raw)")
+            #expect(SearchLogic.search(typed, in: items, now: now).contains { $0.kind == .room }, "\(typed)")
+        }
+    }
+
     @Test("assessment times only when the lesson is certain; the day alone otherwise (#184); a cancelled lesson said")
     func assessmentTimes() {
         let tuesday = monday.adding(days: 1), math = Subject(id: "s-matematika", raw: "matematika")

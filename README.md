@@ -42,13 +42,13 @@ A valódi app képei kitalált demóadatokkal (Nagy László, Demó Gimnázium),
 <summary>További képernyők</summary>
 
 <p>
-  <img src="docs/screenshots/absences.png" width="200" alt="Hiányzások: számlálók, szűrő, napok szerint">
+  <img src="docs/screenshots/absences.png" width="200" alt="Hiányzások: összesítő kártya, alatta a hiányzások napok szerint; a szűrő a jobb felső gombok egyike">
   <img src="docs/screenshots/messages.png" width="200" alt="Üzenetek: tanári üzenetek, faliújság és feljegyzések egy listában">
-  <img src="docs/screenshots/month.png" width="200" alt="Havi órarend pöttyökkel az órákhoz, számonkérésekhez és változásokhoz">
+  <img src="docs/screenshots/month.png" width="200" alt="Havi órarend: pöttyök jelmagyarázattal, a téli szünet egybefüggő sávja, alatta a kiválasztott nap">
   <img src="docs/screenshots/home-dark.png" width="200" alt="Kezdőlap sötét módban">
 </p>
 <p>
-  <img src="docs/screenshots/stats.png" width="200" alt="Statisztikák: időszak, az átlag alakulása, a legnagyobb változások">
+  <img src="docs/screenshots/stats.png" width="200" alt="Statisztikák: időszak, az átlag alakulása és változása, havi összesítés">
   <img src="docs/screenshots/absence-stats.png" width="200" alt="A hiányzások statisztikája: mulasztott órák havonta és tantárgyanként">
   <img src="docs/screenshots/search.png" width="200" alt="Keresés a kezdőlapról: tantárgyak, órák, számonkérések, jegyek">
   <img src="docs/screenshots/widgets.png" width="200" alt="Widgetek lyukasórában: a terem és a visszaszámlálás; alattuk az Élő tevékenység, ahogy a telefon mutatja: a nap sávjai">
@@ -91,7 +91,8 @@ Neptunban érhetők el.
 - A mai (este a következő tanítási nap) órái; a fejlécben, hogy hány óra van még és meddig. A befejezett órák egy
   kinyitható sorba kerülnek. A nap változásai (később kezdesz, korábban végzel, elmarad egy óra, helyettesítés) a lista
   élén, csak a mai, friss órarendből.
-- Közelgő számonkérések, házi feladatok, legutóbbi jegyek; igény szerint legutóbbi üzenetek és hiányzás-összesítő.
+- Közelgő számonkérések, házi feladatok, legutóbbi jegyek; igény szerint legutóbbi üzenetek (cím, küldő, nap) és
+  hiányzás-összesítő.
 - Egy számonkérésnél a nap, és ha biztos, melyik óra: „Holnap, 2. óra · 8:55–9:40”; ha nem biztos, csak a nap. A
   házi feladatok határideje relatív („Holnap”), a pontos dátum a részleteknél. Egy számonkérés az órája végén lekerül a
   listáról.
@@ -107,6 +108,8 @@ Neptunban érhetők el.
 
 **Órarend**
 - Heti nézet hétsávval és húzással lapozható napokkal, havi nézet pöttyökkel, és fekvő nézet az egész hét idővonalával.
+- A havi nézetben jelmagyarázat, és az iskolai szünet egybefüggő sávként; a napjára koppintva a neve, és ha a letöltött
+  órarendből biztos, az is, hogy mettől meddig tart.
 - Elmaradt óra pirossal, helyettesítés narancssárgával, számonkérés piros ponttal a hétsávon.
 - Munkanapos szombat is megjelenik; a szabad hétvége nem foglal oszlopot. A tanár és a terem mindig látszik, ha ismert.
 - Szünetben „Hétvége van” vagy „Ezen a héten nincs órád”, és a következő tanítási nap, ugyanaz, mint a kezdőlapon; ha
@@ -123,8 +126,8 @@ Neptunban érhetők el.
 - A grafikon minden pontja annak a jegynek a színében, amelyet az átlag a saját kerekítési határaiddal ér (a pontok
   között is), a határoknál finom átmenettel a kitöltésben.
 - Statisztikák (a Jegyek jobb felső gombja): az összesített átlag alakulása az elmúlt 30 napban, 3 hónapban vagy a
-  tanévben, a legnagyobb javulás és csökkenés dátummal, havi összesítés (a hónap jegyeinek átlaga és az összesített
-  átlag a hónap végén külön), tantárgyak összehasonlítása, jegyek és súlyok megoszlása. Minden számból a mögötte lévő
+  tanévben és a változása, havi összesítés (a hónap jegyeinek átlaga oszlopokon, az összesített átlag a hónap végén
+  külön), tantárgyak összehasonlítása, jegyek és súlyok megoszlása. Minden számból a mögötte lévő
   jegyek nyílnak. Változást csak elég korábbi jegy mellett mutat; a felfedetlen jegyek kimaradnak.
 - A tantárgy oldalán rövid Statisztika: változás az elmúlt 3 hónapban, eltérés a jelenlegi osztályátlagtól, és a
   következő jegy határa a saját kerekítési határaiddal.
@@ -138,7 +141,8 @@ Neptunban érhetők el.
 **Üzenetek és a többi**
 - Tanári üzenetek, faliújság és feljegyzések egy listában: keresés, szűrők (olvasottság, csillagozottak, küldő),
   olvasatlan jelölés, csillagok, mellékletek megnyitása és megosztása.
-- Házi feladatok, számonkérések, hiányzások és késések, tantárgyak és tanárok átnevezése.
+- Házi feladatok, számonkérések, hiányzások és késések (szűrő a jobb felső sarokban: igazolatlan, igazolandó,
+  tantárgyanként), tantárgyak és tanárok átnevezése.
 - A hiányzások statisztikája (a Hiányzások jobb felső gombja): mulasztott órák havonta és tantárgyanként, igazolt,
   igazolatlan és igazolandó külön, a késések alkalmakban és percben (az időtartam nélküli késés ismeretlen hosszúként),
   mindegyikből a mögötte lévő bejegyzések. Arányt nem
@@ -291,8 +295,10 @@ néhány beállítást.
 | `FIRKA_DEMO=neptun` | egyetemi demóadatok |
 | `FIRKA_DEMO=stats` | Nagy László 2026/27-es tanéve 2027. április 16-ig (a statisztikák UI-tesztjei), két felfedetlen jeggyel |
 | `FIRKA_DEMO=statsDecember` | a statisztikák ellenőrző esete 2026. december 20-án: csak romló átlagok, hosszú tantárgynév, csak késéses hónap, sikertelenül frissített hiányzások és osztályátlagok |
+| `FIRKA_DEMO=december`, `manyMonths` | 2026. december 22-e hosszú tantárgynevekkel, azonos című üzenetekkel és téli szünettel; ugyanez 2027. június 20-ig, egy jegy nélküli hónappal |
+| `FIRKA_DEMO=breakGap`, `shortSeptember` | a `december` adatai: a téli szünet egyik hete nem töltődött le, az újrapróbálás pótolja; négy jegy négy egymást követő napon |
 | `FIRKA_DEMO=schoolBreak` | szünet a `FIRKA_HOME_NOW` hetének végén: az a hét órákkal, a következő üres; a többi hét letöltése 1 mp: még egy üres, utána újra órák |
-| `FIRKA_CUSTOM_ACCENT=<RRGGBB>` | az egyéni kiemelőszín, mintha már kiválasztották volna (az Eredeti marad kiválasztva) |
+| `FIRKA_CUSTOM_ACCENT=<RRGGBB>` | az egyéni kiemelőszín, mintha már kiválasztották volna (az Eredeti marad kiválasztva); `FIRKA_ACCENT=<RRGGBB>`: ki is választva |
 | `FIRKA_DEMO=freeDays`, `finishedTest`, `reportCard`, `noClassAverages` | szabad napok és munkanapos szombat; lezajlott számonkérés; félévi jegyek; osztályátlag nélkül |
 | `FIRKA_DEMO=offline`, `offlineFirst`, `slowWeeks`, `noMessages`, `partialMessages`, `reauth`, `loggedOut` | hálózati és betöltési állapotok, lejárt bejelentkezés, kijelentkezett állapot |
 | `FIRKA_HOME_NOW`, `FIRKA_TIMETABLE_ENTRY_NOW`, `FIRKA_TIMETABLE_RETURN_NOW` | a kezdőlap és az órarend órája (ISO 8601) |

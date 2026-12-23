@@ -11,7 +11,7 @@ struct LessonDetail: View {
             Section {
                 LabeledContent("Időpont", value: "\(lesson.start.hu("MMMMd EEEE")) \(lesson.start.time)–\(lesson.end.time)")
                 if let n = lesson.number { LabeledContent("Óraszám", value: "\(n).") }
-                if let r = lesson.room { LabeledContent("Terem", value: r) }
+                if let r = lesson.room?.knownRoom { LabeledContent("Terem", value: r) }
                 if let t = lesson.teacher { LabeledContent("Tanár", value: t.renamedTeacher) }
                 if let s = lesson.substitute { LabeledContent("Helyettes", value: s.renamedTeacher).foregroundStyle(Color.substituted) }
                 if let a = lesson.stateText { LabeledContent("Állapot", value: a) }
@@ -92,7 +92,7 @@ struct TestDetail: View {
             if let l = lesson {
                 LabeledContent("Óra", value: [l.number.map { "\($0). óra" }, l.cancelled ? "az óra elmarad" : "\(l.start.time)–\(l.end.time)"]
                     .compactMap { $0 }.joined(separator: " · "))
-                if let r = l.room, !l.cancelled { LabeledContent("Terem", value: r) }
+                if let r = l.room?.knownRoom, !l.cancelled { LabeledContent("Terem", value: r) }
             } else if let n = test.lessonNumber {
                 LabeledContent("Óra", value: "\(n).")
             } else {

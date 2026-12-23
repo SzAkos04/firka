@@ -66,38 +66,33 @@ private struct PeriodSection: View {
     }
 }
 
-/// The badge, the period and its change (or why there isn't one).
-private struct ChangeHeader: View {
+/// #240 The badge and what it is; the period is picked above it, its change has a section of its own.
+private struct AverageHeader: View {
     let title: String
     let value: Double?
-    let range: DayRange
-    let change: StatsLogic.Change
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
-        layout {
+        (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))) {
             AverageBadge(value: value, size: 48, corner: Concentric.header)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.headline)
-                Text(range.text).font(.subheadline).foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 0)
-            VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
-                if let d = change.delta, let from = change.from {
-                    Text(d.signedHu2).font(.headline.monospacedDigit())
-                    Text("\(from.hu("MMMd")) óta").font(.caption).foregroundStyle(.secondary)
-                    if let note = change.note {  // #162 #162a what moved it, when no weighted mid-year grade did
-                        Text(note).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(typeSize.isAccessibilitySize ? .leading : .trailing)
-                    }
-                } else if let reason = change.reason {
-                    Text(reason).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(typeSize.isAccessibilitySize ? .leading : .trailing)
-                }
-            }
+            Text(title).font(.headline)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .headerBadgeRow()
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("statsHeader")
+    }
+}
+
+/// #241 How the average moved, since when (once), or why that can't be said: never a made-up date or a zero for a change.
+private struct ChangeRow: View {
+    let title: String
+    let change: StatsLogic.Change
+
+    var body: some View {
+        let words = StatsLogic.changeWords(change)
+        ValueRow(title: title, subtitle: words.note, value: words.value, prominent: true)
+            .accessibilityIdentifier("statsChange")
     }
 }
 
@@ -133,7 +128,7 @@ private let gradeNames = ["", "1-es", "2-es", "3-as", "4-es", "5-ös"]
 private struct ValueRow: View {
     let title: String
     var subtitle: String?
-    let value: String
+    let value: String?
     var prominent = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -146,7 +141,7 @@ private struct ValueRow: View {
                 if let subtitle { Text(subtitle).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Text(value).font(.body.monospacedDigit()).foregroundStyle(prominent ? .primary : .secondary).fixedSize()
+            if let value { Text(value).font(.body.monospacedDigit()).foregroundStyle(prominent ? .primary : .secondary).fixedSize() }
         }
         .accessibilityElement(children: .combine)
     }
@@ -161,10 +156,8 @@ struct MonthSlot: Identifiable {
     var range: DayRange
     /// Stacked from the bottom.
     var bars: [(value: Double, color: Color, name: String)] = []
-    /// The month's own average.
-    var point: (value: Double, color: Color)?
-    /// The average at its end.
-    var line: Double?
+    /// The month's own average (#237), in its grade's colour.
+    var average: (value: Double, color: Color)?
     /// Lateness and no missed lesson: a ring on the axis, so the month isn't blank.
     var marker = false
     /// What VoiceOver says about the month.
@@ -191,6 +184,7 @@ private struct MonthSlotChart: View {
 
     var body: some View {
         let large = typeSize.isAccessibilitySize
+        let everyValue = StatsLogic.everyValueFits(width: plot.width, count: slots.count, value: "4,40".width(.caption2, min(typeSize, .accessibility1)))
         let axis = StatsLogic.countAxis(max: Int(slots.map { $0.bars.reduce(0) { $0 + $1.value } }.max() ?? 0))
         Chart {
             if slots.indices.contains(selected) {
@@ -206,22 +200,21 @@ private struct MonthSlotChart: View {
                     .foregroundStyle(.clear)
                     .accessibilityHidden(true)
                 if averages {
-                    if let p = s.point {
-                        // a point, not a bar from 1: a month at exactly 1,00 is still seen
-                        PointMark(x: x, y: .value("A hónap átlaga", p.value))
-                            .foregroundStyle(p.color)
-                            .symbolSize(on ? 110 : 70)
-                            .opacity(on ? 1 : 0.65)
+                    // #237 one bar from the axis' foot, so a month at exactly 1,00 is one too; none without eligible grades
+                    if let a = s.average {
+                        BarMark(x: x, y: .value("Havi átlag", a.value), width: .ratio(0.6))
+                            .foregroundStyle(a.color)
+                            .cornerRadius(4)
+                            .opacity(on ? 1 : 0.6)
+                            .annotation(position: .top, spacing: 3, overflowResolution: .init(x: .fit, y: .disabled)) {
+                                if on || everyValue {
+                                    Text(a.value.hu2).font(.caption2.weight(on ? .semibold : .regular).monospacedDigit())
+                                        .foregroundStyle(on ? .primary : .secondary).fixedSize()
+                                        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                                }
+                            }
                             .accessibilityLabel(s.title)
                             .accessibilityValue(s.spoken)
-                    }
-                    if let a = s.line {
-                        LineMark(x: x, y: .value("Átlag", a), series: .value("Sor", "vég"))
-                            .foregroundStyle(.primary.opacity(0.45))
-                            .lineStyle(StrokeStyle(lineWidth: 1.5))
-                        PointMark(x: x, y: .value("Átlag", a))
-                            .symbol { Circle().strokeBorder(.primary, lineWidth: 1.5).background(Circle().fill(Color(.secondarySystemGroupedBackground))).frame(width: 7, height: 7) }
-                            .accessibilityHidden(true)
                     }
                 } else {
                     ForEach(Array(s.bars.enumerated()), id: \.offset) { _, b in
@@ -241,7 +234,7 @@ private struct MonthSlotChart: View {
             }
         }
         .chartXScale(domain: slots.map(\.key))
-        .chartYScale(domain: averages ? 0.75...5.25 : 0...Double(axis.top))
+        .chartYScale(domain: averages ? 0...5.8 : 0...Double(axis.top))  // the averages' room for a 5,00's number
         .chartYAxis {
             if averages {
                 AxisMarks(position: .trailing, values: large ? [1.0, 3, 5] : [1.0, 2, 3, 4, 5]) { _ in
@@ -301,10 +294,13 @@ private struct MonthHeader: View {
                 .disabled(selected == 0)
                 .accessibilityLabel("Előző hónap")
                 .accessibilityIdentifier("previousMonth")
-            Text(s.title)
-                .font(.headline)
+            VStack(spacing: 2) {
+                Text(StatsLogic.monthName(s.range)).font(.headline).lineLimit(1).minimumScaleFactor(0.6)
+                if let part = StatsLogic.monthPart(s.range) { Text(part).font(.subheadline).foregroundStyle(.secondary) }  // #238 only part of it
+            }
                 .frame(maxWidth: .infinity)
-                .accessibilityLabel("Kiválasztott hónap: \(s.title)")
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Kiválasztott hónap: " + [StatsLogic.monthName(s.range), StatsLogic.monthPart(s.range)].compactMap { $0 }.joined(separator: ", "))
                 .accessibilityValue(s.spoken)
                 .accessibilityAdjustableAction { d in
                     switch d {
@@ -356,35 +352,22 @@ struct StatsView: View {
         let r = StatsLogic.range(period, lastDay: store.statsLastDay)
         let running = grades.overallRunning
         let change = StatsLogic.overallChange(grades, running: running, in: r)
-        let rows = StatsLogic.subjectRows(grades, classAverages: store.data.classAverages, in: r)
-        let top = StatsLogic.biggest(rows)
         let months = StatsLogic.months(grades, in: r, average: { StatsLogic.overall(running, atEndOf: $0) }, minBefore: StatsLogic.minOverallBefore)
         let classes = StatsLogic.classComparison(grades, classAverages: store.data.classAverages)
 
         List {
             PeriodSection(period: $period)
             Section {
-                ChangeHeader(title: "Összesített átlag", value: StatsLogic.overall(running, atEndOf: r.last), range: r, change: change)
+                AverageHeader(title: "Összesített átlag", value: StatsLogic.overall(running, atEndOf: r.last))
                 PeriodChart(points: StatsLogic.chartPoints(running, r), empty: StatsLogic.emptyNote(grades, in: r))
             } footer: { HiddenNote() }
 
             Section("Átlagváltozás") {
-                if let note = StatsLogic.changesNote(rows) {
-                    Text(note).foregroundStyle(.secondary).accessibilityIdentifier("statsChangesNote")
-                }
-                ForEach(top.up) { ChangeRow(row: $0, label: "Legnagyobb javulás") }
-                ForEach(top.down) { ChangeRow(row: $0, label: "Legnagyobb csökkenés") }
-                NavigationLink("Összes tantárgy", value: StatsRoute.subjects(period)).accessibilityIdentifier("statsAllSubjects")
+                ChangeRow(title: "Összesített átlag", change: change)
+                NavigationLink("Tantárgyanként", value: StatsRoute.subjects(period)).accessibilityIdentifier("statsAllSubjects")
             }
 
             MonthsSection(months: months, scope: grades)
-
-            if let e = StatsLogic.extremes(months) {
-                Section {
-                    LabeledContent("Legmagasabb havi átlag", value: Self.months(e.best))
-                    LabeledContent("Legalacsonyabb havi átlag", value: Self.months(e.worst))
-                } footer: { Text("A legalább 5 jegyes hónapok közül.") }
-            }
 
             Section {
                 if let classes {
@@ -401,23 +384,6 @@ struct StatsView: View {
         .navigationTitle("Statisztikák")
         .navigationBarTitleDisplayMode(.inline)
     }
-
-    /// "március · 4,52", ties together: "március, április · 4,52".
-    static func months(_ ms: [StatsLogic.Month]) -> String {
-        "\(ms.map(\.title).joined(separator: ", ")) · \(ms[0].own!.hu2)"
-    }
-}
-
-private struct ChangeRow: View {
-    let row: StatsLogic.SubjectRow
-    let label: String
-
-    var body: some View {
-        NavigationLink(value: row.subject) {
-            ValueRow(title: row.subject.name, subtitle: "\(label) · \(row.change.from!.hu("MMMd")) óta", value: row.change.delta!.signedHu2, prominent: true)
-        }
-        .accessibilityIdentifier("statsChangeRow")
-    }
 }
 
 /// A period's months: grade counts or the averages; a month picked by finger, tap or VoiceOver, its figures below.
@@ -430,15 +396,18 @@ struct MonthsSection: View {
     @State private var mode = 0
     @State private var picked: Date?
     @Environment(AppStore.self) private var store
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// The largest text's month names and axis numbers take room from the bars: they get it on top.
+    private var chartHeight: CGFloat { typeSize.isAccessibilitySize ? 250 : 160 }
 
     var body: some View {
         let slots = months.enumerated().map { i, m in
             MonthSlot(id: i, range: m.range,
                       bars: [5, 4, 3, 2, 1].compactMap { n in m.distribution[n] > 0 ? (Double(m.distribution[n]), Color.grade(n), gradeNames[n]) : nil },
-                      point: m.own.map { ($0, Color.onGrade(store.rounding.grade($0))) }, line: m.average,
+                      average: m.own.map { ($0, Color.grade(store.rounding.grade($0))) },
                       spoken: (m.grades.isEmpty ? (StatsLogic.emptyNote(scope, in: m.range, month: true) ?? "")
                         : "\(m.grades.count) jegy, a hónap átlaga \(m.own.map(\.hu2) ?? "–")")
-                        + (m.average.map { ", \(subject == nil ? "összesített átlag" : "átlag") a végén \($0.hu2)" } ?? ""),
+                        + (m.average.map { ", \(subject == nil ? "összesített átlag" : "tantárgyi átlag") a végén \($0.hu2)" } ?? ""),
                       hasData: !m.grades.isEmpty)
         }
         let selected = Binding(get: { slotIndex(slots, picked) }, set: { picked = slots[$0].range.start })
@@ -451,13 +420,7 @@ struct MonthsSection: View {
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             .accessibilityIdentifier("monthsMode")
             if !slots.isEmpty {
-                VStack(alignment: .leading, spacing: 14) {
-                    MonthSlotChart(slots: slots, averages: mode == 1, selected: selected).frame(height: 160)
-                    if mode == 1 {
-                        // #166 a neutral key: the points themselves keep their grades' colours
-                        Legend(items: [("a hónap átlaga", dot(.secondary)), (subject == nil ? "összesített (hó vége)" : "átlag (hó vége)", ring)])
-                    }
-                }
+                MonthSlotChart(slots: slots, averages: mode == 1, selected: selected).frame(height: chartHeight)
                 .padding(.vertical, 8)
                 .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                 MonthHeader(slots: slots, selected: selected)
@@ -473,24 +436,27 @@ private struct MonthDetail: View {
     let scope: [Grade]
 
     var body: some View {
-        let m = month, average = subject == nil ? "Összesített átlag" : "Átlag"
+        // #238 the month's own average, and the one of everything up to its end (spoken: until when)
+        let m = month, average = subject == nil ? "Összesített átlag" : "Tantárgyi átlag"
         if m.grades.isEmpty {
             Text(StatsLogic.emptyNote(scope, in: m.range, month: true) ?? "").foregroundStyle(.secondary).accessibilityIdentifier("monthEmpty")
                 .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         } else {
-            LabeledContent("A hónap jegyeinek átlaga", value: m.own.map(\.hu2) ?? "–")
+            LabeledContent("Havi átlag", value: m.own.map(\.hu2) ?? "–")
         }
         // #148a the cumulative one is there even when the month's own average has nothing (a 0% grade can move it)
         if let a = m.average {
-            LabeledContent(m.isWhole ? "\(average) a hónap végén" : "\(average) \(StatsLogic.until(m.range.last))", value: a.hu2)
+            LabeledContent(average, value: a.hu2)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(average) \(m.isWhole ? "a hónap végén" : StatsLogic.until(m.range.last)): \(a.hu2)")
                 .accessibilityIdentifier("monthAverage")
         }
-        if let c = m.change { LabeledContent("Változás a hónapban", value: c.signedHu2) }
+        if let c = m.change { LabeledContent("\(average) változása", value: c.signedHu2) }
         if !m.grades.isEmpty {
             NavigationLink(value: StatsRoute.grades(title: m.title.capitalizedFirst + (subject.map { " · \($0.name)" } ?? ""),
                                                     pick: .init(kind: .counted, range: m.range, subjectID: subject?.id))) {
                 // #164 the bars in words
-                ValueRow(title: "A hónap jegyei", subtitle: StatsLogic.breakdown(m.distribution), value: "\(m.grades.count)")
+                ValueRow(title: "Jegyek száma", subtitle: StatsLogic.breakdown(m.distribution), value: "\(m.grades.count)")
             }
             .accessibilityIdentifier("monthGrades")
         }
@@ -696,9 +662,10 @@ struct SubjectStatsView: View {
         List {
             PeriodSection(period: $period)
             Section {
-                ChangeHeader(title: "Átlag", value: average(r.last), range: r, change: StatsLogic.subjectChange(grades, all: all, in: r))
+                AverageHeader(title: "Tantárgyi átlag", value: average(r.last))
                 PeriodChart(points: StatsLogic.chartPoints(grades.runningAverage, r), empty: StatsLogic.emptyNote(grades, in: r))
             } footer: { HiddenNote(subject: subject) }
+            Section("Átlagváltozás") { ChangeRow(title: "Tantárgyi átlag", change: StatsLogic.subjectChange(grades, all: all, in: r)) }
             MonthsSection(months: StatsLogic.months(grades, in: r, average: average, minBefore: StatsLogic.minSubjectBefore), scope: grades,
                           subject: subject, title: "Havi bontás")
             DistributionSections(grades: grades, range: r, subject: subject)

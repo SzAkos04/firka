@@ -268,14 +268,13 @@ struct AverageChart: View {
     var classAverage: Double?
     /// A statistics period's own points (StatsLogic.chartPoints) instead of the grades'.
     var fixed: [(date: Date, value: Double)]?
-    /// All of it, axis, readout room and legend included, at ordinary text sizes.
+    /// All of it, axis and legend included, at ordinary text sizes.
     var height: CGFloat = 150
     @Environment(AppStore.self) private var store
     @State private var selected: Date?
     @State private var readoutSize = CGSize.zero
     @Environment(\.dynamicTypeSize) private var typeSize
-    /// Above the line, for the readout: grows with the text size so a large one stays inside the chart.
-    @ScaledMetric(relativeTo: .caption) private var readoutRoom = 26.0
+    @Environment(\.colorScheme) private var scheme
     /// Under the line, for the dates (accessibility sizes, #212).
     @ScaledMetric(relativeTo: .caption) private var axisRoom = 20.0
 
@@ -307,10 +306,29 @@ struct AverageChart: View {
         return choices.first { (1...count).contains($0.count) } ?? []
     }
 
+    /// #251 Which of the dates centred at `xs` (`widths` wide, moved inside `width`) are written: all, or every second, third…
+    /// so that none comes near the next. Their grid lines all stay.
+    nonisolated static func labelled(at xs: [CGFloat], widths: [CGFloat], in width: CGFloat) -> [Int] {
+        let spans = zip(xs, widths).map { x, w in (from: min(max(0, x - w / 2), max(0, width - w)), w: w) }
+        for step in 1...max(1, xs.count) {
+            for first in 0..<step {
+                let shown = Array(stride(from: first, to: xs.count, by: step))
+                if zip(shown, shown.dropFirst()).allSatisfy({ spans[$1].from - spans[$0].from - spans[$0].w >= 6 }) { return shown }
+            }
+        }
+        return []
+    }
+
     /// The readout's leading edge: centred on the point, kept over the plot so it never covers the y-axis labels;
     /// one wider than the plot starts at its leading edge.
     nonisolated static func readoutX(point: CGFloat, width: CGFloat, plot: CGRect) -> CGFloat {
         max(min(point - width / 2, plot.maxX - width), plot.minX)
+    }
+
+    /// #239 Its top edge, inside the plot and away from the line: under a high point, over a low one, so no room has to be
+    /// kept free above the chart while nothing is picked.
+    nonisolated static func readoutY(value: Double, height: CGFloat, plot: CGRect) -> CGFloat {
+        value >= 3 ? plot.maxY - height - 4 : plot.minY + 4
     }
 
     var body: some View {
@@ -320,7 +338,7 @@ struct AverageChart: View {
             // height, they get theirs on top of it, and the legend wraps in its own place under the chart
             VStack(alignment: .leading, spacing: 8) {
                 if points.count < 2 { chart(points) } else {
-                    chart(points).frame(height: 180 + readoutRoom + axisRoom * 1.4)
+                    chart(points).frame(height: 180 + axisRoom * 1.4)
                     legend
                 }
             }
@@ -355,6 +373,8 @@ struct AverageChart: View {
             // #127 coloured by its value at the student's own thresholds: one section per grade, cut where the curve crosses
             let curve = GradeCurve.sample(points.map { .init(x: $0.date.timeIntervalSinceReferenceDate, y: $0.value) })
             let runs = GradeCurve.runs(curve, rounding: store.rounding)
+            let large = typeSize.isAccessibilitySize
+            let ticks = Self.xTicks(from: points.first!.date, to: points.last!.date, count: Self.xLabelCount(large: large))
             Chart {
                 ForEach(Array(runs.enumerated()), id: \.offset) { i, run in
                     ForEach(Array(run.points.enumerated()), id: \.offset) { _, p in
@@ -430,10 +450,21 @@ struct AverageChart: View {
                     // UI tests (FIRKA_CHART_PLOT): the plot's own frame, without the axes (#212)
                     if ProcessInfo.processInfo.environment["FIRKA_CHART_PLOT"] != nil, let plot = proxy.plotFrame.map({ geo[$0] }) {
                         Color.clear.frame(width: plot.width, height: plot.height).accessibilityElement()
-                            .accessibilityLabel("plot").accessibilityIdentifier("chartPlot")
+                            .accessibilityLabel(ticks.compactMap { proxy.position(forX: $0) }.map { String(format: "%.1f", $0) }.joined(separator: " "))
+                            .accessibilityIdentifier("chartPlot")
                             .offset(x: plot.minX, y: plot.minY).allowsHitTesting(false)
                     }
                     #endif
+                    // #239 the dates, each centred under its own grid line (Charts starts a date's label at the line); one at
+                    // the chart's edge moves in as far as it must. The axis keeps their room.
+                    if let plot = proxy.plotFrame.map({ geo[$0] }) {
+                        let marks = ticks.compactMap { d in proxy.position(forX: d).map { (text: Self.xLabel(d), x: plot.minX + $0) } }
+                        ForEach(Self.labelled(at: marks.map(\.x), widths: marks.map { $0.text.width(.caption2, typeSize) }, in: geo.size.width), id: \.self) { i in
+                            AxisDate(text: marks[i].text, x: marks[i].x, width: geo.size.width)
+                                // at the large sizes below the y axis' 1, which reaches under the line's bottom
+                                .offset(y: plot.maxY + (large ? axisRoom * 0.5 : 5))
+                        }
+                    }
                     if let picked, let plot = proxy.plotFrame.map({ geo[$0] }), let x = proxy.position(forX: picked.date) {
                         Text("\(Self.xLabel(picked.date)): \(picked.value.hu2)")
                             .font(.caption.weight(.semibold))
@@ -444,7 +475,7 @@ struct AverageChart: View {
                             .fixedSize()
                             .onGeometryChange(for: CGSize.self) { $0.size } action: { readoutSize = $0 }
                             .offset(x: Self.readoutX(point: plot.minX + x, width: readoutSize.width, plot: plot),
-                                    y: plot.minY - readoutSize.height - 2)
+                                    y: Self.readoutY(value: picked.value, height: readoutSize.height, plot: plot))
                             .allowsHitTesting(false)
                             .accessibilityIdentifier("chartReadout")
                     }
@@ -467,25 +498,41 @@ struct AverageChart: View {
                 }
             }
             #endif
-            .padding(.top, readoutRoom)  // room for the readout above the line, inside the row
             .chartYScale(domain: 1...5)
             .chartYAxis { AxisMarks(values: Self.yLabels(large: typeSize.isAccessibilitySize)) }
             .chartXAxis {
-                AxisMarks(values: Self.xTicks(from: points.first!.date, to: points.last!.date,
-                                              count: Self.xLabelCount(large: typeSize.isAccessibilitySize))) { mark in
+                AxisMarks(values: ticks) { mark in
                     AxisGridLine()
-                    AxisValueLabel {
-                        if let d = mark.as(Date.self) {
-                            // at the large sizes below the y axis' 1, which reaches under the line's bottom
-                            Text(Self.xLabel(d)).padding(.top, typeSize.isAccessibilitySize ? axisRoom * 0.4 : 0)
-                        }
-                    }
+                    AxisValueLabel { if let d = mark.as(Date.self) { Text(Self.xLabel(d)).padding(.top, large ? axisRoom * 0.4 : 0).hidden() } }
                 }
             }
+            .id(scheme)  // Charts keeps the axis' colours of the appearance it was made in: near invisible after a switch
             .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("averageChart")  // the whole chart with the room above it
+            .accessibilityIdentifier("averageChart")
         }
     }
+}
+
+/// A date under the chart, its middle at `x`, inside `width`.
+private struct AxisDate: View {
+    let text: String
+    let x: CGFloat, width: CGFloat
+    @State private var own: CGFloat = 0
+
+    var body: some View {
+        Text(text).font(.caption2).foregroundStyle(.secondary).fixedSize()
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { own = $0 }
+            .offset(x: min(max(0, x - own / 2), max(0, width - own)))
+            .allowsHitTesting(false)
+            .accessibilityHidden(!Self.tested)  // the points say their own days
+            .accessibilityIdentifier("chartDate")
+    }
+
+    #if DEBUG
+    private static let tested = ProcessInfo.processInfo.environment["FIRKA_CHART_PLOT"] != nil
+    #else
+    private static let tested = false
+    #endif
 }
 
 struct Distribution: View {

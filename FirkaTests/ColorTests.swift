@@ -31,6 +31,13 @@ struct ColorTests {
         for g in 1...5 { #expect(contrast(.onGrade(g), .grade(g), style) >= 4.5, "grade \(g)") }
     }
 
+    @Test("#245 #247 on a school break's band: the day's number, and any accent's circle and outline", arguments: [UIUserInterfaceStyle.light, .dark])
+    func breakBand(_ style: UIUserInterfaceStyle) {
+        #expect(contrast(.primary, .breakBand, style) >= 4.5)
+        #expect(contrast(.breakBand, Color(.secondarySystemGroupedBackground), style) >= 1.1, "seen on the card")
+        for c in [Color.firkaGreen] + Self.picked.map({ AccentColor.color($0) }) { #expect(contrast(c, .breakBand, style) >= 3, "the outline of today") }
+    }
+
     @Test("absence states read on the list and on the counters", arguments: [UIUserInterfaceStyle.light, .dark])
     func absenceStatesAndLessonChanges(_ style: UIUserInterfaceStyle) {
         for c in [Color.justified, .unjustified, .pending, .substituted, .cancelled] {

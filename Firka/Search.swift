@@ -88,7 +88,7 @@ enum SearchLogic {
         }
         // rooms: the lesson held there now, else the next one, never one that's over (#180) or cancelled (#181); `now`
         // moves on at each lesson start and end (`nextChange`, #191)
-        for (room, ls) in Dictionary(grouping: upcoming.filter { !$0.cancelled && $0.room?.isEmpty == false }, by: { $0.room! }) {
+        for (room, ls) in Dictionary(grouping: upcoming.filter { !$0.cancelled && $0.room?.knownRoom != nil }, by: { $0.room! }) {
             let next = ls[0], on = next.start <= now
             out.append(SearchItem(kind: .room, id: "r:" + room, title: roomName(room),
                                   subtitle: (on ? "Most: " : "Legközelebb: \(HomeLogic.dayText(next.start, now: now)), ")
@@ -99,7 +99,7 @@ enum SearchLogic {
             let state = l.cancelled ? " · elmarad" : l.substitute != nil ? " · helyettesítés" : ""
             out.append(SearchItem(kind: .lesson, id: "l:\(l.id)|\(l.start.timeIntervalSince1970)", title: l.title,
                                   subtitle: "\(HomeLogic.dayText(l.start, now: now)), \(l.number.map { "\($0). óra · " } ?? "")\(l.start.time)"
-                                      + (l.room.map { " · \($0)" } ?? "") + state + cached(l),
+                                      + (l.room?.knownRoom.map { " · \($0)" } ?? "") + state + cached(l),
                                   keys: ([l.title, l.subject?.raw, l.room.map(roomName), l.teacher, l.teacher?.renamedTeacher, l.substitute,
                                           l.substitute?.renamedTeacher] as [String?]).compactMap { $0 }.map(fold),
                                   date: l.start, target: .lesson(l), end: l.end))

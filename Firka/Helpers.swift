@@ -44,6 +44,30 @@ extension String {
     var spaced: String? { split(whereSeparator: \.isWhitespace).joined(separator: " ").nilIfEmpty }
 }
 
+extension String {
+    /// The same, never broken across two lines ("7-|es terem", "január |1.").
+    var unbroken: String { replacingOccurrences(of: "-", with: "\u{2011}").replacingOccurrences(of: " ", with: "\u{00A0}") }
+
+    /// #246 A room said as one: "7-es terem", "F9-es terem"; a building's code whole ("IB.025 terem", "204/A terem"); a
+    /// named one ("Fizika labor", "Tornaterem 2.") as it is.
+    var roomLabel: String {
+        let r = spaced ?? self
+        if r.split(whereSeparator: { !$0.isLetter }).contains(where: { $0.count > 3 }) { return r }  // a word: a name
+        let digits = String(r.reversed().prefix { ("0"..."9").contains($0) }.reversed())
+        let wing = r.dropLast(digits.count)
+        if !digits.isEmpty, wing.filter({ $0 != " " }).count <= 1 { return wing + digits.roomName }
+        return r.contains(where: \.isNumber) || r.count == 1 ? "\(r) terem" : r
+    }
+}
+
+extension String {
+    /// How wide it is on one line in a system font at a text size.
+    func width(_ style: UIFont.TextStyle, _ size: DynamicTypeSize) -> CGFloat {
+        let font = UIFont.preferredFont(forTextStyle: style, compatibleWith: UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size)))
+        return (self as NSString).size(withAttributes: [.font: font]).width.rounded(.up)
+    }
+}
+
 extension View {
     /// A title that can be long (a subject's name): wrapped on two lines instead of cut short as a large title.
     func fullTitle(_ title: String) -> some View {

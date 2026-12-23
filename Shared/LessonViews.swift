@@ -16,13 +16,16 @@ extension Date {
 extension String {
     var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 
+    /// #252 A room worth showing: nil when KRÉTA filled it with nothing but dashes or spaces.
+    var knownRoom: String? { allSatisfy { $0.isWhitespace || "-\u{2010}\u{2011}\u{2012}–—―−".contains($0) } ? nil : self }
+
     /// "112-es terem", "128-as terem", "305-ös terem"; a named room as it is ("Tornaterem").
     var roomName: String {
         guard let n = Int(self), n >= 0 else { return self }
         let last = n % 10, tens = n % 100
         let suffix = last != 0 ? ["", "es", "es", "as", "es", "ös", "os", "es", "as", "es"][last]
             : tens != 0 ? ["", "es", "as", "as", "es", "es", "as", "es", "as", "es"][tens / 10]
-            : n % 1000 != 0 ? "as" : "es"
+            : n == 0 ? "s" : n % 1000 != 0 ? "as" : "es"
         return "\(self)-\(suffix) terem"
     }
 }
