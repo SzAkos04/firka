@@ -141,7 +141,9 @@ struct EveryHalfMinute: ViewModifier {
 
     func body(content: Content) -> some View {
         content.task(id: phase) {
-            while !Task.isCancelled {
+            // not in the background: iOS waking the app for a refresh would hand the Live Activity this process's old
+            // lessons; Background.run updates it with the downloaded ones
+            while !Task.isCancelled, phase != .background {
                 await step(phase)
                 try? await Task.sleep(for: .seconds(30))
             }

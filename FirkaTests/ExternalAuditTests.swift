@@ -234,6 +234,12 @@ import UserNotifications
         phase.now = .active
         for _ in 0..<100 where seen.value.count < 2 { try await Task.sleep(for: .milliseconds(10)) }
         #expect(seen.value == [.inactive, .active])
+        phase.now = .background
+        for _ in 0..<30 where seen.value.count < 3 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(seen.value == [.inactive, .active], "not in the background")
+        phase.now = .active
+        for _ in 0..<100 where seen.value.count < 3 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(seen.value == [.inactive, .active, .active], "back in front: at once")
     }
 }
 
