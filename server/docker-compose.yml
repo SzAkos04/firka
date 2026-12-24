@@ -30,7 +30,6 @@ services:
     depends_on: [ntfy]
     ports: ["127.0.0.1:8087:8087"]
     environment:
-      TZ: Europe/Budapest
       DATA_DIR: /data
       NTFY_URL: http://ntfy
       NTFY_TOPIC: ${NTFY_TOPIC}

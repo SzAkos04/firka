@@ -200,8 +200,8 @@ Dozzle lists both containers under the group "firka". Uptime Kuma joins `firka-p
 ### When `/health` says 503
 
 The phone notifies itself while `/api/status` isn't `healthy` (the same check, and not paused), so each field below fails towards "the phone announces".
-`condition()` checks them in this order and names the state the app words (`expired`, `partial`, `undelivered`, `failed`,
-`starting`, `stale`, `loggedOut`); `record()` and `step()` in `push/poll.mjs` set and clear them. Every field
+`condition()` checks them in this order and names the state the app words (`loggedOut`, `expired`, `partial`, `undelivered`,
+`failed`, `starting`, `stale`); `record()` and `step()` in `push/poll.mjs` set and clear them. Every field
 except `undelivered` counts only for the login in `token.json`.
 
 | Field | Set by | Cleared by | Unhealthy while |
@@ -220,7 +220,7 @@ written after each delivered alert, so a later failure doesn't send it again.
 ## Risks
 
 - `data/token.json` is a full KRÉTA session (0600, reachable only over the tailnet). Deleting it ends the session.
-- KRÉTA could rate-limit about 1 400 requests a day from one address; after a 429 or 5xx the poll backs off to
+- KRÉTA could rate-limit about 1 900 requests a day from one address; after a 429 or 5xx the poll backs off to
   15 minutes and logs it.
 - If Tailscale is off on the iPhone when a push arrives, ntfy shows "New message" instead of the text; Tailscale's
   on-demand setting avoids it.
