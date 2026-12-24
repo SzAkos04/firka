@@ -293,6 +293,37 @@ extension Global {
         }
         private let earlier = Semester(id: "t1", name: "2025/26/2", current: false)
 
+        @Test("Neptun: a first sync without the course list has loaded no grades; their first download is a baseline, not news")
+        func neptunFirstSyncWithoutCourseList() async throws {
+            defer { NeptunSession.delete() }
+            var fake = FakeNeptun()
+            fake.fail = ["TakenSubjects"]
+            Stub.start(fake.reply)
+            let s = AppStore()
+            await s.signedIn(neptun: neptun("a"))
+            #expect(s.data.updated != nil && s.data.grades.isEmpty && !s.data.loadedHistory.contains("grades"))
+            let before = s.data
+            func news(since old: Snapshot) -> [String] {
+                Notifier.changes(old: old, new: s.data, now: Date(), enabled: { _ in true }, surprise: true, isHidden: { _ in false }).map(\.id)
+            }
+            fake.fail = []
+            Stub.start(fake.reply)
+            await s.refresh()
+            #expect(s.data.grades.count == 2 && s.hiddenGrades.isEmpty, "a term's results aren't surprises")
+            #expect(!news(since: before).contains("grades"))
+            // the list fails later: the earlier one stays the baseline, so a result after it is still news
+            fake.fail = ["TakenSubjects"]
+            Stub.start(fake.reply)
+            await s.refresh()
+            #expect(s.data.failed.contains("grades") && s.data.loadedHistory.contains("grades") && s.data.grades.count == 2)
+            let stale = s.data
+            fake.fail = []
+            fake.results["s3"] = #"{"resultValue":5,"resultName":"Jeles","passed":true}"#
+            Stub.start(fake.reply)
+            await s.refresh()
+            #expect(s.hiddenGrades.map(\.subject.id) == ["s3"] && news(since: stale).contains("grades"))
+        }
+
         @Test("a second student starts clean")
         func sameUniversityDirectLogin() async {
             defer { NeptunSession.delete() }

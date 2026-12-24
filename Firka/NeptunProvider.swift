@@ -59,8 +59,10 @@ final class NeptunProvider: SchoolProvider {
         s.messageBodies = old?.messageBodies
         s.university = true
         s.updated = Date()
-        s.failed = Set((courseListUnavailable ? ["courses"] : []) + (fetchedMessages == nil ? ["messages.m"] : [])
+        // without the course list the results didn't come either: "grades" too, so no first-sync baseline is taken from nothing
+        s.failed = Set((courseListUnavailable ? ["courses", "grades"] : []) + (fetchedMessages == nil ? ["messages.m"] : [])
             + (courses.contains { $0.resultUnavailable == true } ? ["courseResults"] : []))
+        s.loadedKinds = (old?.loadedHistory ?? []).union(courseListUnavailable ? [] : ["grades"])
         return s
     }
 
