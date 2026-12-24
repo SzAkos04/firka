@@ -1,4 +1,4 @@
-// Package 4.5: duplicate records, changes of what is already known (rooms, times, tests, deadlines) and the pause, through
+// Duplicate records, changes of what is already known (rooms, times, tests, deadlines) and the pause, through
 // the real poll and API against a fake KRÉTA and ntfy. Synthetic data only.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -513,7 +513,7 @@ test('the state kept is bounded: two weeks of lessons, no topics, texts or teach
   assert.deepEqual(changes(s.state(), { grades: [], lessons: [], timetable: {}, absences: [], homework: null, tests: null, messages: { n: [], f: [], p: [] } }, s.now).alerts, [])
 })
 
-// --- Codex QA #222–#230 ---
+// --- #222–#230 ---
 
 const off = { Allapot: { Nev: 'Elmaradt' } }
 const T2 = '2026-12-01T08:55:00+01:00', T3 = '2026-12-01T09:50:00+01:00', T4 = '2026-12-01T10:45:00+01:00'

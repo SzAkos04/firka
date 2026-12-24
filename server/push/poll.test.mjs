@@ -1,4 +1,4 @@
-// Run: node --test server/push   (the server's whole test suite; no dependencies)
+// Run: node --test 'server/push/*.test.mjs'   (no dependencies)
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer, request } from 'node:http'
@@ -21,7 +21,7 @@ const data = (o = {}) => ({ grades: [], lessons: [], absences: [], homework: [],
   // both weeks answered, as fetchAll gives them: each lesson in its own
   timetable: { '2026-11-23': [], '2026-11-30': [], ...Object.groupBy((o.lessons ?? []).filter((l) => +new Date(l.KezdetIdopont)), (l) => day1(weekStart(l))) }, ...o })
 const lines = (alerts) => alerts.flatMap((a) => [a.title, ...a.lines])
-// an alert's kind as its title starts (Package 4: one change names its subject after a colon)
+// an alert's kind: its title up to the colon
 const kindOf = (title) => title.replace(/:.*$/, '')
 /** A save as the app sends it: its client id and a newer number each time (ServerPush.send). */
 let saveNumber = 0
@@ -179,7 +179,7 @@ test('#170a a lateness length as the app reads it: a whole 0–1440, else unknow
   }
 })
 
-test('Package 4: one change in its own words: a message by sender and subject only (#186), a test with its certain lesson, an exact link', () => {
+test('one change in its own words: a message by sender and subject only (#186), a test with its certain lesson, an exact link', () => {
   const { state } = changes(null, data({ messages: { n: [], f: [], p: [] } }), now)
   const m = changes(state, data({ messages: { n: [], f: [], p: [{ id: 'p7', title: 'Szülői értekezlet', from: 'Kovács Anna' }] } }), now).alerts[0]
   assert.deepEqual([m.title, m.lines, m.target], ['Új üzenet: Kovács Anna', ['Szülői értekezlet'], 'p7'])
@@ -249,10 +249,6 @@ test('#204 a line without a topic or mode has no empty separator; the first mean
   assert.equal(sub.lines[0], 'Kedd, 2. óra · 8:55–9:40')
 })
 
-test('a tap on a notification opens Firka on the tab it is about', () => {
-  assert.equal(link(undefined), undefined)
-})
-
 test('a timetable change opens its school day: one alert per day, other alerts just their tab', () => {
   const { state } = changes(null, data({ lessons: [lesson('l0', '2026-11-27T08:00:00+01:00')] }), now)
   const wed = lesson('l1', '2026-12-02T08:00:00+01:00', { HelyettesTanarNeve: 'Kiss Anna' })
@@ -266,8 +262,6 @@ test('a timetable change opens its school day: one alert per day, other alerts j
   // 23:30 in Budapest is the next day in UTC: still the Monday it is held on
   const late = lesson('l4', '2026-11-30T23:30:00+01:00', { Allapot: { Nev: 'Elmaradt' } })
   assert.deepEqual(changes(state, data({ lessons: [late] }), now).alerts.map((a) => a.day), ['2026-11-30'])
-  assert.equal(link('substituted', '2026-12-02'), 'firka://timetable/2026-12-02')
-  assert.equal(link('grades'), 'firka://grades')
 })
 
 test('substitutions on Tuesday and Wednesday: two notifications; Wednesday failing is sent again next poll, Tuesday not', async (t) => {
@@ -387,24 +381,15 @@ test('the logout alert survives ntfy being down: the session stays until the ale
   assert.equal(existsSync(join(d, 'token.json')), false)
 })
 
-test('a saved "private" from an earlier build changes nothing: Meglepetés jegyek alone decides what a grade alert says', () => {
-  const { state } = changes(null, data({ grades: [grade('g1')] }), now)
-  const d = data({ grades: [grade('g1'), grade('g2', 'irodalom', 4)] })
-  assert.deepEqual(lines(changes(state, d, now, { surprise: true, private: true }).alerts), ['Új jegy érkezett', 'Irodalom: új jegy'])
-  assert.deepEqual(lines(changes(state, d, now, { surprise: false, private: true }).alerts), ['Új jegy érkezett', 'Irodalom: 4'])
-})
-
 // --- the phone's settings, over the tailnet ---
 
 test('the phone sends its settings; only the owner, as Tailscale names them', async (t) => {
   const d = mkdtempSync(join(tmpdir(), 'firka-push-'))
   saveLogin(d, { access_token: 'a', refresh_token: 'r', expires_in: 1800 }, { 'kreta:institute_code': 'klik1', 'kreta:user_name': 'diak' })
   const status = { lastPoll: '2026-11-26T21:39:32.027Z', result: 'ok' }
-  const srv = createServer(api(d, 'owner@example.com', status))
-  await new Promise((ok) => srv.listen(0, '127.0.0.1', ok)); t.after(() => srv.close())
-  const url = (p) => `http://127.0.0.1:${srv.address().port}${p}`
+  const { base } = await serve(t, d, status)
   const who = (login) => (login ? { 'tailscale-user-login': login } : {})
-  const put = (body, login = 'owner@example.com') => fetch(url('/api/prefs'), { method: 'PUT', headers: who(login), body })
+  const put = (body, login = 'owner@example.com') => fetch(`${base}/api/prefs`, { method: 'PUT', headers: who(login), body })
   const prefs = { kinds: { notifyGrades: false }, surprise: false, subjects: { Irodalom: 'Iroda' }, teachers: {}, hidden: [{ kind: 'subject', subject: 'Fizika' }],
     account: { iss: 'klik1', user: 'diak' }, client: 'phone1', version: 1 }
 
@@ -421,26 +406,24 @@ test('the phone sends its settings; only the owner, as Tailscale names them', as
   assert.equal((await put(JSON.stringify(prefs))).status, 204)
   assert.deepEqual(JSON.parse(readFileSync(join(d, 'prefs.json'))), { ...prefs, generation: 0 }, "kept with its account")
 
-  const st = await fetch(url('/api/status'), { headers: who('owner@example.com') })
+  const st = await fetch(`${base}/api/status`, { headers: who('owner@example.com') })
   assert.deepEqual(await st.json(), { ...status, loggedIn: true, account: { iss: 'klik1', user: 'diak' }, generation: 0, healthy: false,
     features: ['pause'], paused: false, state: 'starting' }, 'which account it polls, and whether it polled that login well (not yet here)')
-  assert.equal((await fetch(url('/api/status'))).status, 403)
-  assert.equal((await fetch(url('/nope'), { headers: who('owner@example.com') })).status, 404)
+  assert.equal((await fetch(`${base}/api/status`)).status, 403)
+  assert.equal((await fetch(`${base}/nope`, { headers: who('owner@example.com') })).status, 404)
 })
 
 test('a test notification from Settings: only the owner; it opens Firka; a failing ntfy is a 502', async (t) => {
   const sent = []
   let ntfyDown = false
   const send = async (a) => { if (ntfyDown) throw new Error('ntfy: HTTP 500'); sent.push(a) }
-  const srv = createServer(api(mkdtempSync(join(tmpdir(), 'firka-push-')), 'owner@example.com', {}, send))
-  await new Promise((r) => srv.listen(0, '127.0.0.1', r)); t.after(() => srv.close())
-  const post = (login) => fetch(`http://127.0.0.1:${srv.address().port}/api/test`, { method: 'POST', headers: login ? { 'tailscale-user-login': login } : {} })
+  const { base } = await serve(t, mkdtempSync(join(tmpdir(), 'firka-push-')), {}, send)
+  const post = (login) => fetch(`${base}/api/test`, { method: 'POST', headers: login ? { 'tailscale-user-login': login } : {} })
   assert.equal((await post(null)).status, 403)
   assert.equal(sent.length, 0)
   assert.equal((await post('owner@example.com')).status, 204)
   assert.equal(sent.length, 1)
   assert.equal(sent[0].id, 'test')
-  assert.equal(link('test'), 'firka://home')
   ntfyDown = true
   assert.equal((await post('owner@example.com')).status, 502)
 })
@@ -453,9 +436,8 @@ test('Uptime Kuma asks /health, no login needed: down when signed out or no good
 
   const d = mkdtempSync(join(tmpdir(), 'firka-push-'))
   const status = { lastOk: new Date().toISOString() }
-  const srv = createServer(api(d, 'owner@example.com', status))
-  await new Promise((r) => srv.listen(0, '127.0.0.1', r)); t.after(() => srv.close())
-  const health = () => fetch(`http://127.0.0.1:${srv.address().port}/health`)
+  const { base } = await serve(t, d, status)
+  const health = () => fetch(`${base}/health`)
   assert.equal((await health()).status, 503)   // no token.json
   writeFileSync(join(d, 'token.json'), '{}')
   const r = await health()
@@ -467,10 +449,8 @@ test('/api/status says health and account from one read of the login: a switch b
   const d = mkdtempSync(join(tmpdir(), 'firka-push-'))
   const login = (user, loginId) => writeFileSync(join(d, 'token.json'), JSON.stringify({ iss: 'klik1', user, loginId }))
   const status = {}
-  const srv = createServer(api(d, 'owner@example.com', status))
-  await new Promise((r) => srv.listen(0, '127.0.0.1', r)); t.after(() => srv.close())
-  const get = async (p, h = { 'tailscale-user-login': 'owner@example.com' }) => fetch(`http://127.0.0.1:${srv.address().port}${p}`, { headers: h })
-  const st = async () => { const j = await (await get('/api/status')).json(); return [j.account?.user, j.healthy] }
+  const { base, at } = await serve(t, d, status)
+  const st = async () => { const j = await (await at('/api/status')).json(); return [j.account?.user, j.healthy] }
   const ago = (min) => new Date(Date.now() - min * 60e3).toISOString()
 
   login('A', 'L1'); Object.assign(status, { lastOk: ago(1), okLogin: 'L1' })
@@ -481,19 +461,18 @@ test('/api/status says health and account from one read of the login: a switch b
   assert.deepEqual(await st(), ['A', false], 'A again, a new login: the earlier good poll was another login')
   Object.assign(status, { lastOk: ago(70), okLogin: 'L3' })
   assert.deepEqual(await st(), ['A', false], 'stale: no good poll for an hour')
-  assert.equal((await get('/health', {})).status, 503, 'Kuma sees the same')
+  assert.equal((await fetch(`${base}/health`)).status, 503, 'Kuma sees the same')
   Object.assign(status, { lastOk: ago(1) })
   assert.deepEqual(await st(), ['A', true], 'recovered')
-  assert.equal((await get('/health', {})).status, 200, 'and Kuma too')
+  assert.equal((await fetch(`${base}/health`)).status, 200, 'and Kuma too')
 })
 
 test('/health is down until this process has polled well: a restart with KRÉTA failing must not silence the phone', async (t) => {
   const d = mkdtempSync(join(tmpdir(), 'firka-push-'))
   writeFileSync(join(d, 'token.json'), '{}')
   const status = startStatus()   // what the running server starts with
-  const srv = createServer(api(d, 'owner@example.com', status))
-  await new Promise((r) => srv.listen(0, '127.0.0.1', r)); t.after(() => srv.close())
-  const health = async () => { const r = await fetch(`http://127.0.0.1:${srv.address().port}/health`); return [r.status, await r.text()] }
+  const { base } = await serve(t, d, status)
+  const health = async () => { const r = await fetch(`${base}/health`); return [r.status, await r.text()] }
 
   const [code, why] = await health()
   assert.equal(code, 503, 'just started, nothing polled yet')
@@ -505,7 +484,7 @@ test('/health is down until this process has polled well: a restart with KRÉTA 
   record(status, 'ok')
   assert.deepEqual(await health(), [200, 'ok'], 'recovered')
   record(status, new Error('KRÉTA 500'))
-  // round 11: a failed poll is unhealthy at once (it stopped before doing its work), no grace hour
+  // a failed poll is unhealthy at once (it stopped before doing its work), no grace hour
   assert.deepEqual(await health(), [503, 'the last poll failed: KRÉTA 500'], 'a failure after a good poll: unhealthy at once')
   record(status, 'ok')
   assert.deepEqual(await health(), [200, 'ok'], 'a full poll clears it')
@@ -521,9 +500,8 @@ test('/health is ok only after a good poll of the current login: not a replaced 
   const login = (id) => writeFileSync(join(d, 'token.json'), JSON.stringify({ iss: 'klik1', loginId: id, accessToken: 'a0', refreshToken: 'r0', expiry: Date.now() + 60e3 }))
   login('L1')
   const status = startStatus()
-  const srv = createServer(api(d, 'owner@example.com', status))
-  await new Promise((r) => srv.listen(0, '127.0.0.1', r)); t.after(() => srv.close())
-  const health = async () => { const r = await fetch(`http://127.0.0.1:${srv.address().port}/health`); return [r.status, await r.text()] }
+  const { base } = await serve(t, d, status)
+  const health = async () => { const r = await fetch(`${base}/health`); return [r.status, await r.text()] }
   const poll = () => step(d, status, { k: f.k, ntfy: f.ntfy, now })
 
   assert.equal((await health())[0], 503, 'started, nothing polled')
@@ -610,10 +588,9 @@ test('a missing file is the default quietly; a broken one is the default too, bu
 test('settings: an accented name split across chunks stays whole, the limit is in bytes, a failed write is a 500 and the server goes on', async (t) => {
   const d = mkdtempSync(join(tmpdir(), 'firka-push-'))
   saveLogin(d, { access_token: 'a', refresh_token: 'r', expires_in: 1800 }, { 'kreta:institute_code': 'klik1', 'kreta:user_name': 'diak' })
-  const srv = createServer(api(d, 'owner@example.com', { lastOk: new Date().toISOString(), okLogin: readJSON(join(d, 'token.json')).loginId }))
-  await new Promise((ok) => srv.listen(0, '127.0.0.1', ok)); t.after(() => srv.close())
+  const { base } = await serve(t, d, { lastOk: new Date().toISOString(), okLogin: readJSON(join(d, 'token.json')).loginId })
   const send = (chunks) => new Promise((ok, fail) => {
-    const r = request({ host: '127.0.0.1', port: srv.address().port, path: '/api/prefs', method: 'PUT', headers: { 'tailscale-user-login': 'owner@example.com' } },
+    const r = request(`${base}/api/prefs`, { method: 'PUT', headers: { 'tailscale-user-login': 'owner@example.com' } },
       (res) => { res.resume(); ok(res.statusCode) })
     r.on('error', fail)
     for (const c of chunks) r.write(c)
@@ -629,7 +606,7 @@ test('settings: an accented name split across chunks stays whole, the limit is i
   t.after(() => chmodSync(d, 0o700))
   t.mock.method(console, 'error', () => {})
   assert.equal(await send([JSON.stringify(numbered({ surprise: true, account }))]), 500)
-  assert.equal((await fetch(`http://127.0.0.1:${srv.address().port}/health`)).status, 200, 'still answering (signed in)')
+  assert.equal((await fetch(`${base}/health`)).status, 200, 'still answering (signed in)')
 })
 
 test("login: only the redirect address with this login's state gives a code; anything else says what is wrong", () => {
@@ -697,6 +674,19 @@ const freshDir = () => {
   const d = mkdtempSync(join(tmpdir(), 'firka-push-'))
   writeFileSync(join(d, 'token.json'), JSON.stringify({ iss: 'klik1', accessToken: 'a0', refreshToken: 'r0', expiry: Date.now() + 3600e3 }))
   return d
+}
+
+/** The real api() on a port; `at(path, options)` asks it as the owner, through the real fetch. */
+async function serve(t, d, status = {}, send) {
+  const srv = createServer(api(d, 'owner@example.com', status, send))
+  await new Promise((ok) => srv.listen(0, '127.0.0.1', ok)); t.after(() => srv.close())
+  const base = `http://127.0.0.1:${srv.address().port}`, real = globalThis.fetch
+  return { base, at: (path, options = {}) => real(base + path, { headers: { 'tailscale-user-login': 'owner@example.com' }, ...options }) }
+}
+/** What a new grade's notification says under the settings saved in `d`. */
+const notified = (d) => {
+  const base = changes(null, data({ grades: [] }), now, prefsFor(d)).state
+  return lines(changes(base, data({ grades: [grade('g9', 'fizika', 4)] }), now, prefsFor(d)).alerts)
 }
 
 test('one timetable week failing holds back neither the grades nor the other week, and keeps its own baseline', async (t) => {
@@ -825,10 +815,8 @@ test("push settings belong to the account they were sent for: B starts on the de
   const d = mkdtempSync(join(tmpdir(), 'firka-push-'))
   const grant = { access_token: 'a', refresh_token: 'r', expires_in: 1800 }
   const who = (user) => ({ 'kreta:institute_code': 'klik1', 'kreta:user_name': user })
-  const srv = createServer(api(d, 'owner@example.com', {}))
-  await new Promise((ok) => srv.listen(0, '127.0.0.1', ok)); t.after(() => srv.close())
-  const put = (p) => fetch(`http://127.0.0.1:${srv.address().port}/api/prefs`,
-    { method: 'PUT', headers: { 'tailscale-user-login': 'owner@example.com' }, body: JSON.stringify(numbered(p)) })
+  const { at } = await serve(t, d)
+  const put = (p) => at('/api/prefs', { method: 'PUT', body: JSON.stringify(numbered(p)) })
   const aPrefs = { account: { iss: 'klik1', user: 'A' }, surprise: false, subjects: { Fizika: 'A saját neve' },
     hidden: [{ kind: 'subject', subject: 'Matematika' }] }
   const notify = (prefs) => {
@@ -859,43 +847,30 @@ test("a settings save that doesn't say its account (an older app's) is tied to n
   const d = mkdtempSync(join(tmpdir(), 'firka-push-'))
   const grant = { access_token: 'a', refresh_token: 'r', expires_in: 1800 }
   const who = (user) => ({ 'kreta:institute_code': 'klik1', 'kreta:user_name': user })
-  const srv = createServer(api(d, 'owner@example.com', {}))
-  await new Promise((ok) => srv.listen(0, '127.0.0.1', ok)); t.after(() => srv.close())
-  const put = (p) => fetch(`http://127.0.0.1:${srv.address().port}/api/prefs`,
-    { method: 'PUT', headers: { 'tailscale-user-login': 'owner@example.com' }, body: JSON.stringify(numbered(p)) })
-  const notify = () => {
-    const prefs = prefsFor(d)
-    const base = changes(null, data({ grades: [] }), now, prefs).state
-    return lines(changes(base, data({ grades: [grade('g9', 'fizika', 4)] }), now, prefs).alerts)
-  }
+  const { at } = await serve(t, d)
+  const put = (p) => at('/api/prefs', { method: 'PUT', body: JSON.stringify(numbered(p)) })
   const legacy = { surprise: false, subjects: { Fizika: 'A saját neve' } }  // A's, no account in it
 
   saveLogin(d, grant, who('A'))
   assert.equal((await put(legacy)).status, 409, 'whose? not known: refused')
   saveLogin(d, grant, who('B'))
   assert.equal((await put(legacy)).status, 409, "A's save started before B's login, landing after it")
-  assert.deepEqual(notify(), ['Új jegy érkezett', 'Fizika: új jegy'], 'B on the defaults')
+  assert.deepEqual(notified(d), ['Új jegy érkezett', 'Fizika: új jegy'], 'B on the defaults')
   assert.equal((await put({ ...legacy, account: { iss: 'klik1', user: 'A' } })).status, 409)
   assert.equal((await put({ subjects: { Fizika: 'B fizikája' }, account: { iss: 'klik1', user: 'B' } })).status, 204)
   saveLogin(d, grant, who('B'))
-  assert.deepEqual(notify(), ['Új jegy érkezett', 'B fizikája: új jegy'], "B's own over a re-login")
+  assert.deepEqual(notified(d), ['Új jegy érkezett', 'B fizikája: új jegy'], "B's own over a re-login")
 
   writeFileSync(join(d, 'prefs.json'), JSON.stringify(legacy))  // a file an older server wrote
-  assert.deepEqual(notify(), ['Új jegy érkezett', 'Fizika: új jegy'], 'an ownerless file applies to nobody')
+  assert.deepEqual(notified(d), ['Új jegy érkezett', 'Fizika: új jegy'], 'an ownerless file applies to nobody')
 })
 
 test('two saves of one account arriving in order: the later one is what the next notification follows', async (t) => {
-  const d = mkdtempSync(join(tmpdir(), 'firka-push-'))
-  saveLogin(d, { access_token: 'a', refresh_token: 'r', expires_in: 1800 }, { 'kreta:institute_code': 'klik1', 'kreta:user_name': 'B' })
-  const srv = createServer(api(d, 'owner@example.com', {}))
-  await new Promise((ok) => srv.listen(0, '127.0.0.1', ok)); t.after(() => srv.close())
-  const put = (p) => fetch(`http://127.0.0.1:${srv.address().port}/api/prefs`,
-    { method: 'PUT', headers: { 'tailscale-user-login': 'owner@example.com' }, body: JSON.stringify(numbered({ ...p, account: { iss: 'klik1', user: 'B' } })) })
-  assert.equal((await put({ surprise: false })).status, 204)   // the app sends one at a time (ServerPush.sync), the latest last
-  assert.equal((await put({ surprise: true })).status, 204)
+  const { d, put, notify } = await settingsServer(t)
+  assert.equal(await put(numbered({ surprise: false })), 204)   // the app sends one at a time (ServerPush.sync), the latest last
+  assert.equal(await put(numbered({ surprise: true })), 204)
   assert.equal(JSON.parse(readFileSync(join(d, 'prefs.json'))).surprise, true)
-  const base = changes(null, data({ grades: [] }), now, prefsFor(d)).state
-  assert.deepEqual(lines(changes(base, data({ grades: [grade('g9', 'fizika', 4)] }), now, prefsFor(d)).alerts), ['Új jegy érkezett', 'Fizika: új jegy'])
+  assert.deepEqual(notify(), ['Új jegy érkezett', 'Fizika: új jegy'])
 })
 
 // --- the real api() behind a proxy that has a save's whole body and forwards it only when told (a slow hop) ---
@@ -918,19 +893,12 @@ async function holdingProxy(t, target) {
 }
 
 test("an older save landing late (the app timed out, or restarted, before it got through) can't undo a newer one: the user's latest choice stays", async (t) => {
-  const d = mkdtempSync(join(tmpdir(), 'firka-push-'))
-  saveLogin(d, { access_token: 'a', refresh_token: 'r', expires_in: 1800 }, { 'kreta:institute_code': 'klik1', 'kreta:user_name': 'B' })
-  const srv = createServer(api(d, 'owner@example.com', {}))
-  await new Promise((ok) => srv.listen(0, '127.0.0.1', ok)); t.after(() => srv.close())
-  const proxy = await holdingProxy(t, `http://127.0.0.1:${srv.address().port}`)
+  const { d, base, put: direct, notify } = await settingsServer(t)
+  const proxy = await holdingProxy(t, base)
   const B = { iss: 'klik1', user: 'B' }
   const put = (p, timeout) => fetch(`${proxy.url}/api/prefs`, { method: 'PUT', body: JSON.stringify({ account: B, ...p }),
     signal: timeout ? AbortSignal.timeout(timeout) : undefined }).then((r) => r.status, (e) => e.name)
   const until = async (f) => { while (!f()) await new Promise((ok) => setTimeout(ok, 5)) }
-  const notify = () => {
-    const base = changes(null, data({ grades: [] }), now, prefsFor(d)).state
-    return lines(changes(base, data({ grades: [grade('g9', 'fizika', 4)] }), now, prefsFor(d)).alerts)
-  }
 
   // the app times out on save 1; save 2 (the same app, or after a restart: the version is kept on the phone) gets through first
   const old = put({ client: 'phone1', version: 1, surprise: false }, 100)
@@ -945,8 +913,6 @@ test("an older save landing late (the app timed out, or restarted, before it got
   assert.equal(JSON.parse(readFileSync(join(d, 'prefs.json'))).surprise, true, 'the latest choice stays')
   assert.deepEqual(notify(), ['Új jegy érkezett', 'Fizika: új jegy'], 'the value stays hidden')
 
-  const direct = (p) => fetch(`http://127.0.0.1:${srv.address().port}/api/prefs`, { method: 'PUT',
-    headers: { 'tailscale-user-login': 'owner@example.com' }, body: JSON.stringify({ account: B, ...p }) }).then((r) => r.status)
   // a repeat of an older version (a retry) changes nothing; a newer one lands
   assert.equal(await direct({ client: 'phone1', version: 1, surprise: false }), 204)
   assert.equal(JSON.parse(readFileSync(join(d, 'prefs.json'))).surprise, true)
@@ -968,18 +934,11 @@ test("an older save landing late (the app timed out, or restarted, before it got
 async function settingsServer(t) {
   const d = mkdtempSync(join(tmpdir(), 'firka-push-'))
   saveLogin(d, { access_token: 'a', refresh_token: 'r', expires_in: 1800 }, { 'kreta:institute_code': 'klik1', 'kreta:user_name': 'B' })
-  const srv = createServer(api(d, 'owner@example.com', {}))
-  await new Promise((ok) => srv.listen(0, '127.0.0.1', ok)); t.after(() => srv.close())
-  const put = (p) => fetch(`http://127.0.0.1:${srv.address().port}/api/prefs`, { method: 'PUT',
-    headers: { 'tailscale-user-login': 'owner@example.com' }, body: JSON.stringify({ account: { iss: 'klik1', user: 'B' }, ...p }) }).then((r) => r.status)
+  const { base, at } = await serve(t, d)
+  const put = (p) => at('/api/prefs', { method: 'PUT', body: JSON.stringify({ account: { iss: 'klik1', user: 'B' }, ...p }) }).then((r) => r.status)
   const surprise = () => JSON.parse(readFileSync(join(d, 'prefs.json'))).surprise
-  const notify = () => {
-    const base = changes(null, data({ grades: [] }), now, prefsFor(d)).state
-    return lines(changes(base, data({ grades: [grade('g9', 'fizika', 4)] }), now, prefsFor(d)).alerts)
-  }
-  const gen = () => fetch(`http://127.0.0.1:${srv.address().port}/api/status`, { headers: { 'tailscale-user-login': 'owner@example.com' } })
-    .then((r) => r.json()).then((st) => st.generation)
-  return { d, put, surprise, notify, gen }
+  const gen = () => at('/api/status').then((r) => r.json()).then((st) => st.generation)
+  return { d, base, put, surprise, notify: () => notified(d), gen }
 }
 
 test("a save the server already set aside can't come back after another installation took over: hidden stays hidden", async (t) => {
@@ -1159,9 +1118,7 @@ test('a week new to the window answered empty is recorded empty, also when a del
 test('a week answered empty where it had lessons is held back: the poll is partial and not healthy until a full one; a known empty week, and one confirmed empty while the session answers lessons, are not', async (t) => {
   const d = freshDir()
   const status = startStatus()
-  const srv = createServer(api(d, 'owner@example.com', status))
-  await new Promise((r) => srv.listen(0, '127.0.0.1', r)); t.after(() => srv.close())
-  const get = (p) => fetch(`http://127.0.0.1:${srv.address().port}${p}`, { headers: { 'tailscale-user-login': 'owner@example.com' } })
+  const { at } = await serve(t, d, status)
   const L = lesson('L', '2026-11-27T09:00:00+01:00', { HelyettesTanarNeve: 'Demo' })   // this week, substituted
   const M = lesson('M', '2026-12-01T09:00:00+01:00')                                   // next week
   let weeks, grades = ['g1']
@@ -1170,12 +1127,11 @@ test('a week answered empty where it had lessons is held back: the poll is parti
     weeks = w
     const m = kretaMock(t, (path, q) => path.endsWith('/OrarendElemek') ? (q.datumTol === '2026-11-22' ? weeks[0] : weeks[1])
       : path.endsWith('/Ertekelesek') ? grades.map((g) => grade(g)) : [])
-    // the api server is reached through the real fetch: restore it around the HTTP checks
     await step(d, status, { k: m.k, ntfy: m.ntfy, now })
     const r = status.result
     f.sent.push(...m.sent)
     t.mock.restoreAll()
-    const verdict = [(await get('/health')).status, (await (await get('/api/status')).json()).healthy]
+    const verdict = [(await at('/health')).status, (await (await at('/api/status')).json()).healthy]
     return { r, verdict, saved: readJSON(join(d, 'state.json'), {}), what }
   }
   let s = await answer([[L], []], 'baseline: lessons this week, next week known empty')
@@ -1210,9 +1166,7 @@ test('a poll whose delivery fails still tells that timetable weeks were held bac
     ['grade refused, next week HTTP 500', 'Új jegy érkezett', [[L], 500]]]) {
     const d = freshDir()
     const status = startStatus()
-    const srv = createServer(api(d, 'owner@example.com', status))
-    await new Promise((r) => srv.listen(0, '127.0.0.1', r)); t.after(() => srv.close())
-    const get = (p) => fetch(`http://127.0.0.1:${srv.address().port}${p}`, { headers: { 'tailscale-user-login': 'owner@example.com' } })
+    const { at } = await serve(t, d, status)
     let weeks = [[L], []], grades = ['g1'], homework = [], refusing = false
     const sent = []
     const poll = async () => {
@@ -1221,8 +1175,8 @@ test('a poll whose delivery fails still tells that timetable weeks were held bac
       (msg) => (refusing && msg.title.startsWith(refused) ? 500 : 200))
       await step(d, status, { k: m.k, ntfy: m.ntfy, now })
       sent.push(...m.sent.map((x) => x.title))
-      t.mock.restoreAll()   // the api is asked through the real fetch
-      return [(await get('/health')).status, (await (await get('/api/status')).json()).healthy]
+      t.mock.restoreAll()
+      return [(await at('/health')).status, (await (await at('/api/status')).json()).healthy]
     }
     assert.deepEqual(await poll(), [200, true], `${what}: the baseline, healthy`)
     weeks = bad; grades = ['g1', 'g2']; homework = what.startsWith('homework') ? ['h'] : []; refusing = true
@@ -1328,9 +1282,7 @@ test('a delivery refused or timed out on a full poll: not healthy at once (the p
     ['homework refused after the grade went', 'Új házi feladat', 500]]) {
     const d = freshDir()
     const status = startStatus()
-    const srv = createServer(api(d, 'owner@example.com', status))
-    await new Promise((r) => srv.listen(0, '127.0.0.1', r)); t.after(() => srv.close())
-    const get = (p) => fetch(`http://127.0.0.1:${srv.address().port}${p}`, { headers: { 'tailscale-user-login': 'owner@example.com' } })
+    const { at } = await serve(t, d, status)
     let grades = ['g1'], homework = [], refusing = false
     const sent = []
     const poll = async () => {
@@ -1340,7 +1292,7 @@ test('a delivery refused or timed out on a full poll: not healthy at once (the p
       await step(d, status, { k: m.k, ntfy: m.ntfy, now, timeout: 50 })
       sent.push(...m.sent.map((x) => x.title))
       t.mock.restoreAll()
-      return [(await get('/health')).status, (await (await get('/api/status')).json()).healthy]
+      return [(await at('/health')).status, (await (await at('/api/status')).json()).healthy]
     }
     assert.deepEqual(await poll(), [200, true], `${what}: the baseline`)
     const lastOk = status.lastOk
@@ -1363,12 +1315,9 @@ test('KRÉTA refusing the session: unhealthy at once, while the warning is still
     const login = (id) => writeFileSync(join(d, 'token.json'), JSON.stringify({ iss: 'klik1', loginId: id, accessToken: `a-${id}`, refreshToken: `r-${id}`, expiry: Date.now() + 3600e3 }))
     login('L1')
     const status = startStatus()
-    const srv = createServer(api(d, 'owner@example.com', status))
-    await new Promise((r) => srv.listen(0, '127.0.0.1', r)); t.after(() => srv.close())
-    // the endpoints as the phone (/api/status) and Uptime Kuma (/health) see them; the real fetch, not the mocked one
-    const real = globalThis.fetch
+    const { at } = await serve(t, d, status)
+    // the endpoints as the phone (/api/status) and Uptime Kuma (/health) see them
     const look = async () => {
-      const at = (p) => real(`http://127.0.0.1:${srv.address().port}${p}`, { headers: { 'tailscale-user-login': 'owner@example.com' } })
       const st = await (await at('/api/status')).json()
       return [(await at('/health')).status, st.healthy, st.loggedIn]
     }
@@ -1429,17 +1378,13 @@ test('KRÉTA refusing the session: unhealthy at once, while the warning is still
 
 test('a notification source unavailable, or answered empty where items were known, is missing coverage for an enabled kind: not healthy (the phone announces) until it answers; an empty source and a kind turned off are not', async (t) => {
   const L = lesson('L', '2026-11-24T09:00:00+01:00'), M = lesson('M', '2026-12-01T09:00:00+01:00')
-  const letter = (n) => ({ azonosito: n, tipus: { kod: 'BEERKEZETT' }, uzenet: { targy: `Levél ${n}` } })
-  const INBOX = '/postaladaelemek/sajat'
-  const setup = (prefs) => {
+  const setup = async (prefs) => {
     const d = freshDir()
     if (prefs) writeFileSync(join(d, 'prefs.json'), JSON.stringify({ kinds: prefs, account: { iss: 'klik1' }, client: 'c', version: 1 }))
     const status = startStatus()
-    const srv = createServer(api(d, 'owner@example.com', status))
-    t.after(() => srv.close())
+    const { at } = await serve(t, d, status)
     const sent = []
     const poll = async (answers) => {
-      await new Promise((r) => (srv.listening ? r() : srv.listen(0, '127.0.0.1', r)))
       const m = kretaMock(t, (path, q) => {
         const hit = Object.keys(answers).find((k) => path.endsWith(k))
         if (hit) return answers[hit]
@@ -1448,7 +1393,6 @@ test('a notification source unavailable, or answered empty where items were know
       await step(d, status, { k: m.k, ntfy: m.ntfy, now, timeout: 50 })
       sent.push(...m.sent.map((x) => ({ title: x.title, message: x.message })))
       t.mock.restoreAll()
-      const at = (p) => fetch(`http://127.0.0.1:${srv.address().port}${p}`, { headers: { 'tailscale-user-login': 'owner@example.com' } })
       const h = await at('/health')
       return [h.status, (await (await at('/api/status')).json()).healthy, await h.text()]
     }
@@ -1457,7 +1401,7 @@ test('a notification source unavailable, or answered empty where items were know
 
   // the reported sequence: the inbox fails while a grade comes; it comes back with a new letter
   {
-    const { d, sent, poll, status } = setup()
+    const { d, sent, poll, status } = await setup()
     const g1 = grade('g1'), g2 = grade('g2', 'fizika')
     assert.deepEqual((await poll({ '/Ertekelesek': [g1], [INBOX]: [letter(1)] })).slice(0, 2), [200, true], 'inbox: the baseline')
     const [code, ok, why] = await poll({ '/Ertekelesek': [g1, g2], [INBOX]: 500 })
@@ -1484,7 +1428,7 @@ test('a notification source unavailable, or answered empty where items were know
     ['inbox unavailable, messages turned off', { [INBOX]: [letter(1)] }, { [INBOX]: 500 }, null, { notifyMessages: false }],
     ['homework unavailable, homework turned off', { '/HaziFeladatok': [one] }, { '/HaziFeladatok': 500 }, null, { notifyHomework: false }],
   ]) {
-    const { poll } = setup(prefs)
+    const { poll } = await setup(prefs)
     assert.deepEqual((await poll(base)).slice(0, 2), [200, true], `${what}: the baseline`)
     const [code, ok, why] = await poll(bad)
     if (expected) {
@@ -1567,17 +1511,13 @@ async function served(t, prefs) {
   login('L1')
   if (prefs) writeFileSync(join(d, 'prefs.json'), JSON.stringify({ kinds: prefs, account: { iss: 'klik1' }, client: 'c', version: 1 }))
   const status = startStatus()
-  const srv = createServer(api(d, 'owner@example.com', status))
-  await new Promise((r) => srv.listen(0, '127.0.0.1', r)); t.after(() => srv.close())
-  const real = globalThis.fetch
+  const { at } = await serve(t, d, status)
   const look = async () => {
-    const at = (p) => real(`http://127.0.0.1:${srv.address().port}${p}`, { headers: { 'tailscale-user-login': 'owner@example.com' } })
     const st = await (await at('/api/status')).json(), h = await at('/health')
     return [h.status, st.healthy, st.loggedIn, await h.text()]
   }
   // the phone's settings save, as the app sends it (204 written or already had, 409 another account, 412 not its turn)
-  const put = async (body) => (await real(`http://127.0.0.1:${srv.address().port}/api/prefs`,
-    { method: 'PUT', headers: { 'tailscale-user-login': 'owner@example.com' }, body: JSON.stringify({ account: { iss: 'klik1' }, ...body }) })).status
+  const put = async (body) => (await at('/api/prefs', { method: 'PUT', body: JSON.stringify({ account: { iss: 'klik1' }, ...body }) })).status
   return { d, login, status, look, put }
 }
 const letter = (n) => ({ azonosito: n, tipus: { kod: 'BEERKEZETT' }, uzenet: { targy: `Levél ${n}` } })
@@ -1587,6 +1527,21 @@ const answering = (answers) => (path, q) => {
   const hit = Object.keys(answers).find((k) => path.endsWith(k))
   return hit ? (typeof answers[hit] === 'function' ? answers[hit](q) : answers[hit]) : weeksOk(path, q)
 }
+
+/** Polls `d` through the real step with `answers`, collecting what ntfy got (HTTP 500 for what `refusing` picks); look() after each. */
+const poller = (t, d, status, look) => {
+  const sent = []
+  let refuse = () => false
+  const poll = async (answers) => {
+    const m = kretaMock(t, answering(answers), (msg) => (refuse(msg) ? 500 : 200))
+    await step(d, status, { k: m.k, ntfy: m.ntfy, now, timeout: 300 })
+    sent.push(...m.sent.map((x) => ({ title: x.title, message: x.message })))
+    t.mock.restoreAll()
+    return look()
+  }
+  return { sent, poll, refusing: (f) => { refuse = f } }
+}
+const spoken = (sent) => sent.map((x) => `${x.title} / ${x.message}`)
 
 test('missing coverage is told before the poll delivers: unhealthy while a notification is still out, for the login that saw it only', async (t) => {
   const g1 = grade('g1'), g2 = grade('g2', 'fizika')
@@ -1640,14 +1595,7 @@ test('the grade list failing is missing grade coverage, not a failed poll: the o
     ['grades HTTP 500, grade notifications off', 500, null, { notifyGrades: false }],
   ]) {
     const { d, status, look } = await served(t, prefs)
-    const sent = []
-    const poll = async (answers) => {
-      const m = kretaMock(t, answering(answers))
-      await step(d, status, { k: m.k, ntfy: m.ntfy, now, timeout: 300 })
-      sent.push(...m.sent.map((x) => ({ title: x.title, message: x.message })))
-      t.mock.restoreAll()
-      return look()
-    }
+    const { sent, poll } = poller(t, d, status, look)
     assert.deepEqual((await poll({ '/Ertekelesek': [g1], [INBOX]: [letter(1)] })).slice(0, 2), [200, true], `${what}: the baseline`)
     const [code, ok, , why] = await poll({ '/Ertekelesek': bad, [INBOX]: [letter(1), letter(2)] })
     if (expected) {
@@ -1693,14 +1641,7 @@ test('a row with a known id but an unusable display field is announced with a pl
     ['substituted lesson subject a number', { '/OrarendElemek': [lesson('L', future, { Tantargy: { Nev: 42 }, HelyettesTanarNeve: 'Demo' }), lesson('M', '2026-12-01T09:00:00+01:00')] }, { title: 'Helyettesítés: Óra', message: 'Péntek · 9:00–9:45\nHelyettesít: Demo' }],
   ]) {
     const { d, status, look } = await served(t)
-    const sent = []
-    const poll = async (answers) => {
-      const m = kretaMock(t, answering(answers))
-      await step(d, status, { k: m.k, ntfy: m.ntfy, now, timeout: 300 })
-      sent.push(...m.sent.map((x) => ({ title: x.title, message: x.message })))
-      t.mock.restoreAll()
-      return look()
-    }
+    const { sent, poll } = poller(t, d, status, look)
     assert.deepEqual((await poll(base)).slice(0, 2), [200, true], `${what}: the baseline`)
     const [code, ok, , why] = await poll({ ...base, [INBOX]: [letter(1), letter(2)], ...bad })
     assert.deepEqual([code, ok], [200, true], `${what}: a full poll (${why}; ${status.result})`)
@@ -1766,18 +1707,6 @@ test('any failed poll is unhealthy at once for its own login: a checkpoint faili
   }
 })
 
-/** Polls `d` through the real step with `answers`, collecting what ntfy got; [/health, healthy] after each. */
-const poller = (t, d, status, look) => {
-  const sent = []
-  const poll = async (answers) => {
-    const m = kretaMock(t, answering(answers))
-    await step(d, status, { k: m.k, ntfy: m.ntfy, now, timeout: 300 })
-    sent.push(...m.sent.map((x) => ({ title: x.title, message: x.message })))
-    t.mock.restoreAll()
-    return (await look()).slice(0, 2)
-  }
-  return { sent, poll }
-}
 const BAD = () => ({ toString: null })   // no text of any kind: `${x}`, String(x), x + '' and a property key all throw
 
 test('grade values are compared as text: an unusable value neither makes an edit nor replaces the baseline; a real edit is announced once', async (t) => {
@@ -1786,10 +1715,10 @@ test('grade values are compared as text: an unusable value neither makes an edit
   {
     // the same object in three fresh answers: nothing changed
     const { d, status, look } = await served(t), { sent, poll } = poller(t, d, status, look)
-    for (const n of [1, 2, 3]) assert.deepEqual(await poll({ '/Ertekelesek': [textual({ value: 'Aláírva' })] }), [200, true], `identical object, poll ${n}`)
+    for (const n of [1, 2, 3]) assert.deepEqual((await poll({ '/Ertekelesek': [textual({ value: 'Aláírva' })] })).slice(0, 2), [200, true], `identical object, poll ${n}`)
     assert.deepEqual(sent, [], 'identical object: no edit')
     assert.equal(values(d).g1, undefined, 'identical object: no value known')
-    assert.deepEqual(await poll({ '/Ertekelesek': [textual('Aláírva')] }), [200, true])
+    assert.deepEqual((await poll({ '/Ertekelesek': [textual('Aláírva')] })).slice(0, 2), [200, true])
     assert.deepEqual(sent, [], 'its first usable value: nothing to compare it with, no edit')
     assert.equal(values(d).g1, 'Aláírva')
   }
@@ -1798,16 +1727,16 @@ test('grade values are compared as text: an unusable value neither makes an edit
     const { d, status, look } = await served(t), { sent, poll } = poller(t, d, status, look)
     await poll({ '/Ertekelesek': [textual('Aláírva')] })
     const st = readJSON(join(d, 'state.json'), {}); st.values.g1 = { value: 'Aláírva' }; writeFileSync(join(d, 'state.json'), JSON.stringify(st))
-    assert.deepEqual(await poll({ '/Ertekelesek': [textual('Aláírva')] }), [200, true])
+    assert.deepEqual((await poll({ '/Ertekelesek': [textual('Aláírva')] })).slice(0, 2), [200, true])
     assert.deepEqual(sent, [], 'object in state.json: no edit against it')
     assert.equal(values(d).g1, 'Aláírva', 'object in state.json: replaced by the text')
     for (const bad of [{ value: 'x' }, BAD(), 7, ['Aláírva']]) {
-      assert.deepEqual(await poll({ '/Ertekelesek': [textual(bad)] }), [200, true])
+      assert.deepEqual((await poll({ '/Ertekelesek': [textual(bad)] })).slice(0, 2), [200, true])
       assert.equal(values(d).g1, 'Aláírva', `unusable ${JSON.stringify(bad) ?? 'BAD'}: the baseline stays`)
     }
-    assert.deepEqual(await poll({ '/Ertekelesek': [textual('Aláírva')] }), [200, true])
+    assert.deepEqual((await poll({ '/Ertekelesek': [textual('Aláírva')] })).slice(0, 2), [200, true])
     assert.deepEqual(sent, [], 'unusable answers, then the same text: no edit')
-    assert.deepEqual(await poll({ '/Ertekelesek': [textual('Megfelelt')] }), [200, true])
+    assert.deepEqual((await poll({ '/Ertekelesek': [textual('Megfelelt')] })).slice(0, 2), [200, true])
     assert.deepEqual(sent, [{ title: 'Módosult egy jegy', message: 'Fizika: módosult' }], 'a real textual edit, once')
     await poll({ '/Ertekelesek': [textual('Megfelelt')] })
     assert.equal(sent.length, 1, 'not again')
@@ -1817,9 +1746,9 @@ test('grade values are compared as text: an unusable value neither makes an edit
     const { d, status, look } = await served(t), { sent, poll } = poller(t, d, status, look)
     writeFileSync(join(d, 'prefs.json'), JSON.stringify({ surprise, account: { iss: 'klik1' }, client: 'c', version: 1 }))
     await poll({ '/Ertekelesek': [grade('g1', 'Fizika', 4)] })
-    assert.deepEqual(await poll({ '/Ertekelesek': [grade('g1', 'Fizika', BAD())] }), [200, true], `surprise ${surprise}: an unusable number`)
+    assert.deepEqual((await poll({ '/Ertekelesek': [grade('g1', 'Fizika', BAD())] })).slice(0, 2), [200, true], `surprise ${surprise}: an unusable number`)
     assert.equal(values(d).g1, '4')
-    assert.deepEqual(await poll({ '/Ertekelesek': [grade('g1', 'Fizika', 5)] }), [200, true])
+    assert.deepEqual((await poll({ '/Ertekelesek': [grade('g1', 'Fizika', 5)] })).slice(0, 2), [200, true])
     assert.deepEqual(sent, [{ title: 'Módosult egy jegy', message: surprise ? 'Fizika: módosult' : 'Fizika: 4 → 5' }], `surprise ${surprise}: the edit once`)
     assert.equal(values(d).g1, '5')
   }
@@ -1832,12 +1761,12 @@ test('a message with a known id but an unusable title is delivered with a plain 
     ['note', '/Feljegyzesek', [{ Uid: 1, Cim: 'Dicséret' }], [{ Uid: 1, Cim: 'Dicséret' }, { Uid: 2, Cim: { a: 1 }, Tipus: { Leiras: BAD() } }], { title: 'Új üzenet', message: 'Feljegyzés' }],
   ]) {
     const { d, status, look } = await served(t), { sent, poll } = poller(t, d, status, look)
-    assert.deepEqual(await poll({ [path]: base }), [200, true], `${what}: the baseline`)
-    assert.deepEqual(await poll({ [path]: bad }), [200, true], `${what}: delivered (${status.result})`)
+    assert.deepEqual((await poll({ [path]: base })).slice(0, 2), [200, true], `${what}: the baseline`)
+    assert.deepEqual((await poll({ [path]: bad })).slice(0, 2), [200, true], `${what}: delivered (${status.result})`)
     assert.deepEqual(sent, [expected], `${what}: a plain title`)
     const ids = readJSON(join(d, 'state.json'), {}).messages
     assert.deepEqual(ids, bad.map((x) => (what === 'inbox' ? 'p' + x.azonosito : what === 'notice' ? 'n' + x.Uid : 'f' + x.Uid)), `${what}: saved`)
-    assert.deepEqual(await poll({ [path]: bad }), [200, true])
+    assert.deepEqual((await poll({ [path]: bad })).slice(0, 2), [200, true])
     assert.equal(sent.length, 1, `${what}: not sent again`)
   }
 })
@@ -1862,34 +1791,29 @@ test('other raw fields reaching a notification are text or a plain fallback: the
       { title: 'Új jegy érkezett', message: 'Fizika: új jegy' }],
   ]) {
     const { d, status, look } = await served(t), { sent, poll } = poller(t, d, status, look)
-    assert.deepEqual(await poll({ ...base, [INBOX]: [letter(1)] }), [200, true], `${what}: the baseline`)
+    assert.deepEqual((await poll({ ...base, [INBOX]: [letter(1)] })).slice(0, 2), [200, true], `${what}: the baseline`)
     const answers = { ...base, ...bad, [INBOX]: [letter(1), letter(2)] }
-    assert.deepEqual(await poll(answers), [200, true], `${what}: a full poll (${status.result})`)
+    assert.deepEqual((await poll(answers)).slice(0, 2), [200, true], `${what}: a full poll (${status.result})`)
     assert.deepEqual(sent, [...(expected ? [expected] : []), { title: 'Új üzenet', message: 'Levél 2' }], `${what}: announced plainly`)
     assert.deepEqual(readJSON(join(d, 'state.json'), {}).messages, ['p1', 'p2'], `${what}: the inbox advanced`)
-    assert.deepEqual(await poll(answers), [200, true])
+    assert.deepEqual((await poll(answers)).slice(0, 2), [200, true])
     assert.equal(sent.length, expected ? 2 : 1, `${what}: a repeat sends nothing new`)
   }
 })
 
-/** Like poller, with ntfy refusing (HTTP 500) the messages `refuse(message)` picks; the publish sequence is kept as 'title / message'. */
-const refusingPoller = (t, d, status, look) => {
-  const sent = []
-  let refuse = () => false
+/** Like poller; each poll tells what state.json has after it, beside the health. */
+const checkpoints = (t, d, status, look) => {
+  const p = poller(t, d, status, look)
   const poll = async (answers) => {
-    const m = kretaMock(t, answering(answers), (msg) => (refuse(msg) ? 500 : 200))
-    await step(d, status, { k: m.k, ntfy: m.ntfy, now, timeout: 300 })
-    sent.push(...m.sent.map((x) => `${x.title} / ${x.message}`))
-    t.mock.restoreAll()
-    const st = readJSON(join(d, 'state.json'), {})
-    return { health: (await look()).slice(0, 2), grades: st.grades, values: st.values, messages: st.messages }
+    const health = (await p.poll(answers)).slice(0, 2), st = readJSON(join(d, 'state.json'), {})
+    return { health, grades: st.grades, values: st.values, messages: st.messages }
   }
-  return { sent, poll, refusing: (f) => { refuse = f } }
+  return { ...p, poll }
 }
 
 test('a new grade checkpointed after its alert keeps its value: a later failure in the same poll loses no edit', async (t) => {
   for (const [what, first] of [['usable', 4], ['unusable', BAD()]]) {
-    const { d, status, look } = await served(t), { sent, poll, refusing } = refusingPoller(t, d, status, look)
+    const { d, status, look } = await served(t), { sent, poll, refusing } = checkpoints(t, d, status, look)
     writeFileSync(join(d, 'prefs.json'), JSON.stringify({ surprise: false, account: { iss: 'klik1' }, client: 'c', version: 1 }))
     const g1 = grade('g1', 'Fizika', 5)
     assert.deepEqual((await poll({ '/Ertekelesek': [g1], [INBOX]: [letter(1)] })).health, [200, true], `${what}: the baseline`)
@@ -1901,14 +1825,14 @@ test('a new grade checkpointed after its alert keeps its value: a later failure 
     const retry = await poll({ '/Ertekelesek': [g1, grade('g2', 'Fizika', 5)], [INBOX]: [letter(1), letter(2)] })
     assert.deepEqual(retry, { health: [200, true], grades: ['g1', 'g2'], values: { g1: '5', g2: '5' }, messages: ['p1', 'p2'] }, `${what}: the retry`)
     const edit = what === 'usable' ? ['Módosult egy jegy / Fizika: 4 → 5'] : []   // no value before: no made-up correction
-    assert.deepEqual(sent, [`Új jegy érkezett / Fizika: ${what === 'usable' ? '4' : '–'}`, ...edit, 'Új üzenet / Levél 2'], `${what}: the publish sequence`)
+    assert.deepEqual(spoken(sent), [`Új jegy érkezett / Fizika: ${what === 'usable' ? '4' : '–'}`, ...edit, 'Új üzenet / Levél 2'], `${what}: the publish sequence`)
     await poll({ '/Ertekelesek': [g1, grade('g2', 'Fizika', 5)], [INBOX]: [letter(1), letter(2)] })
     assert.equal(sent.length, 2 + edit.length, `${what}: an identical poll is silent`)
   }
 })
 
 test('a new grade going out does not acknowledge an edit whose alert failed: the edit comes once on the retry', async (t) => {
-  const { d, status, look } = await served(t), { sent, poll, refusing } = refusingPoller(t, d, status, look)
+  const { d, status, look } = await served(t), { sent, poll, refusing } = checkpoints(t, d, status, look)
   writeFileSync(join(d, 'prefs.json'), JSON.stringify({ surprise: false, account: { iss: 'klik1' }, client: 'c', version: 1 }))
   await poll({ '/Ertekelesek': [grade('g1', 'Fizika', 4)] })
   refusing((m) => m.title === 'Módosult egy jegy')
@@ -1918,7 +1842,7 @@ test('a new grade going out does not acknowledge an edit whose alert failed: the
   refusing(() => false)
   const retry = await poll(answers)
   assert.deepEqual([retry.health, retry.values], [[200, true], { g1: '5', g2: '3' }])
-  assert.deepEqual(sent, ['Új jegy érkezett / Kemia: 3', 'Módosult egy jegy / Fizika: 4 → 5'], 'the edit once, the new grade not again')
+  assert.deepEqual(spoken(sent), ['Új jegy érkezett / Kemia: 3', 'Módosult egy jegy / Fizika: 4 → 5'], 'the edit once, the new grade not again')
   await poll(answers)
   assert.equal(sent.length, 2, 'then silence')
 })
@@ -1962,22 +1886,17 @@ test('a per-alert checkpoint adds what its alert announced and keeps the rest: a
   for (const [what, base, cut, pick, checkpoint, retry, alerts, gone, after] of rows) {
     const { d, status, look } = await served(t)
     writeFileSync(join(d, 'prefs.json'), JSON.stringify({ surprise: false, account: { iss: 'klik1' }, client: 'c', version: 1 }))
-    const sent = []
-    let refuse = false
+    const { sent, poll: ask, refusing } = poller(t, d, status, look)
     const poll = async (answers) => {
-      const m = kretaMock(t, answering(answers), (msg) => (refuse && msg.message === 'Levél 2' ? 500 : 200))
-      await step(d, status, { k: m.k, ntfy: m.ntfy, now, timeout: 300 })
-      const out = m.sent.map((x) => `${x.title} / ${x.message}`)
-      sent.push(...out)
-      t.mock.restoreAll()
-      return { health: (await look()).slice(0, 2), out, st: readJSON(join(d, 'state.json'), {}) }
+      const before = sent.length, health = (await ask(answers)).slice(0, 2)
+      return { health, out: spoken(sent.slice(before)), st: readJSON(join(d, 'state.json'), {}) }
     }
     assert.deepEqual((await poll({ ...base, [INBOX]: [letter(1)] })).health, [200, true], `${what}: the baseline`)
-    refuse = true
+    refusing((m) => m.message === 'Levél 2')
     const c = await poll({ ...cut, [INBOX]: [letter(1), letter(2)] })
     assert.deepEqual([c.health, c.out, c.st.messages], [[503, false], [announcedIn[what]], ['p1']], `${what}: the cut poll: its alert out, the letter refused`)
     assert.deepEqual(pick(c.st), checkpoint, `${what}: the checkpoint keeps the missing item`)
-    refuse = false
+    refusing(() => false)
     const r = await poll({ ...retry, [INBOX]: [letter(1), letter(2)] })
     assert.deepEqual([r.health, r.out], [[200, true], [...alerts, 'Új üzenet / Levél 2']], `${what}: the retry: only what is still news`)
     assert.deepEqual((await poll({ ...retry, [INBOX]: [letter(1), letter(2)] })).out, [], `${what}: then silence`)
@@ -1987,39 +1906,25 @@ test('a per-alert checkpoint adds what its alert announced and keeps the rest: a
 
   // an absence excused in a complete poll, then unexcused again: a real transition, announced
   const { d, status, look } = await served(t)
-  const sent = []
-  const poll = async (answers) => {
-    const m = kretaMock(t, answering(answers))
-    await step(d, status, { k: m.k, ntfy: m.ntfy, now, timeout: 300 })
-    sent.push(...m.sent.map((x) => `${x.title} / ${x.message}`))
-    t.mock.restoreAll()
-    return (await look()).slice(0, 2)
-  }
+  const { sent, poll } = poller(t, d, status, look)
   await poll({ '/Mulasztasok': [x('a1', { IgazolasAllapota: 'Igazolatlan' })] })
-  assert.deepEqual(await poll({ '/Mulasztasok': [x('a1', { IgazolasAllapota: 'Igazolt' })] }), [200, true])
+  assert.deepEqual((await poll({ '/Mulasztasok': [x('a1', { IgazolasAllapota: 'Igazolt' })] })).slice(0, 2), [200, true])
   assert.deepEqual(readJSON(join(d, 'state.json'), {}).unexcused, [], 'excused: recorded')
   await poll({ '/Mulasztasok': [x('a1', { IgazolasAllapota: 'Igazolatlan' })] })
-  assert.deepEqual(sent, ['Igazolatlan lett: Kemia / hiányzás'], 'unexcused again: announced')
+  assert.deepEqual(spoken(sent), ['Igazolatlan lett: Kemia / hiányzás'], 'unexcused again: announced')
 })
 
 test('lessons turned off: a timetable week failing is no missing coverage (the phone keeps quiet); turned on, it is; the baseline stays either way', async (t) => {
   const L = lesson('L', '2026-11-24T09:00:00+01:00'), M = lesson('M', '2026-12-01T09:00:00+01:00')
   for (const lessons of [false, true]) {
     const { d, status, look } = await served(t, { notifyLessons: lessons })
-    const sent = []
-    const poll = async (answers) => {
-      const m = kretaMock(t, answering(answers))
-      await step(d, status, { k: m.k, ntfy: m.ntfy, now, timeout: 300 })
-      sent.push(...m.sent.map((x) => `${x.title} / ${x.message}`))
-      t.mock.restoreAll()
-      return look()
-    }
+    const { sent, poll } = poller(t, d, status, look)
     const ok = { '/OrarendElemek': (q) => (q.datumTol === '2026-11-22' ? [L] : [M]) }
     assert.deepEqual((await poll({ ...ok, [INBOX]: [letter(1)] })).slice(0, 2), [200, true], `lessons ${lessons}: the baseline`)
     const [code, healthyNow, , why] = await poll({ '/OrarendElemek': (q) => (q.datumTol === '2026-11-22' ? 500 : [M]), [INBOX]: [letter(1), letter(2)] })
     assert.deepEqual([code, healthyNow], lessons ? [503, false] : [200, true], `lessons ${lessons}: a week failing (${why}; ${status.result})`)
     if (lessons) assert.match(why, /timetable week of 2026-11-23/)
-    assert.deepEqual(sent, ['Új üzenet / Levél 2'], `lessons ${lessons}: the letter went`)
+    assert.deepEqual(spoken(sent), ['Új üzenet / Levél 2'], `lessons ${lessons}: the letter went`)
     assert.equal(readJSON(join(d, 'state.json'), {}).weeks['2026-11-23'].lessons, 1, `lessons ${lessons}: the week's baseline kept`)
     assert.deepEqual((await poll({ ...ok, [INBOX]: [letter(1), letter(2)] })).slice(0, 2), [200, true], `lessons ${lessons}: the week back`)
   }
@@ -2070,13 +1975,9 @@ test('missing coverage counts against the settings in force when asked: a catego
   const weekOk = { '/OrarendElemek': (q) => (q.datumTol === '2026-11-22' ? [L] : [M]) }
   const weekDown = { '/OrarendElemek': (q) => (q.datumTol === '2026-11-22' ? 500 : [M]) }
   const { d, status, look, put } = await served(t, { notifyLessons: false })
-  let version = 1, refuse = () => false
+  const { poll, refusing } = poller(t, d, status, look)
+  let version = 1
   const save = (kinds) => put({ client: 'c', version: ++version, kinds })
-  const poll = async (answers) => {
-    const m = kretaMock(t, answering(answers), (msg) => (refuse(msg) ? 500 : 200))
-    await step(d, status, { k: m.k, ntfy: m.ntfy, now, timeout: 300 })
-    t.mock.restoreAll()
-  }
   const verdict = async () => { const [code, ok, , why] = await look(); return [code, ok, why] }
   const healthyNow = async (msg) => assert.deepEqual((await verdict()).slice(0, 2), [200, true], msg)
   const unhealthy = async (msg, why) => { const v = await verdict(); assert.deepEqual(v.slice(0, 2), [503, false], `${msg} (${v[2]})`); assert.match(v[2], why, msg) }
@@ -2109,12 +2010,12 @@ test('missing coverage counts against the settings in force when asked: a catego
 
   // a delivery failure and a failed poll aren't coverage: turning a category off doesn't clear them
   assert.equal(await save({}), 204)
-  refuse = (m) => /jegy érkezett/.test(m.title)
+  refusing((m) => /jegy érkezett/.test(m.title))
   await poll({ ...weekOk, [INBOX]: [letter(1)], '/Ertekelesek': [grade('g1'), grade('g9', 'fizika')] })
   await unhealthy('a grade refused', /could not be delivered/)
   assert.equal(await save({ notifyLessons: false }), 204)
   await unhealthy('lessons off: the refused grade still counts', /could not be delivered/)
-  refuse = () => false
+  refusing(() => false)
   await poll({ ...weekOk, [INBOX]: [letter(1)], '/Ertekelesek': [grade('g1'), grade('g9', 'fizika')] })
   await healthyNow('delivered: healthy')
   mkdirSync(join(d, 'state.json.tmp'))

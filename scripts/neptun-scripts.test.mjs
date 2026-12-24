@@ -1,4 +1,4 @@
-// Run: node --test scripts   (the Neptun scripts' own tests; no network)
+// Run: node --test scripts/neptun-scripts.test.mjs   (no network)
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { merge } from './neptun-institutions.mjs'
