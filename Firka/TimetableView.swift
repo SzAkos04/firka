@@ -206,9 +206,9 @@ struct TimetableView: View {
     @ViewBuilder private func noLessons(weekLevel: Bool = false) -> some View {
         if store.isLoaded(week: week) {
             if !weekLevel && kept == nil {
-                FreeTime(symbol: "sun.max", title: "Hétvége van", detail: store.ahead(after: day).map(Self.pastBreak))
+                FreeTime(symbol: "sun.max", title: "Hétvége van", detail: aheadText(after: day))
             } else if weekLevel || (weekEmpty && !picked) {
-                FreeTime(symbol: "calendar", title: "Ezen a héten nincs órád", detail: store.ahead(after: week).map(Self.pastBreak))
+                FreeTime(symbol: "calendar", title: "Ezen a héten nincs órád", detail: aheadText(after: week))
             } else {
                 FreeTime(symbol: "calendar", title: "Ezen a napon nincs órád", detail: nil)
             }
@@ -220,6 +220,10 @@ struct TimetableView: View {
                     .buttonStyle(.bordered).accessibilityIdentifier("timetableRetry")
             }
         }
+    }
+
+    private func aheadText(after date: Date) -> String? {
+        store.ahead(after: date).flatMap { TimetableNav.saysAhead($0, today: today) ? Self.pastBreak($0) : nil }
     }
 
     /// #117 what is known past the free time: the next school day, or only how far the timetable is known.

@@ -379,6 +379,17 @@ struct TimetableNavTests {
         #expect(TimetableNav.weekToSearch(now: breakNow, ahead: .searching(budapest(2026, 12, 27))) == nil)
     }
 
+    @Test("a past free week says nothing about what is ahead when the known weeks end before today")
+    func saysAhead() {
+        let today = budapest(2026, 12, 24)
+        #expect(!TimetableNav.saysAhead(.unknown(budapest(2026, 11, 1)), today: today))
+        #expect(!TimetableNav.saysAhead(.searching(budapest(2026, 11, 1)), today: today))
+        #expect(!TimetableNav.saysAhead(.failed(budapest(2026, 11, 1)), today: today))
+        #expect(TimetableNav.saysAhead(.unknown(budapest(2027, 1, 3)), today: today))
+        #expect(TimetableNav.saysAhead(.unknown(today), today: today))
+        #expect(TimetableNav.saysAhead(.lesson(budapest(2027, 1, 4, 8)), today: today))
+    }
+
     @Test("day letters tell Wednesday and Saturday apart", arguments: zip(7...13, ["H", "K", "Sz", "Cs", "P", "Szo", "V"]))
     func dayLetter(_ day: Int, _ letter: String) {
         #expect(budapest(2026, 12, day).dayLetter == letter)

@@ -81,6 +81,15 @@ enum TimetableNav {
         }
     }
 
+    /// Whether a free time may say what is ahead: known weeks that end before today (a past week before a gap) say
+    /// nothing about what comes now.
+    static func saysAhead(_ ahead: Ahead, today: Date) -> Bool {
+        switch ahead {
+        case .unknown(let end), .searching(let end), .failed(let end): end >= today
+        case .lesson, .onlyHidden: true
+        }
+    }
+
     /// How many weeks past this and next week the search downloads at most: a break, never a whole summer.
     static let searchWeeks = 4
 
