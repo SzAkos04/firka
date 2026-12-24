@@ -35,6 +35,15 @@ extension Global {
             #expect(i.api.absoluteString == "https://uni.neptun.test/hallgatoi/api/", "a missing trailing slash is added too")
         }
 
+        @Test("an address copied from the browser, with its query or fragment",
+              arguments: ["https://uni.neptun.test/hallgatoi/?lang=hu", "https://uni.neptun.test/hallgatoi/#/login"])
+        func pasted(address: String) async throws {
+            site()
+            let i = try await Institution.discover(web: try #require(Institution.address(address)), name: "x")
+            #expect(i.api.absoluteString == "https://uni.neptun.test/hallgatoi/api/")
+            #expect(i.web.absoluteString == "https://uni.neptun.test/hallgatoi/")
+        }
+
         @Test("a moved address is followed (Pécs)")
         func redirect() async throws {
             site("/hallgato/", redirect: (from: "/hallgatoing", to: "/hallgato/"))

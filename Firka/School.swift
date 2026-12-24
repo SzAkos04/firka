@@ -21,10 +21,13 @@ struct Institution: Codable, Hashable {
     /// Opens the web address (following a move), reads its public `assets/config/config.json` and takes the API
     /// address from it. Anything else than a Neptun Web there is `NeptunError.notNeptun`.
     static func discover(web: URL, name: String, omCode: String? = nil) async throws -> Institution {
-        let start = web.absoluteString.hasSuffix("/") ? web : web.appendingPathComponent("")
-        let (_, page) = try await URLSession.shared.data(from: start)
-        guard let landed = page.url, landed.scheme == "https", (page as? HTTPURLResponse)?.statusCode == 200 else { throw NeptunError.notNeptun }
-        let base = landed.absoluteString.hasSuffix("/") ? landed : landed.deletingLastPathComponent()
+        // an address copied from the browser can carry a query or a route ("#/login"): neither is part of the folder
+        let typed = bare(web)
+        let start = typed.absoluteString.hasSuffix("/") ? typed : typed.appendingPathComponent("")
+        let (_, response) = try await URLSession.shared.data(from: start)
+        guard let landed = response.url, landed.scheme == "https", (response as? HTTPURLResponse)?.statusCode == 200 else { throw NeptunError.notNeptun }
+        let page = bare(landed)
+        let base = page.absoluteString.hasSuffix("/") ? page : page.deletingLastPathComponent()
         let (data, resp) = try await URLSession.shared.data(from: base.appendingPathComponent("assets/config/config.json"))
         struct Config: Decodable { struct Server: Decodable { var url: String }; var apiServer: Server }
         // some write it with a byte order mark, which JSONDecoder refuses
@@ -34,6 +37,13 @@ struct Institution: Codable, Hashable {
               let api = URL(string: config.apiServer.url, relativeTo: base)?.absoluteURL,
               api.scheme == "https", site(api) == site(landed) else { throw NeptunError.notNeptun }  // the token goes there
         return Institution(name: name, omCode: omCode, web: base, api: api)
+    }
+
+    private static func bare(_ u: URL) -> URL {
+        var c = URLComponents(url: u, resolvingAgainstBaseURL: true)
+        c?.query = nil
+        c?.fragment = nil
+        return c?.url ?? u
     }
 
     /// A typed Neptun address: trimmed, with https:// when it has no scheme; nil when it isn't a web address.
