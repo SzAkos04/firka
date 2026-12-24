@@ -193,7 +193,8 @@ final class AppStore {
         //   FIRKA_DEMO=stats            Nagy László's 2026/27 year to 16 April 2027 (Snapshot.statsDemo), two grades to reveal
         //   FIRKA_DEMO=statsDecember    the statistics' QA case on 20 December 2026 (Snapshot.statsDecemberDemo)
         //   FIRKA_DEMO=december, manyMonths  Package 4.6's screens (Snapshot.decemberDemo); breakGap: a week inside its break
-        //                                failed, the retry has it; shortSeptember: four grades in four days
+        //                                failed, the retry has it; shortSeptember: four grades in four days; gradeSyncs: syncs
+        //                                that fail and come in turn (GradeSyncsDemo)
         //   FIRKA_DEMO=reauth           the demo with its login expired (the re-login screen)
         //   FIRKA_DEMO=staleLists       the last sync failed for tests, homework and the inbox (cached), absences never loaded
         //   FIRKA_HOME_SECTIONS=a,b     only these Home sections shown (HomeSection ids)
@@ -295,11 +296,15 @@ final class AppStore {
             data.save()
             seenGrades = Set(data.grades.map(\.id)).subtracting(["h1", "h2"])  // the newest two still to reveal
         }
-        if let demo = env["FIRKA_DEMO"], ["december", "manyMonths", "breakGap", "shortSeptember"].contains(demo) {
+        if let demo = env["FIRKA_DEMO"], ["december", "manyMonths", "breakGap", "shortSeptember", "gradeSyncs"].contains(demo) {
             data = .decemberDemo(manyMonths: demo == "manyMonths")
             if demo == "breakGap" {
                 provider = GapDemo()
                 data.syncedWeeks = GapDemo.weeks.subtracting([GapDemo.failed])
+                data.updated = Date()  // no sync of its own at launch
+            }
+            if demo == "gradeSyncs" {
+                provider = GradeSyncsDemo()
                 data.updated = Date()  // no sync of its own at launch
             }
             if demo == "shortSeptember" {  // #251 one grade a day, 10–13 September: four long dates close together

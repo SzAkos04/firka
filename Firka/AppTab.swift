@@ -31,7 +31,7 @@ enum AppTab: String {
     /// Home's "every section hidden" shortcut: Személyre szabás.
     static let personalization = URL(string: "firka://more/personalization")!
 
-    /// Home's "Összes jegy": the Jegyek tab on Legutóbbiak, the one list of every grade.
+    /// The Jegyek tab on Legutóbbiak (Home's "Összes jegy" is its own page, #256).
     static let recentGrades = URL(string: "firka://grades/recent")!
     static func isRecentGrades(_ url: URL) -> Bool { AppTab(url: url) == .grades && url.pathComponents == ["/", "recent"] }
 

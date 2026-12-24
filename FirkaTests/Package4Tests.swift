@@ -570,6 +570,17 @@ extension Global {
             store.provider = ScriptedWeeks([])  // no snapshot: the sync fails as offline
             await store.refresh()
             #expect(store.syncFailed)
+            // #257 it stays while the next sync runs, and that one's success clears it, whatever else it couldn't get
+            let next = FakeProvider()
+            next.snapshot.failed = ["tests", "homework", "absences", "classAverages", "messages.p"]
+            next.gate = Gate()
+            store.provider = next
+            let sync = Task { await store.refresh() }
+            await next.reached.wait()
+            #expect(store.syncFailed && store.loading)
+            next.gate?.release()
+            await sync.value
+            #expect(!store.syncFailed && store.data.failed.count == 5)
         }
 
         @Test("#198 a renamed teacher: found by both names, their messages too")

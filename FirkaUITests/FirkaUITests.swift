@@ -851,31 +851,231 @@ final class FirkaUITests: XCTestCase {
         wait(rows, count: "==", before, "the lesson back")
     }
 
-    /// Home's "Összes jegy" opens the Jegyek tab on Legutóbbiak, its grade rows right away (not the summary), a row
-    /// opens its detail, and it does so again with a subject left open there.
+    /// #256 Home's "Összes jegy" is a page of Home's own: every visible grade, newest first, over a list that waits where it
+    /// was; Jegyek keeps whatever was open there. The newest two grades are still to reveal (FIRKA_HIDE_NEWEST).
     func testHomeAllGrades() {
-        launch()
-        let all = app.buttons["allGrades"]
-        for _ in 0..<6 where !(all.exists && all.isHittable) { app.swipeUp(velocity: .slow) }
+        continueAfterFailure = true
+        addTeardownBlock { XCUIDevice.shared.appearance = .light }
+        launch(Self.december.merging(["FIRKA_HOME_SECTIONS": "surprise,grades,messages", "FIRKA_HIDE_NEWEST": "2"]) { $1 })
+        let all = app.buttons["allGrades"], home = app.tabBars.buttons["Kezdőlap"], page = app.navigationBars["Összes jegy"], row = rows("recentGradeRow")
+        func reach() { for _ in 0..<6 where !(all.exists && all.frame.maxY < app.tabBars.firstMatch.frame.minY) { app.swipeUp(velocity: .slow) } }
+        func atHome(_ y: CGFloat, _ message: String) {
+            XCTAssertTrue(shows(all) && home.isSelected && !page.exists, message)
+            settle(all)
+            XCTAssertEqual(all.frame.minY, y, accuracy: 2, "\(message): where it was")
+        }
+        XCTAssertTrue(shows(home))
+        reach()
+        settle(all)
+        let y = all.frame.minY
         XCTAssertEqual(all.label, "Összes jegy")
-        all.tap()
-        let jegyek = app.tabBars.buttons["Jegyek"]
-        XCTAssertTrue(shows(jegyek) && jegyek.isSelected, "the Jegyek tab, not a copy of its list")
-        XCTAssertTrue(app.segmentedControls.buttons["Legutóbbiak"].isSelected)
-        let row = app.buttons["recentGradeRow"].firstMatch
-        XCTAssertTrue(shows(row) && row.isHittable, "a grade row right away, no summary to scroll past")
-        row.tap()
-        XCTAssertTrue(shows(app.staticTexts["Rögzítve"]), "the grade's detail")
+        both("all-grades-home")
+        all.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)).tap()
+        guard shows(page) else { return XCTFail("the page over Home, not another tab") }
+        XCTAssertTrue(home.isSelected, "still Kezdőlap")
+        XCTAssertFalse(app.segmentedControls.firstMatch.exists || any("averageChart").exists || app.buttons["statsButton"].exists, "a list, nothing else")
+        XCTAssertTrue(row.firstMatch.isHittable)
+        let first = row.allElementsBoundByIndex.prefix(4).map { $0.label.replacingOccurrences(of: "\u{A0}", with: " ") }  // a date never breaks
+        XCTAssertTrue(zip(first, ["dec. 5.", "dec. 4.", "dec. 3.", "dec. 2."]).allSatisfy { $0.contains($1) }, "newest first, without the two to reveal: \(first)")
+        both("all-grades")
+        row.firstMatch.tap()
+        XCTAssertTrue(shows(app.staticTexts["Rögzítve"]) && home.isSelected, "the grade's detail")
+        both("all-grades-detail")
+        back()
+        XCTAssertTrue(shows(page) && row.firstMatch.isHittable, "back to the list")
+        back()
+        atHome(y, "back on Home")
+        // a finger from the edge, and again and again
+        for i in 1...3 {
+            all.tap()
+            XCTAssertTrue(shows(page) && shows(row.firstMatch), "opened \(i)")
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+            atHome(y, "swiped back \(i)")
+        }
 
-        // a subject left open on the Jegyek tab: the link still shows the list
-        app.navigationBars.buttons.firstMatch.tap()
-        app.segmentedControls.buttons["Tantárgyak"].tap()
-        app.swipeDown(velocity: .fast)
-        app.tabBars.buttons["Kezdőlap"].tap()
-        for _ in 0..<6 where !(all.exists && all.isHittable) { app.swipeUp(velocity: .slow) }
+        // Jegyek keeps a subject, then the statistics, left open there
+        tab("Jegyek")
+        let subject = app.buttons.matching(NSPredicate(format: "label CONTAINS ', Irodalom,'")).firstMatch
+        scrollTo(subject)
+        subject.tap()
+        XCTAssertTrue(shows(app.navigationBars["Irodalom"]))
+        home.tap()
         all.tap()
-        XCTAssertTrue(app.segmentedControls.buttons["Legutóbbiak"].isSelected)
-        XCTAssertTrue(shows(row) && row.isHittable)
+        XCTAssertTrue(shows(page) && home.isSelected)
+        tab("Jegyek")
+        XCTAssertTrue(shows(app.navigationBars["Irodalom"]), "the subject still open")
+        back()
+        openStats()
+        home.tap()
+        XCTAssertTrue(shows(page), "the page waits on Home too")
+        back()
+        all.tap()
+        XCTAssertTrue(shows(page))
+        tab("Jegyek")
+        XCTAssertTrue(shows(statsHeader), "the statistics still open")
+
+        // revealed on Home: in the list
+        home.tap()
+        back()
+        for _ in 0..<3 { app.swipeDown(velocity: .slow) }
+        app.buttons["Mind felfedése"].tap()
+        reach()
+        all.tap()
+        until(NSPredicate(format: "label CONTAINS 'dec.\u{A0}7.'"), row.firstMatch, "the revealed newest one first")
+
+        // the links keep opening Jegyek, over the page left open on Home
+        XCTAssertTrue(openLink("firka://grades/recent", until: app.segmentedControls.buttons["Legutóbbiak"]))
+        XCTAssertTrue(app.tabBars.buttons["Jegyek"].isSelected && app.segmentedControls.buttons["Legutóbbiak"].isSelected && row.firstMatch.isHittable, "Jegyek on Legutóbbiak")
+        // another account: the page left open on Home goes with the first one
+        home.tap()
+        XCTAssertTrue(shows(page), "still open on Home")
+        let other = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Eszter!'")).firstMatch
+        XCTAssertTrue(openLink("firka://debug/switch-account", until: other, timeout: 10) && !page.exists && home.isSelected, "the other account's Home")
+    }
+
+    /// #256 the same page at the largest text.
+    func testAllGradesLargestText() {
+        continueAfterFailure = true
+        addTeardownBlock { XCUIDevice.shared.appearance = .light }
+        app.launchArguments += Self.largestText
+        launch(Self.december.merging(["FIRKA_HOME_SECTIONS": "grades"]) { $1 })
+        let all = app.buttons["allGrades"], row = rows("recentGradeRow").firstMatch
+        for _ in 0..<14 where !(all.exists && all.frame.maxY < app.tabBars.firstMatch.frame.minY) { app.swipeUp(velocity: .slow) }
+        all.tap()
+        guard shows(app.navigationBars["Összes jegy"]) else { return XCTFail("the page") }
+        XCTAssertTrue(shows(row) && row.isHittable && row.label.contains("dec.\u{A0}7."), "the newest grade at once")
+        both("all-grades-large")
+        app.swipeUp(velocity: .slow)
+        rows("recentGradeRow").allElementsBoundByIndex.first { $0.isHittable }?.tap()
+        XCTAssertTrue(shows(app.navigationBars.buttons["BackButton"].firstMatch))
+        back()
+        XCTAssertTrue(shows(app.navigationBars["Összes jegy"]))
+    }
+
+    /// #257 "Összes jegy" after a failed sync: said over the grades kept, until one succeeds (GradeSyncsDemo); a sync without
+    /// everything but the grades is no failure of theirs; only grades still to reveal: nothing about them.
+    func testAllGradesFailedRefresh() throws {
+        continueAfterFailure = true
+        addTeardownBlock { XCUIDevice.shared.appearance = .light }
+        launch(Self.december.merging(["FIRKA_DEMO": "gradeSyncs", "FIRKA_HOME_SECTIONS": "grades", "FIRKA_HIDE_NEWEST": "2"]) { $1 })
+        let all = app.buttons["allGrades"], page = app.navigationBars["Összes jegy"], row = rows("recentGradeRow").firstMatch
+        let warnings = app.staticTexts.matching(NSPredicate(format: "label == 'Nem sikerült frissíteni. A korábban letöltött jegyek láthatók.'"))
+        func pull() { row.press(forDuration: 0.05, thenDragTo: app.tabBars.firstMatch) }
+        func open() {
+            for _ in 0..<14 where !(all.exists && all.frame.maxY < app.tabBars.firstMatch.frame.minY) { app.swipeUp(velocity: .slow) }
+            all.tap()
+            XCTAssertTrue(shows(page))
+        }
+        func newest(_ message: String) {
+            XCTAssertTrue(row.isHittable && row.label.contains("dec.\u{A0}5."), "\(message): the grades there, not the two to reveal: \(row.label)")
+        }
+        XCTAssertTrue(shows(all))
+        open()
+        newest("at first")
+        XCTAssertEqual(warnings.count, 0, "nothing failed")
+
+        pull()
+        XCTAssertTrue(shows(warnings.firstMatch), "the sync failed: said")
+        guard warnings.count == 1 else { return XCTFail("once: \(warnings.count)") }
+        XCTAssertEqual(app.alerts.count, 0)
+        newest("failed")
+        XCTAssertGreaterThanOrEqual(row.frame.minY, warnings.firstMatch.frame.maxY, "not over the first grade")
+        both("all-grades-failed")
+        try audit([("Összes jegy", {}, {})])
+        XCUIDevice.shared.appearance = .light
+        row.tap()
+        XCTAssertTrue(shows(app.staticTexts["Rögzítve"]), "the kept grades still open")
+        back()
+        XCTAssertTrue(shows(page) && warnings.count == 1)
+
+        pull()
+        wait(warnings, count: "==", 0, "the grades came: gone, whatever else failed")
+        newest("recovered")
+        pull()
+        XCTAssertTrue(shows(warnings.firstMatch), "failed again")
+        back()
+        XCTAssertTrue(shows(all) && app.tabBars.buttons["Kezdőlap"].isSelected && !page.exists && warnings.count == 0, "Home, with its own line")
+        open()
+        XCTAssertTrue(shows(warnings.firstMatch), "still so")
+        pull()
+        wait(warnings, count: "==", 0, "a whole sync")
+        newest("whole")
+
+        pull()
+        wait(rows("recentGradeRow"), count: "==", 0, "only the two to reveal are left")
+        XCTAssertTrue(shows(app.staticTexts["Nincs megjeleníthető jegy"]), "neither blank nor \"no grades\"")
+        XCTAssertEqual(warnings.count, 0)
+        XCTAssertFalse(saying("Röpdolgozat").exists, "nothing about them")
+        both("all-grades-none")
+
+        // the largest text
+        app.launchArguments += Self.largestText
+        relaunch([:])
+        XCTAssertTrue(shows(app.tabBars.firstMatch))
+        open()
+        pull()
+        XCTAssertTrue(shows(warnings.firstMatch))
+        both("all-grades-failed-large")
+        let note = warnings.firstMatch.frame
+        XCTAssertTrue(note.minX >= 0 && note.maxX <= app.frame.maxX && note.minY >= page.frame.maxY - 1, "whole: \(note)")
+        app.swipeUp(velocity: .slow)
+        XCTAssertTrue(rows("recentGradeRow").allElementsBoundByIndex.contains { $0.isHittable }, "the grades reachable under it")
+    }
+
+    /// #255 the class average's number once: in its row; the chart's key names the line (VoiceOver reads the line's value),
+    /// the comparison gives the difference. An earlier sync's said as such; nothing where a school hides them.
+    func testClassAverageSaidOnce() {
+        continueAfterFailure = true
+        addTeardownBlock { XCUIDevice.shared.appearance = .light }
+        let key = any("classLine"), mark = { (name: String) in self.app.otherElements.matching(NSPredicate(format: "label == %@", name)).firstMatch }
+        func shown(_ number: String) -> [String] { app.staticTexts.allElementsBoundByIndex.map(\.label).filter { $0.contains(number) } }
+        func open(_ subject: String) {
+            let r = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", ", \(subject),")).firstMatch
+            scrollTo(r)
+            r.tap()
+            XCTAssertTrue(shows(app.navigationBars[subject]))
+        }
+        relaunch(["FIRKA_DEMO": "stats"])
+        tab("Jegyek")
+        XCTAssertTrue(shows(any("gradesClassAverage")) && app.staticTexts["9 közös tantárgy alapján"].exists, "the summary's row, with what it covers")
+        both("class-summary")
+        XCTAssertEqual(key.label, "Jelenlegi osztályátlag")
+        XCTAssertEqual(shown("3,78").count, 1, "\(shown("3,78"))")
+        XCTAssertEqual(mark("Jelenlegi osztályátlag").value as? String, "3,78", "VoiceOver has the line's value")
+        open("Biológia")
+        XCTAssertTrue(any("subjectClassAverage").label.contains("3,76"), any("subjectClassAverage").label)
+        XCTAssertEqual(key.label, "Jelenlegi osztályátlag")
+        let difference = any("subjectClass")
+        scrollTo(difference)
+        both("class-subject")
+        XCTAssertTrue(difference.label.contains("Osztályátlaghoz képest") && difference.label.contains("+0,19") && !difference.label.contains("3,76") && !difference.label.contains("jelenlegi"), difference.label)
+        // the last sync kept the earlier averages
+        relaunch(["FIRKA_DEMO": "statsDecember"])
+        tab("Jegyek")
+        scrollTo(key)
+        XCTAssertEqual(key.label, "Korábban letöltött osztályátlag")
+        open("Matematika")
+        scrollTo(difference)
+        XCTAssertEqual(key.label, "Korábban letöltött osztályátlag")
+        XCTAssertTrue(difference.label.contains("a korábban letöltött osztályátlaggal számolva"), difference.label)
+        keepScreenshot("p46-class-subject-cached")
+        // none
+        relaunch(["FIRKA_DEMO": "noClassAverages"])
+        tab("Jegyek")
+        XCTAssertTrue(shows(any("averageChart")))
+        XCTAssertFalse(any("gradesClassAverage").exists || key.exists)
+        open("Matematika")
+        scrollTo(any("subjectNextGrade"))
+        XCTAssertFalse(any("subjectClassAverage").exists || key.exists || difference.exists)
+        // the largest text
+        app.launchArguments += Self.largestText
+        relaunch(["FIRKA_DEMO": "stats"])
+        tab("Jegyek")
+        scrollTo(key, 14)
+        both("class-large")
+        open("Biológia")
+        scrollTo(difference, 20)
+        both("class-large-subject")
     }
 
     /// Launch again with more of the fixture changed (or the first time, from a helper).
@@ -2606,7 +2806,7 @@ final class FirkaUITests: XCTestCase {
         keepScreenshot("qa-link-absences")
         XCTAssertTrue(absences, "the absences' list")
         XCTAssertFalse(app.buttons["absenceFilterOff"].exists, "every absence: the new one isn't filtered out")
-        XCTAssertTrue(openLink("firka://grades/recent", until: app.segmentedControls.buttons["Legutóbbiak"]), "the control still works")
+        XCTAssertTrue(openLink("firka://grades/recent", until: app.segmentedControls.buttons["Legutóbbiak"]) && app.segmentedControls.buttons["Legutóbbiak"].isSelected, "the control still works")
     }
 
     /// Package 4: a notification about one message, test or homework opens it over its list (the real path: a tapped
@@ -2782,7 +2982,7 @@ final class FirkaUITests: XCTestCase {
         XCTAssertTrue(shows(app.navigationBars["Üzenetek"]), "the whole row opens the list")
         back()
         grades.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)).tap()
-        XCTAssertTrue(shows(app.navigationBars["Jegyek"]) && app.segmentedControls.buttons["Legutóbbiak"].isSelected)
+        XCTAssertTrue(shows(app.navigationBars["Összes jegy"]) && app.tabBars.buttons["Kezdőlap"].isSelected, "#256 like the others, over Home")
     }
 
     /// #233 #234 #235 the absences: one summary, the list at once, the filters in the toolbar, rows and dates.

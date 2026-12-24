@@ -69,7 +69,7 @@ struct MainTabs: View {
     @State private var tab = AppTab.home
     @State private var morePath = NavigationPath()
     @State private var timetableDay: Date?  // a timetable notification's day, until the timetable shows it
-    @State private var recentGrades = false  // Home's "Összes jegy", until the Jegyek tab shows Legutóbbiak
+    @State private var recentGrades = false  // firka://grades/recent, until the Jegyek tab shows Legutóbbiak
     @State private var gradesList = false  // a link to Jegyek (#176), until it shows its list over what was open
     @State private var absencesList = false  // the same for Hiányzások
 

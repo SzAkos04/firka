@@ -5,7 +5,7 @@ struct GradesView: View {
     @Environment(AppStore.self) private var store
     @State private var mode = 0
     @State private var path = NavigationPath()
-    /// Set by Home's "Összes jegy": show Legutóbbiak, over whatever was open, scrolled to the list.
+    /// Set by firka://grades/recent: show Legutóbbiak, over whatever was open, scrolled to the list.
     @Binding var showRecent: Bool
     /// Set by a notification's link (#176): the list, over whatever was open.
     @Binding var showList: Bool
@@ -72,9 +72,7 @@ struct GradesView: View {
                             }
                         }
                     } else if mode == 1 {
-                        ForEach(GradesLogic.newestFirst(grades)) { g in
-                            NavigationLink(value: g) { GradeRow(grade: g) }.accessibilityIdentifier("recentGradeRow")
-                        }
+                        RecentGradeRows(grades: grades)
                     } else if hasTermGrades {
                         ReportCardSection(grades: grades)
                     }
@@ -125,6 +123,40 @@ struct GradesView: View {
             }
           }
         }
+    }
+}
+
+/// Every grade given, newest first, each opening its detail.
+private struct RecentGradeRows: View {
+    let grades: [Grade]
+
+    var body: some View {
+        ForEach(GradesLogic.newestFirst(grades)) { g in
+            NavigationLink(value: g) { GradeRow(grade: g) }.accessibilityIdentifier("recentGradeRow")
+        }
+    }
+}
+
+/// #256 Home's "Összes jegy": a page over Home, as its other lists; Jegyek stays as it was left.
+struct AllGradesList: View {
+    @Environment(AppStore.self) private var store
+
+    var body: some View {
+        let grades = store.visibleGrades
+        List {
+            // #257 no sync succeeds without the grades: only a whole one failing means they are from before
+            if let note = ListState.staleNote(failed: store.syncFailed, isEmpty: grades.isEmpty, what: "jegyek") {
+                Label(note, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Color.pending)
+                    .accessibilityIdentifier("gradesStale")
+            }
+            Section { RecentGradeRows(grades: grades) }
+        }
+        .overlay {
+            // it may be that only grades still to reveal are left: neither "no grades" nor a word about them
+            if grades.isEmpty { ContentUnavailableView(ListState.emptyTitle("Nincs megjeleníthető jegy", failed: store.syncFailed), systemImage: "star") }
+        }
+        .navigationTitle("Összes jegy")
+        .refreshable { await store.refresh() }
     }
 }
 
@@ -349,13 +381,13 @@ struct AverageChart: View {
         }
     }
 
-    /// The class average's dashed line, named.
+    /// The class average's dashed line, named. Its number is in the summary's row above (#255), and in the line for VoiceOver.
     @ViewBuilder private var legend: some View {
-        if let classAverage {
+        if classAverage != nil {
             HStack(spacing: 5) {
                 Path { p in p.move(to: CGPoint(x: 0, y: 4)); p.addLine(to: CGPoint(x: 16, y: 4)) }
                     .stroke(.secondary, style: StrokeStyle(lineWidth: 1, dash: [4, 3])).frame(width: 16, height: 8)
-                Text("\(StatsLogic.classAverageName(current: StatsLogic.classAveragesCurrent(store.data))) \(classAverage.hu2)")
+                Text(StatsLogic.classAverageName(current: StatsLogic.classAveragesCurrent(store.data)).capitalizedFirst)
             }
             .font(.caption2).foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)

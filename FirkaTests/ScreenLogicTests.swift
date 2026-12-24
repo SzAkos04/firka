@@ -46,6 +46,7 @@ struct ScreenLogicTests {
         #expect(ListState.staleNote(failed: true, isEmpty: false) != nil)
         #expect(ListState.staleNote(failed: true, isEmpty: true) == nil, "the empty state says it")
         #expect(ListState.staleNote(failed: false, isEmpty: false) == nil)
+        #expect(ListState.staleNote(failed: true, isEmpty: false, what: "jegyek") == "Nem sikerült frissíteni. A korábban letöltött jegyek láthatók.")
     }
 
     @Test("Friday evening without next week lists no lessons")

@@ -8,8 +8,8 @@ struct HomeView: View {
     /// The data's state, on demand (Package 4, concept C).
     @State private var statusOpen = false
 
-    /// Home's own pushed page.
-    enum Route: Hashable { case search }
+    /// Home's own pushed pages.
+    enum Route: Hashable { case search, grades }
 
     var body: some View {
         NavigationStack {
@@ -36,7 +36,12 @@ struct HomeView: View {
             .navigationDestination(for: Homework.self) { HomeworkDetail(hw: $0) }
             .navigationDestination(for: AnnouncedTest.self) { TestDetail(test: $0) }
             .navigationDestination(for: Message.self) { MessageDetail(message: $0) }
-            .navigationDestination(for: Route.self) { _ in SearchView() }
+            .navigationDestination(for: Route.self) { route in
+                switch route {
+                case .search: SearchView()
+                case .grades: AllGradesList()
+                }
+            }
             .navigationDestination(for: Subject.self) { SubjectView(subject: $0) }  // a search result
             .navigationDestination(for: Absence.self) { AbsenceDetail(absence: $0) }
             .navigationDestination(for: StatsRoute.self) { StatsDestination(route: $0) }
@@ -259,16 +264,7 @@ struct HomeView: View {
             Section("Legutóbbi jegyek") {
                 ForEach(Array(recent)) { g in NavigationLink(value: g) { GradeRow(grade: g) } }
                 if store.visibleGrades.count > recent.count {
-                    // it goes to the Jegyek tab, so it isn't a NavigationLink; it looks and taps like the others (#231)
-                    Button { openURL(AppTab.recentGrades) } label: {
-                        HStack {
-                            Text("Összes jegy").foregroundStyle(Color.primary)
-                            Spacer(minLength: 8)
-                            Disclosure()
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .accessibilityIdentifier("allGrades")
+                    NavigationLink("Összes jegy", value: Route.grades).accessibilityIdentifier("allGrades")
                 }
             }
         }

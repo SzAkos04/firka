@@ -440,6 +440,28 @@ final class GapDemo: SchoolProvider {
     func download(_ a: Attachment) async throws -> Data { Data() }
 }
 
+/// FIRKA_DEMO=gradeSyncs (#257): decemberDemo whose syncs in turn fail; come without everything but the grades; fail;
+/// come whole; come with only the two newest grades (still to reveal with FIRKA_HIDE_NEWEST=2).
+final class GradeSyncsDemo: SchoolProvider, @unchecked Sendable {
+    private var syncs = 0
+    func fetch(old: Snapshot?) async throws -> Snapshot {
+        syncs += 1
+        var s = old ?? Snapshot()
+        s.updated = Date()
+        s.failed = []
+        switch syncs {
+        case 1, 3: throw URLError(.notConnectedToInternet)
+        case 2: (s.failed, s.syncedWeeks) = (["tests", "homework", "absences", "classAverages", "messages.n", "messages.f", "messages.p"], [])
+        case 4: break
+        default: s.grades = Array(GradesLogic.newestFirst(s.grades).prefix(2))
+        }
+        return s
+    }
+    func week(_ start: Date) async throws -> [Lesson] { throw URLError(.notConnectedToInternet) }
+    func fullMessage(_ id: String) async throws -> String? { nil }
+    func download(_ a: Attachment) async throws -> Data { Data() }
+}
+
 /// FIRKA_DEMO=offline: every download fails as without internet (UI tests of failed and retried loads).
 final class OfflineDemo: SchoolProvider {
     func fetch(old: Snapshot?) async throws -> Snapshot { throw URLError(.notConnectedToInternet) }

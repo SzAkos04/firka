@@ -1133,7 +1133,7 @@ extension Global {
             #expect(await Background.run() == false)
             await s.refresh()
             #expect(s.data.grades.count == 2, "shown now")
-            #expect(s.error == AppStore.cacheNotSaved)
+            #expect(s.error == AppStore.cacheNotSaved && !s.syncFailed, "the download itself was fine (#257)")
             #expect(Snapshot.load()?.grades.isEmpty == true && Snapshot.load()?.studentName == "Nagy László", "the last good file")
         }
 

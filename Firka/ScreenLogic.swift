@@ -313,8 +313,8 @@ enum ListState {
         return data.failed.contains(kind) ? .failed : .loaded
     }
     static func emptyTitle(_ empty: String, failed: Bool) -> String { failed ? "Nem sikerült betölteni" : empty }
-    static func staleNote(failed: Bool, isEmpty: Bool) -> String? {
-        failed && !isEmpty ? "Nem sikerült frissíteni. A korábban letöltött adatok láthatók." : nil
+    static func staleNote(failed: Bool, isEmpty: Bool, what: String = "adatok") -> String? {
+        failed && !isEmpty ? "Nem sikerült frissíteni. A korábban letöltött \(what) láthatók." : nil
     }
 }
 
@@ -435,7 +435,7 @@ struct AbsenceStats: Equatable {
 }
 
 enum GradesLogic {
-    /// Grades newest first: the Grades tab's "Legutóbbiak" (Home's "Összes jegy" opens it), a subject's list, Home's preview.
+    /// Grades newest first: the Grades tab's "Legutóbbiak", Home's "Összes jegy", a subject's list, Home's preview.
     static func newestFirst(_ grades: [Grade]) -> [Grade] { grades.sorted { $0.date > $1.date } }
 
     struct SubjectGrades: Identifiable {

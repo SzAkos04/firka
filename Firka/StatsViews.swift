@@ -633,8 +633,9 @@ struct SubjectStatsSection: View {
                      value: change.delta.map(\.signedHu2) ?? "–", prominent: change.delta != nil)
                 .accessibilityIdentifier("subjectChange")
             if let c = store.data.classAverages?[subject.id], let a = grades.average {
+                // #255 the class average itself is in the page's summary; an earlier sync's is said here too
                 ValueRow(title: "Osztályátlaghoz képest",
-                         subtitle: "\(StatsLogic.classAverageName(current: StatsLogic.classAveragesCurrent(store.data))): \(c.hu2)",
+                         subtitle: StatsLogic.classAveragesCurrent(store.data) ? nil : "a korábban letöltött osztályátlaggal számolva",
                          value: (a - c).signedHu2)
                     .accessibilityIdentifier("subjectClass")
             }
