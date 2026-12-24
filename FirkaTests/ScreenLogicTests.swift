@@ -181,6 +181,20 @@ struct ScreenLogicTests {
         #expect(HomeLogic.dayChanges(schoolDay(cancel: [3], sub: [3: "Fekete Lili"])).count == 1, "a cancelled lesson's substitute isn't news")
     }
 
+    @Test("a cancelled lesson in the same slot as a held one is named, never counted as the day's first or last")
+    func replacedSlotChanges() {
+        let day = budapest(2026, 12, 14)
+        let held = { (id: String, from: Int, subject: String) in lesson(id, day: day, from: from, subject: subject) }
+        let off = { (from: Int) in lesson("k", day: day, from: from, subject: "kémia", cancelled: true) }
+        let first = [held("f", 480, "fizika"), held("m", 535, "matematika")]
+        for entries in [[off(480)] + first, first + [off(480)]] {
+            #expect(HomeLogic.dayChanges(entries) == [.init(cancelled: true, text: "Elmarad: Kémia, 8:00–8:45.")])
+        }
+        for entries in [first + [off(535)], [off(535)] + first] {
+            #expect(HomeLogic.dayChanges(entries) == [.init(cancelled: true, text: "Elmarad: Kémia, 8:55–9:40.")])
+        }
+    }
+
     @Test("D3 how long until: minutes, an hour, hours and minutes (rounded up)")
     func homeDuration() {
         #expect(HomeLogic.duration(until: at(11, 40), now: at(11, 32)) == "8 perc")

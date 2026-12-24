@@ -252,8 +252,11 @@ enum HomeLogic {
         guard let first = all.firstIndex(where: { !$0.cancelled }), let last = all.lastIndex(where: { !$0.cancelled }) else {
             return [DayChange(cancelled: true, text: "Minden órád elmarad.")]
         }
-        let lead = first, trail = all.count - 1 - last
-        let (start, end) = (all[first].start.time, all[first...last].filter { !$0.cancelled }.map(\.end).max()!.time)
+        // by time, not by place in the list: one cancelled in a held lesson's slot (replaced, two groups) is neither
+        let held = (start: all[first].start, end: all[first...last].filter { !$0.cancelled }.map(\.end).max()!)
+        let leading = { (l: Lesson) in l.cancelled && l.end <= held.start }, trailing = { (l: Lesson) in l.cancelled && l.start >= held.end }
+        let lead = all.count(where: leading), trail = all.count(where: trailing)
+        let (start, end) = (held.start.time, held.end.time)
         let leadWords = lead == 1 ? "az első" : "az első \(lead)", trailWords = trail == 1 ? "az utolsó" : "az utolsó \(trail)"
         var out: [DayChange] = []
         if lead > 0 && trail > 0 {
@@ -263,7 +266,7 @@ enum HomeLogic {
         } else if trail > 0 {
             out.append(DayChange(cancelled: true, text: "\(trailWords.capitalizedFirst) órád elmarad, \(end)-kor végzel."))
         }
-        out += all[first...last].filter(\.cancelled).map { DayChange(cancelled: true, text: "Elmarad: \($0.title), \($0.start.time)–\($0.end.time).") }
+        out += all.filter { $0.cancelled && !leading($0) && !trailing($0) }.map { DayChange(cancelled: true, text: "Elmarad: \($0.title), \($0.start.time)–\($0.end.time).") }
         out += all.filter { !$0.cancelled }.compactMap { l in
             l.substitute.map { DayChange(cancelled: false, text: "\($0.renamedTeacher) helyettesít: \(l.title), \(l.start.time).") }
         }
