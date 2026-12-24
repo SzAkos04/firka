@@ -405,6 +405,13 @@ export function changes(old, d, now, prefs = {}) {
         : before.length === 1 && now_.length === 1 && before[0].day >= today && checked[before[0].week]?.items.length && l.base.rows && old.weeks[l.week] ? before[0] : null
       if (one && subject_ !== null && one.subject === subject_) { l.was = one; l.moved = true }
     }
+    // KRÉTA gives a planned lesson a new id once the teacher logs it: the known lesson is the same one if it's the only one of
+    // its subject at that time, before and now, and its id is gone from there (Notifier.lessonNews has the same rule)
+    if (!l.was && subject_ !== null) {
+      const { start } = keyed(l.key), then = known.filter((w) => w.start === start && w.subject === subject_)
+      const there = current.filter((x) => keyed(x.key).start === start)
+      if (then.length === 1 && !there.some((x) => x.uid === then[0].uid) && there.filter((x) => id(x.o.Tantargy?.Uid) === subject_).length === 1) l.was = then[0]
+    }
     // the last known room stays through an answer without one; #226 a room is its subject's: another subject's isn't
     // compared or kept, and an answer without the subject leaves both as they were. #226a Without a subject id KRÉTA's own
     // name for the lesson stands in (never a rename; kept as a mark, not the name), and no name on either side says nothing

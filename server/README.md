@@ -101,7 +101,9 @@ the room. A weekly lesson's change that says exactly the same a week later (time
 
 **Identifiers.** A record listed twice identically counts once. Two different ones under one id, or one without an id, make
 that source unusable for the poll (the app's rule): its baseline stays, the poll is partial, the others go on. A lesson is
-its id at its start, since KRÉTA uses one id for a lesson on several days. `23`, `"23"` and `" 23 "` are one id. A lesson
+its id at its start, since KRÉTA uses one id for a lesson on several days. KRÉTA gives a planned lesson a new id once the
+teacher logs it: it is still the known one if it is its subject's only lesson at that time, before and now, and the old id is
+gone from there; otherwise it counts as a new lesson. `23`, `"23"` and `" 23 "` are one id. A lesson
 without a readable start, or an end after it, makes its week unusable in the same way: a change it hides is told when the
 week can be read again. A lesson listed with two different tests proves the time of neither.
 

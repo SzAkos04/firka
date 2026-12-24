@@ -791,3 +791,41 @@ test('a cut leaves no broken character, keeps the last line and the whole reques
     assert.match(s.sent[1].title, /^Új üzenet: .*…$/s)
   }
 })
+
+// --- a planned lesson gets a new id once the teacher logs it ---
+
+test('a lesson logged under a new id is the known one: only what really changed is said', async (t) => {
+  const off = { Allapot: { Nev: 'Elmaradt' } }, kiss = { HelyettesTanarNeve: 'Kiss Anna' }, nagy = { HelyettesTanarNeve: 'Nagy Béla' }
+  const at = 'Kedd, 2. óra · 8:55–9:40', gone = ['Elmarad: Matematika', at], by = (who) => ['Helyettesítés: Matematika', `${at} · 112\nHelyettesít: ${who}`]
+  const logged = (extra) => math({ Uid: 'logged', ...extra }), other = (extra) => math({ Uid: 'other', ...extra })
+  const phys = (extra) => math({ Uid: 'f', Tantargy: subj('fizika'), ...extra }), none = { Tantargy: { Nev: 'matematika' } }
+  for (const [what, polls, expected] of [
+    ['the same substitute', [[math()], [math(kiss)], [logged(kiss)], [logged(kiss)]], [[], [by('Kiss Anna')], [], []]],
+    ['the same cancellation', [[math()], [math(off)], [logged(off)]], [[], [gone], []]],
+    ['another substitute', [[math(kiss)], [logged(nagy)], [logged(nagy)]], [[], [by('Nagy Béla')], []]],
+    ['cancelled only now', [[math()], [logged(off)], [logged(off)]], [[], [gone], []]],
+    ['its room, also through an answer without one', [[math()], [logged({ TeremNeve: null })], [logged({ TeremNeve: '204' })]],
+      [[], [], [['Teremváltozás: Matematika', `${at}\n112 → 204`]]]],
+    ['another subject in parallel', [[math(kiss), phys()], [logged(kiss), phys()]], [[], []]],
+    // not certain: as a lesson never seen
+    ['two known then', [[math(kiss), other()], [logged(kiss)]], [[], [by('Kiss Anna')]]],
+    ['two now', [[math(kiss)], [logged(kiss), other()]], [[], [by('Kiss Anna')]]],
+    ['the known one is still there', [[math(kiss)], [math(kiss), logged(kiss)]], [[], [by('Kiss Anna')]]],
+    ['its id is another subject\'s there now', [[math(kiss)], [logged(kiss), math({ Tantargy: subj('fizika') })]], [[], [by('Kiss Anna')]]],
+    ['another subject', [[math(off)], [phys(off)]], [[], [['Elmarad: Fizika', at]]]],
+    ['no subject id', [[math({ ...off, ...none })], [logged({ ...off, ...none })]], [[], [gone]]],
+  ]) await t.test(what, async (t) => assert.deepEqual(await sequence(school(t), polls), expected))
+})
+
+test('a change under a new id whose alert went out isn\'t sent again when a later delivery failed', async (t) => {
+  const s = school(t)
+  await sequence(s, [[math()]])
+  s.a.lessons = [L0, M0, math({ Uid: 'logged', Allapot: { Nev: 'Elmaradt' } })]
+  s.a.sajat = [letter(1)]
+  s.refuse = (m) => m.title.startsWith('Új üzenet')
+  await assert.rejects(s.poll())
+  assert.deepEqual(s.said().map(([x]) => x), ['Elmarad: Matematika'])
+  s.refuse = () => false
+  await s.poll()
+  assert.deepEqual(s.said().map(([x]) => x), ['Új üzenet: Kovács Anna'])
+})
