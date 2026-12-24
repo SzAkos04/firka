@@ -380,6 +380,19 @@ import Testing
         #expect(peter.contains(.teacher) && peter.contains(.homework), "\(peter)")
     }
 
+    @Test("search: a word with its dot or a dash finds what has it: initials, chapter numbers, a teacher's own name")
+    func punctuatedWords() throws {
+        var s = Snapshot()
+        s.tests = [AnnouncedTest(id: "t1", date: monday.adding(days: 2), announced: monday, subject: Subject(id: "s-fizika", raw: "fizika"),
+                                 topic: "Témazáró 5. fejezet", teacher: "Kovács B. Éva")]
+        let items = index(lessons: [], data: s)
+        let eva = try #require(SearchLogic.search("Kovács", in: items, now: now).first { $0.kind == .teacher }?.items.first)
+        guard case .query(let q) = eva.target else { Issue.record("not the search"); return }
+        let found = SearchLogic.search(q, in: items, now: now).map(\.kind)
+        #expect(found.contains(.teacher) && found.contains(.test), "\(found)")
+        #expect(SearchLogic.search("5. fejezet", in: items, now: now).contains { $0.kind == .test })
+    }
+
     // MARK: Codex verification #188a–#195a
 
     @Test("#189a a test's lesson ending only expires it when that lesson's week is trusted; otherwise it stays its whole day")

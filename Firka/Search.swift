@@ -203,13 +203,15 @@ enum SearchLogic {
             .map { (kind: $0.kind, items: $0.items) }
     }
 
-    /// One word against an item's keys: the whole key, its start, a word's start, or (3+ letters) inside it.
+    /// One word against an item's keys: the whole key, its start, a word's start (also with its own dot or dash, as typed
+    /// after a space: "B.", "5.", "-"), or (3+ letters) inside it.
     private static func score(_ term: String, _ keys: [String]) -> Double {
         var best = 0.0
         for k in keys {
             if k == term { return 100 }
             if k.hasPrefix(term) { best = max(best, 80) }
-            else if k.split(whereSeparator: { " ,.·()-–/".contains($0) }).contains(where: { $0.hasPrefix(term) }) { best = max(best, 55) }
+            else if k.split(whereSeparator: { " ,.·()-–/".contains($0) }).contains(where: { $0.hasPrefix(term) })
+                        || (" " + k).contains(" " + term) { best = max(best, 55) }
             else if term.count >= 3, k.contains(term) { best = max(best, 25) }
         }
         return best
