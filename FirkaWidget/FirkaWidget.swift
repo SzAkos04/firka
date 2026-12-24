@@ -30,9 +30,9 @@ struct Provider: TimelineProvider {
     func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
         let d = data()
         let now = Date()
-        // A new entry at every lesson start/end so the widget flips without the app running, and at midnight:
+        // A new entry at every lesson start/end so the widget flips without the app running, and at every midnight:
         // what was loaded yesterday no longer says there's nothing left today. Countdowns are the system's own.
-        let changes = (d.lessons.changeTimes(after: now) + [now.startOfDay.adding(days: 1)]).sorted().prefix(40)
+        let changes = d.entryTimes(after: now)
         let entries = [entry(at: now, d)] + changes.map { entry(at: $0, d) }
         completion(Timeline(entries: entries, policy: .after(changes.last ?? now.addingTimeInterval(3600 * 6))))
     }

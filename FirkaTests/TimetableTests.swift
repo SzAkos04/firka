@@ -209,6 +209,20 @@ struct WidgetEdgeTests {
         #expect([fri, mon].widgetView(at: at(2026, 10, 25, 22)).upcoming.map(\.subject) == ["H"], "Sunday night shows Monday")
     }
 
+    @Test("the widget's entries: every midnight up to the last lesson, so a day without a sync doesn't leave \"Holnap\" on the lesson's own day")
+    func entryAtEveryMidnight() throws {
+        let days = [11, 12, 13].map { l("Matek", at(2027, 1, $0, 8)) }, now = at(2027, 1, 11, 7)
+        let data = WidgetData(lessons: days, syncedWeeks: [now.startOfWeek], updated: now)
+        let times = data.entryTimes(after: now)
+        let shown = try #require(times.last { $0 <= at(2027, 1, 13, 7, 30) })
+        #expect(WidgetHeadline(WidgetEntryData(data, at: shown))?.kind == .firstOfDay, "\(shown)")
+        #expect(times == times.sorted() && Set(times).count == times.count && times.last == days[2].end)
+        #expect(WidgetData(lessons: [], syncedWeeks: [], updated: nil).entryTimes(after: now) == [at(2027, 1, 12, 0)], "no lessons: the next midnight")
+        let many = (0..<60).map { l("Matek", now.adding(days: $0 * 30)) }
+        let capped = WidgetData(lessons: many, syncedWeeks: [], updated: now).entryTimes(after: now)
+        #expect(capped.count == 40 && capped.contains(at(2027, 1, 12, 0)))
+    }
+
     @Test("widget sample lessons only in the gallery")
     func sampleOnlyInPreview() {
         #expect(WidgetLesson.snapshot([], isPreview: true, now: .now).current != nil)

@@ -90,6 +90,15 @@ struct WidgetData: Codable {
         return WidgetData(lessons: data.flatMap { try? d.decode([WidgetLesson].self, from: $0) } ?? [], syncedWeeks: [], updated: nil)
     }
 
+    /// When the widget changes without the app running: at every lesson start and end, and at each midnight up to
+    /// the last one ("Holnap" is today's lesson after it), the next midnight at least. The first 40.
+    func entryTimes(after now: Date) -> [Date] {
+        let changes = lessons.changeTimes(after: now)
+        var midnights = [now.startOfDay.adding(days: 1)]
+        while midnights.count < 40, let last = changes.last, let next = midnights.last?.adding(days: 1), next <= last { midnights.append(next) }
+        return Array(Set(changes + midnights).sorted().prefix(40))
+    }
+
     /// A known lesson always shows; none means "no more" only when this week and the next loaded today.
     func shown(at now: Date) -> Shown {
         let v = lessons.widgetView(at: now)
