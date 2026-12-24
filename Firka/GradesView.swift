@@ -21,7 +21,7 @@ struct GradesView: View {
           ScrollViewReader { proxy in
             List {
                 StaleRow(note: store.staleNote("grades", isEmpty: store.data.grades.isEmpty, what: "jegyek"), id: "gradesStale")
-                NewGradesSection()
+                NewGradesSection { path.append($0) }
 
                 // no grades at all: an empty summary would only sit under the overlay's message
                 if !store.data.grades.isEmpty {
@@ -146,13 +146,12 @@ struct AllGradesList: View {
     var body: some View {
         let grades = store.visibleGrades
         List {
-            // #257 no sync succeeds without the grades: only a whole one failing means they are from before
             StaleRow(note: store.staleNote("grades", isEmpty: grades.isEmpty, what: "jegyek"), id: "gradesStale")
             Section { RecentGradeRows(grades: grades) }
         }
         .overlay {
             // it may be that only grades still to reveal are left: neither "no grades" nor a word about them
-            if grades.isEmpty { ContentUnavailableView(ListState.emptyTitle("Nincs megjeleníthető jegy", failed: store.syncFailed), systemImage: "star") }
+            if grades.isEmpty { ContentUnavailableView(ListState.emptyTitle("Nincs megjeleníthető jegy", failed: ListState.status("grades", data: store.data, loading: store.loading, syncFailed: store.syncFailed) == .failed), systemImage: "star") }
         }
         .navigationTitle("Összes jegy")
         .refreshable { await store.refresh() }
@@ -623,15 +622,14 @@ struct ReportCardSection: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let card = grades.reportCard(store.rounding)
-        let half = columnAverage(card.rows.map { $0.half?.level ?? (card.upcoming == .half ? $0.expected : nil) })
-        let end = columnAverage(card.rows.map { $0.end?.level ?? (card.upcoming == .end ? $0.expected : nil) })
+        let rows = grades.reportCard(store.rounding)
+        let half = GradesLogic.termAverage(rows, .half), end = GradesLogic.termAverage(rows, .end)
         Section {
             if typeSize.isAccessibilitySize {
                 // #207 two columns would leave the names no room: the values under each name, labelled
-                ForEach(card.rows) { row in
-                    stacked(row.subject.name) { cell(row.half, expected: card.upcoming == .half ? row.expected : nil) }
-                        end: { cell(row.end, expected: card.upcoming == .end ? row.expected : nil) }
+                ForEach(rows) { row in
+                    stacked(row.subject.name) { cell(row.half, expected: row.expected(.half)) }
+                        end: { cell(row.end, expected: row.expected(.end)) }
                 }
                 stacked("Átlag") { Text(half) } end: { Text(end) }.font(.headline.monospacedDigit())
             } else {
@@ -644,12 +642,12 @@ struct ReportCardSection: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
-                ForEach(card.rows) { row in
+                ForEach(rows) { row in
                     HStack {
                         Text(row.subject.name).lineLimit(2)
                         Spacer()
-                        cell(row.half, expected: card.upcoming == .half ? row.expected : nil).frame(width: column)
-                        cell(row.end, expected: card.upcoming == .end ? row.expected : nil).frame(width: column)
+                        cell(row.half, expected: row.expected(.half)).frame(width: column)
+                        cell(row.end, expected: row.expected(.end)).frame(width: column)
                     }
                 }
 
@@ -662,7 +660,7 @@ struct ReportCardSection: View {
                 .font(.headline.monospacedDigit())
             }
         } footer: {
-            if card.upcoming != nil {
+            if rows.contains(where: { $0.expected != nil }) {
                 Text("A halvány, szaggatott keretes jegy a jelenlegi átlagod alapján várható jegy.")
             }
         }
@@ -693,8 +691,6 @@ struct ReportCardSection: View {
             Text("–").foregroundStyle(.tertiary)
         }
     }
-
-    private func columnAverage(_ values: [Int?]) -> String { GradesLogic.columnAverage(values) }
 }
 
 #if DEBUG

@@ -33,10 +33,12 @@ extension Global {
             return [("lesson", AnyView(LessonRow(lesson: lesson("l", day: day, from: 645, subject: name)))),
                     ("grade", AnyView(GradeRow(grade: g))),
                     ("new grade", AnyView(NewGradeRow(grade: g, hidden: true, note: nil) {})),
-                    ("revealed grade", AnyView(NewGradeRow(grade: g, hidden: false, note: nil) {})),
+                    ("revealed grade", AnyView(NewGradeRow(grade: g, hidden: false, note: nil, onReveal: {}, onOpen: {}))),
                     ("homework", AnyView(HomeworkRow(hw: Homework(id: "h", subject: g.subject, html: "42. oldal", given: day, due: due)))),
                     ("solved homework", AnyView(HomeworkRow(hw: Homework(id: "h", subject: g.subject, html: "42. oldal", given: day, due: due, done: true)))),
                     ("subject", AnyView(subject(name))),
+                    ("course", AnyView(CourseRow(course: g, hidden: true))),
+                    ("exam", AnyView(ExamRow(exam: Exam(id: "e", subject: g.subject, start: day, room: "K.287", kind: "írásbeli", registered: true, result: 5)))),
                     ("absences", AnyView(AbsenceSubjectRow(name: g.subject.name, stats: late)))]
         }
 
@@ -58,6 +60,20 @@ extension Global {
             taller("title", message(from: "Éva", "Szülői értekezlet és fogadóóra"), message(from: "Éva", "Szia"), .accessibility3)
             taller("new grade's type", NewGradeRow(grade: grade("ének", topic: "Írásbeli témazáró dolgozat"), hidden: true, note: nil) {},
                    NewGradeRow(grade: grade("ének"), hidden: true, note: nil) {}, .accessibility3)
+        }
+
+        @Test("AUD-003 the card's \"UTÁNA\" line keeps the next subject's words whole: beside its time and room, or above them", arguments: widths, sizes)
+        func then(width: CGFloat, size: DynamicTypeSize) {
+            let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size))
+            func line(_ style: UIFont.TextStyle) -> CGFloat { UIFont.preferredFont(forTextStyle: style, compatibleWith: traits).lineHeight }
+            for (name, lines) in [("informatika", 1.0), ("magyar nyelv és irodalom", size == .large ? 1 : size == .xxxLarge ? 2 : 4)] {
+                for room in ["121", "Tornaterem 1"] {
+                    var l = lesson("l", day: day, from: 645, subject: name)
+                    l.room = room
+                    let most = line(.caption1) + lines * line(.body) + (size == .accessibility3 ? 2 : 1) * line(.subheadline) + 8
+                    #expect(height(ThenLine(then: l), width, size) <= most, "\(name), \(room) at \(Int(width)) pt, \(size)")
+                }
+            }
         }
 
         @Test("AUD-009 a lesson's homework and test marks leave its time as it is without them", arguments: widths)

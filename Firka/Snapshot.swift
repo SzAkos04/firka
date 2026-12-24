@@ -32,13 +32,13 @@ struct Snapshot: Codable {
     /// The ids of a kind that came back empty right after it had items (KRÉTA's stale-session answer): the
     /// notifications' baseline for it until items arrive. An empty kind without an entry is verified empty.
     var knownIDs: [String: [String]]?
-    /// Lists ("absences", "homework", "tests") whose download failed in the last sync: what's shown is the cached
+    /// Lists ("grades", "absences", "homework", "tests") whose download failed in the last sync: what's shown is the cached
     /// list, or nothing if there never was one. Each sync sets it anew.
     var failed: Set<String> = []
     /// Which sync this is, counting up with every sync saved: orders two syncs where `updated` can't (the file keeps
     /// whole seconds). 0: a file from before it.
     var generation = 0
-    /// The optional lists ("absences", "homework", "tests") that have loaded at least once, an empty answer included:
+    /// The lists ("grades", "absences", "homework", "tests") that have loaded at least once, an empty answer included:
     /// before that, a list's first download is a notification baseline, not news. nil: a file from before it.
     var loadedKinds: Set<String>?
     /// The last usable copy of what this sync's answer can't be compared by (`Compared`). nil: nothing, or an older file.
@@ -199,11 +199,14 @@ extension Snapshot {
 
     /// Which optional lists have loaded at least once (a file from before `loadedKinds`: the ones its last sync didn't fail).
     var loadedHistory: Set<String> {
-        loadedKinds ?? (updated == nil ? [] : Set(["absences", "homework", "tests"]).subtracting(failed))
+        let had = loadedKinds ?? (updated == nil ? [] : Set(["absences", "homework", "tests"]).subtracting(failed))
+        // before AUD-012 no sync was saved without its grades, and none said so
+        return updated == nil || failed.contains("grades") ? had : had.union(["grades"])
     }
 
     /// The parts that failed to download, from a newer sync's copy.
     private mutating func refill(from newer: Snapshot) {
+        if failed.contains("grades") { grades = newer.grades }
         if failed.contains("absences") { absences = newer.absences }
         if failed.contains("homework") { homework = newer.homework }
         if failed.contains("tests") { tests = newer.tests }

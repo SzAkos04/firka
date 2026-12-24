@@ -64,7 +64,7 @@ struct SettingsView: View {
                         .accessibilityIdentifier("serverPushToggle")
                         .onChange(of: serverPush) { _, on in ServerPush.switched(on: on, base: server, reader: reader) }
                 }
-                ForEach(Notifier.kinds, id: \.key) { k in NotifToggle(key: k.key, label: k.label, changed: settingChanged) }
+                ForEach(Notifier.kinds(university: store.data.university), id: \.key) { k in NotifToggle(key: k.key, label: k.label, changed: settingChanged) }
                 if serverPush, server != nil, let delivery {
                     LabeledContent("Értesítéseket küld", value: delivery.mode).accessibilityIdentifier("deliveryMode")
                 }
@@ -156,23 +156,25 @@ struct SettingsView: View {
                 Text("Az új jegyek kérdőjellel jelennek meg a kezdőlapon és a Jegyek fül tetején, amíg rájuk nem koppintasz. Addig az értékük az átlagban és az értesítésekben sem látszik.")
             }
 
-            Section {
-                ForEach(0..<4, id: \.self) { i in
-                    Stepper(value: Binding(get: { store.rounding.t[i] },
-                                           set: { store.rounding.t[i] = ($0 * 100).rounded() / 100 }),
-                            in: 0.1...0.95, step: 0.05) {
-                        LabeledContent("\(i + 2)-\(["es", "as", "es", "ös"][i]) ettől",
-                                       value: (Double(i + 1) + store.rounding.t[i]).hu2)
+            if !store.data.university {  // KRÉTA's expected grades; Neptun has none
+                Section {
+                    ForEach(0..<4, id: \.self) { i in
+                        Stepper(value: Binding(get: { store.rounding.t[i] },
+                                               set: { store.rounding.t[i] = ($0 * 100).rounded() / 100 }),
+                                in: 0.1...0.95, step: 0.05) {
+                            LabeledContent("\(i + 2)-\(["es", "as", "es", "ös"][i]) ettől",
+                                           value: (Double(i + 1) + store.rounding.t[i]).hu2)
+                        }
+                        .accessibilityIdentifier("rounding\(i + 2)")
                     }
-                    .accessibilityIdentifier("rounding\(i + 2)")
+                    if store.rounding != Rounding() {
+                        Button("Visszaállítás az alapértékekre") { store.rounding = Rounding() }.accentAction()
+                    }
+                } header: {
+                    Text("Kerekítés")
+                } footer: {
+                    Text("Ettől az átlagtól jár a következő jegy. Ez alapján számolja a Firka a várható jegyeket.")
                 }
-                if store.rounding != Rounding() {
-                    Button("Visszaállítás az alapértékekre") { store.rounding = Rounding() }.accentAction()
-                }
-            } header: {
-                Text("Kerekítés")
-            } footer: {
-                Text("Ettől az átlagtól jár a következő jegy. Ez alapján számolja a Firka a várható jegyeket.")
             }
 
             Section {

@@ -100,7 +100,8 @@ available in Neptun for now.
   rooms, lessons, tests, homework, grades, messages and absences, by their kind too ("jegy", "elmarad"), from the
   downloaded data only. Unrevealed grades and hidden lessons are left out; searches aren't remembered.
 - When something didn't refresh, one line under the greeting says so and the affected section is marked "korábbi
-  adat"; a tap shows what is current, what is from before and what never downloaded, with a retry.
+  adat"; a tap shows what is current, what is from before and what never downloaded, with a retry. When the sign-in has
+  expired, "Később" keeps the downloaded data readable; that line then leads to the sign-in.
 - During a break it says the next school day. When the downloaded timetable has no lesson left, it downloads up to four
   more weeks, one at a time, until it finds one; if it still doesn't, it only says how far the timetable is known. The
   end of the downloaded timetable is never presented as the end of the break.
@@ -137,7 +138,7 @@ available in Neptun for now.
 - A report card view with half-year and year-end grades, and expected grades where there are none yet.
 - Adjustable rounding thresholds.
 - Surprise grades: new grades wait as a question mark on Home and at the top of the Grades tab until a tap reveals them.
-  Until then, notifications don't show their value either.
+  Until then, notifications don't show their value either. A tap on a revealed grade opens its details.
 
 **Messages and more**
 - Teacher messages, notices and notes in one list: search, filters (read state, starred, sender), unread marks, stars,

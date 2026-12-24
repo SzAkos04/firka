@@ -7,6 +7,8 @@ struct HomeView: View {
     @State private var finishedOpen = false
     /// The data's state, on demand (Package 4, concept C).
     @State private var statusOpen = false
+    /// A revealed grade tapped: its page.
+    @State private var openedGrade: Grade?
 
     /// Home's own pushed pages.
     enum Route: Hashable { case search, grades }
@@ -33,6 +35,7 @@ struct HomeView: View {
             .task(id: store.data.updated) { store.searchAhead(from: HomeLogic.now(Date())) }
             .navigationDestination(for: Lesson.self) { LessonDetail(lesson: $0) }
             .navigationDestination(for: Grade.self) { GradeDetail(grade: $0) }
+            .navigationDestination(item: $openedGrade) { GradeDetail(grade: $0) }
             .navigationDestination(for: Homework.self) { HomeworkDetail(hw: $0) }
             .navigationDestination(for: AnnouncedTest.self) { TestDetail(test: $0) }
             .navigationDestination(for: Message.self) { MessageDetail(message: $0) }
@@ -97,7 +100,11 @@ struct HomeView: View {
                 let label = Label(line, systemImage: "exclamationmark.triangle").foregroundStyle(Color.pending).font(.footnote)
                     .multilineTextAlignment(.leading)
                     .accessibilityIdentifier(store.error == nil ? "homeStale" : "homeError")
-                if data.university {
+                if store.loginPostponed {  // AUD-005 the expired login is the reason: the way to renew it
+                    Button { store.needsReauth = true } label: { HStack { label; Spacer(minLength: 8); Disclosure() } }
+                        .accessibilityHint("Megnyitja a bejelentkezést.")
+                        .accessibilityIdentifier("homeLogin")
+                } else if data.university {
                     label
                 } else {
                     Button { statusOpen = true } label: {
@@ -117,7 +124,7 @@ struct HomeView: View {
             ForEach(sections) { section in
                 switch section {
                 case .now: nowSection(card: card, now: now, freshness: freshness, free: free)
-                case .surprise: NewGradesSection()
+                case .surprise: NewGradesSection(open: data.university ? nil : { openedGrade = $0 })
                 case .today: todaySection(day: day, lessons: dayLessons, current: current, rowTests: rowTests, now: now, fresh: freshness == .fresh,
                                           free: sections.contains(.now) ? nil : free)
                 case .tests: testsSection(tests, limit: p.home.limit(.tests))
@@ -261,12 +268,12 @@ struct HomeView: View {
     private func gradesSection(limit: Int) -> some View {
         let recent = GradesLogic.newestFirst(store.visibleGrades).prefix(limit)
         if !recent.isEmpty {
-            Section("Legutóbbi jegyek") {
+            Section {
                 ForEach(Array(recent)) { g in NavigationLink(value: g) { GradeRow(grade: g) } }
                 if store.visibleGrades.count > recent.count {
                     NavigationLink("Összes jegy", value: Route.grades).accessibilityIdentifier("allGrades")
                 }
-            }
+            } header: { header("Legutóbbi jegyek", cached: store.data.failed.contains("grades")) }
         }
     }
 
@@ -418,15 +425,9 @@ struct NowCard: View {
             Text(timeLine).font(.subheadline).foregroundStyle(.secondary)
             if let then = card.then {
                 Divider()
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text("UTÁNA").font(.caption.bold()).foregroundStyle(.secondary)
-                    Text(then.title).font(.body.weight(.semibold))
-                    Spacer(minLength: 8)
-                    Text([then.start.time, then.room?.knownRoom].compactMap { $0 }.joined(separator: " · "))
-                        .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("nowCardThen")
+                ThenLine(then: then)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("nowCardThen")
             }
         }
         .padding(.vertical, 4)
@@ -453,6 +454,23 @@ struct NowCard: View {
         case .nextDay:
             let tomorrow = lesson.start.startOfDay == now.startOfDay.adding(days: 1)
             return "\(tomorrow ? "Holnap" : lesson.start.hu("MMMd").capitalizedFirst) · \(span)"
+        }
+    }
+}
+
+/// The card's last line: the lesson after this one, when and where.
+struct ThenLine: View {
+    let then: Lesson
+
+    var body: some View {
+        let next = Text("UTÁNA").font(.caption.bold()).foregroundStyle(.secondary)
+        let name = Text(then.title).font(.body.weight(.semibold))
+        let place = Text([then.start.time, then.room?.knownRoom].compactMap { $0 }.joined(separator: " · "))
+            .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+        // under each other where one line is too short: beside the time the name broke into letters (AUD-003)
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) { next; name; Spacer(minLength: 8); place }.lineLimit(1)
+            VStack(alignment: .leading, spacing: 2) { next; name; place }
         }
     }
 }

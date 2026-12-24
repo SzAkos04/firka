@@ -12,6 +12,11 @@ enum Notifier {
         ("notifyMessages", "Üzenetek, feljegyzések"),
     ]
 
+    /// Those an account can send: Neptun has no homework, announced tests or absences.
+    static func kinds(university: Bool) -> [(key: String, label: String)] {
+        university ? kinds.filter { !["notifyHomework", "notifyAbsences"].contains($0.key) } : kinds
+    }
+
     static func enabled(_ key: String) -> Bool { Pref.on(key) }
 
     /// What stops notifications from arriving at all, in words for the settings screen; nil if nothing does.
@@ -189,7 +194,7 @@ enum Notifier {
         // a kind that came back empty after a stale session is compared with the ids it had (knownIDs; messages also
         // by source, "messages.p"); a list that never loaded has no baseline yet: its first download is one
         func diff<T: Identifiable>(_ kind: String, _ a: [T], _ b: [T]) -> [T] where T.ID == String {
-            if ["absences", "homework", "tests"].contains(kind) && !old.loadedHistory.contains(kind) { return [] }
+            if ["grades", "absences", "homework", "tests"].contains(kind) && !old.loadedHistory.contains(kind) { return [] }
             let known = (old.knownIDs ?? [:]).filter { $0.key == kind || $0.key.hasPrefix(kind + ".") }.values.joined()
             let seen = Set(a.map(\.id)).union(known)
             return b.filter { !seen.contains($0.id) }

@@ -10,7 +10,7 @@ struct MoreView: View {
             List {
                 Section {
                     VStack(alignment: .leading) {
-                        Text(store.data.studentName).font(.headline)
+                        if !store.data.studentName.isEmpty { Text(store.data.studentName).font(.headline) }  // Neptun's isn't known
                         if let s = store.data.schoolName { Text(s).font(.caption).foregroundStyle(.secondary) }
                     }
                 }

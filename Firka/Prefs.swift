@@ -40,6 +40,8 @@ enum Pref {
     static let serverUnsent = "serverUnsent"
     /// Changes on every login (the same account's too) and logout: see AppStore.account.
     static let account = "account"
+    /// "Később" on the expired login's page (AUD-005): it isn't shown again by itself.
+    static let loginPostponed = "loginPostponed"
     /// This installation has launched (AppStore.forgetLoginsAfterReinstall).
     static let installed = "installed"
     static func rounding(_ n: Int) -> String { "rounding\(n)" }

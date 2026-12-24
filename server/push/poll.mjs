@@ -215,7 +215,7 @@ const weekday = new Intl.DateTimeFormat('hu-HU', { weekday: 'long' })
 // A date KRÉTA sent unusably is left out of the words, never a failed poll: each returns null for it.
 // only a non-empty text that parses is a date: null, 0 or '' would be 1 January 1970
 const valid = (iso) => { if (typeof iso !== 'string' || !iso.trim()) return null; const d = new Date(iso); return Number.isNaN(d.getTime()) ? null : d }
-const when = (iso) => { const d = valid(iso); return d ? `${weekday.format(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}` : null }
+const when = (iso) => { const d = valid(iso); return d ? `${weekday.format(d)} ${hm(iso)}` : null }
 // a lesson's end only when it is after its start
 const endOf = (o) => { const s = valid(o.KezdetIdopont), e = valid(o.VegIdopont); return s && e && e > s ? hm(o.VegIdopont) : null }
 const hm = (iso) => { const d = valid(iso); return d && `${d.getHours()}:${pad(d.getMinutes())}` }
@@ -227,6 +227,8 @@ const isEvent = (o) => o.Tipus?.Nev === 'TanevRendjeEsemeny'
 const lessonKey = (o) => { const d = valid(o.KezdetIdopont); return d && `${o.Uid}|${d.toISOString()}` }
 /** A key's parts back: the id, and its start with that Budapest day. */
 const keyed = (key) => { const at = key.lastIndexOf('|'), start = key.slice(at + 1); return { uid: key.slice(0, at), start, day: day(new Date(start)) } }
+/** How many empty answers in a row are believed (changes): polls come every 5 minutes, 30 at night. */
+const enough = (what) => (what === 'timetable' ? 200 : 2)
 const same = (a, b) => a.toLowerCase() === b.toLowerCase()
 // a test's topic and type are only compared: the state keeps this, not the text
 const mark = (v) => (spaced(v) ? createHash('sha256').update(spaced(v).toLowerCase()).digest('base64url').slice(0, 12) : null)
@@ -239,7 +241,8 @@ const lessonWhen = (o) => {
  * The alerts between the last poll's state and new data, and the state to keep: ids, plus what a change of a known
  * item needs (grade values, substitute names, which absences are unexcused).
  * Same rules as the app: no alerts on the first poll (an initial baseline); a kind that failed to load (null) keeps
- * what was known, and so does an empty list where items were known (KRÉTA's stale-session answer). A baseline that
+ * what was known, and so does an empty list where items were known (KRÉTA's stale-session answer; believed the second
+ * time in a row beside other rows, `empties`). A baseline that
  * is empty because nothing was there (a new student, a new year) is verified: what arrives next is news.
  */
 /** The phone's settings for the account logged in now. Another account's are the defaults until its own arrive. */
@@ -254,6 +257,18 @@ const sameAccount = (a, t) => a != null && a.iss === t.iss && a.user === t.user
 export function changes(old, d, now, prefs = {}) {
   // an empty answer where items were known is suspect: as if it had failed to load
   const trust = (kind, items) => (items?.length === 0 && old?.[kind]?.length ? null : items)
+  // AUD-002 but a source can be really empty (the only test withdrawn, homework on 1 September): the second such answer in a
+  // row while another of the school's lists had rows is believed, until it has rows again. Both weeks (summer, a long break)
+  // only after about a day of it: a session can answer grades and no lessons. What was known stays known either way. The
+  // inbox is on its own host, so its rows prove nothing of the school's session.
+  const raw = { grades: d.grades, homework: d.homework, tests: d.tests, absences: d.absences, notices: d.messages.n, notes: d.messages.f, inbox: d.messages.p,
+    timetable: d.timetable && Object.values(d.timetable).every((w) => w) ? Object.values(d.timetable).flat() : null }
+  const answered = Object.entries(raw).some(([what, items]) => what !== 'inbox' && items?.length) || d.lessons.length > 0
+  const empties = Object.fromEntries(Object.entries(raw).filter(([, items]) => !items?.length).map(([what, items]) => {
+    const n = Number.isInteger(old?.empties?.[what]) ? old.empties[what] : 0
+    return [what, n >= enough(what) ? n : items && answered ? n + 1 : 0]
+  }).filter(([, n]) => n))
+  const really = (what) => raw[what]?.length === 0 && empties[what] >= enough(what)
   d = { ...d, grades: trust('grades', d.grades), homework: trust('homework', d.homework), tests: trust('tests', d.tests),
     absences: trust('absences', d.absences),
     messages: Object.fromEntries(Object.entries(d.messages).map(([src, ms]) =>
@@ -262,7 +277,7 @@ export function changes(old, d, now, prefs = {}) {
   // sources that failed or came back suspiciously empty, with their kind (whether that's a gap depends on the settings)
   const unusable = [['grades', 'notifyGrades', d.grades], ['homework', 'notifyHomework', d.homework], ['tests', 'notifyHomework', d.tests],
     ['absences', 'notifyAbsences', d.absences], ['notices', 'notifyMessages', d.messages.n], ['notes', 'notifyMessages', d.messages.f],
-    ['inbox', 'notifyMessages', d.messages.p]].filter(([, , items]) => items == null).map(([what, kind]) => ({ what, kind }))
+    ['inbox', 'notifyMessages', d.messages.p]].filter(([what, , items]) => items == null && !really(what)).map(([what, kind]) => ({ what, kind }))
   const surprise = prefs.surprise ?? true
   const subject = (nev) => pick(prefs.subjects?.[cap(nev)], cap(nev))
   const teacher = (n) => pick(prefs.teachers?.[n], n)
@@ -518,7 +533,7 @@ export function changes(old, d, now, prefs = {}) {
     sources: [...new Set([...knew, ...loaded])],
     // like the app: no lesson alerts until a timetable with lessons has been seen
     lessons: d.lessons.length ? d.lessons.length : old?.lessons ?? 0,
-    weeks, ...flat(weeks), due, exams,
+    weeks, ...flat(weeks), due, exams, empties,
     // text only; an unusable value keeps the last usable one (or none)
     values: d.grades ? Object.fromEntries(d.grades.flatMap((g) => {
       const v = display(g) ?? old?.values?.[g.Uid]
@@ -527,7 +542,7 @@ export function changes(old, d, now, prefs = {}) {
     unexcused: d.absences ? d.absences.filter((a) => a.IgazolasAllapota === 'Igazolatlan').map((a) => a.Uid) : old?.unexcused ?? null,
   }
   // a held timetable week the same way (its baseline is kept either way); lacking: what counts under these settings
-  const gaps = [...held.map((w) => ({ what: `the timetable week of ${w}`, kind: 'notifyLessons' })), ...unusable]
+  const gaps = [...(really('timetable') ? [] : held).map((w) => ({ what: `the timetable week of ${w}`, kind: 'notifyLessons' })), ...unusable]
   // #219 paused: the state goes on, so nothing piles up for the resume; the phone sends its own meanwhile
   return { alerts: prefs.paused === true ? [] : out, state, baseline, held, gaps, lacking: gaps.filter((g) => on(g.kind)).map((g) => g.what) }
 }

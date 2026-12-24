@@ -24,7 +24,7 @@ private func pg(_ i: Int, _ n: Int?, _ w: Int?, subject: String = "mat", kind: G
                 #expect(gs.runningAverage.last?.value == 4.5, label)
                 #expect(gs.overallRunning.last?.value == 4.5, label)
                 #expect(gs.overallAverage == 4.5, label)
-                #expect(gs.reportCard(r).rows.first?.expected == 5, label)
+                #expect(gs.reportCard(r).first?.expected == 5, label)
                 #expect(gs.reportCardAverage(r) == 5, label)
                 #expect(StatsLogic.nextGrade(gs, rounding: r) == nil, label)
                 #expect(StatsLogic.ownAverage(gs) == 4.5, label)
@@ -274,13 +274,13 @@ extension Global {
                 fake.grades = bad
                 Stub.start(fake.reply)
                 await s.refresh()
-                #expect(s.error != nil, "not a fresh snapshot")
+                #expect(s.error == nil && s.data.failed == ["grades"], "AUD-012 the grades alone, marked")
                 #expect(s.data.grades.map(\.id).sorted() == ["g1", "g2"] && s.data.grades.average == 3, "the last good grades stay")
             }
             fake.grades = []
             Stub.start(fake.reply)
             await s.refresh()
-            #expect(s.error == nil && s.data.grades.isEmpty, "a genuinely empty list")
+            #expect(s.data.failed.isEmpty && s.data.grades.isEmpty, "a genuinely empty list")
         }
 
         @Test("#214 a message listed twice is one; two different ones under one id keep that source's last good ones, the others go on")

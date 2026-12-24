@@ -49,10 +49,12 @@ struct RenameView: View {
             } header: {
                 Text("Tantárgyak")
             } footer: {
-                Text("Az új név mindenhol megjelenik. Üresen hagyva a KRÉTA-beli név marad.")
+                Text("Az új név mindenhol megjelenik. Üresen hagyva a \(store.data.university ? "Neptunban szereplő" : "KRÉTA-beli") név marad.")
             }
-            Section("Tanárok") {
-                ForEach(filtered(teachers), id: \.self) { t in RenameRow(original: t, custom: $r.teachers[t]) }
+            if !teachers.isEmpty {
+                Section("Tanárok") {
+                    ForEach(filtered(teachers), id: \.self) { t in RenameRow(original: t, custom: $r.teachers[t]) }
+                }
             }
         }
         .searchable(text: $search, prompt: "Keresés")

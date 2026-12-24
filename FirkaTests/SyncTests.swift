@@ -118,7 +118,7 @@ extension Global {
     /// Syncing, logging in and out, and the app state around it, against the fake KRÉTA.
     @MainActor @Suite("Sync and app state", .serialized)
     final class Sync {
-        private let keys = [Pref.demo, Pref.seenGrades, Pref.surpriseGrades, Pref.liveActivity, Pref.lastBackgroundRun, Pref.account]
+        private let keys = [Pref.demo, Pref.seenGrades, Pref.surpriseGrades, Pref.liveActivity, Pref.lastBackgroundRun, Pref.account, Pref.loginPostponed]
         nonisolated(unsafe) private let savedPrefs: [String: Any]  // read back in deinit
         private let savedToken = Token.load()
         private let savedCache = try? Data(contentsOf: Snapshot.file)
@@ -1380,17 +1380,103 @@ extension Global {
             #expect(!s.isLoaded(week: monday.adding(days: 14)), "an empty day there is unknown, not free")
         }
 
-        @Test("grades or the student failing fails the sync and keeps everything as it was", arguments: ["Ertekelesek", "TanuloAdatlap"])
-        func hardFailure(_ endpoint: String) async {
+        @Test("the student and the grades both failing fail the sync, which keeps everything as it was")
+        func hardFailure() async {
             var old = Snapshot()
             old.studentName = "Régi"
             old.updated = Date().addingTimeInterval(-3600)
             var fake = FakeKreta()
-            fake.fail = [endpoint]
+            fake.fail = ["Ertekelesek", "TanuloAdatlap"]
             let s = store(cache: old, fake)
             await s.refresh()
             #expect(s.error == "A szerver hibát jelzett (500). Próbáld újra később.")
             #expect(s.data.studentName == "Régi" && Snapshot.load()?.studentName == "Régi")
+        }
+
+        @Test("AUD-012 the grades failing, or one unreadable, stop only the grades: the last good ones stay, marked, and are no news", arguments: [true, false])
+        func gradesFailAlone(server: Bool) async throws {
+            var fake = FakeKreta()
+            let s = store(fake)
+            await s.refresh()
+            #expect(s.data.grades.count == 2 && s.data.failed.isEmpty)
+            let before = s.data
+            fake.absences = [absenceRow]
+            if server { fake.fail = ["Ertekelesek"] } else { fake.grades.append(gradeJSON("g3", 4, 100).replacingOccurrences(of: #""SzamErtek":4"#, with: #""SzamErtek":"négy""#)) }
+            Stub.start(fake.reply)
+            await s.refresh()
+            #expect(s.error == nil && !s.syncFailed && s.data.failed == ["grades"], "\(s.error ?? "") \(s.data.failed)")
+            #expect(s.data.grades.map(\.id) == before.grades.map(\.id) && s.data.absences.count == 1, "the rest went on")
+            #expect(s.hiddenGrades.isEmpty && Snapshot.load()?.failed == ["grades"])
+            let news = Notifier.changes(old: before, new: s.data, now: Date(), enabled: { _ in true }, surprise: true, isHidden: { _ in false })
+            #expect(!news.contains { ["grades", "edited"].contains($0.id) }, "\(news.map(\.title))")
+            // back, with a new one: that one is news, once
+            fake.fail = []
+            fake.grades = [gradeJSON("g1", 5, 100), gradeJSON("g2", 3, 100), gradeJSON("g3", 4, 100)]
+            Stub.start(fake.reply)
+            await s.refresh()
+            #expect(s.data.failed.isEmpty && s.hiddenGrades.map(\.id) == ["g3"])
+        }
+
+        @Test("AUD-012 a first sync whose grades fail: the rest is there, the grades never \"none\"; their first download is a baseline, not news")
+        func firstSyncWithoutGrades() async throws {
+            var fake = FakeKreta()
+            fake.fail = ["Ertekelesek"]
+            fake.absences = [absenceRow]
+            let s = store(fake)
+            await s.refresh()
+            #expect(s.error == nil && s.data.studentName == "Nagy László" && s.data.absences.count == 1)
+            #expect(s.data.grades.isEmpty && !s.data.loadedHistory.contains("grades"))
+            #expect(ListState.status("grades", data: s.data, loading: false, syncFailed: s.syncFailed) == .failed)
+            let before = try #require(Snapshot.load())
+            fake.fail = []
+            Stub.start(fake.reply)
+            await s.refresh()
+            #expect(s.data.grades.count == 2 && s.hiddenGrades.isEmpty, "a year's grades aren't surprises")
+            let news = Notifier.changes(old: before, new: s.data, now: Date(), enabled: { _ in true }, surprise: true, isHidden: { _ in false })
+            #expect(!news.contains { $0.id == "grades" }, "\(news.map(\.title))")
+        }
+
+        @Test("AUD-012 the student's own page failing alone keeps the name")
+        func studentFailsAlone() async {
+            var fake = FakeKreta()
+            let s = store(fake)
+            await s.refresh()
+            fake.fail = ["TanuloAdatlap"]
+            fake.grades.append(gradeJSON("g3", 4, 100))
+            Stub.start(fake.reply)
+            await s.refresh()
+            #expect(s.error == nil && s.data.studentName == "Nagy László" && s.data.schoolName == "Teszt Gimnázium" && s.data.grades.count == 3)
+        }
+
+        @Test("AUD-005 \"Később\": the saved data with the reason, and the login page back only when asked for, also after a relaunch")
+        func postponedLogin() async {
+            var old = Snapshot()
+            old.studentName = "Régi"
+            old.updated = Date().addingTimeInterval(-3600)
+            let s = store(cache: old)
+            let refused: (URLRequest) -> Stub.Reply = { _ in .init(status: 401, body: "") }
+            Stub.start(refused)
+            await s.refreshIfStale()
+            #expect(s.needsReauth && !s.loginPostponed)
+            s.postponeLogin()
+            #expect(!s.needsReauth && s.loginPostponed && s.data.studentName == "Régi")
+            #expect(s.syncFailed && s.error == AppStore.loginExpired, "every list says it's from before")
+            await s.refreshIfStale()
+            _ = await s.lessons(week: Date().startOfWeek.adding(days: 28))
+            #expect(!s.needsReauth, "not by itself")
+            #expect(s.error == AppStore.loginExpired)
+            await s.refresh()
+            #expect(s.needsReauth, "a refresh the student asked for")
+            s.postponeLogin()
+
+            let next = AppStore()  // opened again
+            #expect(next.loginPostponed && next.error == AppStore.loginExpired && next.syncFailed)
+            await next.refreshIfStale()
+            #expect(!next.needsReauth)
+            Stub.start(FakeKreta().reply)  // the session is good after all
+            await next.refresh()
+            #expect(!next.loginPostponed && next.error == nil && !next.syncFailed && !next.needsReauth)
+            #expect(!AppStore().loginPostponed)
         }
 
         @Test("an expired login asks to log in again instead of showing an error")

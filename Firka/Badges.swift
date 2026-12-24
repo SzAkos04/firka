@@ -28,7 +28,7 @@ struct AverageBadge: View {
 
     var body: some View {
         if let value {
-            GradeBadge(text: value.formatted(.number.precision(.fractionLength(2)).locale(Locale(identifier: "hu_HU"))),
+            GradeBadge(text: value.hu2,
                        grade: store.rounding.grade(value), size: size, corner: corner)
         } else {
             GradeBadge(text: "–", grade: nil, size: size, corner: corner)

@@ -42,6 +42,7 @@ struct LoginScreen: View {
             .buttonStyle(.bordered)
             .accessibilityIdentifier("loginNeptun")
             if reauth {
+                Button("Később") { store.postponeLogin() }.accentAction().accessibilityIdentifier("loginLater")
                 Button("Kijelentkezés", role: .destructive) { confirmLogout = true }
             }
             #if DEBUG

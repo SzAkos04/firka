@@ -32,7 +32,7 @@ final class KretaProvider: SchoolProvider {
 }
 
 extension Snapshot {
-    /// Downloads everything in parallel. Student and grades must succeed; the rest fall back to `old`, and a failed
+    /// Downloads everything in parallel. The student or the grades must succeed; the rest fall back to `old`, and a failed
     /// week keeps its cached lessons and is left out of `syncedWeeks`, so it's downloaded again when shown.
     static func fetch(_ c: KretaClient, old: Snapshot?) async throws -> Snapshot {
         let now = Date()
@@ -40,8 +40,8 @@ extension Snapshot {
         let sept1 = Calendar.hu.date(from: DateComponents(year: Calendar.hu.component(.year, from: now), month: 9, day: 1))!
         let schoolStart = sept1 > now ? Calendar.hu.date(byAdding: .year, value: -1, to: sept1)! : sept1
 
-        async let student: TanuloAdatlap = c.get("TanuloAdatlap")
-        async let grades: [Ertekeles] = c.list("Ertekelesek", complete: true)
+        async let student = attempt("TanuloAdatlap") { try await c.get("TanuloAdatlap") as TanuloAdatlap }
+        async let gradeList = attempt("Ertekelesek") { try unique(try await (c.list("Ertekelesek", complete: true) as [Ertekeles]).map(Grade.init(kreta:))) }
         async let w1 = soft("OrarendElemek", nil) { try await c.week(week) }
         async let w2 = soft("OrarendElemek", nil) { try await c.week(week.adding(days: 7)) }
         // #154 the lists that count (grades, absences, homework, tests): whole and one row per id, or not loaded
@@ -61,14 +61,18 @@ extension Snapshot {
         }
         async let classAvg = classAverages(c)
 
-        let s = try await student
+        // AUD-012 one bad grade doesn't hold up the timetable: the last good grades stay, marked. Both failing: KRÉTA can't be
+        // reached (or used), and the whole sync says so
+        let (asked, listed) = try await (student, gradeList)
+        if case .failure(let e) = asked, case .failure = listed { throw e }
+        let s = try? asked.get(), g = try? listed.get()
         let fresh: [String: [Message]?] = ["n": try await notices, "f": try await notes, "p": try await inbox]
         let (messages, sources) = Message.merge(fresh, old: old)
         let averages = await classAvg
         let weeks: [(start: Date, lessons: [Lesson]?)] = try await [(week, w1?.map(Lesson.init(kreta:))),
                                                                     (week.adding(days: 7), w2?.map(Lesson.init(kreta:)))]
         let (a, h, t) = try await (absences, homework, tests)
-        var snapshot = try await Snapshot(studentName: s.nev, schoolName: s.intezmenyNev, grades: unique(grades.map(Grade.init(kreta:))),
+        var snapshot = Snapshot(studentName: s?.nev ?? old?.studentName ?? "", schoolName: s.map(\.intezmenyNev) ?? old?.schoolName, grades: g ?? old?.grades ?? [],
                                   lessons: weeks.flatMap { w in
                                       w.lessons ?? (old?.lessons ?? []).filter { $0.start >= w.start && $0.start < w.start.adding(days: 7) }
                                   }, absences: a ?? old?.absences ?? [],
@@ -77,9 +81,9 @@ extension Snapshot {
                                   classAverages: averages ?? old?.classAverages,  // keep the last known ones on failure
                                   messageBodies: old?.messageBodies, syncedWeeks: Set(weeks.compactMap { $0.lessons == nil ? nil : $0.start }), updated: now)
         // what fell back on `old` (a newer sync saved meanwhile replaces it: keepLocalState), and what has ever loaded
-        snapshot.failed = Set([("absences", a == nil), ("homework", h == nil), ("tests", t == nil), ("classAverages", averages == nil)]
+        snapshot.failed = Set([("grades", g == nil), ("absences", a == nil), ("homework", h == nil), ("tests", t == nil), ("classAverages", averages == nil)]
             .filter(\.1).map(\.0) + fresh.filter { $0.value == nil }.map { "messages." + $0.key })
-        snapshot.loadedKinds = (old?.loadedHistory ?? []).union([("absences", a != nil), ("homework", h != nil), ("tests", t != nil)]
+        snapshot.loadedKinds = (old?.loadedHistory ?? []).union([("grades", g != nil), ("absences", a != nil), ("homework", h != nil), ("tests", t != nil)]
             .filter(\.1).map(\.0))
         return snapshot
     }
@@ -99,15 +103,20 @@ extension Snapshot {
     }
 
     static func soft<T>(_ name: String, _ fallback: T, _ op: () async throws -> T) async throws -> T {
+        if case .success(let v) = try await attempt(name, op) { v } else { fallback }
+    }
+
+    /// The answer or its failure; an expired login, one that couldn't be saved and a cancelled sync end the whole sync.
+    static func attempt<T>(_ name: String, _ op: () async throws -> T) async throws -> Result<T, Error> {
         do {
-            return try await op()
+            return .success(try await op())
         } catch let failure as KretaError where failure == .reauth || failure == .storage {
             throw failure
         } catch where isCancellation(error) {
             throw CancellationError()
         } catch {
             log.error("\(name, privacy: .public) failed, keeping cached: \(logSummary(error), privacy: .public)")
-            return fallback
+            return .failure(error)
         }
     }
 

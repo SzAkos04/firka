@@ -141,8 +141,11 @@ extension Array where Element == Grade {
 }
 
 extension Double {
+    /// In whole hundredths, exact halves away from zero, as schools round (AUD-014): 4,125 is 4,13, also where the binary
+    /// number lies a hair under the half (4,005).
+    var hundredths: Double { (self * 100 + (self < 0 ? -1e-7 : 1e-7)).rounded() }
     /// "4,39"
-    var hu2: String { formatted(.number.precision(.fractionLength(2)).locale(Locale(identifier: "hu_HU"))) }
+    var hu2: String { (hundredths / 100).formatted(.number.precision(.fractionLength(2)).locale(Locale(identifier: "hu_HU"))) }
 }
 
 /// A "Mi lenne, ha…" grade and its weight in percent.
@@ -215,9 +218,12 @@ struct ReportRow: Identifiable {
     var subject: Subject
     var half: Grade?
     var end: Grade?
-    /// Expected grade for the next term without a grade yet, from the current mid-year average.
+    /// The term still to come for this subject, and the grade expected in it from the current mid-year average.
+    var next: Term?
     var expected: Int?
     var id: String { subject.id }
+    /// The forecast, if it is for this term.
+    func expected(_ term: Term) -> Int? { next == term ? expected : nil }
 }
 
 extension Grade {
@@ -231,19 +237,18 @@ extension Grade {
 }
 
 extension Array where Element == Grade {
-    /// One row per subject. `upcoming` is the term still without grades (first the half-year, then the year end).
-    func reportCard(_ r: Rounding) -> (rows: [ReportRow], upcoming: Term?) {
-        let upcoming: Term? = !contains { $0.term == .half } ? .half : !contains { $0.term == .end } ? .end : nil
-        let rows = Dictionary(grouping: self, by: \.subject.id).values.map { g in
+    /// One row per subject, each with the grade expected in its own next term (AUD-015): the half-year's until it is given,
+    /// then the year's. Once the first year-end grade is there, no half-year one is still to come.
+    func reportCard(_ r: Rounding) -> [ReportRow] {
+        let yearEnds = contains { $0.term == .end }
+        return Dictionary(grouping: self, by: \.subject.id).values.map { g in
             let latest = { (t: Term) in g.filter { $0.term == t }.max { $0.date < $1.date } }
-            let row = ReportRow(subject: g[0].subject, half: latest(.half), end: latest(.end))
-            let missing = upcoming == .half ? row.half == nil : upcoming == .end ? row.end == nil : false
-            let avg = g.filter(\.isMidYear).average
-            return ReportRow(subject: row.subject, half: row.half, end: row.end,
-                             expected: missing ? avg.map(r.grade) : nil)
+            let (half, end) = (latest(.half), latest(.end))
+            let next: Term? = half == nil && !yearEnds ? .half : end == nil ? .end : nil
+            return ReportRow(subject: g[0].subject, half: half, end: end, next: next,
+                             expected: next == nil ? nil : g.filter(\.isMidYear).average.map(r.grade))
         }
         .sorted { ($0.subject.order ?? 0, $0.subject.raw) < ($1.subject.order ?? 0, $1.subject.raw) }
-        return (rows, upcoming)
     }
 }
 

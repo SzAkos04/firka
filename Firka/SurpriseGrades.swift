@@ -11,6 +11,8 @@ struct NewGradesSection: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// More than this many new grades: the rest behind one row, so they don't push the day out of view.
     static let shown = 3
+    /// Opens a revealed grade's page; nil where there is none (a university's).
+    var open: ((Grade) -> Void)?
 
     var body: some View {
         let rows = store.newGradeRows
@@ -18,7 +20,7 @@ struct NewGradesSection: View {
         if !rows.isEmpty {
             Section {
                 ForEach(expanded ? rows : Array(rows.prefix(Self.shown))) { g in
-                    NewGradeRow(grade: g, hidden: store.isHidden(g), note: store.revealNotes[g.id]) { reveal(g) }
+                    NewGradeRow(grade: g, hidden: store.isHidden(g), note: store.revealNotes[g.id], onReveal: { reveal(g) }, onOpen: open.map { open in { open(g) } })
                 }
                 if !expanded, rows.count > Self.shown {
                     Button("További \(rows.count - Self.shown) új jegy") { withAnimation { expanded = true } }
@@ -83,6 +85,8 @@ struct NewGradeRow: View {
     let hidden: Bool
     let note: RevealNote?
     let onReveal: () -> Void
+    /// Once revealed, a tap opens it (AUD-034). The same row all along, not a link in its place, which would lose the reveal's animation.
+    var onOpen: (() -> Void)?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -123,7 +127,8 @@ struct NewGradeRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         let action = Text("Felfedés").font(.caption).foregroundStyle(.secondary)
-        Group {
+        let opens = !hidden && onOpen != nil
+        HStack(spacing: 12) {
             if large {
                 // as in a grade's row (#253): the name gets the row's width, the action goes by the badge (AUD-008)
                 VStack(alignment: .leading, spacing: 6) {
@@ -133,14 +138,15 @@ struct NewGradeRow: View {
             } else {
                 HStack(spacing: 12) { badge; words; if hidden { action } }
             }
+            if opens { Disclosure() }
         }
         .contentShape(Rectangle())
-        .onTapGesture { if hidden { onReveal() } }
+        .onTapGesture { if hidden { onReveal() } else { onOpen?() } }
         .accessibilityElement(children: hidden ? .ignore : .combine)
         // hidden: no value said; flipped: the subject and the grade (an empty label here read out nothing)
         .accessibilityLabel(Self.spoken(grade, hidden: hidden))
-        .accessibilityAddTraits(hidden ? .isButton : [])
-        .accessibilityAction { if hidden { onReveal() } }
+        .accessibilityAddTraits(hidden || opens ? .isButton : [])
+        .accessibilityAction { if hidden { onReveal() } else { onOpen?() } }
         .accessibilityIdentifier("newGradeRow")
     }
 

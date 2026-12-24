@@ -162,7 +162,7 @@ enum HomeLogic {
             timetable = data.lessons.contains { failedWeeks.contains($0.start.startOfWeek) } ? .cached : failedWeeks.count < 2 ? .partial : .missing
         }
         guard data.updated != nil else { return ["Órarend", "Jegyek", "Számonkérések", "Házi feladatok", "Üzenetek", "Hiányzások"].map { Source(name: $0, state: .missing) } }
-        return [Source(name: "Órarend", state: timetable), Source(name: "Jegyek", state: syncFailed ? .cached : .fresh),
+        return [Source(name: "Órarend", state: timetable), list("Jegyek", "grades"),
                 list("Számonkérések", "tests"), list("Házi feladatok", "homework"),
                 Source(name: "Üzenetek", state: messages),
                 list("Hiányzások", "absences")]
@@ -176,6 +176,7 @@ enum HomeLogic {
         let lists: [(shown: Bool, failed: Bool, name: String)] = [
             (sections.contains(.tests) || sections.contains(.today) && testsInToday, failed.contains("tests"), "számonkérések"),
             (sections.contains(.homework), failed.contains("homework"), "házi feladatok"),
+            (sections.contains(.grades) || sections.contains(.surprise), failed.contains("grades"), "jegyek"),
             (sections.contains(.messages), failed.contains { $0.hasPrefix("messages.") }, "üzenetek"),
             (sections.contains(.absences), failed.contains("absences"), "hiányzások"),
         ]
@@ -478,6 +479,12 @@ enum GradesLogic {
             .sorted { ($0.subject.order ?? 0, $0.subject.raw) < ($1.subject.order ?? 0, $1.subject.raw) }
     }
 
+    /// A term's average on the report card, the expected grades included. While half-year grades are still to come, only
+    /// some subjects have a year-end forecast: no average of those, it would stand beside every subject's.
+    static func termAverage(_ rows: [ReportRow], _ term: Term) -> String {
+        if term == .end, rows.contains(where: { $0.expected(.half) != nil }) { return "–" }
+        return columnAverage(rows.map { (term == .half ? $0.half : $0.end)?.level ?? $0.expected(term) })
+    }
     static func columnAverage(_ values: [Int?]) -> String {
         let v = values.compactMap { $0 }
         return v.isEmpty ? "–" : (Double(v.reduce(0, +)) / Double(v.count)).hu2

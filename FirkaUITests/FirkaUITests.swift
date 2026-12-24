@@ -1115,6 +1115,13 @@ final class FirkaUITests: XCTestCase {
         card.tap()
         XCTAssertTrue(shows(app.staticTexts["Félév"]))
         XCTAssertTrue(shows(app.staticTexts["Év vége"]))
+        // AUD-015 three subjects have their half-year grade, the others still their half-year forecast
+        let expected = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'várható '")), half = app.staticTexts["Félév"].frame
+        XCTAssertTrue(shows(expected.firstMatch))
+        app.swipeUp(velocity: .slow)
+        let columns = Set(expected.allElementsBoundByIndex.filter { $0.exists }.map { abs($0.frame.midX - half.midX) < 12 })
+        XCTAssertEqual(columns, [true, false], "forecasts in both columns, each subject's own")
+        both("report-card-forecast")
     }
 
     func testLessonHomeworkAndTestDetails() {
@@ -1255,6 +1262,17 @@ final class FirkaUITests: XCTestCase {
         XCTAssertEqual(hidden.count, 2)
         app.buttons["Mind felfedése"].tap()
         wait(hidden, count: "==", 0, "all revealed")
+        // AUD-034 a revealed one opens its page; the first tap only revealed it
+        let revealed = app.descendants(matching: .any).matching(identifier: "newGradeRow").firstMatch
+        XCTAssertFalse(app.staticTexts["Rögzítve"].exists)
+        revealed.tap()
+        XCTAssertTrue(shows(app.staticTexts["Rögzítve"]), "the grade's own page, on Home")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.tabBars.buttons["Kezdőlap"].isSelected)
+        tab("Jegyek")
+        XCTAssertTrue(shows(revealed))
+        revealed.tap()
+        XCTAssertTrue(shows(app.staticTexts["Rögzítve"]), "and on Jegyek")
 
         // AUD-016 all at once: the ones behind "További 3 új jegy" too, on screen
         relaunch(["FIRKA_HIDE_NEWEST": "6"])
@@ -1719,6 +1737,14 @@ final class FirkaUITests: XCTestCase {
         tab("Egyebek")
         XCTAssertTrue(shows(app.buttons["Üzenetek"]), "one mailbox: just Üzenetek")
         XCTAssertFalse(app.buttons["Házi feladatok"].exists, "universities have none in Neptun")
+        // AUD-026 only what a university account has
+        app.buttons["Tantárgyak, tanárok átnevezése"].tap()
+        XCTAssertTrue(shows(app.navigationBars["Átnevezés"]))
+        XCTAssertFalse(saying("KRÉTA").exists, "Neptun's name stays, not KRÉTA's")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["Beállítások"].tap()
+        XCTAssertTrue(shows(app.switches["Új jegyek"]) && app.switches["Üzenetek, feljegyzések"].exists)
+        XCTAssertFalse(app.switches["Házi feladatok, számonkérések"].exists || app.switches["Hiányzások, késések"].exists)
     }
 
     // MARK: - Release audit (December 2026), by finding
@@ -2500,6 +2526,34 @@ final class FirkaUITests: XCTestCase {
         app.alerts.buttons["Kijelentkezés"].tap()
         XCTAssertTrue(shows(refused))
         XCTAssertTrue(expired.exists, "the screen stays")
+    }
+
+    /// AUD-005 "Később": the saved timetable stays in reach, with the reason and the way back; a refresh asks again, not the app itself.
+    func testExpiredLoginLater() {
+        continueAfterFailure = true
+        addTeardownBlock { XCUIDevice.shared.appearance = .light }
+        launch(["FIRKA_DEMO": "reauth"])
+        let expired = app.staticTexts["A bejelentkezésed lejárt. Jelentkezz be újra."], later = app.buttons["loginLater"]
+        XCTAssertTrue(shows(expired) && shows(later))
+        both("expired-login")
+        later.tap()
+        let line = app.buttons["homeLogin"]
+        XCTAssertTrue(shows(line) && line.label.contains("lejárt") && !expired.exists, "Home says why the data is from before")
+        both("expired-login-later")
+        tab("Órarend")
+        XCTAssertTrue(shows(app.buttons.matching(identifier: "lessonRow").firstMatch), "the saved lessons")
+        tab("Hiányzások")
+        XCTAssertTrue(shows(any("listStale")), "from before, said")
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        sleep(2)
+        XCTAssertFalse(expired.exists, "not by itself")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)))
+        XCTAssertTrue(shows(expired), "a refresh asked for")
+        later.tap()
+        tab("Kezdőlap")
+        line.tap()
+        XCTAssertTrue(shows(expired), "the line leads to it")
     }
 
     /// #35: a swipe back into a week not loaded yet lands on Friday, then on its working Saturday once the week loads.

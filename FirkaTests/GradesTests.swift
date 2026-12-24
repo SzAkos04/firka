@@ -134,21 +134,20 @@ struct GradesTests {
         #expect(g.reportCardAverage(r) == 4)
     }
 
-    @Test("report card: expected grade only in the next term without a grade")
+    @Test("report card: each subject's expected grade, in its own next term without a grade")
     func reportCard() throws {
         let g = try grades(gradeJSON("h1", 4, nil, kind: "felevi_jegy_ertekeles"), gradeJSON("a1", 5, 100),
                            gradeJSON("b1", 5, 100, subject: historyJSON), gradeJSON("b2", 4, 100, subject: historyJSON))
         let card = g.reportCard(r)
-        #expect(card.upcoming == .end)
-        let math = card.rows.first { $0.subject.id == "1,MAT" }!, hist = card.rows.first { $0.subject.id == "2,TOR" }!
-        #expect(math.half?.number == 4 && math.expected == 5)
-        #expect(hist.half == nil && hist.expected == 5)  // 4,5 → 5
-        #expect(card.rows.map(\.subject.id) == ["1,MAT", "2,TOR"])  // KRÉTA's sort order
+        let math = card.first { $0.subject.id == "1,MAT" }!, hist = card.first { $0.subject.id == "2,TOR" }!
+        #expect(math.half?.number == 4 && math.expected(.end) == 5 && math.expected(.half) == nil)
+        #expect(hist.half == nil && hist.expected(.half) == 5 && hist.expected(.end) == nil, "AUD-015 its half-year grade is still to come")  // 4,5 → 5
+        #expect(card.map(\.subject.id) == ["1,MAT", "2,TOR"])  // KRÉTA's sort order
     }
 
     @Test func reportCardBeforeAnyTerm() throws {
         let card = try grades(gradeJSON("x", 3, 100)).reportCard(r)
-        #expect(card.upcoming == .half && card.rows[0].expected == 3)
+        #expect(card[0].expected(.half) == 3)
     }
 
     @Test func gradeDisplay() throws {

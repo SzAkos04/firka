@@ -16,6 +16,19 @@ final class AppStore {
     var data = Snapshot.load() ?? Snapshot() { didSet { if data.lessons != oldValue.lessons { timetableRevision += 1 } } }
     var loggedIn: Bool
     var needsReauth = false
+    /// The expired login's page was put off ("Később", AUD-005): what the app does by itself doesn't bring it back, also after
+    /// a relaunch; a refresh the student asks for and Home's line do.
+    private(set) var loginPostponed = UserDefaults.standard.bool(forKey: Pref.loginPostponed) {
+        didSet { UserDefaults.standard.set(loginPostponed, forKey: Pref.loginPostponed) }
+    }
+    func postponeLogin() {
+        needsReauth = false
+        loginPostponed = true
+        sayLoginExpired()
+    }
+    /// As a failed sync: Home says why, every list that it is from before.
+    private func sayLoginExpired() { (error, syncFailure) = (Self.loginExpired, Self.loginExpired) }
+    private func loginRefused(asked: Bool) { if loginPostponed && !asked { sayLoginExpired() } else { needsReauth = true } }
     var loading = false
     var error: String?
     /// This session's downloaded weeks; emptied by a sync (or another account), which starts the search past a break over.
@@ -85,7 +98,8 @@ final class AppStore {
     var surpriseGrades = Pref.on(Pref.surpriseGrades) {
         didSet {
             UserDefaults.standard.set(surpriseGrades, forKey: Pref.surpriseGrades)
-            if surpriseGrades { seenGrades = Set(data.grades.map(\.id)) }  // only grades from now on are surprises
+            // only grades from now on are surprises; none loaded yet: the first download is the baseline
+            if surpriseGrades { seenGrades = data.loadedHistory.contains("grades") ? Set(data.grades.map(\.id)) : nil }
         }
     }
 
@@ -148,7 +162,7 @@ final class AppStore {
     }
 
     private func seedSeenGrades() {
-        if seenGrades == nil, data.updated != nil { seenGrades = Set(data.grades.map(\.id)) }
+        if seenGrades == nil, data.loadedHistory.contains("grades") { seenGrades = Set(data.grades.map(\.id)) }
     }
 
     /// The Keychain outlives a deleted app, settings don't: a fresh install forgets old logins, an update keeps them.
@@ -217,6 +231,7 @@ final class AppStore {
             UserDefaults.standard.removeObject(forKey: Pref.surpriseGrades)
             UserDefaults.standard.removeObject(forKey: Pref.timetableMonth)
             UserDefaults.standard.removeObject(forKey: Pref.calendarSync)
+            loginPostponed = false
             // Egyéni's colour as if picked before (UI tests: the system colour picker isn't the app's to drive)
             if let hex = env["FIRKA_CUSTOM_ACCENT"].flatMap({ UInt32($0, radix: 16) }) { Personalization.shared.customAccent = hex }
             // an older version's Adatvédelem hides, as an upgrade finds them (#129, #131): "subject", "room", "live"
@@ -230,6 +245,7 @@ final class AppStore {
         if let token { data.ownerID = token.loginID }
         else if clean, let session = NeptunSession.load() { data.ownerID = session.loginID }
         seedSeenGrades()
+        if loginPostponed { if saved == nil { loginPostponed = false } else { sayLoginExpired() } }
         // an old debug build's raw KRÉTA dumps (personal data)
         try? FileManager.default.removeItem(at: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("probe"))
@@ -337,7 +353,11 @@ final class AppStore {
         if env["FIRKA_HIDE_ALL"] != nil {  // every lesson hidden, as by the user
             HiddenLessons.shared.rules = Set(data.lessons.filter { !$0.isEvent }.map { HideRule(.subject, for: $0) }).sorted { $0.subject < $1.subject }
         }
-        if env["FIRKA_DEMO"] == "reauth" { needsReauth = true }
+        if env["FIRKA_DEMO"] == "reauth" {
+            provider = OfflineDemo(failure: KretaError.reauth)
+            data.updated = Date()  // no sync of its own at launch
+            needsReauth = true
+        }
         if env["FIRKA_FAIL_KEYCHAIN_DELETE"] != nil { TestFault.keychainDeletes = true }  // after the demo's own clean-up
         if let n = env["FIRKA_HIDE_NEWEST"].flatMap(Int.init) {
             seenGrades = Set(data.grades.sorted { $0.date < $1.date }.dropLast(n).map(\.id))
@@ -376,6 +396,7 @@ final class AppStore {
         UserDefaults.standard.set(false, forKey: Pref.demo)
         provider = KretaProvider(token: token)
         needsReauth = false
+        loginPostponed = false
         loggedIn = true
         await Task { await refresh() }.value  // not the caller's: the login sheet closing cancels its task
         return true
@@ -390,6 +411,7 @@ final class AppStore {
     }
 
     nonisolated static let notSaved = "A bejelentkezést nem sikerült elmenteni. Próbáld újra."
+    static let loginExpired = "A bejelentkezésed lejárt. A korábban letöltött adatok láthatók."
     static let switchFailed = "A korábbi fiók bejelentkezését nem sikerült törölni, ezért nem történt fiókváltás. Próbáld újra."
 
     /// After hiding/renaming lessons: the widget and the Live Activity read the saved data.
@@ -415,6 +437,7 @@ final class AppStore {
         UserDefaults.standard.set(false, forKey: Pref.demo)
         provider = NeptunProvider(session: session)
         needsReauth = false
+        loginPostponed = false
         loggedIn = true
         await Task { await refresh() }.value  // not the caller's: the login sheet closing cancels its task
         return true
@@ -447,7 +470,7 @@ final class AppStore {
     }
     /// A download for this account was refused for an expired login: ask for the login again.
     func reauthIfExpired(_ error: Error, account: String?) {
-        if case KretaError.reauth = error, Self.account == account, provider != nil { needsReauth = true }
+        if case KretaError.reauth = error, Self.account == account, provider != nil { loginRefused(asked: false) }
     }
 
     /// Other terms' courses, with the request they came from (`termAsked`'s count).
@@ -500,9 +523,11 @@ final class AppStore {
         notesAtReveal = [:]
         error = nil
         syncFailure = nil
+        loginPostponed = false
     }
 
-    func refresh() async {
+    /// - asked: by the student (a pull, a retry), not by the app coming to the front.
+    func refresh(asked: Bool = true) async {
         // one sync per provider: a new account's first sync runs even while the old one's is still downloading
         guard let provider, refreshing !== provider else { return }
         let order = SyncOrder.begin()
@@ -529,14 +554,15 @@ final class AppStore {
             weeks = [:]
             error = saved ? nil : Self.cacheNotSaved
             syncFailure = nil
+            loginPostponed = false
             await LessonLive.sync(data.widgetLessons, canStart: true)
         } catch KretaError.reauth {
-            if self.provider === provider { needsReauth = true }
+            if self.provider === provider { loginRefused(asked: asked) }
         } catch where isCancellation(error) {
         } catch {
             guard self.provider === provider else { return }
             log.error("refresh failed: \(logSummary(error), privacy: .public)")
-            self.error = Self.message(for: error)
+            self.error = loginPostponed ? Self.loginExpired : Self.message(for: error)
             syncFailure = self.error
         }
     }
@@ -550,6 +576,7 @@ final class AppStore {
         // a newer sync saved meanwhile (a background one) succeeded: the failed one's message goes, nothing else (#195a)
         if let f = syncFailure {
             syncFailure = nil
+            loginPostponed = false
             if error == f { error = nil }
         }
     }
@@ -558,7 +585,7 @@ final class AppStore {
         adoptBackgroundSnapshot()
         await LessonLive.sync(data.widgetLessons, canStart: true)
         if let u = data.updated, Date().timeIntervalSince(u) < 300 { return }
-        await refresh()
+        await refresh(asked: false)
     }
 
     private static let timetableError = "Nem sikerült betölteni az órarendet."
@@ -731,7 +758,7 @@ final class AppStore {
         } catch _ where weekAsked[week] != ticket {
             // a newer request for the week is still out: its answer decides (an error or expired login there is said)
         } catch KretaError.reauth {
-            needsReauth = true
+            loginRefused(asked: false)
         } catch where isCancellation(error) {
         } catch {
             log.error("week \(week, privacy: .public) failed: \(logSummary(error), privacy: .public)")

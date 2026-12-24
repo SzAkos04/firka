@@ -463,11 +463,14 @@ final class GradeSyncsDemo: SchoolProvider, @unchecked Sendable {
 }
 
 /// FIRKA_DEMO=offline: every download fails as without internet (UI tests of failed and retried loads).
+/// FIRKA_DEMO=reauth: as with an expired login.
 final class OfflineDemo: SchoolProvider {
-    func fetch(old: Snapshot?) async throws -> Snapshot { throw URLError(.notConnectedToInternet) }
-    func week(_ start: Date) async throws -> [Lesson] { throw URLError(.notConnectedToInternet) }
-    func fullMessage(_ id: String) async throws -> String? { throw URLError(.notConnectedToInternet) }
-    func download(_ a: Attachment) async throws -> Data { throw URLError(.notConnectedToInternet) }
+    let failure: Error
+    init(failure: Error = URLError(.notConnectedToInternet)) { self.failure = failure }
+    func fetch(old: Snapshot?) async throws -> Snapshot { throw failure }
+    func week(_ start: Date) async throws -> [Lesson] { throw failure }
+    func fullMessage(_ id: String) async throws -> String? { throw failure }
+    func download(_ a: Attachment) async throws -> Data { throw failure }
 }
 
 /// FIRKA_SERVER=<state> (with FIRKA_PUSH_SERVER): the owner's push server as Settings sees it, without a network (UI tests):

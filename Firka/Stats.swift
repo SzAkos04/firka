@@ -274,7 +274,7 @@ enum StatsLogic {
 
     /// #145 A change counts from ±0,05 as shown (to the hundredth), so a displayed "+0,05" is never "unchanged", whatever
     /// the binary fraction underneath (4,05 − 4 = 0,04999…).
-    static func isMeaningful(_ delta: Double) -> Bool { abs((delta * 100).rounded()) >= 5 }
+    static func isMeaningful(_ delta: Double) -> Bool { abs(delta.hundredths) >= 5 }
 
     /// Where a period's comparison starts: its first day. A period starting with the school year has nothing before it:
     /// it compares from the 1st of the month after the year's 5th eligible grade.
@@ -496,7 +496,7 @@ enum StatsLogic {
 extension Double {
     /// A signed difference: "+0,40", "−0,21" (a minus sign), "0,00".
     var signedHu2: String {
-        let r = (self * 100).rounded() / 100
+        let r = hundredths / 100
         return r == 0 ? "0,00" : (r > 0 ? "+" : "−") + abs(r).hu2
     }
 }

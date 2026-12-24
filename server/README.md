@@ -25,7 +25,8 @@ it would only restart and exit again.
    NTFY_TOPIC    = firka-<random>              # the topic it subscribes to
    OWNER_LOGIN   = <Tailscale login>            # the one allowed to send settings
    ```
-2. The poller's data folder, yours before Docker creates it as root:
+2. The poller's data folder, yours before Docker creates it as root. The poller runs as uid 1000 (`node`), so the folder
+   and everything in it has to belong to that uid: usually yours (`id -u`); if not, `sudo chown -R 1000:1000 data` after step 5.
    ```bash
    mkdir -p data && chmod 700 data
    ```
@@ -142,8 +143,8 @@ the server is updated the app keeps its warning.) Then check `curl -s http://127
 the app's test button.
 
 Back up first, with the poller stopped so the files belong together. The copy holds the same secrets as `data/`, so it goes
-outside this repository, into a new folder only you can open (`mktemp -d` makes a fresh one each time; `sudo` because the
-container writes some files as root). It prints where it put it:
+outside this repository, into a new folder only you can open (`mktemp -d` makes a fresh one each time; `sudo` because
+containers up to December 2026 wrote the files as root). It prints where it put it:
 
 ```bash
 docker compose stop push
@@ -155,6 +156,27 @@ backup=$(mktemp -d "$HOME/firka-push-backup.$(date +%F).XXXXXX") && sudo cp -a d
 The KRÉTA refresh token is single-use, so the copy's `token.json` is good only until the next renewal. Delete the backup once
 the update has proved itself. Earlier versions of this page made `data.backup-<date>` next to `data/`: those are ignored by git
 now, but move or delete them, and check that none was ever committed (`git log --all -- 'server/data.backup-*'`).
+
+**Once, from a version before December 2026** (the poller ran as root, ntfy was 2.11). With the new `docker-compose.yml` and
+`push/` in place, stop both services (the phone announces for itself meanwhile) and back up both folders, ntfy's databases
+included; then give the poller's files to uid 1000, without which it can't read its token, and start:
+
+```bash
+docker compose stop
+```
+```bash
+backup=$(mktemp -d "$HOME/firka-push-backup.$(date +%F).XXXXXX") && sudo cp -a data "$backup/push" && sudo cp -a ntfy/data "$backup/ntfy" && echo "$backup"
+```
+```bash
+sudo chown -R 1000:1000 data
+```
+```bash
+docker compose up -d --build
+```
+
+ntfy upgrades its databases at the first start, and an older ntfy may not open them afterwards. So a rollback to 2.11 also
+needs `ntfy/data` back from the backup (with ntfy stopped); that loses at most the messages of the last 24 hours. The poller's
+own rollback needs nothing: root reads files of any owner.
 
 `state.json` needs no migration. The first poll adds what the comparisons need (`weeks.*.rows`, `due`, `exams`) as a baseline
 and announces none of it; `cancelled` and `subst` are still written as before, so an earlier version can read the same files. It
@@ -183,7 +205,7 @@ except `undelivered` counts only for the login in `token.json`.
 | Field | Set by | Cleared by | Unhealthy while |
 |---|---|---|---|
 | `expired` | KRÉTA refusing the session (`refused`), before the sign-out warning | a poll that reaches its end | set, and the same login |
-| `gaps` | each poll that fetched, before any alert goes out (`missed`): held timetable weeks, unusable sources | the next poll's list | a kind in it is on in the phone's settings |
+| `gaps` | each poll that fetched, before any alert goes out (`missed`): held timetable weeks, unusable sources. A source that is empty where items were known counts too, until the second such answer in a row beside other rows of the school (both weeks at once: about a day of them); `empties` in `state.json` counts them | the next poll's list | a kind in it is on in the phone's settings |
 | `missing` | a partial poll, or a failed one that had already held something | a full poll | `gaps` is absent for this login (it rules otherwise) |
 | `undelivered` | ntfy refusing an alert or timing out | a poll that reaches its end (all alerts out) | set |
 | `failed` | any other thrown error (its code, not its paths) | a poll that reaches its end | set, and the same login |

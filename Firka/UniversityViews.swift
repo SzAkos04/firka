@@ -17,6 +17,8 @@ struct UniversityGradesView: View {
             : loads.screen(picked?.id ?? "")
         let courses = shown.courses
         let avg = CreditAverages(store.forSummary(courses))
+        // a course without its credits, or every result still to reveal: no confident numbers from what's left
+        let unknown = avg.incomplete || avg.average == nil && courses.contains(where: store.isHidden)
 
         NavigationStack {
             List {
@@ -36,10 +38,9 @@ struct UniversityGradesView: View {
                             }
                         }
                         .headerBadgeRow()
-                        // a course without its credits: no confident numbers from what's left
-                        LabeledContent("Kreditindex", value: avg.incomplete ? "–" : avg.creditIndex.hu2)
-                        LabeledContent("Korrigált kreditindex", value: avg.incomplete ? "–" : avg.correctedCreditIndex.hu2)
-                        LabeledContent("Teljesített kredit", value: avg.incomplete ? "–" : "\(avg.completed.creditText) / \(avg.taken.creditText)")
+                        LabeledContent("Kreditindex", value: unknown ? "–" : avg.creditIndex.hu2)
+                        LabeledContent("Korrigált kreditindex", value: unknown ? "–" : avg.correctedCreditIndex.hu2)
+                        LabeledContent("Teljesített kredit", value: unknown ? "–" : "\(avg.completed.creditText) / \(avg.taken.creditText)")
                     }
                 } header: {
                     if data.semesters.count > 1, let picked {
@@ -53,11 +54,13 @@ struct UniversityGradesView: View {
                         Text(picked.name)
                     }
                 } footer: {
-                    if picked == current, data.courseListUnavailable == true, !courses.isEmpty { Text("A korábban letöltött tárgyak láthatók.") }
-                    if avg.unverified { Text("Egy vagy több tárgy eredményét nem sikerült frissíteni, ezért az összesítés a korábban letöltött eredményekkel számol.") }
-                    if avg.incomplete { Text("Egy vagy több tárgy kreditszáma hiányzik, ezért az összesítés nem teljes.") }
-                    else if courses.contains(where: store.isHidden) { Text("A rejtett jegyek a felfedésük után számítanak bele.") }
-                    else if avg.awaiting > 0 { Text("\(avg.awaiting.creditText) kredit eredménye még nincs beírva, ezért az indexek csak a már beírt eredményekkel számolnak.") }
+                    VStack(alignment: .leading, spacing: 8) {  // one view: a footer shows only its first (AUD-021)
+                        if picked == current, data.courseListUnavailable == true, !courses.isEmpty { Text("A korábban letöltött tárgyak láthatók.") }
+                        if avg.unverified { Text("Egy vagy több tárgy eredményét nem sikerült frissíteni, ezért az összesítés a korábban letöltött eredményekkel számol.") }
+                        if avg.incomplete { Text("Egy vagy több tárgy kreditszáma hiányzik, ezért az összesítés nem teljes.") }
+                        else if courses.contains(where: store.isHidden) { Text("A rejtett jegyek a felfedésük után számítanak bele.") }
+                        else if avg.awaiting > 0 { Text("\(avg.awaiting.creditText) kredit eredménye még nincs beírva, ezért az indexek csak a már beírt eredményekkel számolnak.") }
+                    }
                 }
                 Section("Tárgyak") {
                     // in the list, not over it: the term picker stays usable
@@ -74,28 +77,7 @@ struct UniversityGradesView: View {
                         .frame(maxWidth: .infinity)
                     }
                     if let empty = shown.empty { Text(empty).foregroundStyle(.secondary) }
-                    ForEach(courses) { c in
-                        HStack(spacing: 12) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(c.subject.name)
-                                Text([c.credit.map { "\($0.creditText) kredit" }, c.mode].compactMap { $0 }.joined(separator: " · "))
-                                    .font(.caption).foregroundStyle(.secondary)
-                                if c.resultUnavailable == true {
-                                    Text(c.number == nil && c.text == nil ? "Az eredményét nem sikerült letölteni" : "Az eredményét nem sikerült frissíteni")
-                                        .font(.caption).foregroundStyle(Color.pending)
-                                }
-                            }
-                            Spacer()
-                            if c.number != nil, store.isHidden(c) {  // no result yet is no surprise: "–"
-                                GradeBadge(text: "?", grade: nil)
-                            } else if c.number == nil, let text = c.text {  // a text result (Aláírva, Megfelelt)
-                                Text(text).font(.subheadline).foregroundStyle(.secondary)
-                            } else {
-                                GradeBadge(text: c.number.map(String.init) ?? "–", grade: c.number)
-                            }
-                        }
-                        .accessibilityElement(children: .combine)
-                    }
+                    ForEach(courses) { CourseRow(course: $0, hidden: store.isHidden($0)) }
                 }
             }
             .navigationTitle("Jegyek")
@@ -108,6 +90,38 @@ struct UniversityGradesView: View {
                 await loads.load(picked.id) { await store.courses(semester: picked) }  // kept under its own term
             }
         }
+    }
+}
+
+/// A term's course and its result.
+struct CourseRow: View {
+    let course: Grade
+    let hidden: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let c = course
+        let layout = AnyLayout.beside(typeSize)
+        layout {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(c.subject.name)
+                Text([c.credit.map { "\($0.creditText) kredit" }, c.mode].compactMap { $0 }.joined(separator: " · "))
+                    .font(.caption).foregroundStyle(.secondary)
+                if c.resultUnavailable == true {
+                    Text(c.number == nil && c.text == nil ? "Az eredményét nem sikerült letölteni" : "Az eredményét nem sikerült frissíteni")
+                        .font(.caption).foregroundStyle(Color.pending)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if c.number != nil, hidden {  // no result yet is no surprise: "–"
+                GradeBadge(text: "?", grade: nil)
+            } else if c.number == nil, let text = c.text {  // a text result (Aláírva, Megfelelt)
+                Text(text).font(.subheadline).foregroundStyle(.secondary)
+            } else {
+                GradeBadge(text: c.number.map(String.init) ?? "–", grade: c.number)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -137,18 +151,27 @@ struct ExamsView: View {
     }
 }
 
-private struct ExamRow: View {
+extension AnyLayout {
+    /// A row's words with its badge beside them; under them at the largest text, where the words need the width (AUD-008).
+    static func beside(_ size: DynamicTypeSize) -> AnyLayout {
+        size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 12))
+    }
+}
+
+struct ExamRow: View {
     let exam: Exam
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         // not a button: there is nothing to open yet
-        HStack(spacing: 12) {
+        let layout = AnyLayout.beside(typeSize)
+        layout {
             VStack(alignment: .leading, spacing: 2) {
                 Text(exam.subject.name)
                 Text([exam.start.hu("MMMMd EEEE HH:mm"), exam.room, exam.kind].compactMap { $0 }.joined(separator: " · "))
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Spacer()
+            .frame(maxWidth: .infinity, alignment: .leading)
             if let r = exam.result { GradeBadge(text: "\(r)", grade: r) }
         }
         .accessibilityElement(children: .combine)

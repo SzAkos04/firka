@@ -114,6 +114,41 @@ import UserNotifications
         #expect(SearchLogic.search("jegy", in: index(), now: now).map(\.kind) == [.message, .grade])
     }
 
+    @Test("AUD-014 averages and differences round one way: exact halves up, as schools do")
+    func roundingHalves() {
+        #expect((33.0 / 8).hu2 == "4,13" && (801.0 / 200).hu2 == "4,01" && 4.25.hu2 == "4,25" && (35.0 / 8).hu2 == "4,38")
+        #expect(4.4975.hu2 == "4,50" && 4.4949.hu2 == "4,49" && 0.0.hu2 == "0,00")
+        #expect(0.125.signedHu2 == "+0,13" && (-0.125).signedHu2 == "−0,13" && (-0.004).signedHu2 == "0,00")
+        for d in 1...400 {  // every fraction a few weighted grades can give
+            for n in stride(from: d, through: 5 * d, by: 7) {
+                let exact = (200 * n + d) / (2 * d)  // the hundredths, halves up, in whole numbers
+                #expect((Double(n) / Double(d)).hu2 == "\(exact / 100),\(exact % 100 < 10 ? "0" : "")\(exact % 100)", "\(n)/\(d)")
+            }
+        }
+    }
+
+    @Test("AUD-015 the report card's forecast, subject by subject: the half-year's until its grade is there, then the year's")
+    func forecastPerSubject() throws {
+        func g(_ subject: String, _ n: Int, _ kind: Grade.Kind = .midYear) -> Grade {
+            Grade(id: "\(subject)\(n)\(kind)", date: monday, recorded: monday, subject: Subject(id: subject, raw: subject), kind: kind, value: .grade, number: n, weight: 100)
+        }
+        func row(_ s: String, _ all: [Grade]) throws -> ReportRow { try #require(all.reportCard(Rounding()).first { $0.subject.id == s }) }
+        var all = [g("a", 5), g("b", 3)]
+        #expect(try row("a", all).expected(.half) == 5 && row("b", all).expected(.half) == 3 && row("a", all).expected(.end) == nil, "before any")
+        all.append(g("a", 4, .halfYear))
+        #expect(try row("a", all).expected(.end) == 5 && row("a", all).expected(.half) == nil)
+        #expect(try row("b", all).expected(.half) == 3 && row("b", all).expected(.end) == nil, "still to come")
+        let january = all.reportCard(Rounding())
+        #expect(GradesLogic.termAverage(january, .half) == "3,50", "every subject's, given or expected")
+        #expect(GradesLogic.termAverage(january, .end) == "–", "only some subjects' forecasts: no average to compare it with")
+        all.append(g("b", 2, .halfYear))
+        #expect(GradesLogic.termAverage(all.reportCard(Rounding()), .half) == "3,00" && GradesLogic.termAverage(all.reportCard(Rounding()), .end) == "4,00")
+        // June: the first year-end grade ends the half-year's forecasts, the others keep the year's
+        all += [g("c", 4), g("a", 5, .yearEnd)]
+        #expect(try row("a", all).expected == nil && row("b", all).expected(.end) == 3)
+        #expect(try row("c", all).expected(.half) == nil && row("c", all).expected(.end) == 4, "one without a half-year grade")
+    }
+
     @Test("AUD-023 the week's title: one month named once, and every school week's on one line at the default text")
     func weekTitles() {
         #expect(TimetableNav.weekTitle(budapest(2026, 12, 21), budapest(2026, 12, 25)) == "dec. 21–25.")
@@ -150,6 +185,23 @@ import UserNotifications
         #expect(e.knownLine == nil)
         e.knownUntil = budapest(2027, 1, 3)
         #expect(e.knownLine == "Az órarended jan.\u{A0}3\u{2011}ig ismert.")
+    }
+
+    @Test("AUD-012 grades that failed on their own: said on Home and in its details, never as current; an older file's always loaded")
+    func gradesFailedAlone() {
+        var s = Snapshot()
+        s.updated = monday
+        s.loadedKinds = ["tests"]  // a file from before grades could fail alone
+        #expect(s.loadedHistory.contains("grades"))
+        func state() -> HomeLogic.Source.State? { HomeLogic.sources(s, syncFailed: false, freshness: .fresh, now: monday).first { $0.name == "Jegyek" }?.state }
+        #expect(state() == .fresh)
+        s.failed = ["grades"]
+        #expect(!s.loadedHistory.contains("grades") && state() == .missing, "never loaded")
+        s.loadedKinds = ["tests", "grades"]
+        #expect(s.loadedHistory.contains("grades") && state() == .cached)
+        #expect(ListState.status("grades", data: s, loading: false, syncFailed: false) == .failed)
+        #expect(HomeLogic.staleNote([.grades], failed: s.failed) == "Nem sikerült frissíteni: jegyek." && HomeLogic.staleNote([.surprise], failed: s.failed) != nil)
+        #expect(HomeLogic.staleNote([.today], failed: s.failed) == nil, "no grades shown")
     }
 
     @Test("AUD-028 texts: the first of a month, iOS's own name for its switch, a server error with what to do")

@@ -100,7 +100,8 @@ Neptunban érhetők el.
   számonkérések, házi feladatok, jegyek, üzenetek és hiányzások, a fajtájukra is („jegy”, „elmarad”), csak a letöltött
   adatokból. A felfedetlen jegyek és az elrejtett órák kimaradnak; a keresések nem maradnak meg.
 - Ha valami nem frissült, egy sor mondja meg a köszönés alatt, az érintett szakasznál pedig „korábbi adat” áll; a sorra
-  koppintva látszik, mi friss, mi korábbi és mi nem töltődött le, újrapróbálással.
+  koppintva látszik, mi friss, mi korábbi és mi nem töltődött le, újrapróbálással. Lejárt bejelentkezésnél a „Később”
+  után is láthatók a letöltött adatok; ilyenkor ez a sor vezet a bejelentkezéshez.
 - Szünetben megmondja a következő tanítási napot. Ha a letöltött órarendben nincs több óra, legfeljebb négy további
   hetet tölt le, egyenként, amíg órát nem talál; ha így sem talál, csak azt mondja, meddig érhető el az órarend. A
   letöltött órarend vége sosem a szünet vége.
@@ -136,7 +137,7 @@ Neptunban érhetők el.
 - Bizonyítvány nézet félévi és év végi jegyekkel, és várható jegyekkel ott, ahol még nincs.
 - Állítható kerekítési határok.
 - Meglepetésjegyek: az új jegyek kérdőjellel várnak a kezdőlapon és a Jegyek fül tetején, amíg fel nem fedi őket egy
-  koppintás. Addig az értesítés sem mondja meg az értéküket.
+  koppintás. Addig az értesítés sem mondja meg az értéküket. A felfedett jegyre koppintva a részletei nyílnak meg.
 
 **Üzenetek és a többi**
 - Tanári üzenetek, faliújság és feljegyzések egy listában: keresés, szűrők (olvasottság, csillagozottak, küldő),

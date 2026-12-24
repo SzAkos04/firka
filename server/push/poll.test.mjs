@@ -1517,6 +1517,71 @@ test('a notification source unavailable, or answered empty where items were know
   }
 })
 
+test('a source that is really empty now stops being missing coverage after two empty answers beside other rows; its ids stay known, and a stale session, empty everywhere, never counts', () => {
+  const G = [grade('g1')], one = (uid) => ({ Uid: uid, Tantargy: subj('kemia') }), msg = (id) => ({ id, title: `Cím ${id}` })
+  const mail = (p = [], n = []) => ({ n, f: [], p })
+  const run = (first) => {
+    let { state } = changes(null, data(first), now)
+    return (o, prefs) => { const r = changes(state, data(o), now, prefs); state = JSON.parse(JSON.stringify(r.state)); return r }
+  }
+  // the only announced test withdrawn, the only absence deleted, September's homework, the mailbox emptied
+  for (const [what, full, empty] of [
+    ['tests', { tests: [one('t1')] }, {}], ['absences', { absences: [one('a1')] }, {}], ['homework', { homework: [one('h1')] }, {}],
+    ['inbox', { messages: mail([msg('p1')]) }, { messages: mail() }], ['notices', { messages: mail([], [msg('n1')]) }, { messages: mail() }],
+  ]) {
+    const poll = run({ grades: G, ...full })
+    assert.deepEqual(poll({ grades: G, ...empty }).lacking, [what], `${what}: the first empty answer is suspect`)
+    const accepted = poll({ grades: G, ...empty })
+    assert.deepEqual([accepted.lacking, accepted.alerts], [[], []], `${what}: the second one, while grades came: really empty`)
+    assert.deepEqual(poll({ grades: G, ...empty }).lacking, [], `${what}: and stays so`)
+    assert.deepEqual(poll({ ...empty }).lacking, ['grades'], `${what}: known empty, also when nothing else answers`)
+    assert.deepEqual(poll({ grades: G, ...full }).alerts, [], `${what}: what comes back was known`)
+    assert.deepEqual(poll({ grades: G, ...empty }).lacking, [what], `${what}: emptied again: suspect again`)
+  }
+  {
+    const poll = run({ grades: G, tests: [one('t1')] })
+    poll({ grades: G }); poll({ grades: G })
+    assert.deepEqual(lines(poll({ grades: G, tests: [one('t1'), one('t2')] }).alerts).slice(0, 1), ['Új számonkérés: Kemia'], 'a new one after it is news')
+  }
+  {
+    const poll = run({ grades: G, tests: [one('t1')], absences: [one('a1')], messages: mail([msg('p1')]) })
+    for (let i = 0; i < 5; i++) assert.deepEqual(poll({ grades: [], messages: mail([msg('p1')]) }).lacking, ['grades', 'tests', 'absences'], 'the inbox has its own host: its rows prove nothing of the school')
+    for (let i = 0; i < 5; i++) assert.deepEqual(poll({}).lacking, ['grades', 'tests', 'absences', 'inbox'], 'empty everywhere')
+  }
+  {
+    const poll = run({ grades: G, tests: [one('t1')] })
+    poll({ grades: G })
+    assert.deepEqual(poll({ grades: G, tests: null }).lacking, ['tests'], 'failed')
+    assert.deepEqual(poll({ grades: G }).lacking, ['tests'], 'a failure breaks the run')
+    assert.deepEqual(poll({ grades: G }).lacking, [])
+    assert.deepEqual(poll({ grades: G, tests: null }).lacking, ['tests'], 'one that fails is missing, accepted as empty or not')
+    assert.deepEqual(poll({ grades: G }).lacking, [], 'and empty again: known')
+  }
+})
+
+test('both watched weeks empty (summer, a two-week break): coverage again after about a day of it beside other rows; what was known of them stays', () => {
+  const L = lesson('L', '2026-11-27T09:00:00+01:00', { Allapot: { Nev: 'Elmaradt' } }), G = [grade('g1')]
+  const tt = (a, b, grades = G) => data({ grades, lessons: [...(a ?? []), ...(b ?? [])], timetable: { '2026-11-23': a, '2026-11-30': b } })
+  let { state } = changes(null, tt([L], []), now)
+  const poll = (d) => { const r = changes(state, d, now); state = JSON.parse(JSON.stringify(r.state)); return r }
+  assert.deepEqual(poll(tt([], [])).lacking, ['the timetable week of 2026-11-23'], 'the first time: suspect')
+  for (let i = 0; i < 198; i++) assert.equal(poll(tt([], [])).lacking.length, 1, 'not yet: the session may answer grades and no lessons')
+  assert.deepEqual(poll(tt([], [])).lacking, [], 'a day later: no lessons these weeks')
+  assert.equal(poll(tt([], null)).lacking.length, 2, 'a week that fails is missing, and leaves the other in doubt')
+  assert.deepEqual(poll(tt([], [])).lacking, [])
+  const back = poll(tt([L], []))
+  assert.deepEqual([back.lacking, back.alerts], [[], []], 'the lesson back: its cancellation was known')
+  ;({ state } = changes(null, tt([L], []), now))
+  for (let i = 0; i < 300; i++) assert.deepEqual(poll(tt([], [], [])).lacking, ['the timetable week of 2026-11-23', 'grades'], 'nothing else either: a stale session')
+})
+
+test('several substitutions on one day: the hour as the app writes it, 9:50', () => {
+  const at = (uid, time, sub) => lesson(uid, `2026-11-27T${time}:00+01:00`, sub && { HelyettesTanarNeve: sub })
+  const { state } = changes(null, data({ lessons: [at('A', '09:50'), at('B', '10:45')] }), now)
+  const { alerts } = changes(state, data({ lessons: [at('A', '09:50', 'Fekete Lili'), at('B', '10:45', 'Kiss Dóra')] }), now)
+  assert.deepEqual(lines(alerts), ['2 helyettesítés', 'Matematika · péntek 9:50: Fekete Lili', 'Matematika · péntek 10:45: Kiss Dóra'])
+})
+
 /** A temp server dir signed in as `L1`, the real api() on a port, and `look()`: [/health, /api/status healthy, loggedIn, /health text]. */
 async function served(t, prefs) {
   const d = freshDir()

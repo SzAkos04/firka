@@ -7,7 +7,7 @@ x-logging: &logging
 
 services:
   ntfy:
-    image: binwiederhier/ntfy:v2.11.0
+    image: binwiederhier/ntfy:v2.39.0
     command: serve
     environment:
       NTFY_BASE_URL: ${NTFY_BASE_URL}
