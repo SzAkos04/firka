@@ -43,8 +43,11 @@ struct LessonDetail: View {
 
 struct GradeDetail: View {
     let grade: Grade
+    @Environment(AppStore.self) private var store
 
     var body: some View {
+        // Neptun's `kindText` is the term and `mode` the course code; it dates no result, only Firka's first download
+        let university = store.data.university
         List {
             HStack {
                 Spacer()
@@ -54,13 +57,18 @@ struct GradeDetail: View {
             .listRowBackground(Color.clear)
             Section {
                 if let t = grade.topic { LabeledContent("Téma", value: t) }
-                LabeledContent("Típus", value: grade.kindText ?? "")
-                if let m = grade.mode { LabeledContent("Mód", value: m) }
+                LabeledContent(university ? "Félév" : "Típus", value: grade.kindText ?? "")
+                if let m = grade.mode { LabeledContent(university ? "Tárgykód" : "Mód", value: m) }
+                if university, let c = grade.credit { LabeledContent("Kredit", value: c.creditText) }
                 if let w = grade.weight { LabeledContent("Súly", value: "\(w)%") }
                 if let s = grade.text { LabeledContent("Érték", value: s) }
                 if let t = grade.teacher { LabeledContent("Tanár", value: t.renamedTeacher) }
-                LabeledContent("Dátum", value: grade.date.hu("yMMMMd"))
-                LabeledContent("Rögzítve", value: grade.recorded.hu("yMMMMd"))
+                if university {
+                    LabeledContent("Megjelent a Firkában", value: grade.date.hu("yMMMMd"))
+                } else {
+                    LabeledContent("Dátum", value: grade.date.hu("yMMMMd"))
+                    LabeledContent("Rögzítve", value: grade.recorded.hu("yMMMMd"))
+                }
             }
         }
         .fullTitle(grade.subject.name)

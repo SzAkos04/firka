@@ -1766,6 +1766,17 @@ final class FirkaUITests: XCTestCase {
         XCTAssertFalse(app.switches["Házi feladatok, számonkérések"].exists || app.switches["Hiányzások, késések"].exists)
     }
 
+    /// A university result's page says what Neptun gives: the term and course code, and when Firka first saw it.
+    func testUniversityGradePage() {
+        launch(["FIRKA_DEMO": "neptun", "FIRKA_HIDE_NEWEST": "0", "FIRKA_HOME_SECTIONS": "grades"])
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Analízis 1'")).firstMatch
+        XCTAssertTrue(shows(row))
+        row.tap()
+        XCTAssertTrue(shows(app.staticTexts["Érték"]), "the grade's page")
+        for wrong in ["Rögzítve", "Dátum", "Típus", "Mód"] { XCTAssertFalse(app.staticTexts[wrong].exists, wrong) }
+        for right in ["Félév", "Tárgykód", "Kredit", "Megjelent a Firkában"] { XCTAssertTrue(app.staticTexts[right].exists, right) }
+    }
+
     // MARK: - Release audit (December 2026), by finding
 
     /// #71: a test whose lesson is over leaves Home at once (not at midnight); Órarend and the full list keep it.
