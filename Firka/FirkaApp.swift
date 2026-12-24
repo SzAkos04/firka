@@ -123,11 +123,7 @@ struct MainTabs: View {
         tab = t
         if let page = AppTab.page(url) {  // that list, over whatever was open; the item on it when this account has it
             var path = NavigationPath([page])
-            if let id = AppTab.item(url) {
-                if page == .messages, let m = store.data.messages.first(where: { $0.id == id }) { path.append(m) }
-                if page == .tests, let t = store.data.tests.first(where: { $0.id == id }) { path.append(t) }
-                if page == .homework, let h = store.data.homework.first(where: { $0.id == id }) { path.append(h) }
-            }
+            if let item = store.linkedItem(url) { path.append(item) }
             morePath = path
         }
         if let day = AppTab.day(url) { timetableDay = day }  // the day whose lesson changed

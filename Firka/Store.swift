@@ -581,6 +581,19 @@ final class AppStore {
         }
     }
 
+    /// The message, test or homework a link is about; nil when this account doesn't have it. A tapped notification's comes
+    /// before `refreshIfStale`: what the background refresh saved is taken first.
+    func linkedItem(_ url: URL) -> (any Hashable)? {
+        guard let page = AppTab.page(url), let id = AppTab.item(url) else { return nil }
+        adoptBackgroundSnapshot()
+        switch page {
+        case .messages: return data.messages.first { $0.id == id }
+        case .tests: return data.tests.first { $0.id == id }
+        case .homework: return data.homework.first { $0.id == id }
+        default: return nil
+        }
+    }
+
     func refreshIfStale() async {
         adoptBackgroundSnapshot()
         await LessonLive.sync(data.widgetLessons, canStart: true)

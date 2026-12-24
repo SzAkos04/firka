@@ -301,6 +301,24 @@ extension Global {
             #expect(s.data.grades.count == 3 && s.error == nil)
         }
 
+        @Test("a tapped notification finds the item a background refresh saved while the app was suspended")
+        func linkToBackgroundNews() async throws {
+            var old = Snapshot()
+            old.studentName = "Nagy László"
+            old.updated = Date().addingTimeInterval(-3600)
+            old.messageSources = ["p"]
+            #expect(old.save())
+            var fake = FakeKreta()
+            fake.inbox = [inboxJSON(7, subject: "Új")]
+            let s = store(fake), link = URL(string: "firka://more/messages/p7")!
+            #expect(s.linkedItem(link) == nil, "not downloaded yet")
+            #expect(await Background.run(serverSends: { false }))
+            #expect((s.linkedItem(link) as? Message)?.title == "Új")
+            #expect(s.linkedItem(URL(string: "firka://more/messages/p404")!) == nil, "not this account's")
+            s.logout()
+            #expect(s.linkedItem(link) == nil, "logged out")
+        }
+
         @Test("#154 #170 an unreadable absence keeps the cached ones, marked; an odd minute count is an unknown duration")
         func absencesIntegrity() async throws {
             let row = { (id: String, extra: String) in
