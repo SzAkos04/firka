@@ -169,6 +169,25 @@ final class FirkaUITests: XCTestCase {
         XCTAssertTrue(shows(selected("péntek")), "\"Ma\": the free Friday itself")
     }
 
+    /// The note saying why a later day opened goes once that day has come, even if the day was tapped meanwhile.
+    func testEntryNoteGoesOnceItsDayComes() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/Budapest")!
+        calendar.firstWeekday = 2
+        let monday = calendar.dateInterval(of: .weekOfYear, for: Date())!.start
+        let iso = ISO8601DateFormatter()
+        let at = { (days: Int, h: Int) in iso.string(from: calendar.date(byAdding: .hour, value: days * 24 + h, to: monday)!) }
+        launch(["FIRKA_DEMO": "freeDays", "FIRKA_TIMETABLE_ENTRY_NOW": at(4, 8), "FIRKA_TIMETABLE_RETURN_NOW": at(5, 9)])
+        tab("Órarend")
+        let note = app.staticTexts["entryNote"]
+        XCTAssertTrue(shows(selectedDay("szombat")) && shows(note), "Friday 08:00, free: Saturday, and why")
+        selectedDay("szombat").tap()
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertTrue(shows(selectedDay("szombat")), "picked: kept")
+        until(NSPredicate(format: "exists == false"), note, "on the day itself there is nothing to explain")
+    }
+
     /// The timetable on screen when the app goes to the background in the morning and comes back in the evening.
     func testTimetableBackInTheEvening() {
         var calendar = Calendar(identifier: .gregorian)

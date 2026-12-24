@@ -59,7 +59,6 @@ struct TimetableView: View {
     /// The asked day itself, even a Saturday: a lesson on it changed.
     private func openTimetable() {
         if opening != nil { openAsked(); return }
-        guard !opened || TimetableNav.reopensAutomatically(day: day, autoSelected: autoSelected, picked: picked) else { return }
         var now = Date()
         #if DEBUG
         // UI tests: the clock at the first opening, and (FIRKA_TIMETABLE_RETURN_NOW) at any later one
@@ -68,6 +67,10 @@ struct TimetableView: View {
             now = ISO8601DateFormatter().date(from: date) ?? now
         }
         #endif
+        guard !opened || TimetableNav.reopensAutomatically(day: day, autoSelected: autoSelected, picked: picked) else {
+            if day <= now.startOfDay { entryNote = nil }  // its day has come: nothing left to explain
+            return
+        }
         let initialDay = TimetableNav.entryDay(now: now, lessons: store.data.lessons + lessons, synced: store.data.syncedWeeks)
         show(initialDay)
         autoSelected = initialDay
