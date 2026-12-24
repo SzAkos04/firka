@@ -38,6 +38,12 @@ import UserNotifications
         #expect(MessageFilter.staleNote([], syncFailed: false) == nil)
     }
 
+    @Test("Messages during the first sync after a login says it is loading, not that it failed")
+    func messagesFirstSync() {
+        #expect(MessageFilter.emptyTitle(anyMessages: false, search: "", loaded: false, loading: true) == "Üzenetek betöltése…")
+        #expect(MessageFilter.emptyTitle(anyMessages: false, search: "", loaded: false) == "Nem sikerült betölteni az üzeneteket")
+    }
+
     @Test("AUD-010 text whose size the HTML sets follows the text size setting too; headings stay larger, superscripts smaller", arguments: [17.0, 53.0])
     func htmlSizes(size: Double) throws {
         let t = try #require(HTMLText.render("""

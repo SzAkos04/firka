@@ -80,9 +80,11 @@ enum MessageFilter: String, CaseIterable {
     /// mailbox has none, otherwise it's the filters' "no match".
     /// - narrowed: a filter besides the source is on (read state, starred, sender).
     /// - loaded: any source ever loaded; none: nothing is known about the mailbox.
+    /// - loading: the first sync after a login is still running, so nothing has failed yet.
     static func emptyTitle(anyMessages: Bool, search: String, starredOnly: Bool = false, anyStarred: Bool = true,
-                           unreadOnly: Bool = false, anyUnread: Bool = true, narrowed: Bool = false, loaded: Bool = true) -> String {
-        if !anyMessages { return loaded ? "Nincs üzenet" : "Nem sikerült betölteni az üzeneteket" }
+                           unreadOnly: Bool = false, anyUnread: Bool = true, narrowed: Bool = false, loaded: Bool = true,
+                           loading: Bool = false) -> String {
+        if !anyMessages { return loaded ? "Nincs üzenet" : loading ? "Üzenetek betöltése…" : "Nem sikerült betölteni az üzeneteket" }
         if !search.trimmingCharacters(in: .whitespaces).isEmpty { return "Nincs találat" }
         if starredOnly && !anyStarred { return "Nincs csillagozott üzenet" }
         if unreadOnly && !anyUnread { return "Nincs olvasatlan üzenet" }

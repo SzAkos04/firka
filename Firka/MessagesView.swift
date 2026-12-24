@@ -26,6 +26,7 @@ struct MessagesList: View {
         let staleNote = all.isEmpty ? nil : MessageFilter.staleNote(stale, syncFailed: store.syncFailed)
         // cached and not refreshed isn't a confirmed empty mailbox (#157)
         let loaded = !store.data.messageSources.isEmpty && (stale.isEmpty && !store.syncFailed || !all.isEmpty)
+        let firstSync = store.data.updated == nil && store.loading
         let active = MessageFilter.summary(read: readFilter, starred: starredOnly, sender: selectedSender?.renamedTeacher)
         List {
             // its own section: the messages' card keeps all four rounded corners
@@ -82,9 +83,9 @@ struct MessagesList: View {
                         Text(MessageFilter.emptyTitle(anyMessages: !all.isEmpty, search: search,
                                                       starredOnly: starredOnly, anyStarred: all.contains { stars.contains($0.id) },
                                                       unreadOnly: readFilter == .unread, anyUnread: unread > 0,
-                                                      narrowed: active != nil, loaded: loaded))
+                                                      narrowed: active != nil, loaded: loaded, loading: firstSync))
                             .font(.headline)
-                        if !loaded && all.isEmpty { retry }
+                        if !loaded && all.isEmpty && !firstSync { retry }
                         if !search.isEmpty {
                             Button("Keresés törlése") { search = "" }.buttonStyle(.bordered).accessibilityIdentifier("clearMessageSearch")
                         }
