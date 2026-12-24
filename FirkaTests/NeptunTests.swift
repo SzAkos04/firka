@@ -651,6 +651,17 @@ extension Global {
         #expect(TermScreen(.courses([a]), stale: false) == TermScreen(courses: [a]))
     }
 
+    @Test("the current term after a failed refresh says its courses are from before")
+    func currentAfterFailedRefresh() {
+        var data = Snapshot()
+        data.courses = [a]
+        data.updated = .now
+        #expect(TermScreen.current(data, loading: false, syncFailed: true).problem == TermScreen.staleText)
+        #expect(TermScreen.current(data, loading: false, syncFailed: false) == TermScreen(courses: [a]))
+        #expect(TermScreen.current(Snapshot(), loading: true, syncFailed: true) == TermScreen(loading: true))
+        #expect(TermScreen.current(Snapshot(), loading: false, syncFailed: true) == TermScreen(.failed, stale: false))
+    }
+
     @Test("each term keeps its own answers")
     func ownTerm() async {
         let loads = TermLoads(account: { "x" })

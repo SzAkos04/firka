@@ -13,7 +13,7 @@ struct UniversityGradesView: View {
         let current = data.semesters.first { $0.current } ?? data.semesters.first
         let picked = semester.flatMap { id in data.semesters.first { $0.id == id } } ?? current
         let shown = picked == current
-            ? TermScreen(TermState.current(data, loading: store.loading), stale: false)
+            ? TermScreen.current(data, loading: store.loading, syncFailed: store.syncFailed)
             : loads.screen(picked?.id ?? "")
         let courses = shown.courses
         let avg = CreditAverages(store.forSummary(courses))
@@ -55,7 +55,7 @@ struct UniversityGradesView: View {
                     }
                 } footer: {
                     VStack(alignment: .leading, spacing: 8) {  // one view: a footer shows only its first (AUD-021)
-                        if picked == current, data.courseListUnavailable == true, !courses.isEmpty { Text("A korábban letöltött tárgyak láthatók.") }
+                        if picked == current, data.courseListUnavailable == true, !courses.isEmpty, shown.problem == nil { Text("A korábban letöltött tárgyak láthatók.") }
                         if avg.unverified { Text("Egy vagy több tárgy eredményét nem sikerült frissíteni, ezért az összesítés a korábban letöltött eredményekkel számol.") }
                         if avg.incomplete { Text("Egy vagy több tárgy kreditszáma hiányzik, ezért az összesítés nem teljes.") }
                         else if courses.contains(where: store.isHidden) { Text("A rejtett jegyek a felfedésük után számítanak bele.") }

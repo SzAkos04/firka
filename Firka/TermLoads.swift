@@ -27,6 +27,11 @@ struct TermScreen: Equatable {
 }
 
 extension TermScreen {
+    /// The current term's screen: after a failed refresh what it shows is from before, as for the other terms.
+    static func current(_ data: Snapshot, loading: Bool, syncFailed: Bool) -> TermScreen {
+        TermScreen(TermState.current(data, loading: loading), stale: syncFailed)
+    }
+
     /// - stale: the last download attempt failed after these courses came (an empty term included).
     init(_ state: TermState, stale: Bool) {
         switch state {
