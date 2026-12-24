@@ -167,7 +167,8 @@ enum Notifier {
     static func changes(old: Snapshot, new: Snapshot, now: Date, enabled: (String) -> Bool, surprise: Bool,
                         isHidden: (Lesson) -> Bool) -> [Alert] {
         // First sync after login: nothing to compare against, don't spam the whole year.
-        guard old.updated != nil, old.studentName == new.studentName else { return [] }
+        // An empty name: the profile failed in that sync, the rest of it is still what to compare with.
+        guard old.updated != nil, old.studentName.isEmpty || old.studentName == new.studentName else { return [] }
         var out: [Alert] = []
         func add(_ id: String, _ one: String, _ many: (Int) -> String, _ lines: [String], day: Date? = nil) {
             if !lines.isEmpty { out.append(Alert(id: id, title: lines.count == 1 ? one : many(lines.count), lines: Array(lines.prefix(5)), day: day)) }

@@ -38,6 +38,13 @@ struct NotifierTests {
         #expect(changes(snapshot(name: "Más Valaki"), new).isEmpty)
     }
 
+    @Test("a name that only the second sync brings (the profile failed in the first) doesn't drop the news")
+    func nameArrivesLater() throws {
+        let old = snapshot(grades: try grades(gradeJSON("a", 4, 100)), name: "")
+        let new = snapshot(grades: try grades(gradeJSON("a", 4, 100), gradeJSON("b", 5, 100)))
+        #expect(changes(old, new).map(\.id) == ["grades"])
+    }
+
     @Test("a verified empty list (nothing yet) announces the first four grades")
     func verifiedEmptyBaseline() throws {
         let empty = snapshot()
