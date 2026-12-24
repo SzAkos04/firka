@@ -213,17 +213,16 @@ struct SurpriseTests {
 struct SoftFetchTests {
     struct Flaky: Error {}
 
-    @Test("a failing optional endpoint keeps the cached list")
+    @Test("a failing optional endpoint has no answer: the cached list stays")
     func keepsCache() async throws {
-        #expect(try await Snapshot.soft("x", [1, 2]) { throw Flaky() } == [1, 2])
-        #expect(try await Snapshot.soft("x", nil as [Int]?) { throw Flaky() } == nil)
-        #expect(try await Snapshot.soft("x", [1]) { [3] } == [3])
+        #expect(try await Snapshot.soft("x") { () -> [Int] in throw Flaky() } == nil)
+        #expect(try await Snapshot.soft("x") { [3] } == [3])
     }
 
     @Test("an expired login and a cancel still stop the refresh")
     func stopsRefresh() async {
-        await #expect(throws: KretaError.self) { try await Snapshot.soft("x", [1]) { throw KretaError.reauth } }
-        await #expect(throws: CancellationError.self) { try await Snapshot.soft("x", [1]) { throw URLError(.cancelled) } }
+        await #expect(throws: KretaError.self) { try await Snapshot.soft("x") { () -> [Int] in throw KretaError.reauth } }
+        await #expect(throws: CancellationError.self) { try await Snapshot.soft("x") { () -> [Int] in throw URLError(.cancelled) } }
     }
 }
 

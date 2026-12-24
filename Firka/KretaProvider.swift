@@ -42,20 +42,20 @@ extension Snapshot {
 
         async let student = attempt("TanuloAdatlap") { try await c.get("TanuloAdatlap") as TanuloAdatlap }
         async let gradeList = attempt("Ertekelesek") { try unique(try await (c.list("Ertekelesek", complete: true) as [Ertekeles]).map(Grade.init(kreta:))) }
-        async let w1 = soft("OrarendElemek", nil) { try await c.week(week) }
-        async let w2 = soft("OrarendElemek", nil) { try await c.week(week.adding(days: 7)) }
+        async let w1 = soft("OrarendElemek") { try await c.week(week) }
+        async let w2 = soft("OrarendElemek") { try await c.week(week.adding(days: 7)) }
         // #154 the lists that count (grades, absences, homework, tests): whole and one row per id, or not loaded
-        async let absences = soft("Mulasztasok", nil) { try unique(try await (c.list("Mulasztasok", complete: true) as [Mulasztas]).map(Absence.init(kreta:))) }
-        async let homework = soft("HaziFeladatok", nil) {
+        async let absences = soft("Mulasztasok") { try unique(try await (c.list("Mulasztasok", complete: true) as [Mulasztas]).map(Absence.init(kreta:))) }
+        async let homework = soft("HaziFeladatok") {
             try unique(try await (c.list("HaziFeladatok", from: schoolStart, complete: true) as [HaziFeladat]).map(Homework.init(kreta:)))
         }
-        async let tests = soft("BejelentettSzamonkeresek", nil) {
+        async let tests = soft("BejelentettSzamonkeresek") {
             try unique(try await (c.list("BejelentettSzamonkeresek", complete: true) as [Szamonkeres]).map(AnnouncedTest.init(kreta:)))
         }
         // messages: nil when a source fails, so it keeps what it had (Message.merge); one row per id here too (#214)
-        async let notices = soft("FaliujsagElemek", nil) { try unique(try await (c.list("FaliujsagElemek") as [FaliujsagElem]).map(Message.init(kreta:))) }
-        async let notes = soft("Feljegyzesek", nil) { try unique(try await (c.list("Feljegyzesek") as [Feljegyzes]).map(Message.init(kreta:))) }
-        async let inbox = soft("postaladaelemek", nil) {
+        async let notices = soft("FaliujsagElemek") { try unique(try await (c.list("FaliujsagElemek") as [FaliujsagElem]).map(Message.init(kreta:))) }
+        async let notes = soft("Feljegyzesek") { try unique(try await (c.list("Feljegyzesek") as [Feljegyzes]).map(Message.init(kreta:))) }
+        async let inbox = soft("postaladaelemek") {
             let all: [PostaladaElem] = try await c.list(fullURL: "https://eugyintezes.e-kreta.hu/api/v1/kommunikacio/postaladaelemek/sajat")
             return try unique(all.filter { $0.tipus?.kod == "BEERKEZETT" && $0.isToroltElem != true }.map(Message.init(kreta:)))
         }
@@ -102,8 +102,8 @@ extension Snapshot {
         }
     }
 
-    static func soft<T>(_ name: String, _ fallback: T, _ op: () async throws -> T) async throws -> T {
-        if case .success(let v) = try await attempt(name, op) { v } else { fallback }
+    static func soft<T>(_ name: String, _ op: () async throws -> T) async throws -> T? {
+        if case .success(let v) = try await attempt(name, op) { v } else { nil }
     }
 
     /// The answer or its failure; an expired login, one that couldn't be saved and a cancelled sync end the whole sync.

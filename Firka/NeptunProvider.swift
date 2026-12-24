@@ -20,9 +20,9 @@ final class NeptunProvider: SchoolProvider {
         let semesters = real.enumerated().map { Semester(id: $1.value, name: $1.text, current: $0 == 0) }
         let monday = Date().startOfWeek, next = monday.adding(days: 7)
         // each week on its own: one failing keeps the other's new lessons
-        async let thisWeek = Snapshot.soft("Calendar", nil) { [self] in try await week(monday) }
-        async let nextWeek = Snapshot.soft("Calendar", nil) { [self] in try await week(next) }
-        async let messages = Snapshot.soft("Messages", nil) { [client] in
+        async let thisWeek = Snapshot.soft("Calendar") { [self] in try await week(monday) }
+        async let nextWeek = Snapshot.soft("Calendar") { [self] in try await week(next) }
+        async let messages = Snapshot.soft("Messages") { [client] in
             let list: NeptunList<NeptunMessage> = try await client.get("Message/GetReceivedMessages",
                 query: [.init(name: "firstRow", value: "0"), .init(name: "lastRow", value: String(Self.messagePage)), .init(name: "filterType", value: "0")])
             return list.items.map(Message.init(neptun:))
@@ -30,7 +30,7 @@ final class NeptunProvider: SchoolProvider {
         var courses: [Grade] = []
         var courseListUnavailable = false
         if let term = real.first {
-            if let loaded = try await Snapshot.soft("Courses", nil, { try await self.courses(term: term, old: old) }) {
+            if let loaded = try await Snapshot.soft("Courses", { try await self.courses(term: term, old: old) }) {
                 courses = loaded
             } else {
                 courseListUnavailable = true

@@ -130,7 +130,7 @@ extension Global {
 
         /// Saves every server setting and resets to an ordinary state (logged out, nothing pending); the closure restores it.
         func serverFixture() async -> () -> Void {
-            await ServerPush.idle()
+            await ServerPush.saving?.value
             let keys = [Pref.serverPush, Pref.serverAccount, Pref.serverClient, Pref.serverVersion, Pref.serverTakeover,
                         Pref.serverTakeoverBasis, Pref.serverTakeoverVersion, Pref.serverTakeoverPrefs, Pref.serverConflict,
                         Pref.surpriseGrades, Pref.serverPause, Pref.serverUnsent] + Notifier.kinds.map(\.key)
@@ -534,7 +534,7 @@ extension Global {
             func switchOn(_ code: Int) async throws {
                 UserDefaults.standard.set(false, forKey: Pref.serverPush)
                 await ServerPush.switched(on: false, base: base, reader: reader)?.value
-                await ServerPush.idle()
+                await ServerPush.saving?.value
                 (answer.value, saved.value, gate.value) = (code, false, Gate())
                 Stub.start(route)
                 UserDefaults.standard.set(true, forKey: Pref.serverPush)
@@ -835,16 +835,16 @@ extension Global {
             await #expect(throws: (any Error).self) { try await ServerPush.sendTest(to: self.base) }
         }
 
-        @Test("status: last poll, its result, signed in")
+        @Test("status: signed in or not")
         func status() async throws {
             Stub.start { _ in .init(body: #"{"lastPoll":"2026-11-26T21:39:32.027Z","result":"ok","loggedIn":true}"#) }
             let s = try await ServerPush.status(from: base)
-            #expect(s.lastPoll == Kreta.parseDate("2026-11-26T21:39:32.027Z") && s.result == "ok" && s.loggedIn)
+            #expect(s.loggedIn)
             #expect(Stub.paths() == ["/api/status"])
 
             Stub.start { _ in .init(body: #"{"loggedIn":false}"#) }   // just started, not polled yet
             let fresh = try await ServerPush.status(from: base)
-            #expect(fresh.lastPoll == nil && !fresh.loggedIn)
+            #expect(!fresh.loggedIn)
         }
 
         @Test("server down: the phone notifies again")

@@ -157,9 +157,6 @@ enum ServerPush {
     /// The newest save queued or in flight: a status read waits for it.
     @MainActor static var saving: Task<Void, Never>? { queue }
 
-    /// Waits until no save is queued or in flight (tests).
-    @MainActor static func idle() async { await queue?.value }
-
     /// One save at a time, in order; while one is out, only the newest waiting one goes next.
     @MainActor static func sync(to base: URL) async { await enqueue(to: base).value }
 
@@ -394,8 +391,6 @@ enum ServerPush {
     }
 
     struct Status: Decodable {
-        var lastPoll: Date?
-        var result: String?
         var loggedIn: Bool
         /// The KRÉTA account it polls, and its takeover generation.
         var account: Prefs.Account?
@@ -411,11 +406,9 @@ enum ServerPush {
         var features: [String]?
         var canPause: Bool { features?.contains("pause") == true }
 
-        enum CodingKeys: CodingKey { case lastPoll, result, loggedIn, account, generation, healthy, lastOk, state, paused, features }
+        enum CodingKeys: CodingKey { case loggedIn, account, generation, healthy, lastOk, state, paused, features }
         init(from d: Decoder) throws {
             let c = try d.container(keyedBy: CodingKeys.self)
-            lastPoll = try c.decodeIfPresent(String.self, forKey: .lastPoll).flatMap(Kreta.parseDate)
-            result = try c.decodeIfPresent(String.self, forKey: .result)
             loggedIn = try c.decode(Bool.self, forKey: .loggedIn)
             account = try? c.decodeIfPresent(Prefs.Account.self, forKey: .account)
             generation = try? c.decodeIfPresent(Int.self, forKey: .generation)

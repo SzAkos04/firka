@@ -7,14 +7,10 @@ import Foundation
 /// #154 A label read if it can be: an odd value (a number for a text) is no label, not a lost row. Only on what
 /// describes a row (a topic, a teacher, a mode, a lateness's minutes), never on what it is (a grade's value, its weight,
 /// kind, subject or date): an unreadable one of those still fails the row.
-@propertyWrapper struct Lenient<T: Codable & Hashable>: Codable, Hashable {
+@propertyWrapper struct Lenient<T: Decodable>: Decodable {
     var wrappedValue: T?
     init(wrappedValue: T?) { self.wrappedValue = wrappedValue }
     init(from decoder: Decoder) throws { wrappedValue = try? T(from: decoder) }
-    func encode(to encoder: Encoder) throws {
-        var c = encoder.singleValueContainer()
-        try c.encode(wrappedValue)
-    }
 }
 
 /// The KRÉTA rows stay Sendable with their lenient labels (they cross from KretaClient's actor).
@@ -27,20 +23,20 @@ extension KeyedDecodingContainer {
     }
 }
 
-struct NUD: Codable, Hashable {  // KRÉTA's {Uid, Nev, Leiras} triple
+struct NUD: Decodable {  // KRÉTA's {Uid, Nev, Leiras} triple
     var uid: String?
     var nev: String?
     var leiras: String?
 }
 
-struct Tantargy: Codable, Hashable {
+struct Tantargy: Decodable {
     var uid: String
     var nev: String
     var sortIndex: Int?
 }
 
 /// Grade
-struct Ertekeles: Codable, Identifiable, Hashable {
+struct Ertekeles: Decodable {
     var uid: String
     var rogzitesDatuma: Date
     var keszitesDatuma: Date
@@ -54,11 +50,10 @@ struct Ertekeles: Codable, Identifiable, Hashable {
     var szovegesErtek: String?
     var sulySzazalekErteke: Int?
     @Lenient var szovegesErtekelesRovidNev: String?
-    var id: String { uid }
 }
 
 /// Timetable entry (lesson or school-calendar event)
-struct Ora: Codable, Identifiable, Hashable {
+struct Ora: Decodable {
     var uid: String
     var datum: Date
     var kezdetIdopont: Date
@@ -75,12 +70,11 @@ struct Ora: Codable, Identifiable, Hashable {
     var tanuloJelenlet: NUD?
     var bejelentettSzamonkeresUid: String?
     var haziFeladatUid: String?
-    var id: String { uid }
 }
 
 /// Absence / lateness
-struct Mulasztas: Codable, Identifiable, Hashable {
-    struct OraInfo: Codable, Hashable {
+struct Mulasztas: Decodable {
+    struct OraInfo: Decodable {
         var kezdoDatum: Date
         var vegDatum: Date
         var oraszam: Int?
@@ -95,11 +89,10 @@ struct Mulasztas: Codable, Identifiable, Hashable {
     @Lenient var kesesPercben: Int?
     var igazolasAllapota: String
     @Lenient var igazolasTipusa: NUD?
-    var id: String { uid }
 }
 
 /// Homework
-struct HaziFeladat: Codable, Identifiable, Hashable {
+struct HaziFeladat: Decodable {
     var uid: String
     var tantargy: Tantargy
     @Lenient var rogzitoTanarNeve: String?
@@ -107,7 +100,6 @@ struct HaziFeladat: Codable, Identifiable, Hashable {
     var feladasDatuma: Date
     var hataridoDatuma: Date
     var isMegoldva: Bool?
-    var id: String { uid }
 }
 
 extension Ora {
@@ -118,7 +110,7 @@ extension Ora {
 }
 
 /// Announced test
-struct Szamonkeres: Codable, Identifiable, Hashable {
+struct Szamonkeres: Decodable {
     var uid: String
     var datum: Date
     var bejelentesDatuma: Date
@@ -127,21 +119,19 @@ struct Szamonkeres: Codable, Identifiable, Hashable {
     var tantargy: Tantargy
     @Lenient var temaja: String?
     @Lenient var modja: NUD?
-    var id: String { uid }
 }
 
 /// Notice board item
-struct FaliujsagElem: Codable, Identifiable, Hashable {
+struct FaliujsagElem: Decodable {
     var uid: String
     var rogzitoNeve: String?
     var ervenyessegKezdete: Date
     var cim: String?
     var tartalom: String?
-    var id: String { uid }
 }
 
 /// Teacher's note
-struct Feljegyzes: Codable, Identifiable, Hashable {
+struct Feljegyzes: Decodable {
     var uid: String
     var cim: String?
     var datum: Date
@@ -149,7 +139,6 @@ struct Feljegyzes: Codable, Identifiable, Hashable {
     var tartalom: String?
     var tartalomFormazott: String?
     var tipus: NUD?
-    var id: String { uid }
 }
 
 /// Class group; its "OktatasNevelesiFeladat" uid is needed for class averages.
@@ -165,8 +154,8 @@ struct OsztalyAtlag: Decodable {
 }
 
 /// Teacher message from the KRÉTA messaging service (eugyintezes.e-kreta.hu), "postaláda".
-struct PostaladaElem: Codable, Identifiable, Hashable {
-    struct Uzenet: Codable, Hashable {
+struct PostaladaElem: Decodable {
+    struct Uzenet: Decodable {
         var azonosito: Int
         var kuldesDatum: Date
         var feladoNev: String?
@@ -175,7 +164,7 @@ struct PostaladaElem: Codable, Identifiable, Hashable {
         var szoveg: String?
         var csatolmanyok: [Csatolmany]?
     }
-    struct Tipus: Codable, Hashable { var kod: String? }
+    struct Tipus: Decodable { var kod: String? }
 
     var azonosito: Int
     var isElolvasva: Bool?
@@ -185,15 +174,14 @@ struct PostaladaElem: Codable, Identifiable, Hashable {
     var id: String { "p\(azonosito)" }
 }
 
-struct Csatolmany: Codable, Hashable, Identifiable {
+struct Csatolmany: Decodable {
     var azonosito: Int
     var fajlNev: String
-    var id: Int { azonosito }
 
     var downloadURL: URL { URL(string: "https://eugyintezes.e-kreta.hu/api/v1/dokumentumok/uzenetek/\(azonosito)")! }
 }
 
-struct TanuloAdatlap: Codable {
+struct TanuloAdatlap: Decodable {
     var nev: String
     var intezmenyNev: String?
 }
