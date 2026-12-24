@@ -572,10 +572,24 @@ const tabs = { test: 'home', grades: 'grades', edited: 'grades', unexcused: 'abs
 // one message, test or homework: its own page (the app opens it only if the account has it, else the list)
 export const link = (id, day, target) => tabs[id] && `firka://${tabs[id]}${day ? `/${day}` : ''}${target && tabs[id].startsWith('more/') ? `/${encodeURIComponent(target)}` : ''}`
 
+/**
+ * Text cut to `max` bytes at a whole character, "…" included. Counted as JSON writes it (a quote or a newline is two
+ * bytes there), which is never less than the text itself.
+ */
+function clip(s, max) {
+  const size = (x) => Buffer.byteLength(JSON.stringify(x)) - 2
+  if (size(s) <= max) return s
+  let out = '', left = max - size('…')
+  for (const c of s) { if ((left -= size(c)) < 0) break; out += c }
+  return `${out.trimEnd()}…`
+}
+
+// ntfy refuses a message over 4096 bytes (it would be an attachment) and a JSON request over 8192, every time it is sent
+// again. An alert has at most five lines (changes): 800 bytes each keep the message under both, and its last lines in it.
 async function publish(ntfy, a, timeout = 15_000) {
   const r = await fetch(ntfy.url, {
     method: 'POST', headers: { authorization: `Bearer ${ntfy.token}` },
-    body: JSON.stringify({ topic: ntfy.topic, title: a.title, message: a.lines.join('\n'), click: link(a.id, a.day, a.target) }),
+    body: JSON.stringify({ topic: ntfy.topic, title: clip(a.title, 250), message: a.lines.map((l) => clip(l, 800)).join('\n'), click: link(a.id, a.day, a.target) }),
     signal: AbortSignal.timeout(timeout),
   })
   if (!r.ok) throw new Http(`ntfy: HTTP ${r.status}`)

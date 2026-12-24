@@ -755,3 +755,39 @@ test('#226a without a subject id a room is its source name\'s: another name is n
     t.mock.restoreAll()
   }
 })
+
+// --- ntfy's limits: a message over 4096 bytes is refused every time, and what is queued behind it never goes out ---
+
+test('a long alert is cut to what ntfy takes: five lines still, and what is behind it goes out too', async (t) => {
+  const s = school(t)
+  s.prefs({ surprise: false })
+  s.refuse = (m) => Buffer.byteLength(m.message) > 4096
+  assert.equal(await s.poll(), 'ok')
+  const long = 'Szépen fejlődött, önállóan dolgozik. '.repeat(30)
+  s.a.Ertekelesek = [1, 2, 3, 4, 5].map((n) => grade(`g${n}`, null, { ErtekFajta: { Nev: 'Szoveges' }, SzovegesErtek: `${n}. ${long}` }))
+  s.a.sajat = [letter(1)]
+  assert.equal(await s.poll(), '2 sent')
+  const lines = s.sent[0].message.split('\n')
+  assert.deepEqual(lines.map((l) => l.slice(0, 12)), [1, 2, 3, 4, 5].map((n) => `Irodalom: ${n}.`))
+  assert.ok(lines.every((l) => l.endsWith('…')))
+  assert.deepEqual(s.said()[1], ['Új üzenet: Kovács Anna', 'Levél 1'], 'a short one is as it was')
+  assert.equal(s.state().values.g1, `1. ${long}`, 'the saved value is whole')
+  assert.equal(await s.poll(), 'ok')
+})
+
+test('a cut leaves no broken character, keeps the last line and the whole request within ntfy\'s limits', async (t) => {
+  const s = school(t)
+  await s.poll()
+  for (const [n, long] of ['😀'.repeat(1500), `a${'😀'.repeat(1500)}`, 'ű'.repeat(3000), `a${'ű'.repeat(3000)}`, '"'.repeat(5000), 'x\n'.repeat(3000)].entries()) {
+    s.a.BejelentettSzamonkeresek = [exam(`t${n}`, { Temaja: long })]
+    s.a.sajat = [letter(n + 1, long, { uzenet: { targy: long, feladoNev: long } })]
+    assert.equal(await s.poll(), '2 sent')
+    assert.equal(s.sent[0].message.split('\n').at(-1), 'Kedd, dec. 1., 2. óra', 'the test\'s date stays')
+    assert.match(s.sent[0].message, /…\nKedd/)
+    for (const m of s.sent) {
+      assert.ok(m.title.isWellFormed() && m.message.isWellFormed(), 'whole characters')
+      assert.ok(Buffer.byteLength(m.title) <= 250 && Buffer.byteLength(m.message) < 4096 && Buffer.byteLength(JSON.stringify(m)) < 8192)
+    }
+    assert.match(s.sent[1].title, /^Új üzenet: .*…$/s)
+  }
+})
