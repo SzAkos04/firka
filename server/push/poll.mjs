@@ -107,7 +107,9 @@ const monday = (now) => { const d = new Date(now); d.setHours(0, 0, 0, 0); retur
  * own (`timetable`: week's Monday → its lessons, or null), so one failing week holds back nothing else.
  */
 async function fetchAll(s, now, k) {
-  const list = (path, q) => s.get(`${k.api(s.iss)}/ellenorzo/v3/sajat/${path}${q ? '?' + new URLSearchParams(q) : ''}`)
+  let answered = false   // by any source, usably or not
+  const get = (url) => s.get(url).then((a) => { answered = true; return a })
+  const list = (path, q) => get(`${k.api(s.iss)}/ellenorzo/v3/sajat/${path}${q ? '?' + new URLSearchParams(q) : ''}`)
   const rows = (list, kind, key) => {
     if (!Array.isArray(list) || !list.every(row => row && ['number', 'string'].includes(typeof row[key]))) {
       throw new Error('Unexpected KRÉTA list; preserving its baseline')
@@ -142,7 +144,7 @@ async function fetchAll(s, now, k) {
     optional(list('Ertekelesek'), 'grades'), week(m), week(addDays(m, 7)),
     optional(list('Mulasztasok'), 'absences'), optional(list('HaziFeladatok', { datumTol: day(schoolStart) }), 'homework'), optional(list('BejelentettSzamonkeresek'), 'tests'),
     optional(list('FaliujsagElemek'), 'notices'), optional(list('Feljegyzesek'), 'notes'),
-    optional(s.get(`${k.inbox}/api/v1/kommunikacio/postaladaelemek/sajat`), 'inbox', 'azonosito'),
+    optional(get(`${k.inbox}/api/v1/kommunikacio/postaladaelemek/sajat`), 'inbox', 'azonosito'),
   ])
   // three sources, each on its own: a failed one is null (the inbox lives on another host and fails apart)
   const messages = {
@@ -154,7 +156,7 @@ async function fetchAll(s, now, k) {
       .map((p) => ({ id: 'p' + p.azonosito, title: text(p.uzenet?.targy, 'Üzenet'), from: text(p.uzenet?.feladoNev, null) })),
   }
   const timetable = { [day(m)]: w1, [day(addDays(m, 7))]: w2 }
-  return { grades, lessons: [...(w1 ?? []), ...(w2 ?? [])], timetable, absences, homework, tests, messages }
+  return { grades, lessons: [...(w1 ?? []), ...(w2 ?? [])], timetable, absences, homework, tests, messages, answered }
 }
 
 // What a record says, by source: the fields the app or a notification reads. The rest (order, read marks) is no difference.
@@ -671,7 +673,7 @@ export async function pollOnce(dir, { k = KRETA, ntfy, now = new Date(), timeout
     let { alerts, state, baseline, ...rest } = changes(old, d, now, prefs)
     let held = rest.lacking
     // told before anything goes out, so /health is unhealthy while deliveries are still out
-    s.whileCurrent(() => missed(s.loginId, rest.gaps))
+    s.whileCurrent(() => missed(s.loginId, rest.gaps, d.answered))
     for (const g of d.grades ?? []) {
       if (old?.grades && !old.grades.includes(g.Uid) && typeof g.RogzitesDatuma === 'string') console.log(`new grade, ${Math.round((now - new Date(g.RogzitesDatuma)) / 60e3)} min after KRÉTA recorded it`)
     }
@@ -855,20 +857,23 @@ export function record(status, outcome, at = new Date(), loginId = null) {
   if (!String(outcome).startsWith('partial')) Object.assign(status, { lastOk: lastPoll, okLogin: loginId })
 }
 
+const BACK_OFF = 15 * 60e3
+
 /** One turn of the server's loop: poll, remember how it went, and how long to wait for the next. */
 export async function step(dir, status, opts) {
   // read before: a login during the poll replaces it (no good poll) or, if it came just before, is polled only next time
   const loginId = readJSON(join(dir, 'token.json'), null)?.loginId ?? null
+  let silent = false   // KRÉTA answered none of the poll's requests: each source is caught on its own, so nothing is thrown
   try {
     // KRÉTA refusing the session is told before the sign-out warning goes out (pollOnce): unhealthy at once
-    const r = await pollOnce(dir, { ...opts, refused: (login) => { status.expired = { login } }, missed: (login, gaps) => { Object.assign(status, { gaps, gapsLogin: login }) } })
+    const r = await pollOnce(dir, { ...opts, refused: (login) => { status.expired = { login } }, missed: (login, gaps, answered) => { silent = !answered; Object.assign(status, { gaps, gapsLogin: login }) } })
     record(status, r, new Date(), loginId)
     if (r !== 'no-login') console.log(status.lastPoll, r)
-    return r === 'no-login' ? 60e3 : interval(new Date())
+    return r === 'no-login' ? 60e3 : Math.max(interval(new Date()), silent ? BACK_OFF : 0)
   } catch (e) {
     record(status, e instanceof Error ? e : new Error(String(e)), new Date(), loginId)
     console.error(status.lastPoll, String(e))
-    return 15 * 60e3   // KRÉTA or ntfy unwell: back off
+    return BACK_OFF   // ntfy unwell, or anything else thrown
   }
 }
 

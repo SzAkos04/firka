@@ -1630,6 +1630,27 @@ test('the grade list failing is missing grade coverage, not a failed poll: the o
   }
 })
 
+test('KRÉTA answering nothing at all (429 or 5xx on every request, no connection): the next poll in 15 minutes, 30 at night; one answer is enough for the usual wait', async (t) => {
+  const day = '2026-11-26T10:00:00+01:00', night = '2026-11-27T03:00:00+01:00', min = 60e3
+  const unreachable = () => { throw new TypeError('fetch failed') }
+  for (const [what, at, answer, wait] of [
+    ['429 on all', day, () => 429, 15 * min], ['503 on all', day, () => 503, 15 * min], ['no connection', day, unreachable, 15 * min],
+    ['429 on all, at night', night, () => 429, 30 * min],
+    ['the grades alone answer', day, (path) => (path.endsWith('/Ertekelesek') ? [] : 503), 5 * min],
+    ['the inbox alone answers', day, (path) => (path.endsWith(INBOX) ? [] : 503), 5 * min],
+    ['the grades alone fail', day, (path) => (path.endsWith('/Ertekelesek') ? 503 : []), 5 * min],
+    ['all answer', day, () => [], 5 * min],
+  ]) {
+    t.mock.method(console, 'error', () => {})
+    t.mock.timers.enable({ apis: ['Date'], now: new Date(at) })
+    const d = freshDir(), status = startStatus(), m = kretaMock(t, answer)
+    assert.equal(await step(d, status, { k: m.k, ntfy: m.ntfy }), wait, what)
+    assert.equal(status.result, what === 'all answer' ? 'ok' : 'partial: ok', `${what}: said as before`)
+    t.mock.timers.reset()
+    t.mock.restoreAll()
+  }
+})
+
 test('a row with a known id but an unusable display field is announced with a plain label: the poll goes on, the other sources advance', async (t) => {
   const g1 = grade('g1'), kemia = subj('kemia'), future = '2026-11-27T09:00:00+01:00'
   const base = { '/Ertekelesek': [g1], [INBOX]: [letter(1)], '/Mulasztasok': [{ Uid: 'a1', Tantargy: kemia }], '/HaziFeladatok': [{ Uid: 'h1', Tantargy: kemia }] }

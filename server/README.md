@@ -214,14 +214,15 @@ except `undelivered` counts only for the login in `token.json`.
 | `lastOk` / `okLogin` | a full poll | — | (shown in the text; `done` decides) |
 
 Not good polls: no login, a reauth, a session replaced midway (login during the poll). Reattempts stay bounded:
-after an error the next poll is in 15 minutes, otherwise in 5 (30 at night). The checkpoint is `state.json`,
-written after each delivered alert, so a later failure doesn't send it again.
+the next poll is in 5 minutes (30 at night), in 15 after an error, and in 15 (30 at night) when KRÉTA answered none of
+the requests. The checkpoint is `state.json`, written after each delivered alert, so a later failure doesn't send it again.
 
 ## Risks
 
 - `data/token.json` is a full KRÉTA session (0600, reachable only over the tailnet). Deleting it ends the session.
-- KRÉTA could rate-limit about 1 900 requests a day from one address; after a 429 or 5xx the poll backs off to
-  15 minutes and logs it.
+- KRÉTA could rate-limit about 1 900 requests a day from one address. When every request of a poll fails (429, 5xx,
+  no connection), the next one comes after 15 minutes instead of 5 (30 at night, as ever); when only some fail, after the usual
+  time. Each failure is logged.
 - If Tailscale is off on the iPhone when a push arrives, ntfy shows "New message" instead of the text; Tailscale's
   on-demand setting avoids it.
 
