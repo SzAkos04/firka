@@ -91,13 +91,19 @@ extension String {
     }
 
     // immutable: matching doesn't change it
-    nonisolated(unsafe) private static let entity = try! Regex("&(#[xX]?[0-9a-fA-F]+|[a-zA-Z]+);")
-    /// What HTML editors write in Hungarian texts, lower and upper case.
+    nonisolated(unsafe) private static let entity = try! Regex("&(#[xX]?[0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);")
+    /// What HTML editors write in Hungarian texts and in maths and science; letters in lower and upper case.
     private static let namedEntities: [String: String] = {
         var e = ["nbsp": " ", "quot": "\"", "apos": "'", "lt": "<", "gt": ">", "amp": "&", "ndash": "–", "mdash": "—",
-                 "hellip": "…", "bdquo": "„", "ldquo": "“", "rdquo": "”", "lsquo": "‘", "rsquo": "’", "raquo": "»", "laquo": "«"]
+                 "hellip": "…", "bdquo": "„", "ldquo": "“", "rdquo": "”", "lsquo": "‘", "rsquo": "’", "raquo": "»", "laquo": "«",
+                 "deg": "°", "times": "×", "divide": "÷", "plusmn": "±", "sup1": "¹", "sup2": "²", "sup3": "³", "frac12": "½",
+                 "frac14": "¼", "frac34": "¾", "middot": "·", "bull": "•", "euro": "€", "sect": "§", "le": "≤", "ge": "≥", "ne": "≠",
+                 "sigmaf": "ς", "shy": ""]
         for (k, v) in ["aacute": "á", "eacute": "é", "iacute": "í", "oacute": "ó", "uacute": "ú", "ouml": "ö", "uuml": "ü",
-                       "odblac": "ő", "udblac": "ű"] {
+                       "odblac": "ő", "udblac": "ű", "auml": "ä",
+                       "alpha": "α", "beta": "β", "gamma": "γ", "delta": "δ", "epsilon": "ε", "zeta": "ζ", "eta": "η", "theta": "θ",
+                       "iota": "ι", "kappa": "κ", "lambda": "λ", "mu": "μ", "nu": "ν", "xi": "ξ", "omicron": "ο", "pi": "π",
+                       "rho": "ρ", "sigma": "σ", "tau": "τ", "upsilon": "υ", "phi": "φ", "chi": "χ", "psi": "ψ", "omega": "ω"] {
             e[k] = v
             e[k.capitalizedFirst] = v.uppercased()
         }
@@ -105,9 +111,10 @@ extension String {
     }()
 
     var strippingTags: String {
-        replacingOccurrences(of: Self.codeBlocks, with: "", options: [.regularExpression, .caseInsensitive])
+        // comments (Word's hold settings and styles), also one cut off at the end, and code: whichever starts first
+        replacingOccurrences(of: "<!--(-?>|[\\s\\S]*?(-->|\\z))|" + Self.codeBlocks, with: "", options: [.regularExpression, .caseInsensitive])
             .replacingOccurrences(of: "<br\\s*/?>|</(p|li|div|h\\d)>", with: "\n", options: [.regularExpression, .caseInsensitive])
-            .replacingOccurrences(of: "<[^>]+>|<[^>]*$", with: "", options: .regularExpression)  // also a tag cut off at the end
+            .replacingOccurrences(of: "<[a-zA-Z/!?][^>]*(>|$)", with: "", options: .regularExpression)  // also a tag cut off at the end; "3 < 5" is text
             .decodingEntities
             .replacingOccurrences(of: "\\s*\n\\s*", with: "\n", options: .regularExpression)  // no blank lines in previews
             .trimmingCharacters(in: .whitespacesAndNewlines)

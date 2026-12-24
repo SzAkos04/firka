@@ -33,6 +33,13 @@ struct MiscTests {
         ("H&aacute;zi &eacute;s &ouml;r&ouml;m, &Eacute;va &Uuml;", "Házi és öröm, Éva Ü"),  // editors write accents as entities
         ("&#337;sz &#x171;r &apos;x&apos; &ndash; v&eacute;ge&hellip;", "ősz űr 'x' – vége…"),
         ("&amp;lt; &unknown;", "&lt; &unknown;"),  // decoded once; unknown names stay
+        ("25&deg;C, x&sup2; &times; 3 &euro; &alpha;", "25°C, x² × 3 € α"),
+        ("&Delta;&delta; &frac12; &le; &Auml;&auml; pap&shy;rika &Deg;", "Δδ ½ ≤ Ää paprika &Deg;"),  // names keep their case
+        ("<!--[if gte mso 9]><xml><w:View>Normal</w:View><w:Zoom>0</w:Zoom>21false</xml><style>p{}</style><![endif]--><p>42. oldal</p>", "42. oldal"),  // Word
+        ("<p>42. oldal</p><!--[if gte mso 9]><xml><w:View>Normal", "42. oldal"),  // a comment cut off
+        ("<style><!-- p{} </style>42. oldal<!-->, 3. feladat", "42. oldal, 3. feladat"),  // no comment runs on into the text
+        ("Ha 3 < 5, akkor igaz", "Ha 3 < 5, akkor igaz"),
+        ("<p>Ha 3 < 5, akkor <b>igaz</b></p>", "Ha 3 < 5, akkor igaz"),
     ])
     func stripTags(_ html: String, _ text: String) {
         #expect(html.strippingTags == text)
