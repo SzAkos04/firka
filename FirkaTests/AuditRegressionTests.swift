@@ -275,6 +275,25 @@ struct AuditSnapshotTests {
         again.keepLocalState(previous: base, saved: older, base: base)
         #expect(again.absences.map(\.id) == ["A1"], "an older file than the download's start isn't newer data")
     }
+
+    @Test("a week kept into the file while a background sync downloaded stays; one only an older file has isn't downloaded")
+    func weekKeptMeanwhile() {
+        let monday = Date().startOfWeek, next = monday.adding(days: 7)
+        var base = Snapshot()
+        base.generation = 2
+        base.updated = Date()
+        base.syncedWeeks = [monday]
+        var saved = base
+        saved.lessons = [lesson("n1", day: next, from: 480)]
+        saved.syncedWeeks = [monday, next]
+        var new = base
+        new.keepLocalState(previous: base, saved: saved, base: base)
+        #expect(new.lessons.map(\.id) == ["n1"] && new.syncedWeeks == [monday, next])
+        saved.generation = 1
+        var again = base
+        again.keepLocalState(previous: base, saved: saved, base: base)
+        #expect(again.lessons.isEmpty && again.syncedWeeks == [monday])
+    }
 }
 
 // MARK: - App state against the fake KRÉTA (keychain, cache, UserDefaults)
@@ -528,6 +547,39 @@ extension Global {
             #expect(Snapshot.load()?.lessons.first?.room == "202")
             let widget = WidgetData.decode(try Data(contentsOf: Shared.widgetFile))
             #expect(widget.lessons.first?.room == "202")
+        }
+
+        @Test("a week opened while a sync fails to download it stays, in the app and the offline cache")
+        func weekOpenedDuringSync() async {
+            let next = monday.adding(days: 7)
+            var cached = Snapshot()
+            cached.studentName = "Nagy László"
+            cached.syncedWeeks = [monday]
+            cached.updated = Date()
+            let s = store(cache: cached)
+            var fake = FakeKreta()
+            fake.lessons = [lessonJSON("n1", start: next.addingTimeInterval(8 * 3600))]
+            var failing = fake
+            failing.failWeeks = [next]
+            let asked = Counter(), held = Gate(), gate = Gate()
+            Stub.start { [fake, failing] r in
+                var failed = failing.reply(r)
+                guard failed.status == 500, asked.next() == 0 else { return fake.reply(r) }  // only the sync's own request fails
+                failed.until = { gate.isOpen }
+                held.release()
+                return failed
+            }
+            let run = Task { await s.refresh() }
+            await held.wait()
+            #expect(held.isOpen)
+            #expect(await s.lessons(week: next).map(\.id) == ["n1"])
+            #expect(s.data.syncedWeeks.contains(next))
+            gate.release()
+            await run.value
+            #expect(s.error == nil && s.data.grades.count == 2, "the sync itself went through")
+            #expect(s.data.lessons.map(\.id) == ["n1"] && s.data.syncedWeeks == [monday, next])
+            let disk = Snapshot.load()
+            #expect(disk?.lessons.map(\.id) == ["n1"] && disk?.syncedWeeks == [monday, next])
         }
 
         @Test("#25 a teacher message whose body comes back null isn't cached as empty")

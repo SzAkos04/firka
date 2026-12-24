@@ -182,9 +182,14 @@ extension Snapshot {
     /// meanwhile (`saved`), else from `previous`. Foreground and background syncs both go through here.
     /// - base: the snapshot this download fell back on. A file saved by a later sync (another one finished meanwhile)
     ///   is newer than that fallback: the lists, sources and weeks this download failed take that file's copy.
+    ///   A week the student opened meanwhile (AppStore.keepWeek) is kept under `base`'s own generation: it stays too.
     mutating func keepLocalState(previous: Snapshot, saved: Snapshot?, base: Snapshot?) {
         ownerID = previous.ownerID
         if let saved, saved.isNewer(than: base) { refill(from: saved) }
+        // only what was downloaded since `base`: a week it already had, or an older file's, is no fresh download
+        for copy in [previous, saved].compactMap({ $0 }) where copy.generation >= base?.generation ?? 0 {
+            refillWeeks(copy.syncedWeeks.subtracting(base?.syncedWeeks ?? []), from: copy)
+        }
         generation = max(previous.generation, saved?.generation ?? 0, base?.generation ?? 0) + 1
         keepBodies(from: saved)
         keepBaseline(from: saved ?? previous)
@@ -219,11 +224,15 @@ extension Snapshot {
         }
         if let had = newer.loadedKinds { loadedKinds = (loadedKinds ?? []).union(had) }
         failed = failed.filter { newer.failed.contains($0) }  // the newer copy is itself a fallback only where it failed too
-        // this sync's weeks that failed, where the newer one downloaded them
+        refillWeeks(newer.syncedWeeks, from: newer)
+    }
+
+    /// This sync's weeks that failed, where `copy` has them `downloaded`.
+    private mutating func refillWeeks(_ downloaded: Set<Date>, from copy: Snapshot) {
         let mine = updated.map { [$0.startOfWeek, $0.startOfWeek.adding(days: 7)] } ?? []
-        for w in mine where !syncedWeeks.contains(w) && newer.syncedWeeks.contains(w) {
+        for w in mine where !syncedWeeks.contains(w) && downloaded.contains(w) {
             let inWeek = { (l: Lesson) in l.start >= w && l.start < w.adding(days: 7) }
-            lessons = lessons.filter { !inWeek($0) } + newer.lessons.filter(inWeek)
+            lessons = lessons.filter { !inWeek($0) } + copy.lessons.filter(inWeek)
             syncedWeeks.insert(w)
         }
     }
