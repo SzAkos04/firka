@@ -34,7 +34,6 @@ export const KRETA = {
 export class Reauth extends Error {}
 /** login.mjs wrote a new session while this poll renewed the old one: this poll stops, the next one uses the new. */
 export class Replaced extends Error {}
-class Http extends Error {}
 
 /** A missing file is `fallback` quietly; a broken or unreadable one is `fallback` too, but logged with its name and why. */
 export const readJSON = (f, fallback) => {
@@ -54,7 +53,7 @@ export async function tokenRequest(form, k = KRETA) {
     signal: AbortSignal.timeout(30_000),
   })
   if (r.status === 400 || r.status === 401) throw new Reauth('KRÉTA refused the session')
-  if (!r.ok) throw new Http(`token: HTTP ${r.status}`)
+  if (!r.ok) throw new Error(`token: HTTP ${r.status}`)
   return r.json()
 }
 
@@ -89,7 +88,7 @@ function session(dir, k) {
         signal: AbortSignal.timeout(30_000),
       })
       if (r.status === 401) { if (attempt === 0) { await renew(used); continue } throw new Reauth('401 after a renewal') }
-      if (!r.ok) throw new Http(`${new URL(url).pathname}: HTTP ${r.status}`)
+      if (!r.ok) throw new Error(`${new URL(url).pathname}: HTTP ${r.status}`)
       return r.json()
     }
   }
@@ -148,7 +147,7 @@ async function fetchAll(s, now, k) {
   // three sources, each on its own: a failed one is null (the inbox lives on another host and fails apart)
   const messages = {
     // titles as text from here on: a known id with an unusable title is still a message, with a plain title
-    // and who sent it (Package 4: a notification says sender and subject, never the text)
+    // and who sent it (#186: a notification says sender and subject, never the text)
     n: notices?.map((n) => ({ id: 'n' + n.Uid, title: text(n.Cim, 'Üzenet'), from: text(n.RogzitoNeve, null) })),
     f: notes?.map((n) => ({ id: 'f' + n.Uid, title: text(n.Cim, text(n.Tipus?.Leiras, 'Feljegyzés')), from: text(n.KeszitoTanarNeve, null) })),
     p: inbox?.filter((p) => p.tipus?.kod === 'BEERKEZETT' && p.isToroltElem !== true)
@@ -211,7 +210,7 @@ const count = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 const id = (v) => (typeof v === 'string' ? v.trim() || null : Number.isSafeInteger(v) ? String(v) : null)
 const pick = (custom, original) => custom?.trim() || original
 const weekday = new Intl.DateTimeFormat('hu-HU', { weekday: 'long' })
-// Package 4, as the app words them (Notifier.swift): "9:50", "Hétfő, 3. óra · 9:50–10:35", "Kedd, jan. 19.", "Jan. 18."
+// As the app words them (Notifier.swift): "9:50", "Hétfő, 3. óra · 9:50–10:35", "Kedd, jan. 19.", "Jan. 18."
 // A date KRÉTA sent unusably is left out of the words, never a failed poll: each returns null for it.
 // only a non-empty text that parses is a date: null, 0 or '' would be 1 January 1970
 const valid = (iso) => { if (typeof iso !== 'string' || !iso.trim()) return null; const d = new Date(iso); return Number.isNaN(d.getTime()) ? null : d }
@@ -237,14 +236,6 @@ const lessonWhen = (o) => {
   return `${d ? cap(weekday.format(d)) : 'Óra'}${n !== null ? `, ${n}. óra` : ''}${d ? ` · ${hm(o.KezdetIdopont)}${end ? `–${end}` : ''}` : ''}`
 }
 
-/**
- * The alerts between the last poll's state and new data, and the state to keep: ids, plus what a change of a known
- * item needs (grade values, substitute names, which absences are unexcused).
- * Same rules as the app: no alerts on the first poll (an initial baseline); a kind that failed to load (null) keeps
- * what was known, and so does an empty list where items were known (KRÉTA's stale-session answer; believed the second
- * time in a row beside other rows, `empties`). A baseline that
- * is empty because nothing was there (a new student, a new year) is verified: what arrives next is news.
- */
 /** The phone's settings for the account logged in now. Another account's are the defaults until its own arrive. */
 export const prefsFor = (dir) => prefsOf(dir, readJSON(join(dir, 'token.json'), null))
 function prefsOf(dir, t) {
@@ -254,6 +245,14 @@ function prefsOf(dir, t) {
 }
 const sameAccount = (a, t) => a != null && a.iss === t.iss && a.user === t.user
 
+/**
+ * The alerts between the last poll's state and new data, and the state to keep: ids, plus what a change of a known
+ * item needs (grade values, substitute names, which absences are unexcused).
+ * Same rules as the app: no alerts on the first poll (an initial baseline); a kind that failed to load (null) keeps
+ * what was known, and so does an empty list where items were known (KRÉTA's stale-session answer; believed the second
+ * time in a row beside other rows, `empties`). A baseline that
+ * is empty because nothing was there (a new student, a new year) is verified: what arrives next is news.
+ */
 export function changes(old, d, now, prefs = {}) {
   // an empty answer where items were known is suspect: as if it had failed to load
   const trust = (kind, items) => (items?.length === 0 && old?.[kind]?.length ? null : items)
@@ -262,7 +261,7 @@ export function changes(old, d, now, prefs = {}) {
   // only after about a day of it: a session can answer grades and no lessons. What was known stays known either way. The
   // inbox is on its own host, so its rows prove nothing of the school's session.
   const raw = { grades: d.grades, homework: d.homework, tests: d.tests, absences: d.absences, notices: d.messages.n, notes: d.messages.f, inbox: d.messages.p,
-    timetable: d.timetable && Object.values(d.timetable).every((w) => w) ? Object.values(d.timetable).flat() : null }
+    timetable: Object.values(d.timetable).every((w) => w) ? Object.values(d.timetable).flat() : null }
   const answered = Object.entries(raw).some(([what, items]) => what !== 'inbox' && items?.length) || d.lessons.length > 0
   const empties = Object.fromEntries(Object.entries(raw).filter(([, items]) => !items?.length).map(([what, items]) => {
     const n = Number.isInteger(old?.empties?.[what]) ? old.empties[what] : 0
@@ -335,14 +334,16 @@ export function changes(old, d, now, prefs = {}) {
     const said = text(g.SzovegesErtekelesRovidNev, null) ?? text(g.SzovegesErtek, null)
     return said ?? (g.SzovegesErtekelesRovidNev == null && g.SzovegesErtek == null ? '–' : null)
   }
-  const absence = (a) => {
-    // as the app reads it (Absence.validLateMinutes): a whole number is a lateness when above 0, its length only 0–1440;
-    // anything else is no length, never a made-up one (#170a). count() stays as it is for the other fields.
+  // as the app reads it (Absence.validLateMinutes): a whole number is a lateness when above 0, its length only 0–1440;
+  // anything else is no length, never a made-up one (#170a). count() stays as it is for the other fields.
+  const lateness = (a) => {
     const whole = Number.isInteger(a.KesesPercben) ? a.KesesPercben : null
-    const minutes = whole !== null && whole >= 0 && whole <= 24 * 60 ? whole : null
-    const late = text(a.Tipus?.Nev, '').toLowerCase() === 'keses' || (whole ?? 0) > 0
-    const kind = late ? (minutes === null ? 'késés' : `késés (${minutes} perc)`) : 'hiányzás'
-    return ({ Igazolt: 'Igazolt', Igazolatlan: 'Igazolatlan' }[text(a.IgazolasAllapota, '')] ?? 'Igazolandó') + ' ' + kind
+    return { late: text(a.Tipus?.Nev, '').toLowerCase() === 'keses' || (whole ?? 0) > 0, minutes: whole !== null && whole >= 0 && whole <= 24 * 60 ? whole : null }
+  }
+  const excuse = (a) => ({ Igazolt: 'igazolt', Igazolatlan: 'igazolatlan' }[text(a.IgazolasAllapota, '')] ?? 'igazolandó')
+  const absence = (a) => {
+    const { late, minutes } = lateness(a)
+    return `${cap(excuse(a))} ${!late ? 'hiányzás' : minutes === null ? 'késés' : `késés (${minutes} perc)`}`
   }
   const cancelled = (o) => text(o.Allapot?.Nev, '').toLowerCase().includes('elmarad') || o.Tipus?.Nev === 'UresOra'
   // the substitute's name as compared and saved: text, a plain label for an unusable one, null without a substitute
@@ -362,8 +363,7 @@ export function changes(old, d, now, prefs = {}) {
   }
   // Week by week: a failed or suspiciously empty week keeps its baseline, announces nothing and is `held` (not a
   // full poll for /health). Two empty answers in a row while another week has lessons accept it as emptied.
-  const asked = d.timetable ?? (d.lessons.length || !old?.weeks ? Object.groupBy(d.lessons, (o) => weekOf(o.KezdetIdopont))
-    : Object.fromEntries(Object.keys(old.weeks).map((k) => [k, []])))
+  const asked = d.timetable
   // a week without a state of its own: an older state.json's comparison; a newer one's says nothing of it
   const legacy = Object.values(old?.weeks ?? {}).some((w) => w.rows) ? { cancelled: [], subst: {}, rows: {} }
     : { cancelled: old?.cancelled ?? [], subst: old?.subst ?? {} }
@@ -415,10 +415,14 @@ export function changes(old, d, now, prefs = {}) {
     // the last known room stays through an answer without one; #226 a room is its subject's: another subject's isn't
     // compared or kept, and an answer without the subject leaves both as they were. #226a Without a subject id KRÉTA's own
     // name for the lesson stands in (never a rename; kept as a mark, not the name), and no name on either side says nothing
-    const at = spaced(l.o.TeremNeve), known_ = l.was?.subject ?? null, name = subject_ === null ? mark(l.o.Tantargy?.Nev) ?? mark(l.o.Nev) : null, named = l.was?.name ?? null
-    const mine = l.was && known_ === subject_ && (subject_ !== null || (name !== null && name === named)), gap = subject_ === null && (known_ !== null || (named !== null && name === null))
+    const at = spaced(l.o.TeremNeve), knownSubject = l.was?.subject ?? null, knownName = l.was?.name ?? null
+    const name = subject_ === null ? mark(l.o.Tantargy?.Nev) ?? mark(l.o.Nev) : null
+    const mine = l.was && knownSubject === subject_ && (subject_ !== null || (name !== null && name === knownName))
+    const gap = subject_ === null && (knownSubject !== null || (knownName !== null && name === null))
     if (mine && at && l.was.room && !same(at, l.was.room)) l.room = `${l.was.room} → ${at}`
-    weeks[l.week].rows[l.key] = { subject: subject_ ?? known_, ...((gap ? named : name) && { name: gap ? named : name }), n: count(l.o.Oraszam), room: gap ? l.was.room : at ?? (mine ? l.was.room : null), ...(cancelled(l.o) && { off: true }), ...(sub(l.o) && { sub: sub(l.o) }) }
+    const kept = gap ? knownName : name
+    weeks[l.week].rows[l.key] = { subject: subject_ ?? knownSubject, ...(kept && { name: kept }), n: count(l.o.Oraszam),
+      room: gap ? l.was.room : at ?? (mine ? l.was.room : null), ...(cancelled(l.o) && { off: true }), ...(sub(l.o) && { sub: sub(l.o) }) }
     // before rows were kept: by the id alone (subst was a list of ids before it kept the names)
     l.off = l.was ? l.was.off === true : !l.base.rows && l.base.cancelled.includes(l.o.Uid)
     l.sub = sub(l.o) && (l.was || l.base.rows ? l.was?.sub !== sub(l.o)
@@ -508,16 +512,15 @@ export function changes(old, d, now, prefs = {}) {
   if (on('notifyAbsences')) {
     // "Jan. 18., 1. óra": the day and lesson an absence is for
     const at = (a) => [md(a.Datum) && cap(md(a.Datum)), count(a.Ora?.Oraszam) !== null ? `${a.Ora.Oraszam}. óra` : null].filter(Boolean).join(', ')
-    const isLate = (a) => text(a.Tipus?.Nev, '').toLowerCase() === 'keses' || (Number.isInteger(a.KesesPercben) ? a.KesesPercben : 0) > 0
-    const minutes = (a) => { const m = Number.isInteger(a.KesesPercben) && a.KesesPercben >= 0 && a.KesesPercben <= 1440 ? a.KesesPercben : null; return m === null ? '' : `${m} perc · ` }
-    const stateWord = (a) => ({ Igazolt: 'igazolt', Igazolatlan: 'igazolatlan' }[text(a.IgazolasAllapota, '')] ?? 'igazolandó')
-    addItems('absences', fresh('absences', d.absences).map((a) => ({ title: `${isLate(a) ? 'Új késés' : 'Új hiányzás'}: ${of(a)}`,
-      body: [[at(a), isLate(a) ? minutes(a).replace(' · ', '') : '', stateWord(a)].filter(Boolean).join(' · ')], line: `${of(a)}: ${absence(a)}` })),
-    (n) => `${n} új hiányzás/késés`)
+    addItems('absences', fresh('absences', d.absences).map((a) => {
+      const { late, minutes } = lateness(a)
+      return { title: `${late ? 'Új késés' : 'Új hiányzás'}: ${of(a)}`,
+        body: [[at(a), late && minutes !== null ? `${minutes} perc` : '', excuse(a)].filter(Boolean).join(' · ')], line: `${of(a)}: ${absence(a)}` }
+    }), (n) => `${n} új hiányzás/késés`)
     // KRÉTA keeps the absence and changes its state; unexcused is the one that matters
     addItems('unexcused', d.absences && old?.unexcused && old.absences ? d.absences
       .filter((a) => a.IgazolasAllapota === 'Igazolatlan' && old.absences.includes(a.Uid) && !old.unexcused.includes(a.Uid))
-      .map((a) => ({ title: `Igazolatlan lett: ${of(a)}`, body: [[at(a), isLate(a) ? 'késés' : 'hiányzás'].filter(Boolean).join(' · ')], line: `${of(a)}: ${absence(a)}` })) : [],
+      .map((a) => ({ title: `Igazolatlan lett: ${of(a)}`, body: [[at(a), lateness(a).late ? 'késés' : 'hiányzás'].filter(Boolean).join(' · ')], line: `${of(a)}: ${absence(a)}` })) : [],
     (n) => `${n} mulasztás igazolatlan lett`)
   }
   // Messages by source (the id's first letter): a source that failed keeps its ids; one never loaded before is a baseline.
@@ -599,7 +602,7 @@ async function publish(ntfy, a, timeout = 15_000) {
     body: JSON.stringify({ topic: ntfy.topic, title: clip(a.title, 250), message: a.lines.map((l) => clip(l, 800)).join('\n'), click: link(a.id, a.day, a.target) }),
     signal: AbortSignal.timeout(timeout),
   })
-  if (!r.ok) throw new Http(`ntfy: HTTP ${r.status}`)
+  if (!r.ok) throw new Error(`ntfy: HTTP ${r.status}`)
 }
 
 /**
@@ -660,12 +663,13 @@ export async function pollOnce(dir, { k = KRETA, ntfy, now = new Date(), timeout
   const s = session(dir, k)
   if (!s) return 'no-login'
   const old = canonical(readJSON(stateFile, null))
-  let held = []
+  // signed in again meanwhile (a delivery failing late, say): the old login's failure isn't the new one's
+  const replaced = () => { try { s.whileCurrent(() => {}); return false } catch (e) { if (e instanceof Replaced) return true; throw e } }
   try {
     const d = await fetchAll(s, now, k)
     let prefs = prefsFor(dir), base = old
     let { alerts, state, baseline, ...rest } = changes(old, d, now, prefs)
-    held = rest.lacking
+    let held = rest.lacking
     // told before anything goes out, so /health is unhealthy while deliveries are still out
     s.whileCurrent(() => missed(s.loginId, rest.gaps))
     for (const g of d.grades ?? []) {
@@ -703,10 +707,7 @@ export async function pollOnce(dir, { k = KRETA, ntfy, now = new Date(), timeout
     return held.length ? `partial: ${done}` : done
   } catch (e) {
     if (e instanceof Replaced) return 'replaced'
-    // signed in again meanwhile (a delivery failing late, say): the old login's failure isn't the new one's
-    if (!(e instanceof Reauth)) try { s.whileCurrent(() => {}) } catch (r) { if (r instanceof Replaced) return 'replaced'; throw r }
-    // a delivery failing after something was held back: still not a full poll (record)
-    if (held.length && e instanceof Error) e.partial = true
+    if (!(e instanceof Reauth) && replaced()) return 'replaced'
     if (!(e instanceof Reauth)) throw e
     // unhealthy before the sign-out warning goes out; refused or timed out, each poll tells again
     try {
@@ -715,9 +716,7 @@ export async function pollOnce(dir, { k = KRETA, ntfy, now = new Date(), timeout
       if (prefsFor(dir).paused !== true) await publish(ntfy, { title: 'A Firka szerver kijelentkezett', lines: ['Jelentkeztesd be újra: node login.mjs a szerveren.'] }, timeout)
       s.whileCurrent(() => renameSync(tokenFile, join(dir, 'token.dead.json')))
     } catch (error) {
-      if (error instanceof Replaced) return 'replaced'
-      // signed in again while the warning was out: the old login's failure isn't the new one's
-      try { s.whileCurrent(() => {}) } catch (r) { if (r instanceof Replaced) return 'replaced'; throw r }
+      if (replaced()) return 'replaced'
       throw error
     }
     return 'reauth'
@@ -817,19 +816,19 @@ function validPrefs(p) {
 export function condition(status, token, now, prefs = {}) {
   const is = (state, why) => ({ state, why })
   if (!token) return is('loggedOut', 'not signed in to KRÉTA (node login.mjs)')
+  const login = token.loginId ?? null, on = (kind) => prefs.kinds?.[kind] ?? true
   // KRÉTA refused this login's session and the sign-out warning didn't go out yet (retried each poll)
-  if (status.expired && status.expired.login === (token.loginId ?? null)) return is('expired', 'KRÉTA refused this login (node login.mjs); the warning is retried')
+  if (status.expired && status.expired.login === login) return is('expired', 'KRÉTA refused this login (node login.mjs); the warning is retried')
   if (!status.lastOk && !status.done) return is('starting', 'no good poll yet')
   // a category ON now that this login's last poll couldn't read: the phone announces
-  const login = token.loginId ?? null, on = (kind) => prefs.kinds?.[kind] ?? true
   const gaps = status.gaps && status.gapsLogin === login ? status.gaps.filter((g) => on(g.kind)).map((g) => g.what) : null
-  if (gaps ? gaps.length : status.missing && (status.missingLogin ?? null) === login) {
-    return is('partial', `no usable answer from ${gaps?.join(', ') || 'a timetable week or notification source'} since the full poll at ${status.lastOk}`)
+  if (gaps?.length) {
+    return is('partial', `no usable answer from ${gaps.join(', ')} since the full poll at ${status.lastOk}`)
   }
   // an alert refused or timed out (ntfy may or may not have it): the phone announces until a poll delivers them all
   if (status.undelivered) return is('undelivered', 'a notification could not be delivered through ntfy')
   // any other poll of this login that stopped before the end (a save failing, a bug): what it didn't do, the phone does
-  if (status.failed && status.failed.login === (token.loginId ?? null)) return is('failed', `the last poll failed: ${status.failed.why}`)
+  if (status.failed && status.failed.login === login) return is('failed', `the last poll failed: ${status.failed.why}`)
   // a poll that went to its end (full or partial: coverage is weighed above) for this login, within the hour
   if ((status.doneLogin ?? status.okLogin ?? null) !== login) return is('starting', 'no good poll for this login yet')
   if (now - new Date(status.done ?? status.lastOk) > 60 * 60e3) return is('stale', `no good poll since ${status.done ?? status.lastOk}`)
@@ -837,7 +836,6 @@ export function condition(status, token, now, prefs = {}) {
 }
 export const healthy = (...a) => condition(...a)?.why ?? null
 
-/** What the server's status starts as. */
 export const startStatus = () => ({ lastOk: null })   // down until this process has polled well: KRÉTA may be failing since the restart
 
 /**
@@ -847,7 +845,6 @@ export const startStatus = () => ({ lastOk: null })   // down until this process
 export function record(status, outcome, at = new Date(), loginId = null) {
   const lastPoll = at.toISOString()
   Object.assign(status, { lastPoll, result: String(outcome) })
-  if (outcome instanceof Error && outcome.partial) Object.assign(status, { missing: true, missingLogin: loginId })
   if (outcome instanceof Error && outcome.undelivered) status.undelivered = true
   // unhealthy for that login at once; /health is open, so a system error says its code, not its paths
   if (outcome instanceof Error) status.failed = { login: loginId, why: outcome.code ?? outcome.message }
@@ -855,8 +852,7 @@ export function record(status, outcome, at = new Date(), loginId = null) {
   // the poll's alerts all went out, the session works, the poll went to its end
   Object.assign(status, { undelivered: false, expired: null, failed: null, done: lastPoll, doneLogin: loginId })
   // partial: a timetable week failed. lastOk stays the last full poll's; unhealthy until the next full one
-  if (String(outcome).startsWith('partial')) Object.assign(status, { missing: true, missingLogin: loginId })
-  else Object.assign(status, { lastOk: lastPoll, okLogin: loginId, missing: false, missingLogin: null })
+  if (!String(outcome).startsWith('partial')) Object.assign(status, { lastOk: lastPoll, okLogin: loginId })
 }
 
 /** One turn of the server's loop: poll, remember how it went, and how long to wait for the next. */

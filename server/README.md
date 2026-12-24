@@ -208,7 +208,6 @@ except `undelivered` counts only for the login in `token.json`.
 |---|---|---|---|
 | `expired` | KRÉTA refusing the session (`refused`), before the sign-out warning | a poll that reaches its end | set, and the same login |
 | `gaps` | each poll that fetched, before any alert goes out (`missed`): held timetable weeks, unusable sources. A source that is empty where items were known counts too, until the second such answer in a row beside other rows of the school (both weeks at once: about a day of them); `empties` in `state.json` counts them | the next poll's list | a kind in it is on in the phone's settings |
-| `missing` | a partial poll, or a failed one that had already held something | a full poll | `gaps` is absent for this login (it rules otherwise) |
 | `undelivered` | ntfy refusing an alert or timing out | a poll that reaches its end (all alerts out) | set |
 | `failed` | any other thrown error (its code, not its paths) | a poll that reaches its end | set, and the same login |
 | `done` / `doneLogin` | a poll that reaches its end, full or partial | — | older than an hour, or another login's |
@@ -216,9 +215,7 @@ except `undelivered` counts only for the login in `token.json`.
 
 Not good polls: no login, a reauth, a session replaced midway (login during the poll). Reattempts stay bounded:
 after an error the next poll is in 15 minutes, otherwise in 5 (30 at night). The checkpoint is `state.json`,
-written after each delivered alert, so a later failure doesn't send it again. `missing` is a fallback for `gaps`:
-in the loop `gaps` is always set when `missing` is, but `record()` on its own (as in the tests) can record a
-partial poll without it.
+written after each delivered alert, so a later failure doesn't send it again.
 
 ## Risks
 

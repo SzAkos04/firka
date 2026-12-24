@@ -17,7 +17,9 @@ const lesson = (uid, start, extra = {}) => ({
   Uid: uid, KezdetIdopont: new Date(start).toISOString(), VegIdopont: new Date(+new Date(start) + 45 * 60e3).toISOString(),
   Tantargy: subj('matematika'), Tipus: { Nev: 'OrarendiOra' }, ...extra,
 })
-const data = (o = {}) => ({ grades: [], lessons: [], absences: [], homework: [], tests: [], messages: { n: [], f: [], p: [] }, ...o })
+const data = (o = {}) => ({ grades: [], lessons: [], absences: [], homework: [], tests: [], messages: { n: [], f: [], p: [] },
+  // both weeks answered, as fetchAll gives them: each lesson in its own
+  timetable: { '2026-11-23': [], '2026-11-30': [], ...Object.groupBy((o.lessons ?? []).filter((l) => +new Date(l.KezdetIdopont)), (l) => day1(weekStart(l))) }, ...o })
 const lines = (alerts) => alerts.flatMap((a) => [a.title, ...a.lines])
 // an alert's kind as its title starts (Package 4: one change names its subject after a colon)
 const kindOf = (title) => title.replace(/:.*$/, '')
@@ -1077,29 +1079,6 @@ test('X deliberately takes it back: a new switch-on, decided on the generation i
   assert.deepEqual(stored(d), { client: 'X', version: 2, surprise: false })
 })
 
-test('a partial poll after a good one is not healthy: the phone takes over until a full poll, the last good time stays', async (t) => {
-  const d = mkdtempSync(join(tmpdir(), 'firka-push-'))
-  writeFileSync(join(d, 'token.json'), JSON.stringify({ iss: 'klik1', user: 'diak', loginId: 'L' }))
-  const status = startStatus()
-  const srv = createServer(api(d, 'owner@example.com', status))
-  await new Promise((r) => srv.listen(0, '127.0.0.1', r)); t.after(() => srv.close())
-  const get = (p) => fetch(`http://127.0.0.1:${srv.address().port}${p}`, { headers: { 'tailscale-user-login': 'owner@example.com' } })
-  const verdict = async () => [(await get('/health')).status, (await (await get('/api/status')).json()).healthy]
-  const at = (min) => new Date(Date.now() - min * 60e3)
-
-  record(status, 'ok', at(10), 'L')
-  assert.deepEqual(await verdict(), [200, true], 'a good poll')
-  const good = status.lastOk
-  record(status, 'partial: 1 sent', at(5), 'L')
-  assert.deepEqual(await verdict(), [503, false], 'a week missed: the phone announces (all kinds, as when the server is down)')
-  assert.match(healthy(status, { loginId: 'L' }, at(5)), /timetable week/)
-  assert.equal(status.lastOk, good, 'the last full poll is still told, for diagnosis')
-  record(status, new Error('KRÉTA: HTTP 500'), at(3), 'L')
-  assert.deepEqual(await verdict(), [503, false], 'an error after it: the week is still missing')
-  record(status, 'ok', at(1), 'L')
-  assert.deepEqual(await verdict(), [200, true], 'a full poll again: the server serves')
-})
-
 test('a delivery failing midway keeps the old baseline of every week: a retry sends only what is still news', async (t) => {
   const kinds = { substitution: { known: { HelyettesTanarNeve: 'Demo' }, news: { HelyettesTanarNeve: 'Kiss Anna' } },
     cancellation: { known: { Allapot: { Nev: 'Elmaradt' } }, news: { Allapot: { Nev: 'Elmaradt' } } } }
@@ -1187,38 +1166,38 @@ test('a week answered empty where it had lessons is held back: the poll is parti
   const M = lesson('M', '2026-12-01T09:00:00+01:00')                                   // next week
   let weeks, grades = ['g1']
   const f = { sent: [] }   // what ntfy got, all polls
-  const step = async (w, what) => {
+  const answer = async (w, what) => {
     weeks = w
     const m = kretaMock(t, (path, q) => path.endsWith('/OrarendElemek') ? (q.datumTol === '2026-11-22' ? weeks[0] : weeks[1])
       : path.endsWith('/Ertekelesek') ? grades.map((g) => grade(g)) : [])
     // the api server is reached through the real fetch: restore it around the HTTP checks
-    const r = await pollOnce(d, { k: m.k, ntfy: m.ntfy, now })
+    await step(d, status, { k: m.k, ntfy: m.ntfy, now })
+    const r = status.result
     f.sent.push(...m.sent)
-    record(status, r, new Date(), null)
     t.mock.restoreAll()
     const verdict = [(await get('/health')).status, (await (await get('/api/status')).json()).healthy]
     return { r, verdict, saved: readJSON(join(d, 'state.json'), {}), what }
   }
-  let s = await step([[L], []], 'baseline: lessons this week, next week known empty')
+  let s = await answer([[L], []], 'baseline: lessons this week, next week known empty')
   assert.deepEqual([s.r, s.verdict], ['ok', [200, true]], s.what)
   grades = ['g1', 'g2']
-  s = await step([[], []], 'KRÉTA answers both weeks empty (a stale session)')
+  s = await answer([[], []], 'KRÉTA answers both weeks empty (a stale session)')
   assert.match(s.r, /^partial/, `${s.what}: ${s.r}`)
   assert.deepEqual(s.verdict, [503, false], `${s.what}: the phone takes over`)
   assert.deepEqual(f.sent.map((m) => m.title), ['Új jegy érkezett'], `${s.what}: the new grade still goes`)
   assert.deepEqual(s.saved.grades, ['g1', 'g2'], `${s.what}: and is saved`)
   assert.deepEqual([s.saved.weeks['2026-11-23'].lessons, s.saved.subst], [1, { L: 'Demo' }], `${s.what}: the baseline kept`)
-  s = await step([[], []], 'the same again')
+  s = await answer([[], []], 'the same again')
   assert.match(s.r, /^partial/, `${s.what}: never confirmed without lessons answered anywhere`)
-  s = await step([[L], []], 'back')
+  s = await answer([[L], []], 'back')
   assert.deepEqual([s.r, s.verdict], ['ok', [200, true]], `${s.what}: unchanged substitution not announced, healthy`)
   assert.equal(f.sent.length, 1)
-  s = await step([[], [M]], 'this week emptied, next week answers a lesson')
+  s = await answer([[], [M]], 'this week emptied, next week answers a lesson')
   assert.match(s.r, /^partial/, `${s.what}: suspect the first time`)
-  s = await step([[], [M]], 'the same on the next poll')
+  s = await answer([[], [M]], 'the same on the next poll')
   assert.deepEqual([s.r, s.verdict], ['ok', [200, true]], `${s.what}: confirmed: accepted and healthy`)
   assert.equal(s.saved.weeks['2026-11-23'].lessons, 0, `${s.what}: recorded empty`)
-  s = await step([[], [M]], 'and stays so')
+  s = await answer([[], [M]], 'and stays so')
   assert.equal(s.r, 'ok')
   assert.equal(f.sent.length, 1, 'nothing announced along the way')
 })
@@ -1367,7 +1346,6 @@ test('a delivery refused or timed out on a full poll: not healthy at once (the p
     const lastOk = status.lastOk
     grades = ['g1', 'g2']; homework = what.startsWith('homework') ? ['h'] : []; refusing = true
     assert.deepEqual(await poll(), [503, false], `${what}: a known delivery failure: the phone takes over at once (${status.result})`)
-    assert.equal(status.missing, false, `${what}: the timetable was complete`)
     assert.equal(status.lastOk, lastOk, `${what}: the last good poll is still told`)
     assert.match(healthy(status, {}, new Date()), /deliver/, `${what}: said why`)
     refusing = false

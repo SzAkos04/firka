@@ -510,7 +510,7 @@ test('the state kept is bounded: two weeks of lessons, no topics, texts or teach
   assert.deepEqual(Object.keys(s.state().weeks).sort(), ['2026-12-07', '2026-12-14'])
   const raw = readFileSync(join(s.d, 'state.json'), 'utf8')
   for (const word of ['Törtek', 'titkos', 'Kovács']) assert.ok(!raw.includes(word), word)
-  assert.deepEqual(changes(s.state(), { grades: [], lessons: [], absences: [], homework: null, tests: null, messages: { n: [], f: [], p: [] } }, s.now).alerts, [])
+  assert.deepEqual(changes(s.state(), { grades: [], lessons: [], timetable: {}, absences: [], homework: null, tests: null, messages: { n: [], f: [], p: [] } }, s.now).alerts, [])
 })
 
 // --- Codex QA #222–#230 ---
