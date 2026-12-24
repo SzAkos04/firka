@@ -357,6 +357,7 @@ struct StatsView: View {
 
         List {
             PeriodSection(period: $period)
+            StaleRow(note: store.staleNote("grades", isEmpty: store.data.grades.isEmpty, what: "jegyek"), id: "gradeStatsStale")
             Section {
                 AverageHeader(title: "Összesített átlag", value: StatsLogic.overall(running, atEndOf: r.last))
                 PeriodChart(points: StatsLogic.chartPoints(running, r), empty: StatsLogic.emptyNote(grades, in: r))
@@ -480,6 +481,7 @@ struct SubjectComparisonView: View {
         let current = StatsLogic.classAveragesCurrent(store.data)
 
         List {
+            StaleRow(note: store.staleNote("grades", isEmpty: store.data.grades.isEmpty, what: "jegyek"), id: "gradeStatsStale")
             Section {
                 Picker("Rendezés", selection: $sort) {
                     ForEach(StatsLogic.Sort.allCases) { Text($0.title).tag($0) }
@@ -635,6 +637,7 @@ struct SubjectStatsSection: View {
         let r = StatsLogic.range(.months3, lastDay: store.statsLastDay)
         let change = StatsLogic.subjectChange(grades, all: store.visibleGrades, in: r)
         Section {
+            StaleRow(note: store.staleNote("grades", isEmpty: store.data.grades.isEmpty, what: "jegyek"), id: "gradeStatsStale")
             ValueRow(title: "Változás",
                      subtitle: change.from.map { "\($0.hu("MMMd")) óta" } ?? "az elmúlt 3 hónapban · \(change.reason ?? "")",
                      value: change.delta.map(\.signedHu2) ?? "–", prominent: change.delta != nil)
@@ -669,6 +672,7 @@ struct SubjectStatsView: View {
         let average = { (day: Date) in grades.filter { $0.date < day.adding(days: 1).startOfDay }.average }
         List {
             PeriodSection(period: $period)
+            StaleRow(note: store.staleNote("grades", isEmpty: store.data.grades.isEmpty, what: "jegyek"), id: "gradeStatsStale")
             Section {
                 AverageHeader(title: "Tantárgyi átlag", value: average(r.last))
                 PeriodChart(points: StatsLogic.chartPoints(grades.runningAverage, r), empty: StatsLogic.emptyNote(grades, in: r))
@@ -692,6 +696,7 @@ struct DistributionView: View {
     var body: some View {
         List {
             PeriodSection(period: $period)
+            StaleRow(note: store.staleNote("grades", isEmpty: store.data.grades.isEmpty, what: "jegyek"), id: "gradeStatsStale")
             DistributionSections(grades: store.visibleGrades, range: StatsLogic.range(period, lastDay: store.statsLastDay))
         }
         .navigationTitle("Jegyek megoszlása")
