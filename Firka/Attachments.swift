@@ -76,9 +76,13 @@ extension Attachment {
         let kind = (name as NSString).pathExtension.lowercased()
         if ["html", "htm"].contains(kind) { return true }
         if type?.lowercased().hasPrefix("text/html") == true { return false }
-        // a kind with a known start must start so (a PDF within its first KB, as readers accept)
+        // a PDF starts so within its first KB, as readers accept; another kind with a known start must have one, but any of
+        // them: a PNG saved as .jpg, a DOCX as .doc and a password-protected .docx (OLE) are real files
         if kind == "pdf" { return data.prefix(1024).range(of: Data("%PDF-".utf8)) != nil }
-        if let starts = signatures[kind] { return starts.contains { data.starts(with: $0) } }
+        if signatures[kind] != nil {
+            return (signatures.values.joined() + [Array("%PDF-".utf8), Array("RIFF".utf8)]).contains { data.starts(with: $0) }
+                || data.dropFirst(4).starts(with: Array("ftyp".utf8))  // HEIC, MP4
+        }
         return !looksLikeHTML(data)
     }
 

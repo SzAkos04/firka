@@ -33,6 +33,29 @@ struct AttachmentTests {
     func safeName(_ name: String, _ expected: String) {
         #expect(Attachment(id: "1", name: name, url: URL(string: "https://x.test/1")!).safeFileName == expected)
     }
+
+    @Test("a real file under another known kind's extension is still the file", arguments: [
+        ("png.jpg", [0x89, 0x50, 0x4E, 0x47, 0x0D]),
+        ("webp.jpg", Array("RIFF\0\0\0\0WEBP".utf8)),
+        ("heic.jpg", [0, 0, 0, 0x18] + Array("ftypheic".utf8)),
+        ("rtf.doc", Array("{\\rtf1\\ansi".utf8)),
+        ("docx.doc", [0x50, 0x4B, 0x03, 0x04]),
+        ("pdf.doc", Array("%PDF-1.7".utf8)),
+        ("jelszavas.docx", [0xD0, 0xCF, 0x11, 0xE0]),  // password-protected: in an OLE container
+    ] as [(String, [UInt8])])
+    func otherKnownKind(_ name: String, _ bytes: [UInt8]) {
+        #expect(Attachment.isFile(Data(bytes), name: name))
+    }
+
+    @Test("an error, a page or nothing is no file, whatever its extension", arguments: [
+        ("a.jpg", #"{"error":1}"#),
+        ("a.doc", "<!DOCTYPE html><html><body>Hiba</body></html>"),
+        ("a.jpg", ""), ("a.doc", ""),
+        ("a.pdf", "RIFF\0\0\0\0WEBP"),  // the PDF rule stays
+    ])
+    func notAFile(_ name: String, _ answer: String) {
+        #expect(!Attachment.isFile(Data(answer.utf8), name: name))
+    }
 }
 
 @Suite("Widget and Live Activity")
