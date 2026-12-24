@@ -213,6 +213,7 @@ struct CalendarSource: Hashable, Identifiable { let id: String; let title: Strin
         if let c = calendar { id = c } else if unverified { out.error = Self.unverifiedText; return out } else {
             guard let source, let made = try? backend.createCalendar(title: Self.title, source: source) else {
                 out.error = "Nem sikerült létrehozni a „\(Self.title)” naptárat. A többi naptárad nem változott."
+                    + (backend.sources.count > 1 ? " Válassz másik fiókot." : "")  // some (Google) take no new calendar
                 return out
             }
             id = made

@@ -100,6 +100,15 @@ struct CalendarExportTests {
         #expect(CalendarExport(backend: cal, defaults: defaults).refresh([week(0, [math("a")])]).changed == 0, "after a restart too")
     }
 
+    @Test("an account that refuses a new calendar: another one is suggested, if there is one")
+    func createRefused() {
+        cal.failCreate = true
+        let text = "Nem sikerült létrehozni a „Firka – Órarend” naptárat. A többi naptárad nem változott."
+        #expect(export.refresh([week(0, [math("a")])]).error == text + " Válassz másik fiókot.")
+        cal.sources.removeLast()
+        #expect(export.refresh([week(0, [math("a")])]).error == text)
+    }
+
     @Test("a calendar deleted in the Calendar app is made again")
     func calendarGone() {
         let e = export
