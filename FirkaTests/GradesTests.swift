@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UIKit
 @testable import Firka
 
 @Suite("Averages, rounding, report card")
@@ -148,6 +149,21 @@ struct GradesTests {
     @Test func reportCardBeforeAnyTerm() throws {
         let card = try grades(gradeJSON("x", 3, 100)).reportCard(r)
         #expect(card[0].expected(.half) == 3)
+    }
+
+    @MainActor     @Test("a subject's chips: a percentage fits its chip, 1–5 grades as before")
+    func chips() throws {
+        let g = try grades(gradeJSON("p", 85, 50, valueType: "Szazalekos"), gradeJSON("q", 100, 100, valueType: "Szazalekos"),
+                           gradeJSON("a", 5, 50), gradeJSON("b", 4, 100), gradeJSON("c", 3, 200))
+        for pct in g.prefix(2) {
+            let chip = GradeStrip.chip(pct)
+            var font = UIFont.systemFont(ofSize: chip.font, weight: .semibold)
+            font = UIFont(descriptor: try #require(font.fontDescriptor.withDesign(.rounded)), size: chip.font)
+            let width = (chip.text as NSString).size(withAttributes: [.font: font]).width
+            #expect(width <= chip.width, "\(chip.text): \(width) in \(chip.width)")
+        }
+        let small = g.dropFirst(2).map(GradeStrip.chip)
+        #expect(small.map(\.text) == ["5", "4", "3"] && small.map(\.width) == [12, 17, 24] && small.map(\.font) == [10, 11, 11])
     }
 
     @Test func gradeDisplay() throws {

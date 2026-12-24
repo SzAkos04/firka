@@ -599,15 +599,23 @@ struct Distribution: View {
 struct GradeStrip: View {
     let grades: [Grade]
 
+    /// The chip's width shows the weight. A percentage doesn't fit that: it drops the "%" and takes the widest chip.
+    static func chip(_ g: Grade) -> (text: String, width: CGFloat, font: CGFloat) {
+        if g.value == .percent { return (g.display.replacingOccurrences(of: "%", with: ""), 24, 11) }
+        let w = g.weight ?? 100
+        return (g.display, w > 100 ? 24 : w < 100 ? 12 : 17, w < 100 ? 10 : 11)
+    }
+
     var body: some View {
         HStack(spacing: 3) {
             ForEach(grades.filter { $0.level != nil }.sorted { $0.date < $1.date }.suffix(8)) { g in
-                let w = g.weight ?? 100
-                Text(g.display)
-                    .font(.system(size: w < 100 ? 10 : 11, weight: .semibold, design: .rounded))
+                let chip = Self.chip(g)
+                Text(chip.text)
+                    .font(.system(size: chip.font, weight: .semibold, design: .rounded))
                     .foregroundStyle(Color.onGrade(g.level!))
-                    .frame(width: w > 100 ? 24 : w < 100 ? 12 : 17, height: 17)
+                    .frame(width: chip.width, height: 17)
                     .background(Color.grade(g.level!), in: RoundedRectangle(cornerRadius: 4))
+                    .accessibilityLabel(g.display)
             }
         }
     }
