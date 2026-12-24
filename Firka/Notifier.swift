@@ -81,7 +81,8 @@ enum Notifier {
 
     /// The timetable's lessons matched with the known ones: by id and time; a moved one only when KRÉTA kept its id and
     /// nothing else can explain it (one lesson of that id and subject before and now, between weeks known both times). The
-    /// ambiguous ones `certain` leaves out still count there (#225): the id isn't at one place only.
+    /// ambiguous ones `certain` leaves out still count there (#225): the id isn't at one place only. One under a new id is
+    /// the known one only at the same time, with nothing else it could be.
     static func lessonNews(old: Snapshot, new: Snapshot, now: Date, isHidden: (Lesson) -> Bool) -> [LessonNews] {
         let known = old.compared.lessons.filter { !$0.isEvent }, current = Lesson.certain(new.lessons).filter { !$0.isEvent }
         func places(_ ls: [Lesson]) -> [String: Set<Date>] {
@@ -104,6 +105,17 @@ enum Notifier {
                 if let one, let s = one.subject?.id.meaningful, s == l.subject?.id.meaningful {
                     if isHidden(one) { return nil }
                     (n.was, n.moved) = (one, true)
+                }
+                // logged by the teacher, a planned lesson gets a new id: the same one if it's the subject's only lesson at
+                // that time before and now (ambiguous rows count too), and the old id is gone from there
+                if n.was == nil, let s = l.subject?.id.meaningful {
+                    func ids(_ ls: [Lesson]) -> Set<String> {
+                        Set(ls.filter { !$0.isEvent && $0.start == l.start && $0.subject?.id.meaningful == s }.map(\.id))
+                    }
+                    let then = ids(old.lessons + known)
+                    if then.count == 1, let id = then.first, ids(new.lessons).count == 1, are[id]?.contains(l.start) != true {
+                        n.was = known.first { $0.id == id && $0.start == l.start }
+                    }
                 }
             }
             // #226 a room is its subject's: another subject under the same id didn't move from it

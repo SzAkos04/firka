@@ -105,6 +105,33 @@ struct NotifierChangeTests {
         #expect(changes(uni, uniNew).isEmpty, "Neptun's ids aren't known to stay")
     }
 
+    @Test("a lesson KRÉTA gives a new id once it's logged is the same one: only what changed on it is news")
+    func newIdWhenLogged() {
+        let m = { (id: String, sub: String?) in math(tue, id: id, number: 2, substitute: sub) }
+        let off = { (id: String) in math(tue, id: id, number: 2, cancelled: true) }
+        let cancelled = "Elmarad: Matematika\nKedd, 2. óra · 8:55–9:40", replaced = { (who: String) in "Helyettesítés: Matematika\nKedd, 2. óra · 8:55–9:40\nHelyettesít: \(who)" }
+        #expect(said(changes(snapshot([m("plan", "Kiss Anna")]), snapshot([m("log", "Kiss Anna")]))) == [], "already announced")
+        #expect(said(changes(snapshot([off("plan")]), snapshot([off("log")]))) == [], "a cancelled one too")
+        #expect(said(changes(snapshot([m("plan", "Kiss Anna")]), snapshot([m("log", "Nagy Béla")]))) == [replaced("Nagy Béla")])
+        #expect(said(changes(snapshot([m("plan", nil)]), snapshot([off("log")]))) == [cancelled], "newly cancelled")
+        let rooms = { (id: String, room: String) in snapshot([math(tue, id: id, room: room, number: 2)]) }
+        #expect(said(changes(rooms("plan", "112"), rooms("log", "204"))) == ["Teremváltozás: Matematika\nKedd, 2. óra · 8:55–9:40\n112 → 204"])
+    }
+
+    @Test("a new id is matched to no lesson when more than one could be it")
+    func newIdAmbiguous() {
+        let off = { (id: String) in math(tue, id: id, number: 2, cancelled: true) }, on = { (id: String) in math(tue, id: id, number: 2) }
+        let cancelled = ["Elmarad: Matematika\nKedd, 2. óra · 8:55–9:40"]
+        #expect(said(changes(snapshot([off("a"), off("b")]), snapshot([off("c")]))) == cancelled, "two groups known")
+        #expect(said(changes(snapshot([off("a")]), snapshot([off("c"), on("d")]))) == cancelled, "two groups now")
+        #expect(said(changes(snapshot([off("a")]), snapshot([off("a"), off("c")]))) == cancelled, "the known one is still there")
+        #expect(said(changes(snapshot([off("a")]), snapshot([math(tue, id: "a", number: 2, subject: "fizika"), off("c")]))) == cancelled, "its id is still there")
+        #expect(said(changes(snapshot([math(tue, id: "a", number: 2, subject: "fizika", cancelled: true)]), snapshot([off("c")]))) == cancelled, "another subject")
+        var old = snapshot([off("a")]), new = snapshot([off("c")])
+        (old.university, new.university) = (true, true)
+        #expect(changes(old, new).count == 1, "Neptun's as before")
+    }
+
     @Test("#214 #221 a lesson listed twice is one; two different ones under one id say nothing until they agree")
     func duplicateLessons() {
         let plain = snapshot([math(tue, number: 2)]), sub = { (who: String) in math(tue, number: 2, substitute: who) }
