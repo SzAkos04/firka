@@ -148,9 +148,9 @@ struct AuditGradeTests {
     @Test("#29 a refused or broken OAuth redirect ends the login with an error")
     func oauthDenied() throws {
         let base = "https://mobil.e-kreta.hu/ellenorzo-student/prod/oauthredirect"
-        #expect(Kreta.redirectOutcome(URL(string: "https://idp.e-kreta.hu/Account/Login")!, state: "s") == nil, "not the redirect: go on")
+        #expect(Kreta.redirectOutcome(URL(string: "https://idp.e-kreta.hu/Account/Login?code=c1&state=s")!, state: "s") == nil, "not the redirect: go on")
         #expect(try Kreta.redirectOutcome(URL(string: base + "?code=c1&state=s")!, state: "s")?.get() == "c1")
-        for q in ["?error=access_denied&state=s", "?state=s", "?code=c1&state=other"] {
+        for q in ["?error=access_denied&state=s", "?state=s", "?code=c1&state=other", "?code=c1"] {
             guard case .failure? = Kreta.redirectOutcome(URL(string: base + q)!, state: "s") else { Issue.record("\(q) must fail"); continue }
         }
     }

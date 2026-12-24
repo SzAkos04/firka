@@ -220,7 +220,7 @@ import UserNotifications
 
     @Test("AUD-028 texts: the first of a month, iOS's own name for its switch, a server error with what to do")
     func texts() {
-        #expect(StatsLogic.until(budapest(2027, 1, 1)) == "jan. 1-jéig" && StatsLogic.until(budapest(2027, 4, 16)) == "ápr. 16-ig")
+        #expect(budapest(2027, 1, 1).until(month: "MMM") == "jan. 1-jéig" && budapest(2027, 4, 16).until(month: "MMM") == "ápr. 16-ig")
         #expect(Notifier.blocker(auth: .authorized, refresh: .denied, lowPower: false)
             == "Az Appfrissítés a háttérben ki van kapcsolva, ezért a Firka csak megnyitva frissül.")
         #expect(Notifier.blocker(auth: .denied, refresh: .available, lowPower: false) == "A Firka értesítései ki vannak kapcsolva az iOS Beállításokban.")

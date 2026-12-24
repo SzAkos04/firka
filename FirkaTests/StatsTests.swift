@@ -39,7 +39,7 @@ struct StatsTests {
         #expect(ms[0].last == budapest(2027, 3, 31) && ms[1].start == budapest(2027, 4, 1))
         #expect(StatsLogic.monthTitle(DayRange(start: budapest(2027, 3, 1), last: budapest(2027, 3, 31))) == "március")
         #expect(StatsLogic.months(of: StatsLogic.range(.year, lastDay: budapest(2027, 4, 16))).count == 8)
-        #expect(StatsLogic.until(budapest(2027, 4, 16)) == "ápr. 16-ig")
+        #expect(budapest(2027, 4, 16).until(month: "MMM") == "ápr. 16-ig")
         // #150 one day is a day, not "nov. 30–30."
         #expect(StatsLogic.months(of: StatsLogic.range(.days30, lastDay: budapest(2026, 12, 29))).map(StatsLogic.monthTitle) == ["nov. 30.", "dec. 1–29."])
         #expect(StatsLogic.monthTitle(DayRange(start: budapest(2026, 12, 1), last: budapest(2026, 12, 1))) == "dec. 1.")

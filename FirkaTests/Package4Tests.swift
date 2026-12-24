@@ -160,7 +160,7 @@ import Testing
         #expect(room.kind == .room)
         guard case .lesson(let l) = room.items[0].target else { Issue.record("no lesson"); return }
         #expect(l.id == "c", "the 4th tomorrow, not today's finished 2nd or tomorrow's cancelled 1st")
-        #expect(SearchLogic.roomName("128") == "128-as terem" && SearchLogic.roomName("305") == "305-ös terem" && SearchLogic.roomName("Tornaterem") == "Tornaterem")
+        #expect("128".roomName == "128-as terem" && "305".roomName == "305-ös terem" && "Tornaterem".roomName == "Tornaterem")
     }
 
     @Test("#252a a room KRÉTA fills with dashes or spaces is no search result; its lesson still is, and real rooms are")

@@ -242,16 +242,6 @@ struct NeptunAddressTests {
     }
 }
 
-@Suite("University terms")
-struct TermNewGradesTests {
-    @Test("the new grades (the current term's) show on the current term only")
-    func newGradesOnCurrentTerm() {
-        #expect(TermState.showsNewGrades(picked: "t2", current: "t2"))
-        #expect(!TermState.showsNewGrades(picked: "t1", current: "t2"))
-        #expect(TermState.showsNewGrades(picked: nil, current: nil), "no terms known yet: as before")
-    }
-}
-
 /// Run in another time zone as well (scripts/test.sh runs the unit tests with TEST_RUNNER_TZ=America/Los_Angeles).
 @Suite("School days are Budapest's, whatever the phone's time zone")
 struct SchoolDayTests {

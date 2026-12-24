@@ -177,7 +177,7 @@ private func pg(_ i: Int, _ n: Int?, _ w: Int?, subject: String = "mat", kind: G
     func classSubjects() {
         let grades = [pg(0, 5, 100), pg(1, 80, 100, subject: "fiz", value: .percent)]
         let classes = ["mat": 3.62, "fiz": 4.05]
-        #expect(GradesLogic.classOverall(grades, averages: classes) == StatsLogic.classComparison(grades, classAverages: classes)?.theirs)
+        #expect(StatsLogic.classComparison(grades, classAverages: classes)?.theirs == 3.62)
     }
 
     #if DEBUG

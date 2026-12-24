@@ -29,8 +29,6 @@ struct DayRange: Hashable {
 enum StatsLogic {
     // MARK: Periods
 
-    /// The last day the statistics cover: the last sync's (never past what's downloaded).
-    static func lastDay(updated: Date) -> Date { updated.startOfDay }
     /// The data is from an earlier day than today.
     static func isStale(updated: Date, now: Date) -> Bool { updated.startOfDay < now.startOfDay }
 
@@ -108,9 +106,6 @@ enum StatsLogic {
         let top = [4, 6, 8, 10, 12, 16, 20, 24, 30, 40, 50, 60, 80, 100].first { Double($0) >= need } ?? Int((need / 50).rounded(.up)) * 50
         return (top, [0, top / 2, top])
     }
-
-    /// "ápr. 16-ig", "jan. 1-jéig"
-    static func until(_ day: Date) -> String { day.until(month: "MMM") }
 
     // MARK: Which grades count
 
@@ -388,7 +383,7 @@ enum StatsLogic {
 
     // MARK: Months
 
-    struct Month: Identifiable {
+    struct Month {
         var range: DayRange
         /// Its eligible grades, oldest first.
         var grades: [Grade]
@@ -398,7 +393,6 @@ enum StatsLogic {
         var average: Double?
         /// How that average moved during `range`; nil without enough eligible grades before it or without any grade in it.
         var change: Double?
-        var id: Date { range.start }
         var title: String { StatsLogic.monthTitle(range) }
         var isWhole: Bool { Calendar.hu.dateInterval(of: .month, for: range.start)!.end == range.end }
     }
@@ -466,12 +460,10 @@ enum StatsLogic {
 
     // MARK: Absences
 
-    struct AbsenceMonth: Identifiable {
+    struct AbsenceMonth {
         var range: DayRange
         var items: [Absence]
         var stats: AbsenceStats
-        var id: Date { range.start }
-        var title: String { StatsLogic.monthTitle(range) }
         var missed: Int { stats.justified + stats.unjustified + stats.pending }
     }
 

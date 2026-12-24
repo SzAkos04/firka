@@ -22,7 +22,7 @@ struct UniversityGradesView: View {
 
         NavigationStack {
             List {
-                if TermState.showsNewGrades(picked: picked?.id, current: current?.id) { NewGradesSection() }
+                if picked == current { NewGradesSection() }  // the surprise grades are the current term's
                 Section {
                     if !courses.isEmpty || shown.empty != nil {
                         // like the KRÉTA grades screen: the average as a badge, the rest as rows

@@ -377,9 +377,9 @@ struct ScreenLogicTests {
     @Test("class average: only over the subjects you have grades in")
     func classOverall() throws {
         let g = try grades(gradeJSON("a", 5, 100))
-        #expect(GradesLogic.classOverall(g, averages: ["1,MAT": 4.0, "2,TOR": 2.0]) == 4.0)
-        #expect(GradesLogic.classOverall(g, averages: ["2,TOR": 2.0]) == nil)
-        #expect(GradesLogic.classOverall(g, averages: nil) == nil)
+        #expect(StatsLogic.classComparison(g, classAverages: ["1,MAT": 4.0, "2,TOR": 2.0])?.theirs == 4.0)
+        #expect(StatsLogic.classComparison(g, classAverages: ["2,TOR": 2.0])?.theirs == nil)
+        #expect(StatsLogic.classComparison(g, classAverages: nil)?.theirs == nil)
     }
 
     @Test("subjects in KRÉTA's order, then by name")
@@ -423,17 +423,6 @@ struct ScreenLogicTests {
         #expect(HideRule(.weekly, for: l).summary == "Minden hétfő · 3. óra")
         #expect(HideRule(.subject, for: l).summary == "A tantárgy összes órája")
         #expect(HideRule(.weekly, for: lesson("y", day: monday, from: 480, number: nil)).summary == "Minden hétfő · 8:00")
-    }
-
-    @Test("login code only from our own redirect")
-    func loginCode() {
-        let redirect = "https://mobil.e-kreta.hu/ellenorzo-student/prod/oauthredirect"
-        #expect(Kreta.code(fromRedirect: URL(string: redirect + "?code=AB12&state=x")!, state: "x") == "AB12")
-        #expect(Kreta.code(fromRedirect: URL(string: redirect + "?code=AB12&state=y")!, state: "x") == nil, "a code from another login attempt")
-        #expect(Kreta.code(fromRedirect: URL(string: redirect + "?code=AB12")!, state: "x") == nil, "no state: not our login")
-        #expect(Kreta.code(fromRedirect: URL(string: redirect + "?error=access_denied&state=x")!, state: "x") == nil)
-        #expect(Kreta.code(fromRedirect: URL(string: "https://idp.e-kreta.hu/Account/Login?code=AB12&state=x")!, state: "x") == nil)
-        #expect(Kreta.isRedirect(URL(string: "https://mobil.e-kreta.hu/ellenorzo-student/prod/oauthredirect?error=x")!))
     }
 
     @Test("a load failure shows; our cancelled redirect doesn't")

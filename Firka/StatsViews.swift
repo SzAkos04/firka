@@ -18,8 +18,8 @@ enum StatsRoute: Hashable {
 }
 
 extension AppStore {
-    /// The statistics' last day: the last sync's.
-    var statsLastDay: Date { StatsLogic.lastDay(updated: data.updated ?? Date()) }
+    /// The last day the statistics cover: the last sync's (never past what's downloaded).
+    var statsLastDay: Date { (data.updated ?? Date()).startOfDay }
 }
 
 struct StatsDestination: View {
@@ -449,7 +449,7 @@ private struct MonthDetail: View {
         if let a = m.average {
             LabeledContent(average, value: a.hu2)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(average) \(m.isWhole ? "a hónap végén" : StatsLogic.until(m.range.last)): \(a.hu2)")
+                .accessibilityLabel("\(average) \(m.isWhole ? "a hónap végén" : m.range.last.until(month: "MMM")): \(a.hu2)")
                 .accessibilityIdentifier("monthAverage")
         }
         if let c = m.change { LabeledContent("\(average) változása", value: c.signedHu2) }

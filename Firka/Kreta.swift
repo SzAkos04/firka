@@ -226,20 +226,11 @@ enum Kreta {
 }
 
 extension Kreta {
-    /// KRÉTA's login ends on this page; the web view stops there.
-    static func isRedirect(_ url: URL) -> Bool { url.path == redirectPath }
-
-    /// The authorization code from the redirect page's URL, if it carries our login's `state` (OAuth's CSRF check).
-    static func code(fromRedirect url: URL, state: String) -> String? {
-        guard isRedirect(url), let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
-              items.contains(where: { $0.name == "state" && $0.value == state }) else { return nil }
-        return items.first { $0.name == "code" }?.value
-    }
-
-    /// What the redirect page ends the login with: nil when `url` isn't it; else its code, or a failure (refused,
-    /// e.g. `error=access_denied`, no code, or another login's state) so the login screen isn't left waiting.
+    /// KRÉTA's login ends on the redirect page; the web view stops there. What it ends with: nil when `url` isn't that
+    /// page; else its code, or a failure (refused, e.g. `error=access_denied`, no code, or another login's state: OAuth's
+    /// CSRF check) so the login screen isn't left waiting.
     static func redirectOutcome(_ url: URL, state: String) -> Result<String, Error>? {
-        guard isRedirect(url) else { return nil }
+        guard url.path == redirectPath else { return nil }
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         func values(_ name: String) -> [String] { items.filter { $0.name == name }.map { $0.value ?? "" } }
         // exactly one state (ours), one non-blank code, and no error: anything else is refused, not guessed at
@@ -392,8 +383,6 @@ actor KretaClient {
         }
         throw KretaError.reauth
     }
-
-    var institute: String { token.iss }
 
     private static let isoDay: DateFormatter = {
         let f = DateFormatter()

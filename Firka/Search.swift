@@ -71,8 +71,6 @@ enum SearchLogic {
         ("angol", ["angol nyelv"]), ("német", ["német nyelv"]),
     ].map { (fold($0.0), $0.1.map(fold)) })
 
-    static func roomName(_ r: String) -> String { r.roomName }
-
     /// Everything searchable now. `lessons`: the known timetable (every downloaded week); `verified`: the weeks downloaded
     /// today (`AppStore.trustedWeeks`); `visibleGrades`: the store's, so an unrevealed grade isn't there at all, not even in
     /// an average.
@@ -102,17 +100,17 @@ enum SearchLogic {
         // moves on at each lesson start and end (`nextChange`, #191)
         for (room, ls) in Dictionary(grouping: upcoming.filter { !$0.cancelled && $0.room?.knownRoom != nil }, by: { $0.room! }) {
             let next = ls[0], on = next.start <= now
-            out.append(SearchItem(kind: .room, id: "r:" + room, title: roomName(room),
+            out.append(SearchItem(kind: .room, id: "r:" + room, title: room.roomName,
                                   subtitle: (on ? "Most: " : "Legközelebb: \(HomeLogic.dayText(next.start, now: now)), ")
                                       + "\(next.number.map { "\($0). óra · " } ?? "")\(next.title)" + cached(next),
-                                  keys: [room, roomName(room)].map(fold), date: next.start, target: .lesson(next)))
+                                  keys: [room, room.roomName].map(fold), date: next.start, target: .lesson(next)))
         }
         for l in dayLessons {
             let state = l.cancelled ? " · elmarad" : l.substitute != nil ? " · helyettesítés" : ""
             out.append(SearchItem(kind: .lesson, id: "l:\(l.id)|\(l.start.timeIntervalSince1970)", title: l.title,
                                   subtitle: "\(HomeLogic.dayText(l.start, now: now)), \(l.number.map { "\($0). óra · " } ?? "")\(l.start.time)"
                                       + (l.room?.knownRoom.map { " · \($0)" } ?? "") + state + cached(l),
-                                  keys: ([l.title, l.subject?.raw, l.room.map(roomName), l.teacher, l.teacher?.renamedTeacher, l.substitute,
+                                  keys: ([l.title, l.subject?.raw, l.room?.roomName, l.teacher, l.teacher?.renamedTeacher, l.substitute,
                                           l.substitute?.renamedTeacher] as [String?]).compactMap { $0 }.map(fold),
                                   date: l.start, target: .lesson(l), end: l.end))
         }

@@ -4,7 +4,6 @@ import WebKit
 /// Choosing a university: the checked list (searchable), or a typed Neptun address. Then its own login page.
 struct UniversityPicker: View {
     let done: () -> Void
-    @Environment(AppStore.self) private var store
     @State private var search = ""
     @State private var checking = false
     @State private var error: String?
@@ -174,7 +173,6 @@ struct NeptunLoginWebView: UIViewRepresentable {
         /// Once, and only while the page is open: a read still running when it was closed hands nothing over.
         func deliver(storage: [String: String], cookies: [HTTPCookie]) {
             guard !handed, let s = NeptunLogin.session(storage: storage, cookies: cookies, institution: institution) else { return }
-            handed = true
             stop()
             onSession(s)
         }

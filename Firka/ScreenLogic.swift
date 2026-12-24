@@ -229,9 +229,6 @@ enum HomeLogic {
         return Card(kind: sure ? .free : .before, lesson: coming)
     }
 
-    /// A lesson number skipped between two lessons; numbers out of any school day's range (malformed data, #138) say nothing.
-    static func numberMissing(_ previous: Int?, _ next: Int?) -> Bool { FreePeriod.numberMissing(previous, next) }
-
     /// The day's section header: how many lessons are still to come (the whole day's before it starts) and when the last
     /// one ends. nil when none is left to come (the last lesson: the card says so).
     struct DaySummary: Equatable { var count: Int; var end: Date; var whole: Bool }
@@ -457,7 +454,6 @@ enum GradesLogic {
         var id: String { subject.id }
     }
 
-    /// Mean class average over the subjects you have grades in (KRÉTA also sends subjects you don't).
     /// #160a What an average rests on: "24 jegy alapján"; a subject whose average is its weightless grade (a 0% or
     /// half-year one, the fallback) said as such, never "0 jegy": "súly nélküli jegy alapján", "19 súlyozott és 1 súly
     /// nélküli jegy alapján". nil without an average.
@@ -468,11 +464,6 @@ enum GradesLogic {
         if fallbacks == 0 { return "\(weighted) jegy alapján" }
         let unweighted = fallbacks == 1 ? "súly nélküli jegy" : "\(fallbacks) súly nélküli jegy"
         return weighted == 0 ? "\(unweighted) alapján" : "\(weighted) súlyozott és \(fallbacks) súly nélküli jegy alapján"
-    }
-
-    /// #161 the comparison's own subjects (`StatsLogic.classComparison`): those with an average of yours and the class's.
-    static func classOverall(_ grades: [Grade], averages: [String: Double]?) -> Double? {
-        StatsLogic.classComparison(grades, classAverages: averages)?.theirs
     }
 
     /// Grades by subject, in KRÉTA's subject order, then by name.

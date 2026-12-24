@@ -160,7 +160,7 @@ Candidates, not a checklist: take the ones the change touches. Audit suites live
 | EventKit integration | `EventKitCalendarsTests` (skipped without calendar access: grant it with `simctl privacy`, a skip is no pass) |
 | Widgets, Live Activity | `WidgetScheduleTests`, `WidgetEdgeTests` |
 | Neptun networking | `Global.NeptunClientTests`, `Global.NeptunProviderTests`, `NeptunListTests` |
-| Neptun grades | `CreditMathTests`, `TermNewGradesTests`, `TermStateTests` |
+| Neptun grades | `CreditMathTests`, `TermStateTests` |
 | Attachments | `AttachmentTests` + the relevant `Global.Audit2AppState` tests |
 | Dates, time zones | `SchoolDayTests` + the affected suites, with `LA=1` |
 | Colours, contrast | `ColorTests` + `testContrastInLightAndDarkMode` (and the university one if it's affected) |
