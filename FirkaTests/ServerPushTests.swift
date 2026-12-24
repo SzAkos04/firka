@@ -47,7 +47,7 @@ struct ServerPushTests {
                 == .init(mode: "a szerver (ntfy)", blocker: nil), "healthy: the server sends, the phone's permission doesn't matter")
         let down = ServerPush.delivery(active: true, status: try st(false), current: me, blocker: denied)
         #expect(down == .init(mode: "ez a telefon", blocker: denied), "unhealthy: the phone sends, so its blocker is told")
-        #expect(down.blocker == "Az értesítések ki vannak kapcsolva a Firkának az iOS Beállításokban.")
+        #expect(down.blocker == "A Firka értesítései ki vannak kapcsolva az iOS Beállításokban.")
         #expect(ServerPush.delivery(active: true, status: nil, current: me, blocker: nil).mode == "ez a telefon", "unreachable")
         #expect(ServerPush.delivery(active: true, status: try st(true, user: "B"), current: me, blocker: nil).mode == "ez a telefon", "another account")
         #expect(ServerPush.delivery(active: false, status: try st(true), current: me, blocker: nil).mode == "ez a telefon", "not confirmed")
@@ -280,7 +280,6 @@ extension Global {
                 gate.release()
                 await first.value; await queued?.value; await newer?.value
                 let after = trace()
-                print("TRACE17", change, after)
                 if change == "off and on" {
                     #expect(after == ["PUT /api/prefs", "GET /api/status", "PUT /api/prefs"], "the new period's takeover goes, nothing of the old: \(after)")
                     let last = try JSONDecoder().decode(ServerPush.Prefs.self, from: try #require(Stub.requests.last?.httpBody))

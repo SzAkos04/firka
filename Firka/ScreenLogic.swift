@@ -18,6 +18,14 @@ extension Lesson {
     var spoken: String {
         [title, status, "\(start.time)–\(end.time)", room?.knownRoom.map { "terem: \($0)" }].compactMap { $0 }.joined(separator: ", ")
     }
+    /// The same for its row, with the test the row shows; a hidden one shown again says so, not only by fading (AUD-024).
+    func spokenRow(hidden: Bool, test: AnnouncedTest?) -> String {
+        [spoken, hidden ? "elrejtve" : nil, test?.line].compactMap { $0 }.joined(separator: ", ")
+    }
+    /// Its marks in words: homework, and a test (`test`) nothing else says.
+    func spokenMarks(test: Bool) -> String {
+        [test ? "számonkérés" : nil, homeworkID != nil ? "házi feladat" : nil].compactMap { $0 }.joined(separator: ", ")
+    }
 }
 
 enum HomeLogic {
@@ -177,8 +185,8 @@ enum HomeLogic {
 
     /// Whether Absences shows its counters: with records (an earlier download's too), or for a list that is really empty;
     /// never zeros above "couldn't be loaded" (#171, #210).
-    static func absenceCounters(_ data: Snapshot) -> Bool {
-        data.updated != nil && (!data.absences.isEmpty || (data.loadedHistory.contains("absences") && !data.failed.contains("absences")))
+    static func absenceCounters(_ data: Snapshot, syncFailed: Bool) -> Bool {
+        data.updated != nil && (!data.absences.isEmpty || (data.loadedHistory.contains("absences") && !syncFailed && !data.failed.contains("absences")))
     }
 
     /// A home section's preview: five, and whether a link to the whole list is needed (only with a sixth).
@@ -278,7 +286,7 @@ enum HomeLogic {
     enum Freshness: Equatable { case fresh, neverLoaded, incomplete, stale(Date) }
 
     /// Whether the home screen's lessons can be trusted: a free day is only celebrated when the timetable is today's.
-    static func freshness(updated: Date?, syncedWeeks: Set<Date>, error: String?, now: Date) -> Freshness {
+    static func freshness(updated: Date?, syncedWeeks: Set<Date>, now: Date) -> Freshness {
         guard let updated else { return .neverLoaded }
         let week = now.startOfWeek
         guard syncedWeeks.contains(week), syncedWeeks.contains(week.adding(days: 7)) else { return .incomplete }
@@ -304,13 +312,14 @@ enum HomeLogic {
     }
 }
 
-/// Wording for a list whose last download failed (`Snapshot.failed`), so "Nincs…" never stands in for an error.
+/// Wording for a list whose last download failed, so "Nincs…" never stands in for an error.
 enum ListState {
     enum Status: Equatable { case loading, failed, loaded }
-    /// A list's state: never loaded (the first sync still running, or failed) is not an empty list.
-    static func status(_ kind: String, data: Snapshot, loading: Bool) -> Status {
+    /// A list's state: never loaded (the first sync still running, or failed) is not an empty list. Failed: on its own
+    /// (`Snapshot.failed`, which only a sync that came through sets), or with the whole sync (AUD-001).
+    static func status(_ kind: String, data: Snapshot, loading: Bool, syncFailed: Bool) -> Status {
         if data.updated == nil { return loading ? .loading : .failed }
-        return data.failed.contains(kind) ? .failed : .loaded
+        return syncFailed || data.failed.contains(kind) ? .failed : .loaded
     }
     static func emptyTitle(_ empty: String, failed: Bool) -> String { failed ? "Nem sikerült betölteni" : empty }
     static func staleNote(failed: Bool, isEmpty: Bool, what: String = "adatok") -> String? {

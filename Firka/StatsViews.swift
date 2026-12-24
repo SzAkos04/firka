@@ -125,7 +125,7 @@ private let gradeNames = ["", "1-es", "2-es", "3-as", "4-es", "5-ös"]
 
 /// #141 A title (wrapping as it needs) with a subtitle, and a value that keeps its place on the right; stacked at the
 /// largest text sizes.
-private struct ValueRow: View {
+struct ValueRow: View {
     let title: String
     var subtitle: String?
     let value: String?
@@ -569,15 +569,22 @@ private struct ComparisonRow: View {
                 switch sort {
                 case .average:
                     Capsule().fill(Color.grade(rounding.grade(row.average))).frame(width: w * min(1, max(0, (row.average - 1) / 4)))
-                    if let c = row.classAverage {
-                        Rectangle().fill(.primary.opacity(0.6)).frame(width: 2, height: 14).offset(x: w * min(1, max(0, (c - 1) / 4)) - 1)
-                    }
                 case .count:
                     Capsule().fill(.secondary).frame(width: w * Double(row.count) / Double(most))
                 case .improvement, .decline:
                     let d = row.change.delta ?? 0, f = w / 2 * min(1, abs(d) / scale)
-                    Rectangle().fill(.secondary.opacity(0.6)).frame(width: 1, height: 14).offset(x: w / 2)
                     Capsule().fill(.secondary).frame(width: f).offset(x: d >= 0 ? w / 2 : w / 2 - f)
+                }
+            }
+            // the marks reach past the bar without making it as high as they are (AUD-022)
+            .overlay(alignment: .leading) {
+                switch sort {
+                case .average:
+                    if let c = row.classAverage {
+                        Rectangle().fill(.primary.opacity(0.6)).frame(width: 2, height: 14).offset(x: w * min(1, max(0, (c - 1) / 4)) - 1)
+                    }
+                case .count: EmptyView()
+                case .improvement, .decline: Rectangle().fill(.secondary.opacity(0.6)).frame(width: 1, height: 14).offset(x: w / 2)
                 }
             }
         }
@@ -629,7 +636,7 @@ struct SubjectStatsSection: View {
         let change = StatsLogic.subjectChange(grades, all: store.visibleGrades, in: r)
         Section {
             ValueRow(title: "Változás",
-                     subtitle: change.from.map { "az elmúlt 3 hónapban · \($0.hu("MMMd")) óta" } ?? "az elmúlt 3 hónapban · \(change.reason ?? "")",
+                     subtitle: change.from.map { "\($0.hu("MMMd")) óta" } ?? "az elmúlt 3 hónapban · \(change.reason ?? "")",
                      value: change.delta.map(\.signedHu2) ?? "–", prominent: change.delta != nil)
                 .accessibilityIdentifier("subjectChange")
             if let c = store.data.classAverages?[subject.id], let a = grades.average {
@@ -772,6 +779,17 @@ struct StatsGradeList: View {
 
 // MARK: - Absences
 
+/// A subject's missed lessons in the period, its lateness under the name: beside it, it left the name a few letters (AUD-003).
+struct AbsenceSubjectRow: View {
+    let name: String
+    let stats: AbsenceStats
+
+    var body: some View {
+        let missed = stats.justified + stats.unjustified + stats.pending
+        ValueRow(title: name, subtitle: stats.lateLine, value: missed > 0 ? "\(missed) óra" : nil)
+    }
+}
+
 struct AbsenceStatsView: View {
     @State private var period = StatsPeriod.year
     @Environment(AppStore.self) private var store
@@ -781,19 +799,13 @@ struct AbsenceStatsView: View {
         let subjects = StatsLogic.absenceSubjects(store.data.absences, in: r)
         List {
             PeriodSection(period: $period)
-            if let note = StatsLogic.absencesNote(store.data) {
-                Section {
-                    Label(note, systemImage: "exclamationmark.triangle").foregroundStyle(Color.pending).font(.footnote)
-                        .accessibilityIdentifier("absencesStale")
-                }
-            }
+            StaleRow(note: StatsLogic.absencesNote(store.data, syncFailed: store.syncFailed), id: "absencesStale")
             AbsenceMonthsSection(months: StatsLogic.absenceMonths(store.data.absences, in: r))
             Section("Tantárgyanként") {
                 if subjects.isEmpty { Text("Ebben az időszakban nincs hiányzás.").foregroundStyle(.secondary) }
                 ForEach(subjects, id: \.subject.id) { s in
-                    let missed = s.stats.justified + s.stats.unjustified + s.stats.pending
                     NavigationLink(value: StatsRoute.absenceList(title: s.subject.name, pick: .init(kind: .all, range: r, subjectID: s.subject.id))) {
-                        ValueRow(title: s.subject.name, value: [missed > 0 ? "\(missed) óra" : nil, s.stats.lateLine].compactMap { $0 }.joined(separator: " · "))
+                        AbsenceSubjectRow(name: s.subject.name, stats: s.stats)
                     }
                     .accessibilityIdentifier("absenceSubjectRow")
                 }

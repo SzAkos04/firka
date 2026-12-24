@@ -97,8 +97,8 @@ Neptunban érhetők el.
   házi feladatok határideje relatív („Holnap”), a pontos dátum a részleteknél. Egy számonkérés az órája végén lekerül a
   listáról.
 - Keresés a jobb felső gombbal: tantárgyak (átnevezve és rövidítve is: „matek”, „töri”), tanárok, termek, órák,
-  számonkérések, házi feladatok, jegyek, üzenetek és hiányzások, csak a letöltött adatokból. A felfedetlen jegyek és az
-  elrejtett órák kimaradnak; a keresések nem maradnak meg.
+  számonkérések, házi feladatok, jegyek, üzenetek és hiányzások, a fajtájukra is („jegy”, „elmarad”), csak a letöltött
+  adatokból. A felfedetlen jegyek és az elrejtett órák kimaradnak; a keresések nem maradnak meg.
 - Ha valami nem frissült, egy sor mondja meg a köszönés alatt, az érintett szakasznál pedig „korábbi adat” áll; a sorra
   koppintva látszik, mi friss, mi korábbi és mi nem töltődött le, újrapróbálással.
 - Szünetben megmondja a következő tanítási napot. Ha a letöltött órarendben nincs több óra, legfeljebb négy további
@@ -297,6 +297,7 @@ néhány beállítást.
 | `FIRKA_DEMO=statsDecember` | a statisztikák ellenőrző esete 2026. december 20-án: csak romló átlagok, hosszú tantárgynév, csak késéses hónap, sikertelenül frissített hiányzások és osztályátlagok |
 | `FIRKA_DEMO=december`, `manyMonths` | 2026. december 22-e hosszú tantárgynevekkel, azonos című üzenetekkel és téli szünettel; ugyanez 2027. június 20-ig, egy jegy nélküli hónappal |
 | `FIRKA_DEMO=breakGap`, `shortSeptember` | a `december` adatai: a téli szünet egyik hete nem töltődött le, az újrapróbálás pótolja; négy jegy négy egymást követő napon |
+| `FIRKA_DEMO=gradeSyncs` | a `december` adatai sorban ilyen frissítésekkel: sikertelen; csak a jegyek jönnek meg; sikertelen; teljes; csak a két legújabb jegy |
 | `FIRKA_DEMO=schoolBreak` | szünet a `FIRKA_HOME_NOW` hetének végén: az a hét órákkal, a következő üres; a többi hét letöltése 1 mp: még egy üres, utána újra órák |
 | `FIRKA_CUSTOM_ACCENT=<RRGGBB>` | az egyéni kiemelőszín, mintha már kiválasztották volna (az Eredeti marad kiválasztva); `FIRKA_ACCENT=<RRGGBB>`: ki is választva |
 | `FIRKA_DEMO=freeDays`, `finishedTest`, `reportCard`, `noClassAverages` | szabad napok és munkanapos szombat; lezajlott számonkérés; félévi jegyek; osztályátlag nélkül |
@@ -307,7 +308,8 @@ néhány beállítást.
 | `FIRKA_FORCE_REFRESH=1` | lejártnak veszi a tokent |
 | `FIRKA_HIDE_NEWEST=N` | a legújabb N jegyet újra meglepetésnek rejti |
 | `FIRKA_ACTIVITY_DEMO=1` vagy `=break` | Élő tevékenység egy kitalált nappal, óra vagy szünet közben |
-| `FIRKA_CHART_PICK`, `FIRKA_FAIL_KEYCHAIN_DELETE=1` | UI-tesztek segédei: a grafikon pontja; meghiúsuló kijelentkezés |
+| `FIRKA_CHART_PICK`, `FIRKA_CHART_RUNS=1`, `FIRKA_CHART_PLOT=1`, `FIRKA_FAIL_KEYCHAIN_DELETE=1` | UI-tesztek segédei: a grafikon pontja, színszakaszai és területe; meghiúsuló kijelentkezés |
+| `FIRKA_LEGACY_HIDES=subject,room,live` | egy régebbi verzió adatvédelmi elrejtései, ahogy egy frissítés találja őket |
 | `FIRKA_WIDGET_GALLERY=<állapot>` | a widget és az Élő tevékenység nézetei egy képernyőn, az utóbbi úgy, ahogy a telefon mutatja, alatta jelölve a tervezet (`before`, `lesson`, `break`, `free`, `subst`, `last`, `after`, `stale`, `hidden`, `noMore`, `unknown`) |
 | `FIRKA_GALLERY_CLEAN=1`, `FIRKA_SCREENSHOT_ZONE=<másodperc>` | README-képhez: a galéria állapotnév és tervezet nélkül; az iskolai időzóna rögzített eltolással, hogy a kitalált reggel a valódi órán legyen, amelyen a rendszer visszaszámlálásai futnak (indítási argumentumként is: `-FIRKA_SCREENSHOT_ZONE 57780`, egész perc, pozitív) |
 | `FIRKA_DEMO=staleLists` | a legutóbbi frissítés nem érte el a számonkéréseket, házi feladatokat és üzeneteket; a hiányzások még sosem töltődtek le |

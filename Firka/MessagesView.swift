@@ -23,8 +23,9 @@ struct MessagesList: View {
         let choices = MessageFilter.choices(university: store.data.university)
         let unloaded = MessageFilter.unloaded(store.data.messageSources, university: store.data.university)
         let stale = MessageFilter.stale(store.data.failed, loaded: store.data.messageSources, university: store.data.university)
+        let staleNote = all.isEmpty ? nil : MessageFilter.staleNote(stale, syncFailed: store.syncFailed)
         // cached and not refreshed isn't a confirmed empty mailbox (#157)
-        let loaded = !store.data.messageSources.isEmpty && (stale.isEmpty || !all.isEmpty)
+        let loaded = !store.data.messageSources.isEmpty && (stale.isEmpty && !store.syncFailed || !all.isEmpty)
         let active = MessageFilter.summary(read: readFilter, starred: starredOnly, sender: selectedSender?.renamedTeacher)
         List {
             // its own section: the messages' card keeps all four rounded corners
@@ -63,18 +64,14 @@ struct MessagesList: View {
                 }
             }
             // a source that never loaded: what's shown isn't all there is (none loaded: the empty state says it)
-            if loaded && !unloaded.isEmpty || !stale.isEmpty {
+            if loaded && !unloaded.isEmpty || staleNote != nil {
                 Section {
                     if loaded && !unloaded.isEmpty {
                         Label("Nem sikerült betölteni: \(unloaded.joined(separator: ", "))", systemImage: "exclamationmark.triangle")
                             .font(.footnote).foregroundStyle(Color.pending)
                     }
                     // #157 loaded before, not this time: what's shown is from before
-                    if !stale.isEmpty {
-                        Label("Nem sikerült frissíteni: \(stale.joined(separator: ", ")). A korábban letöltött üzenetek láthatók.", systemImage: "exclamationmark.triangle")
-                            .font(.footnote).foregroundStyle(Color.pending)
-                            .accessibilityIdentifier("messagesStale")
-                    }
+                    StaleRow(note: staleNote, id: "messagesStale")
                     if loaded { retry }  // otherwise the empty state's
                 }
             }
@@ -157,13 +154,26 @@ struct MessageRow: View {
     let message: Message
     let sender: String?
     let starred: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .subheadline) private var dot = 8.0
 
     var body: some View {
-        let m = message
-        VStack(alignment: .leading, spacing: 1) {
-            HStack(spacing: 5) {
+        let m = message, large = typeSize.isAccessibilitySize
+        let marks = Group {
+            if starred {
+                Image(systemName: "star.fill").font(.caption).foregroundStyle(Color.accent).accessibilityLabel("Csillagozva")
+            }
+            if !m.attachments.isEmpty {
+                Image(systemName: "paperclip").font(.caption).foregroundStyle(.secondary).accessibilityLabel("Csatolmány")
+            }
+            Text(m.date.hu(Calendar.hu.isDate(m.date, equalTo: Date(), toGranularity: .year) ? "MMMd" : "yMMMd"))
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        VStack(alignment: .leading, spacing: large ? 4 : 1) {
+            HStack(alignment: large ? .firstTextBaseline : .center, spacing: 5) {
                 if m.unread {
-                    Circle().fill(Color.accent).frame(width: 8, height: 8).accessibilityLabel("Olvasatlan")
+                    Circle().fill(Color.accent).frame(width: dot, height: dot).accessibilityLabel("Olvasatlan")
+                        .alignmentGuide(.firstTextBaseline) { [dot] in $0[.bottom] + dot * 0.17 }  // halfway up the letters, not a full stop
                 }
                 Group {
                     if let sender {
@@ -173,19 +183,13 @@ struct MessageRow: View {
                         Text(m.title).font(.subheadline.weight(m.unread ? .bold : .semibold))
                     }
                 }
-                .lineLimit(1)
-                Spacer(minLength: 4)
-                if starred {
-                    Image(systemName: "star.fill").font(.caption).foregroundStyle(Color.accent).accessibilityLabel("Csillagozva")
-                }
-                if !m.attachments.isEmpty {
-                    Image(systemName: "paperclip").font(.caption).foregroundStyle(.secondary).accessibilityLabel("Csatolmány")
-                }
-                Text(m.date.hu(Calendar.hu.isDate(m.date, equalTo: Date(), toGranularity: .year) ? "MMMd" : "yMMMd"))
-                    .font(.caption).foregroundStyle(.secondary)
+                .lineLimit(large ? nil : 1)
+                if !large { Spacer(minLength: 4); marks }
             }
-            if sender != nil { Text(m.title).font(.subheadline).lineLimit(1) }
+            if sender != nil { Text(m.title).font(.subheadline).lineLimit(large ? nil : 1) }
             Text(m.html.strippingTags).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+            // at the largest text on a line of their own: beside the sender they left it a few letters (AUD-008)
+            if large { HStack(spacing: 8) { marks } }
         }
     }
 }

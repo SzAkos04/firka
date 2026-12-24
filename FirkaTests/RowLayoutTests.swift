@@ -1,0 +1,82 @@
+import SwiftUI
+import Testing
+@testable import Firka
+
+extension Global {
+    /// AUD-032 The everyday rows where the UI tests' one wide phone never shows them: beside its chevron a row is 289 pt wide
+    /// on a 375 pt phone, 312 pt on a 393 pt one. Heights say what a picture would: one word takes one line whatever the word,
+    /// and a row whose text isn't cut grows with it.
+    @MainActor @Suite("Rows at narrow widths and large text", .serialized)
+    final class RowLayoutTests {
+        nonisolated static let widths: [CGFloat] = [289, 312], sizes: [DynamicTypeSize] = [.large, .xxxLarge, .accessibility3]
+        let store = AppStore(), day = budapest(2026, 12, 14)
+
+        func height(_ row: some View, _ width: CGFloat, _ size: DynamicTypeSize) -> CGFloat {
+            UIHostingController(rootView: row.environment(\.dynamicTypeSize, size).environment(store))
+                .sizeThatFits(in: CGSize(width: width, height: 10_000)).height
+        }
+
+        func grade(_ name: String, topic: String = "Törtek") -> Grade {
+            Grade(id: "g", date: day, recorded: day, subject: Subject(id: name, raw: name), kind: .midYear, value: .grade, number: 5, weight: 100,
+                  topic: topic)
+        }
+        func subject(_ name: String) -> some View { SubjectAverageRow(subject: Subject(id: name, raw: name), grades: [grade(name)], classAverage: 4.21) }
+        func message(from sender: String, _ title: String) -> some View {
+            MessageRow(message: Message(id: "p1", title: title, author: sender, date: day, html: "Szia", unread: true), sender: sender, starred: true)
+        }
+
+        /// Each row that has a subject's name in it.
+        func rows(_ name: String) -> [(row: String, view: AnyView)] {
+            let g = grade(name), due = Date().startOfDay.adding(days: 1)
+            var late = AbsenceStats([])
+            (late.justified, late.lates, late.unknownLates) = (1, 1, 1)
+            return [("lesson", AnyView(LessonRow(lesson: lesson("l", day: day, from: 645, subject: name)))),
+                    ("grade", AnyView(GradeRow(grade: g))),
+                    ("new grade", AnyView(NewGradeRow(grade: g, hidden: true, note: nil) {})),
+                    ("revealed grade", AnyView(NewGradeRow(grade: g, hidden: false, note: nil) {})),
+                    ("homework", AnyView(HomeworkRow(hw: Homework(id: "h", subject: g.subject, html: "42. oldal", given: day, due: due)))),
+                    ("solved homework", AnyView(HomeworkRow(hw: Homework(id: "h", subject: g.subject, html: "42. oldal", given: day, due: due, done: true)))),
+                    ("subject", AnyView(subject(name))),
+                    ("absences", AnyView(AbsenceSubjectRow(name: g.subject.name, stats: late)))]
+        }
+
+        @Test("AUD-003 AUD-008 a subject's one-word name is never broken up", arguments: widths, sizes)
+        func oneWord(width: CGFloat, size: DynamicTypeSize) {
+            for (long, short) in zip(rows("informatika"), rows("ének")) {
+                let (a, b) = (height(long.view, width, size), height(short.view, width, size))
+                #expect(abs(a - b) < 1, "\(long.row) at \(Int(width)) pt, \(size): \(a), not \(b)")
+            }
+        }
+
+        @Test("AUD-008 AUD-013 a subject's full name, a message's sender and title, a new grade's type: whole, however long", arguments: widths)
+        func nothingCut(width: CGFloat) {
+            func taller(_ what: String, _ a: some View, _ b: some View, _ size: DynamicTypeSize) {
+                #expect(height(a, width, size) > height(b, width, size) + 1, "\(what) at \(Int(width)) pt, \(size)")
+            }
+            taller("subject", subject("mozgóképkultúra és médiaismeret"), subject("ének"), .large)
+            taller("sender", message(from: "Kovácsné Nagy-Szabó Bernadett", "Szia"), message(from: "Éva", "Szia"), .accessibility3)
+            taller("title", message(from: "Éva", "Szülői értekezlet és fogadóóra"), message(from: "Éva", "Szia"), .accessibility3)
+            taller("new grade's type", NewGradeRow(grade: grade("ének", topic: "Írásbeli témazáró dolgozat"), hidden: true, note: nil) {},
+                   NewGradeRow(grade: grade("ének"), hidden: true, note: nil) {}, .accessibility3)
+        }
+
+        @Test("AUD-009 a lesson's homework and test marks leave its time as it is without them", arguments: widths)
+        func timeBesideMarks(width: CGFloat) throws {
+            // the row's first line at the largest text: the number and the time
+            let line = UIFontMetrics(forTextStyle: .headline)
+                .scaledValue(for: 28, compatibleWith: UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge))
+            func top(_ l: Lesson) throws -> Data {
+                let r = ImageRenderer(content: LessonRow(lesson: l).frame(width: width, alignment: .leading).environment(\.dynamicTypeSize, .accessibility5))
+                let image = try #require(r.cgImage?.cropping(to: CGRect(x: 0, y: 0, width: width, height: line.rounded(.down))))
+                return try #require(UIImage(cgImage: image).pngData())
+            }
+            var l = lesson("l", day: day, from: 480)
+            let plain = try top(l)
+            #expect(try top(l) == plain, "the same row, the same picture")
+            l.homeworkID = "h"
+            #expect(try top(l) == plain, "homework")
+            l.testID = "t"
+            #expect(try top(l) == plain, "homework and a test")
+        }
+    }
+}

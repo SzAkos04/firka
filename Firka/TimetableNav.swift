@@ -14,6 +14,14 @@ enum TimetableNav {
         (0..<7).map { week.adding(days: $0) }.filter { $0 < week.adding(days: 5) || lessonDays.contains($0) || $0 == keep }
     }
 
+    /// The title over the days shown: "dec. 21–25.", "dec. 28. – jan. 1.".
+    static func weekTitle(_ first: Date, _ last: Date) -> String {
+        let days = DayRange(start: first, last: last)
+        return first.startOfMonth == last.startOfMonth ? StatsLogic.monthTitle(days) : days.text
+    }
+    /// Its room at the default text size: fixed, so the arrows don't move from week to week, and enough for one line (AUD-023).
+    static let titleWidth = 156.0
+
     /// Stepping back into a week picks its last known school day before the week has loaded: once it has, that is the
     /// week's real last day (a working Saturday). `asked`: where the step landed; a day picked since stays.
     static func landing(asked: (week: Date, day: Date)?, week: Date, day: Date, lessonDays: Set<Date>) -> Date {

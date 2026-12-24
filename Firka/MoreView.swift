@@ -64,6 +64,7 @@ struct HomeworkList: View {
         let today = Date().startOfDay
         let (upcoming, past) = HomeLogic.split(store.data.homework, today: today, date: \.due)
         List {
+            StaleRow(note: store.staleNote("homework", isEmpty: store.data.homework.isEmpty))
             if !upcoming.isEmpty { Section("Közelgő") { ForEach(upcoming) { h in NavigationLink(value: h) { HomeworkRow(hw: h) } } } }
             if !past.isEmpty { Section("Korábbi") { ForEach(past) { h in NavigationLink(value: h) { HomeworkRow(hw: h) } } } }
         }
@@ -80,6 +81,7 @@ struct TestsList: View {
         // #156 Home's rule: over when its certain lesson has ended, else at the end of its day
         let (upcoming, past) = HomeLogic.testSections(store.data.tests, lessons: store.data.lessons, verified: store.trustedWeeks(at: Date()), now: Date())
         List {
+            StaleRow(note: store.staleNote("tests", isEmpty: store.data.tests.isEmpty))
             if !upcoming.isEmpty { Section("Közelgő") { ForEach(upcoming) { t in NavigationLink(value: t) { TestRow(test: t) } } } }
             if !past.isEmpty { Section("Korábbi") { ForEach(past) { t in NavigationLink(value: t) { TestRow(test: t) } } } }
         }
@@ -89,13 +91,33 @@ struct TestsList: View {
     }
 }
 
-/// A list's empty state, or, after a failed download, an error instead of "Nincs…" and a note over the cached rows.
+/// The first row of a list that shows what an earlier sync downloaded (#257): a row, not a bar over the list, which
+/// smeared the page's large title (AUD-006).
+struct StaleRow: View {
+    let note: String?
+    var id = "listStale"
+
+    var body: some View {
+        if let note {
+            Label(note, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Color.pending).accessibilityIdentifier(id)
+        }
+    }
+}
+
+extension AppStore {
+    /// What `StaleRow` says over a list's cached rows; nil when they are the last sync's, or there are none.
+    func staleNote(_ kind: String, isEmpty: Bool, what: String = "adatok") -> String? {
+        ListState.staleNote(failed: ListState.status(kind, data: data, loading: loading, syncFailed: syncFailed) == .failed, isEmpty: isEmpty, what: what)
+    }
+}
+
+/// A list's empty state, or, after a failed download, an error instead of "Nincs…".
 private struct ListStateModifier: ViewModifier {
     @Environment(AppStore.self) private var store
     let kind: String, isEmpty: Bool, empty: String, image: String
 
     func body(content: Content) -> some View {
-        let status = ListState.status(kind, data: store.data, loading: store.loading)
+        let status = ListState.status(kind, data: store.data, loading: store.loading, syncFailed: store.syncFailed)
         let failed = status == .failed
         content
             .overlay {
@@ -109,12 +131,6 @@ private struct ListStateModifier: ViewModifier {
                                 .buttonStyle(.bordered).disabled(store.loading).accessibilityIdentifier("listRetry")
                         }
                     }
-                }
-            }
-            .safeAreaInset(edge: .top) {
-                if let note = ListState.staleNote(failed: failed, isEmpty: isEmpty) {
-                    Text(note).font(.footnote).foregroundStyle(.secondary).padding(.horizontal).padding(.vertical, 6)
-                        .frame(maxWidth: .infinity, alignment: .leading).background(.bar)
                 }
             }
     }

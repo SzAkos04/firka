@@ -45,9 +45,6 @@ extension String {
 }
 
 extension String {
-    /// The same, never broken across two lines ("7-|es terem", "január |1.").
-    var unbroken: String { replacingOccurrences(of: "-", with: "\u{2011}").replacingOccurrences(of: " ", with: "\u{00A0}") }
-
     /// #246 A room said as one: "7-es terem", "F9-es terem"; a building's code whole ("IB.025 terem", "204/A terem"); a
     /// named one ("Fizika labor", "Tornaterem 2.") as it is.
     var roomLabel: String {

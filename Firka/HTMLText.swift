@@ -14,15 +14,28 @@ struct HTMLText: View {
     }
 
     static func render(_ html: String, size: Double = 17) -> AttributedString? {
-        // no images/scripts: the HTML importer would load remote resources synchronously on the main thread
+        // no images/scripts: the HTML importer would load remote resources synchronously on the main thread. The policy stops
+        // every other way HTML can ask for one (CSS, table backgrounds, media, frames, AUD-004)
+        let policy = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\">"
+        // sizes and fonts written into the HTML (Word, tables) follow the text size setting as well (AUD-010); headings (h4 is
+        // the text's size) and superscripts keep their proportion to it
+        let style = """
+            body{font-family:-apple-system;font-size:\(size)px} body *{font-family:inherit !important} sup,sub{font-size:smaller !important}
+            h1{font-size:2em !important} h2{font-size:1.5em !important} h3{font-size:1.17em !important}
+            body *:not(h1):not(h2):not(h3):not(sup):not(sub){font-size:inherit !important}
+            """
         let safe = html.replacingOccurrences(of: String.codeBlocks + "|<(img|link|iframe)[^>]*>", with: "", options: [.regularExpression, .caseInsensitive])
-        let styled = "<style>body{font-family:-apple-system;font-size:\(size)px}</style>" + safe
+        let styled = "\(policy)<style>\(style)</style>" + safe.listsAsText
         guard let ns = try? NSMutableAttributedString(
             data: Data(styled.utf8),
             options: [.documentType: NSAttributedString.DocumentType.html, .characterEncoding: String.Encoding.utf8.rawValue],
             documentAttributes: nil) else { return nil }
         ns.removeAttribute(.foregroundColor, range: NSRange(location: 0, length: ns.length))
         ns.removeAttribute(.backgroundColor, range: NSRange(location: 0, length: ns.length))
+        // an item's own paragraph starts beside its marker; then the marks go
+        let all = { NSRange(location: 0, length: ns.length) }
+        ns.mutableString.replaceOccurrences(of: "\u{E001}\\s*(?=[^\\s\u{E000}])|\u{E001}", with: " ", options: .regularExpression, range: all())
+        ns.mutableString.replaceOccurrences(of: "\u{E000}", with: "", range: all())
         // trim trailing newlines the HTML importer adds
         while ns.string.hasSuffix("\n") { ns.deleteCharacters(in: NSRange(location: ns.length - 1, length: 1)) }
         return try? AttributedString(ns, including: \.uiKit)
@@ -32,6 +45,36 @@ struct HTMLText: View {
 extension String {
     /// `<script>`/`<style>` blocks with their content: code, not text.
     static let codeBlocks = "<(script|style)[^>]*>[\\s\\S]*?</(script|style)\\s*>"
+
+    /// Lists as plain blocks with their numbers and bullets written out, between U+E000 and U+E001: iOS 27's importer leaves
+    /// them out, so "a 2. és a 4." of a homework said nothing (AUD-010).
+    var listsAsText: String {
+        var lists: [(marker: (Int) -> String, next: Int)] = []
+        return replacing(Self.listTag) { m in
+            let closing = m.output[1].substring?.isEmpty == false, name = m.output[2].substring?.lowercased() ?? "", attributes = m.output[3].substring ?? ""
+            /// `pattern`'s first group in the tag's attributes.
+            func attribute(_ pattern: String) -> String? {
+                (try? Regex("(?i)" + pattern).firstMatch(in: attributes))?.output[1].substring.map(String.init)
+            }
+            if closing {
+                if name != "li" { _ = lists.popLast() }
+                return "</div>"
+            }
+            if name == "ul" { lists.append(({ _ in "•" }, 1)) }
+            if name == "ol" {
+                let types = ["a": "lower-alpha", "A": "upper-alpha", "i": "lower-roman", "I": "upper-roman"]
+                let format = attribute(#"((?:lower|upper)-(?:alpha|latin|roman))"#)?.lowercased() ?? attribute(#"\btype\s*=\s*["']?([ai])\b"#).flatMap { types[$0] }
+                let list = NSTextList(markerFormat: .init(rawValue: "{\(format ?? "decimal")}"), options: 0)
+                lists.append(({ list.marker(forItemNumber: $0) + "." }, attribute(#"\bstart\s*=\s*["']?(-?\d+)"#).flatMap { Int($0) } ?? 1))
+            }
+            guard name == "li" else { return "<div\(attributes)>" }
+            if lists.isEmpty { lists.append(({ _ in "•" }, 1)) }  // an item without its list
+            let last = lists.count - 1, n = attribute(#"\bvalue\s*=\s*["']?(-?\d+)"#).flatMap { Int($0) } ?? lists[last].next
+            lists[last].next = n &+ 1
+            return "<div\(attributes)>\u{E000}\(String(repeating: "\u{2003}", count: last))\(lists[last].marker(n))\u{E001}"
+        }
+    }
+    nonisolated(unsafe) private static let listTag = try! Regex("(?i)<(/?)(ol|ul|li)\\b([^>]*)>")
 
     /// `&eacute;`, `&#337;`, `&#x171;` → é, ő, ű, in one pass (so `&amp;lt;` stays `&lt;`); unknown names stay as they are.
     var decodingEntities: String {

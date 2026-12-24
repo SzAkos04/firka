@@ -3,7 +3,7 @@ import Testing
 import WebKit
 @testable import Firka
 
-// Regression tests for the 2026-12 release audit (docs/UTOLSO_AUDIT_1895d0b.md): each test names its finding (#n).
+// Regression tests for the 2026-12 release audit: each test names its finding (#n).
 
 let absenceRow = #"{"Uid":"77","Tantargy":\#(subjectJSON),"Datum":"2025-11-09T23:00:00Z","IgazolasAllapota":"Igazolt"}"#
 let homeworkRow = #"{"Uid":"h1","Tantargy":\#(subjectJSON),"FeladasDatuma":"2026-11-20T08:00:00Z","HataridoDatuma":"2026-11-25T08:00:00Z"}"#
@@ -184,12 +184,12 @@ struct AuditGradeTests {
     @Test("#16 a list that has never loaded isn't an empty one")
     func neverLoadedLists() {
         var s = Snapshot()
-        #expect(ListState.status("absences", data: s, loading: false) == .failed)
-        #expect(ListState.status("absences", data: s, loading: true) == .loading)
+        #expect(ListState.status("absences", data: s, loading: false, syncFailed: false) == .failed)
+        #expect(ListState.status("absences", data: s, loading: true, syncFailed: false) == .loading)
         s.updated = Date()
-        #expect(ListState.status("absences", data: s, loading: false) == .loaded)
+        #expect(ListState.status("absences", data: s, loading: false, syncFailed: false) == .loaded)
         s.failed = ["absences"]
-        #expect(ListState.status("absences", data: s, loading: false) == .failed)
+        #expect(ListState.status("absences", data: s, loading: false, syncFailed: false) == .failed)
     }
 
     @Test("#34 the Neptun login page says when it can't load")

@@ -408,7 +408,7 @@ struct ScreenLogicTests {
         #expect(HideRule(.once, for: l).summary == "Csak nov. 23. · 3. óra")
         #expect(HideRule(.weekly, for: l).summary == "Minden hétfő · 3. óra")
         #expect(HideRule(.subject, for: l).summary == "A tantárgy összes órája")
-        #expect(HideRule(.weekly, for: lesson("y", day: monday, from: 480, number: nil)).summary == "Minden hétfő · 08:00")
+        #expect(HideRule(.weekly, for: lesson("y", day: monday, from: 480, number: nil)).summary == "Minden hétfő · 8:00")
     }
 
     @Test("login code only from our own redirect")
@@ -464,13 +464,12 @@ struct ScreenLogicTests {
     @Test("home: free day, failed first load, stale timetable")
     func timetableFreshness() {
         let now = budapest(2026, 11, 26).addingTimeInterval(10 * 3600), week = now.startOfWeek
-        #expect(HomeLogic.freshness(updated: now.addingTimeInterval(-600), syncedWeeks: [week, week.adding(days: 7)], error: nil, now: now) == .fresh)
-        #expect(HomeLogic.freshness(updated: now, syncedWeeks: [], error: nil, now: now) != .fresh)
-        #expect(HomeLogic.freshness(updated: nil, syncedWeeks: [], error: nil, now: now) == .neverLoaded)
-        #expect(HomeLogic.freshness(updated: nil, syncedWeeks: [], error: "x", now: now) == .neverLoaded)
+        #expect(HomeLogic.freshness(updated: now.addingTimeInterval(-600), syncedWeeks: [week, week.adding(days: 7)], now: now) == .fresh)
+        #expect(HomeLogic.freshness(updated: now, syncedWeeks: [], now: now) != .fresh)
+        #expect(HomeLogic.freshness(updated: nil, syncedWeeks: [], now: now) == .neverLoaded)
         let yesterday = now.addingTimeInterval(-86400)
-        #expect(HomeLogic.freshness(updated: yesterday, syncedWeeks: [week, week.adding(days: 7)], error: "x", now: now) == .stale(yesterday))
-        #expect(HomeLogic.freshness(updated: now.addingTimeInterval(-600), syncedWeeks: [week, week.adding(days: 7)], error: "x", now: now) == .fresh,
+        #expect(HomeLogic.freshness(updated: yesterday, syncedWeeks: [week, week.adding(days: 7)], now: now) == .stale(yesterday))
+        #expect(HomeLogic.freshness(updated: now.addingTimeInterval(-600), syncedWeeks: [week, week.adding(days: 7)], now: now) == .fresh,
                 "this morning's is today's")
     }
 

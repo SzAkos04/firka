@@ -18,6 +18,10 @@ struct FirkaApp: App {
     static let underUnitTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
     init() {
+        // AUD-007 iOS keeps no answer of the school systems on disk: it would outlive a logout, and another account asking
+        // the same address could be given it. What an earlier version left goes.
+        URLCache.shared.removeAllCachedResponses()
+        URLCache.shared = URLCache(memoryCapacity: 0, diskCapacity: 0)
         if Self.underUnitTests {
             // The UI tests share this app's settings on the simulator: start the unit tests without their renames or hidden lessons.
             Renames.shared.subjects = [:]
@@ -65,7 +69,6 @@ struct FirkaApp: App {
 
 struct MainTabs: View {
     @Environment(AppStore.self) private var store
-    @Environment(\.scenePhase) private var phase
     @State private var tab = AppTab.home
     @State private var morePath = NavigationPath()
     @State private var timetableDay: Date?  // a timetable notification's day, until the timetable shows it
@@ -105,14 +108,11 @@ struct MainTabs: View {
         }
         // While the app is open, move the Live Activity headline along at lesson changes, and once the last lesson known
         // is over look past the break (#201): the store asks once per sync, this only gives it the chance.
-        .task {
-            while !Task.isCancelled {
-                // starting is only allowed in the foreground
-                await LessonLive.sync(store.data.widgetLessons, canStart: phase == .active)
-                if phase == .active { store.searchAhead(from: HomeLogic.now(Date())) }
-                try? await Task.sleep(for: .seconds(30))
-            }
-        }
+        .modifier(EveryHalfMinute { phase in
+            // starting is only allowed in the foreground
+            await LessonLive.sync(store.data.widgetLessons, canStart: phase == .active)
+            if phase == .active { store.searchAhead(from: HomeLogic.now(Date())) }
+        })
     }
 
     private func open(_ url: URL) {
@@ -134,6 +134,22 @@ struct MainTabs: View {
         // a list's link opens that list over a page left open there (#176); a tab switch by hand keeps it
         if AppTab.isRecentGrades(url) { recentGrades = true } else if t == .grades { gradesList = true }
         if t == .absences { absencesList = true }
+    }
+}
+
+/// `step` at once and then every 30 seconds, with the app's phase; over again when that changes: a running task keeps the
+/// phase it started with, at a launch "inactive" for good (AUD-019).
+struct EveryHalfMinute: ViewModifier {
+    @Environment(\.scenePhase) private var phase
+    let step: @MainActor (ScenePhase) async -> Void
+
+    func body(content: Content) -> some View {
+        content.task(id: phase) {
+            while !Task.isCancelled {
+                await step(phase)
+                try? await Task.sleep(for: .seconds(30))
+            }
+        }
     }
 }
 

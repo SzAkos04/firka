@@ -281,17 +281,17 @@ struct StatsTests {
         var s = Snapshot()
         s.absences = [absence("x", budapest(2026, 12, 9), .pending)]
         s.classAverages = ["mat": 3.62]
-        #expect(StatsLogic.absencesNote(s) == nil && StatsLogic.classAveragesCurrent(s))
+        #expect(StatsLogic.absencesNote(s, syncFailed: false) == nil && StatsLogic.classAveragesCurrent(s))
         #expect(StatsLogic.classAverageName(current: StatsLogic.classAveragesCurrent(s)) == "jelenlegi osztályátlag")
         s.failed = ["absences", "classAverages"]
-        #expect(StatsLogic.absencesNote(s) == "Nem sikerült frissíteni. A korábban letöltött adatok láthatók.")
+        #expect(StatsLogic.absencesNote(s, syncFailed: false) == "Nem sikerült frissíteni. A korábban letöltött adatok láthatók.")
         #expect(!StatsLogic.classAveragesCurrent(s) && StatsLogic.classAverageName(current: false) == "korábban letöltött osztályátlag")
         #expect(StatsLogic.classAverageTitle(current: true) == "Osztályátlag" && StatsLogic.classAverageTitle(current: false) == "Korábban letöltött osztályátlag", "#146a Jegyek and subject rows")
         s.failed = ["classAverages"]
-        #expect(StatsLogic.absencesNote(s) == nil, "absences fine, class averages still old")
+        #expect(StatsLogic.absencesNote(s, syncFailed: false) == nil, "absences fine, class averages still old")
         s.failed = ["absences"]
         s.absences = []
-        #expect(StatsLogic.absencesNote(s) == nil, "nothing cached: the list's own error, no stale statistics")
+        #expect(StatsLogic.absencesNote(s, syncFailed: false) == nil, "nothing cached: the list's own error, no stale statistics")
         s.failed = []
         #expect(StatsLogic.classAveragesCurrent(s), "recovered")
     }

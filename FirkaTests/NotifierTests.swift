@@ -185,7 +185,7 @@ struct NotifierTests {
         #expect(ok == nil)
         #expect(Notifier.blocker(auth: .denied, refresh: .available, lowPower: false)?.contains("ki vannak kapcsolva") == true)
         #expect(Notifier.blocker(auth: .notDetermined, refresh: .available, lowPower: false) != nil)
-        #expect(Notifier.blocker(auth: .authorized, refresh: .denied, lowPower: false)?.contains("Háttérben frissítés") == true)
+        #expect(Notifier.blocker(auth: .authorized, refresh: .denied, lowPower: false)?.contains("Appfrissítés a háttérben") == true)
         #expect(Notifier.blocker(auth: .authorized, refresh: .restricted, lowPower: false) != nil)
         #expect(Notifier.blocker(auth: .authorized, refresh: .available, lowPower: true)?.contains("Alacsony fogyasztású") == true)
     }

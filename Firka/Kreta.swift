@@ -96,9 +96,9 @@ enum KretaError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .reauth: "Lejárt a bejelentkezés, jelentkezz be újra."
-        case .http(let code): "A szerver hibát adott (\(code))."
-        case .storage: "A munkamenetet nem sikerült elmenteni. Próbáld újra a bejelentkezést."
-        case .badAnswer: "A szerver váratlan választ adott."
+        case .http(let code): "A szerver hibát jelzett (\(code)). Próbáld újra később."
+        case .storage: AppStore.notSaved
+        case .badAnswer: "A szerver válasza nem értelmezhető. Próbáld újra később."
         }
     }
 }

@@ -97,8 +97,8 @@ available in Neptun for now.
   deadlines are relative ("Holnap"), the exact date on its page. An announced test leaves the list once its lesson has
   ended.
 - Search from the button at the top right: subjects (renamed and by students' words: "matek", "töri"), teachers,
-  rooms, lessons, tests, homework, grades, messages and absences, from the downloaded data only. Unrevealed grades and
-  hidden lessons are left out; searches aren't remembered.
+  rooms, lessons, tests, homework, grades, messages and absences, by their kind too ("jegy", "elmarad"), from the
+  downloaded data only. Unrevealed grades and hidden lessons are left out; searches aren't remembered.
 - When something didn't refresh, one line under the greeting says so and the affected section is marked "korábbi
   adat"; a tap shows what is current, what is from before and what never downloaded, with a retry.
 - During a break it says the next school day. When the downloaded timetable has no lesson left, it downloads up to four
@@ -291,6 +291,7 @@ it deletes the saved logins, hidden lessons, renames, personalization and a few 
 | `FIRKA_DEMO=statsDecember` | the statistics' check case on 20 December 2026: falling averages only, a long subject name, a late-only month, absences and class averages that failed to refresh |
 | `FIRKA_DEMO=december`, `manyMonths` | 22 December 2026 with long subject names, messages with the same title and a winter break; the same up to 20 June 2027, one month without grades |
 | `FIRKA_DEMO=breakGap`, `shortSeptember` | the `december` data: one week of the winter break failed to download, the retry has it; four grades on four consecutive days |
+| `FIRKA_DEMO=gradeSyncs` | the `december` data with these syncs in turn: failed; only the grades come; failed; whole; only the two newest grades |
 | `FIRKA_DEMO=schoolBreak` | a break at the end of `FIRKA_HOME_NOW`'s week: lessons that week, the next week empty; later weeks download in 1 s: one more empty, then lessons again |
 | `FIRKA_CUSTOM_ACCENT=<RRGGBB>` | the custom accent colour, as if picked before (Eredeti stays chosen); `FIRKA_ACCENT=<RRGGBB>`: chosen too |
 | `FIRKA_DEMO=freeDays`, `finishedTest`, `reportCard`, `noClassAverages` | free days and a working Saturday; a finished test; half-year grades; no class averages |
@@ -301,7 +302,8 @@ it deletes the saved logins, hidden lessons, renames, personalization and a few 
 | `FIRKA_FORCE_REFRESH=1` | treats the token as expired |
 | `FIRKA_HIDE_NEWEST=N` | hides the N newest grades as surprises again |
 | `FIRKA_ACTIVITY_DEMO=1` or `=break` | a Live Activity with a fictional day, during a lesson or a break |
-| `FIRKA_CHART_PICK`, `FIRKA_FAIL_KEYCHAIN_DELETE=1` | UI test helpers: the chart point; a failing sign-out |
+| `FIRKA_CHART_PICK`, `FIRKA_CHART_RUNS=1`, `FIRKA_CHART_PLOT=1`, `FIRKA_FAIL_KEYCHAIN_DELETE=1` | UI test helpers: the chart's point, colour sections and plot; a failing sign-out |
+| `FIRKA_LEGACY_HIDES=subject,room,live` | an older version's privacy hides, as an upgrade finds them |
 | `FIRKA_WIDGET_GALLERY=<state>` | the widget's and the Live Activity's views on one screen, the latter as the phone shows it, the design below it marked as such (`before`, `lesson`, `break`, `free`, `subst`, `last`, `after`, `stale`, `hidden`, `noMore`, `unknown`) |
 | `FIRKA_GALLERY_CLEAN=1`, `FIRKA_SCREENSHOT_ZONE=<seconds>` | for the README image: the gallery without its state name or the design; the school time zone at a fixed offset so the fictional morning falls on the real clock the system countdowns run on (also as launch arguments: `-FIRKA_SCREENSHOT_ZONE 57780`, whole minutes, positive) |
 | `FIRKA_DEMO=staleLists` | the last refresh missed the tests, homework and messages; the absences never downloaded |

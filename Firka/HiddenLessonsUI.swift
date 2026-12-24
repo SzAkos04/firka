@@ -70,6 +70,7 @@ struct HideLessonDialog: ViewModifier {
 /// "Elrejtve · Visszavonás" for a few seconds after hiding: takes back just that rule.
 struct UndoHideBanner: View {
     @Environment(AppStore.self) private var store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         if let rule = HiddenLessons.shared.undoable {
@@ -86,9 +87,12 @@ struct UndoHideBanner: View {
             .padding(.horizontal).padding(.vertical, 10)
             .background(.regularMaterial, in: Capsule())
             .padding(.horizontal).padding(.bottom, 6)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             .task(id: rule) {
-                try? await Task.sleep(for: .seconds(6))
+                // AUD-024 VoiceOver says it once the dialog is gone, and has longer to get to the button
+                try? await Task.sleep(for: .seconds(1))
+                if !Task.isCancelled { AccessibilityNotification.Announcement("Óra elrejtve, a képernyő alján visszavonható.").post() }  // not once taken back
+                try? await Task.sleep(for: .seconds(UIAccessibility.isVoiceOverRunning ? 20 : 5))
                 if HiddenLessons.shared.undoable == rule { withAnimation { HiddenLessons.shared.undoable = nil } }
             }
         }
@@ -115,41 +119,55 @@ struct HideLessonButton: View {
     }
 }
 
-/// "N elrejtett óra · Mutasd" under a day's lessons.
+/// "N elrejtett óra · Mutasd" under a day's lessons, a section of its own: a clear row in theirs squared their card's lower
+/// corners (AUD-022).
 struct HiddenFooter: View {
     let count: Int
     @Binding var showing: Bool
 
     var body: some View {
         if count > 0 {
-            Button { withAnimation { showing.toggle() } } label: {
-                (Text("\(count) elrejtett óra · ").foregroundStyle(.secondary)
-                 + Text(showing ? "Bezárás" : "Mutasd").foregroundStyle(Color.accent))
-                    .font(.footnote)
-                    .frame(maxWidth: .infinity)
+            Section {
+                Button { withAnimation { showing.toggle() } } label: {
+                    (Text("\(count) elrejtett óra · ").foregroundStyle(.secondary)
+                     + Text(showing ? "Bezárás" : "Mutasd").foregroundStyle(Color.accent))
+                        .font(.footnote)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.plain)
+                .listRowBackground(Color.clear)
             }
-            .buttonStyle(.plain)
-            .listRowBackground(Color.clear)
+            .listSectionSpacing(0)  // right under the card, as part of the day
         }
     }
 }
 
-/// Settings › Elrejtett órák: every rule, removable.
+/// Egyebek › Elrejtett órák: every rule, and the way back. Not iOS's red delete, which looks like deleting the lesson (AUD-025).
 struct HiddenLessonsView: View {
     @Environment(AppStore.self) private var store
 
     var body: some View {
         let h = HiddenLessons.shared
         List {
-            ForEach(h.rules) { r in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(Renames.shared.subject(r.subject))
-                    Text(r.summary).font(.caption).foregroundStyle(.secondary)
+            Section {
+                ForEach(h.rules) { r in
+                    let restore = Button {
+                        withAnimation { h.undo(r) }
+                        store.lessonsChanged()
+                    } label: { Label("Visszaállítás", systemImage: "eye") }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(Renames.shared.subject(r.subject))
+                        Text(r.summary).font(.caption).foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .swipeActions(edge: .trailing) { restore.tint(Color.accent) }
+                    .contextMenu { restore }
                 }
-            }
-            .onDelete { i in
-                h.rules.remove(atOffsets: i)
-                store.lessonsChanged()
+            } footer: {
+                if !h.rules.isEmpty {
+                    Text("Balra húzva vagy nyomva tartva visszaállíthatod az órát az órarendbe.").accessibilityIdentifier("hiddenLessonsHint")
+                }
             }
         }
         .overlay {
@@ -159,6 +177,5 @@ struct HiddenLessonsView: View {
             }
         }
         .navigationTitle("Elrejtett órák")
-        .toolbar { if !h.rules.isEmpty { EditButton() } }
     }
 }

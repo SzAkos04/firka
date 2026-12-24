@@ -26,7 +26,7 @@ struct TimetableView: View {
     /// A day chosen on purpose (tapped, swiped to, linked, picked in the month): in a week with no lessons at all, that
     /// day is selected with its own state; the week arrows and "Ma" show the week's state instead (#107).
     @State private var picked = false
-    @ScaledMetric(relativeTo: .headline) private var titleWidth = 140.0  // fixed, so the arrows don't move from week to week
+    @ScaledMetric(relativeTo: .headline) private var titleWidth = TimetableNav.titleWidth
 
     /// Days with real lessons: the cached this/next week plus the loaded one.
     private var lessonDays: Set<Date> { TimetableNav.lessonDays(store.data.lessons + lessons).union(monthLessonDays) }
@@ -116,6 +116,7 @@ struct TimetableView: View {
             }
             .navigationDestination(for: Lesson.self) { LessonDetail(lesson: $0) }
             .navigationDestination(for: AnnouncedTest.self) { TestDetail(test: $0) }
+            .navigationDestination(for: Homework.self) { HomeworkDetail(hw: $0) }  // from its lesson's page
             .safeAreaInset(edge: .bottom) { UndoHideBanner() }
         }
     }
@@ -126,7 +127,7 @@ struct TimetableView: View {
                 HStack(spacing: 4) {
                     Button { move(-1) } label: { Image(systemName: "chevron.left").frame(width: 44, height: 44).contentShape(Rectangle()) }
                         .accessibilityLabel("Előző hét").accessibilityIdentifier("previousWeek")
-                    Text("\(days.first!.hu("MMMd")) – \(days.last!.hu("MMMd"))").font(.headline)  // the days shown (#106)
+                    Text(TimetableNav.weekTitle(days.first!, days.last!)).font(.headline)  // the days shown (#106)
                         .lineLimit(2).minimumScaleFactor(0.6).multilineTextAlignment(.center)
                         .frame(minWidth: 0, maxWidth: titleWidth)  // fixed while it fits; never pushes the arrows off screen
                         .accessibilityIdentifier("weekTitle")
@@ -182,7 +183,7 @@ struct TimetableView: View {
                       // the shown week as loaded; its neighbours as cached, to be seen while a swipe drags them in
                       lessons: { w in (w == week ? lessons : store.cachedLessons(week: w))
                           .filter { !$0.isEvent && $0.start.startOfWeek == w && !HiddenLessons.shared.isHidden($0) } },
-                      title: "\(week.hu("MMMd")) – \(landscapeDays(week).last!.hu("MMMd"))",
+                      title: TimetableNav.weekTitle(week, landscapeDays(week).last!),
                       atToday: TimetableNav.isAtToday(week: week, today: today, lessonDays: lessonDays, synced: store.data.syncedWeeks),
                       todayWeek: TimetableNav.openingDay(today: today, lessonDays: lessonDays, synced: store.data.syncedWeeks).startOfWeek,
                       move: move, open: { path.append($0) },
@@ -252,7 +253,7 @@ struct TimetableView: View {
             }
             ForEach(shown) { l in
                 NavigationLink(value: l) {
-                    TimelineView(.everyMinute) { ctx in LessonRow(lesson: l, active: l.isOn(at: ctx.date), test: tests.inLesson[l.id]) }
+                    TimelineView(.everyMinute) { ctx in LessonRow(lesson: l, active: l.isOn(at: ctx.date), test: tests.inLesson[l.id], hidden: hidden.contains(l)) }
                 }
                     .accessibilityIdentifier("lessonRow")
                     .opacity(hidden.contains(l) ? 0.45 : 1)
@@ -378,8 +379,9 @@ struct MonthTimetable: View {
                 .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 14, trailing: 20))
             }
 
+            let items = (byDay[selected] ?? []).sorted { $0.start < $1.start }
+            let real = items.filter { !$0.isEvent }, hidden = real.filter(HiddenLessons.shared.isHidden)
             Section(selected.hu("MMMMd EEEE").capitalizedFirst) {
-                let items = (byDay[selected] ?? []).sorted { $0.start < $1.start }
                 let events = SchoolBreak.day(selected, events: items.filter(\.isEvent), breaks: breaks)
                 let nothing = items.isEmpty && events.breaks.isEmpty && tests[selected] == nil
                 let weekFailed = !loader.isLoading(week: selected.startOfWeek) && !store.isLoaded(week: selected.startOfWeek)
@@ -393,16 +395,15 @@ struct MonthTimetable: View {
                     }
                 }
                 DayEvents(breaks: events.breaks, others: events.others)
-                let real = items.filter { !$0.isEvent }
-                let hidden = real.filter(HiddenLessons.shared.isHidden)
                 let shown = showHidden ? real : real.filter { !hidden.contains($0) }
                 let dayTests = HomeLogic.dayTests(tests[selected] ?? [], lessons: real, shown: shown, day: selected)
                 ForEach(shown) { l in
-                    NavigationLink(value: l) { LessonRow(lesson: l, test: dayTests.inLesson[l.id]) }
+                    NavigationLink(value: l) {
+                        TimelineView(.everyMinute) { ctx in LessonRow(lesson: l, active: l.isOn(at: ctx.date), test: dayTests.inLesson[l.id], hidden: hidden.contains(l)) }
+                    }
                         .opacity(hidden.contains(l) ? 0.45 : 1)
                         .hideLessonActions(l)
                 }
-                HiddenFooter(count: hidden.count, showing: $showHidden)
                 ForEach(dayTests.rest) { t in NavigationLink(value: t) { TestRow(test: t) } }
                 if nothing {
                     // the selected day's own week: another week still loading doesn't hold it
@@ -418,6 +419,7 @@ struct MonthTimetable: View {
                     }
                 }
             }
+            HiddenFooter(count: hidden.count, showing: $showHidden)
         }
         .toolbar {
             // where the week view's "Ma" leads too: on a free weekend, the next school day
@@ -534,7 +536,6 @@ private struct MonthLegend: View {
     }
 }
 
-/// A day in the week strip: filled circle when chosen (green if today), light green for today, red dot for a test.
 /// A free day, week or weekend: a small accent symbol, what it is, and what the loaded timetable says (#107).
 private struct FreeTime: View {
     let symbol: String
@@ -556,6 +557,7 @@ private struct FreeTime: View {
     }
 }
 
+/// A day in the week strip: filled circle when chosen (green if today), light green for today, red dot for a test.
 private struct DayButton: View {
     let date: Date
     let selected: Bool
@@ -586,7 +588,7 @@ private struct DayButton: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(date.hu("MMMMd EEEE"))\(today ? ", ma" : "")\(hasTest ? ", dolgozat" : "")")
+        .accessibilityLabel("\(date.hu("MMMMd EEEE"))\(today ? ", ma" : "")\(hasTest ? ", számonkérés" : "")")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("day")
     }

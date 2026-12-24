@@ -1389,7 +1389,7 @@ extension Global {
             fake.fail = [endpoint]
             let s = store(cache: old, fake)
             await s.refresh()
-            #expect(s.error == "A szerver hibát adott (500).")
+            #expect(s.error == "A szerver hibát jelzett (500). Próbáld újra később.")
             #expect(s.data.studentName == "Régi" && Snapshot.load()?.studentName == "Régi")
         }
 

@@ -7,6 +7,7 @@ struct LoginScreen: View {
     @State private var showWeb = false
     @State private var showUniversity = false
     @State private var error: String?
+    @State private var confirmLogout = false
 
     var body: some View {
         // scrolls when the text is too big for one screen (accessibility sizes); otherwise fills it as before
@@ -29,7 +30,7 @@ struct LoginScreen: View {
             }
             Spacer()
             Button { showWeb = true } label: {
-                Text("KRÉTA (középiskola)").font(.headline).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity).padding(.vertical, 6)
+                Text("KRÉTA (iskola)").font(.headline).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity).padding(.vertical, 6)
                     .foregroundStyle(.white)
             }
             .buttonStyle(.borderedProminent)
@@ -41,9 +42,7 @@ struct LoginScreen: View {
             .buttonStyle(.bordered)
             .accessibilityIdentifier("loginNeptun")
             if reauth {
-                Button("Kijelentkezés", role: .destructive) {
-                    if store.logout() { store.needsReauth = false } else { error = store.error }  // the login is still there: said
-                }
+                Button("Kijelentkezés", role: .destructive) { confirmLogout = true }
             }
             #if DEBUG
             if !reauth { Button("Demó mód (tesztadatok)") { store.startDemo() }.font(.footnote).accentAction() }
@@ -53,6 +52,9 @@ struct LoginScreen: View {
         .frame(minHeight: screen.size.height)
         }
         .scrollBounceBehavior(.basedOnSize)
+        }
+        .confirmsLogout($confirmLogout) {
+            if store.logout() { store.needsReauth = false } else { error = store.error }  // the login is still there: said
         }
         .sheet(isPresented: $showUniversity) { UniversityPicker { showUniversity = false } }
         .sheet(isPresented: $showWeb) {

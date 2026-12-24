@@ -43,8 +43,10 @@ struct AttachmentList: View {
         defer { loading = nil }
         do {
             preview = try await store.download(a)
-        } catch KretaError.http(let code) where code == 404 || code == 500 {
+        } catch KretaError.http(404) {
             error = "Ez a fájl már nem érhető el a KRÉTÁ-ban."
+        } catch KretaError.http(500) {
+            error = "A KRÉTA hibát jelzett. Próbáld újra később."
         } catch KretaError.badAnswer {
             error = "A fájl nem a várt formában érkezett meg. Próbáld újra később."
         } catch {

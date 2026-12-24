@@ -9,6 +9,8 @@ struct LessonRow: View {
     var test: AnnouncedTest?
     /// Home: the lesson is over, so is its test; no mark for it.
     var testOver = false
+    /// Hidden by the student, shown by "Mutasd".
+    var hidden = false
     /// The number's circle grows with it.
     @ScaledMetric(relativeTo: .headline) private var circle = 28.0
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -22,10 +24,6 @@ struct LessonRow: View {
         let numberBackground: Color = (active ? Color.accent : Color.secondary).opacity(0.18)
         // a test is linked but not loaded (and not over): a mark of its own
         let bareTestMark: Bool = test == nil && lesson.testID != nil && !testOver
-        // subject, state, time, room, then the test shown in the row; the icons as their own words
-        let spokenLabel: String = [lesson.spoken, test?.line].compactMap { $0 }.joined(separator: ", ")
-        let spokenValue: String = [bareTestMark ? "számonkérés" : nil, lesson.homeworkID != nil ? "házi feladat" : nil]
-            .compactMap { $0 }.joined(separator: ", ")
         let number = Group {
             // a university class has no lesson number: an icon instead of an empty circle
             if let n = lesson.number { Text("\(n)") } else { Image(systemName: "book.closed").font(.caption) }
@@ -33,11 +31,14 @@ struct LessonRow: View {
         .font(.headline.monospacedDigit())
         .frame(width: circle, height: circle)
         .background(numberBackground, in: Circle())
+        let marks = [bareTestMark ? ("exclamationmark.bubble.fill", Color.red) : nil, lesson.homeworkID != nil ? ("house.fill", .blue) : nil].compactMap { $0 }
+        let name = Text(lesson.title)
+            .font(.body.weight(active ? .bold : .regular))
+            .strikethrough(lesson.cancelled)
+            .foregroundStyle(titleColor)
         let words = VStack(alignment: .leading, spacing: 2) {
-            Text(lesson.title)
-                .font(.body.weight(active ? .bold : .regular))
-                .strikethrough(lesson.cancelled)
-                .foregroundStyle(titleColor)
+            // at the largest sizes the marks follow the name: beside the times they cut them to "8:00–…" (AUD-009)
+            typeSize.isAccessibilitySize ? marks.reduce(name) { Text("\($0) \(Text(Image(systemName: $1.0)).foregroundStyle($1.1))") } : name
             if !details.isEmpty { Text(details).font(.subheadline).foregroundStyle(.secondary) }
             if let t = test {
                 // an inline image, not a Label: in a List row a Label's icon moves the row's separator
@@ -46,15 +47,11 @@ struct LessonRow: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        let marks = Group {
-            if bareTestMark { Image(systemName: "exclamationmark.bubble.fill").foregroundStyle(.red) }
-            if lesson.homeworkID != nil { Image(systemName: "house.fill").foregroundStyle(.blue) }
-        }
         Group {
             if typeSize.isAccessibilitySize {
                 // beside each other nothing would keep its width: the name under the number, the times on a line of their own
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 12) { number; Text("\(lesson.start.time)–\(lesson.end.time)").font(.subheadline.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.6); marks }
+                    HStack(spacing: 12) { number; Text("\(lesson.start.time)–\(lesson.end.time)").font(.subheadline.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.6) }
                     words
                 }
                 .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
@@ -62,7 +59,7 @@ struct LessonRow: View {
                 HStack(spacing: 12) {
                     number
                     words.alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }  // every row's line from its name, whatever the number
-                    marks
+                    ForEach(marks, id: \.0) { Image(systemName: $0.0).foregroundStyle($0.1) }
                     VStack(alignment: .trailing, spacing: 2) {
                         Text(lesson.start.time)
                         Text(lesson.end.time).foregroundStyle(.secondary)
@@ -73,8 +70,9 @@ struct LessonRow: View {
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(spokenLabel)
-        .accessibilityValue(spokenValue)
+        // subject, state, time, room, then the test shown in the row; the icons as their own words
+        .accessibilityLabel(lesson.spokenRow(hidden: hidden, test: test))
+        .accessibilityValue(lesson.spokenMarks(test: bareTestMark))
     }
 }
 
@@ -111,6 +109,7 @@ struct GradeRow: View {
                     Text(grade.subject.name).font(.body)
                     Text(details).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
+                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }  // from the name, as in a lesson's row
                 Spacer()
                 VStack(alignment: .trailing, spacing: 2) { when }
             }
@@ -137,14 +136,17 @@ struct TestRow: View {
 
 struct HomeworkRow: View {
     let hw: Homework
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack {
+        // the day beside the subject; under it at the largest text, so a long name keeps its width (AUD-008)
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout())
+        layout {
             VStack(alignment: .leading, spacing: 2) {
                 Text(hw.subject.name)
                 Text((hw.html ?? "").strippingTags).font(.caption).foregroundStyle(.secondary).lineLimit(2)
             }
-            Spacer()
+            .frame(maxWidth: .infinity, alignment: .leading)
             if hw.done == true {
                 Label("Megoldva", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(.secondary)
             } else {
@@ -154,6 +156,7 @@ struct HomeworkRow: View {
                     .accessibilityIdentifier("homeworkDue")
             }
         }
+        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }  // a Label ("Megoldva") would move it to its own text
     }
 }
 

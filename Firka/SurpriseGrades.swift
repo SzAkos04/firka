@@ -51,6 +51,7 @@ struct NewGradesSection: View {
         guard !revealingAll else { return }
         let all = store.hiddenGrades
         revealingAll = true
+        withAnimation(reduceMotion ? nil : .snappy) { expanded = true }  // the ones behind "További …" flip in view too (AUD-016)
         Task {
             for g in all {
                 withAnimation(reduceMotion ? nil : .snappy) { store.reveal(g) }  // skips one a sync took away meanwhile
@@ -77,62 +78,76 @@ enum RevealFeel: Equatable {
     }
 }
 
-private struct NewGradeRow: View {
+struct NewGradeRow: View {
     let grade: Grade
     let hidden: Bool
     let note: RevealNote?
     let onReveal: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var good: Bool { (grade.level ?? 0) >= 4 }
 
     var body: some View {
-        HStack(spacing: 12) {
-            // hidden: neutral "?" so neither the number nor the color gives it away
-            GradeBadge(text: hidden ? "?" : grade.display, grade: hidden ? nil : grade.level)
-                .accessibilityHidden(hidden)
-                // a short pop when revealed, bigger for good grades; none with Reduce Motion
-                .keyframeAnimator(initialValue: 1.0, trigger: reduceMotion ? false : hidden) { view, scale in
-                    view.scaleEffect(scale)
-                } keyframes: { _ in
-                    KeyframeTrack {
-                        SpringKeyframe(good ? 1.18 : 1.05, duration: 0.12)
-                        SpringKeyframe(1.0, duration: 0.3)
-                    }
-                }
-
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 4) {
-                    Text(grade.subject.name)
-                    if !hidden && good {
-                        Image(systemName: "sparkle")
-                            .font(.footnote)
-                            .foregroundStyle(Color.accent)
-                            .transition(.scale.combined(with: .opacity))
-                    }
-                }
-                Text(details).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                if !hidden, let note {
-                    Text(note.text)
-                        .font(.caption)
-                        .foregroundStyle(note.good ? Color.firkaGreen : .secondary)  // "better": Firka green, whatever the accent
-                        .transition(.opacity)
+        let large = typeSize.isAccessibilitySize
+        // hidden: neutral "?" so neither the number nor the color gives it away
+        let badge = GradeBadge(text: hidden ? "?" : grade.display, grade: hidden ? nil : grade.level)
+            .accessibilityHidden(hidden)
+            // a short pop when revealed, bigger for good grades; none with Reduce Motion
+            .keyframeAnimator(initialValue: 1.0, trigger: reduceMotion ? false : hidden) { view, scale in
+                view.scaleEffect(scale)
+            } keyframes: { _ in
+                KeyframeTrack {
+                    SpringKeyframe(good ? 1.18 : 1.05, duration: 0.12)
+                    SpringKeyframe(1.0, duration: 0.3)
                 }
             }
-            Spacer(minLength: 0)
-            if hidden {
-                Text("Felfedés").font(.caption).foregroundStyle(.secondary)
+        let words = VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 4) {
+                Text(grade.subject.name)
+                if !hidden && good {
+                    Image(systemName: "sparkle")
+                        .font(.footnote)
+                        .foregroundStyle(Color.accent)
+                        .transition(.scale.combined(with: .opacity))
+                }
+            }
+            if !details.isEmpty { Text(details).font(.caption).foregroundStyle(.secondary).lineLimit(large ? nil : 1) }
+            if !hidden, let note {
+                Text(note.text)
+                    .font(.caption)
+                    .foregroundStyle(note.good ? Color.firkaGreen : .secondary)  // "better": Firka green, whatever the accent
+                    .transition(.opacity)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+        let action = Text("Felfedés").font(.caption).foregroundStyle(.secondary)
+        Group {
+            if large {
+                // as in a grade's row (#253): the name gets the row's width, the action goes by the badge (AUD-008)
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 12) { badge; if hidden { action } }
+                    words
+                }
+            } else {
+                HStack(spacing: 12) { badge; words; if hidden { action } }
             }
         }
         .contentShape(Rectangle())
         .onTapGesture { if hidden { onReveal() } }
         .accessibilityElement(children: hidden ? .ignore : .combine)
         // hidden: no value said; flipped: the subject and the grade (an empty label here read out nothing)
-        .accessibilityLabel(hidden ? "Új \(grade.subject.name) jegy, rejtve" : "\(grade.subject.name): \(grade.display), \(details)")
+        .accessibilityLabel(Self.spoken(grade, hidden: hidden))
         .accessibilityAddTraits(hidden ? .isButton : [])
         .accessibilityAction { if hidden { onReveal() } }
         .accessibilityIdentifier("newGradeRow")
     }
 
     private var details: String { grade.details }
+
+    /// hidden: no value, but what the row shows of it (AUD-024).
+    static func spoken(_ g: Grade, hidden: Bool) -> String {
+        [hidden ? "Új \(g.subject.name) jegy, rejtve" : "\(g.subject.name): \(g.display)", g.details.nilIfEmpty].compactMap { $0 }.joined(separator: ", ")
+    }
 }

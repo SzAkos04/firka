@@ -48,12 +48,14 @@ struct SearchView: View {
                     .accessibilityIdentifier("searchCached")
             }
             if q.isEmpty {
-                Text("Tantárgyra, tanárra, teremre, órára, jegyre, számonkérésre, házi feladatra vagy üzenetre kereshetsz.")
+                Text("Tantárgyra, tanárra, teremre, órára, jegyre, számonkérésre, házi feladatra, hiányzásra vagy üzenetre kereshetsz.")
                     .foregroundStyle(.secondary)
             } else if groups.isEmpty {
-                ContentUnavailableView("Nincs találat", systemImage: "magnifyingglass", description: Text("„\(q)” – próbáld másképp."))
-                    .listRowBackground(Color.clear)
-                    .accessibilityIdentifier("searchEmpty")
+                Section {  // its own: a clear row under the note would square the note's card
+                    ContentUnavailableView("Nincs találat", systemImage: "magnifyingglass", description: Text("„\(q)” – próbáld más szóval."))
+                        .listRowBackground(Color.clear)
+                        .accessibilityIdentifier("searchEmpty")
+                }
             }
             ForEach(groups, id: \.kind) { g in
                 let all = expanded.contains(g.kind), shown = all ? g.items : Array(g.items.prefix(3))
@@ -72,6 +74,7 @@ struct SearchView: View {
                 }
             }
         }
+        .scrollDismissesKeyboard(.immediately)  // the keyboard covers half of the results; the default leaves it there
         .navigationTitle("Keresés")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, isPresented: $active, placement: .navigationBarDrawer(displayMode: .always), prompt: "Keresés a Firkában")
@@ -102,6 +105,7 @@ struct SearchView: View {
                     Text(item.subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                 }
             }
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }  // from the name, not the badge's number
         }
         .accessibilityElement(children: .combine)
         Group {

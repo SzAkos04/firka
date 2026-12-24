@@ -20,6 +20,7 @@ struct GradesView: View {
         NavigationStack(path: $path) {
           ScrollViewReader { proxy in
             List {
+                StaleRow(note: store.staleNote("grades", isEmpty: store.data.grades.isEmpty, what: "jegyek"), id: "gradesStale")
                 NewGradesSection()
 
                 // no grades at all: an empty summary would only sit under the overlay's message
@@ -81,10 +82,11 @@ struct GradesView: View {
             // hidden grades aren't "no grades": their rows to flip are in the list
             .overlay {
                 if store.data.grades.isEmpty {
-                    if store.data.updated != nil { ContentUnavailableView("Még nincs jegyed", systemImage: "star") }
-                    else if store.loading { ProgressView() }
-                    // nothing has ever loaded (the first sync failed): not "no grades", and the way to try again
-                    else {
+                    switch ListState.status("grades", data: store.data, loading: store.loading, syncFailed: store.syncFailed) {
+                    case .loaded: ContentUnavailableView("Még nincs jegyed", systemImage: "star")
+                    case .loading: ProgressView()
+                    // nothing there and the last sync failed: not "no grades", and the way to try again
+                    case .failed:
                         ContentUnavailableView {
                             Label("Nem sikerült betölteni", systemImage: "wifi.exclamationmark")
                         } actions: {
@@ -145,10 +147,7 @@ struct AllGradesList: View {
         let grades = store.visibleGrades
         List {
             // #257 no sync succeeds without the grades: only a whole one failing means they are from before
-            if let note = ListState.staleNote(failed: store.syncFailed, isEmpty: grades.isEmpty, what: "jegyek") {
-                Label(note, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Color.pending)
-                    .accessibilityIdentifier("gradesStale")
-            }
+            StaleRow(note: store.staleNote("grades", isEmpty: grades.isEmpty, what: "jegyek"), id: "gradesStale")
             Section { RecentGradeRows(grades: grades) }
         }
         .overlay {
@@ -253,7 +252,7 @@ struct SubjectView: View {
 }
 
 /// Jegyek's subject row: your average, the name and the last grades, the class average.
-private struct SubjectAverageRow: View {
+struct SubjectAverageRow: View {
     let subject: Subject
     let grades: [Grade]
     let classAverage: Double?
@@ -275,7 +274,7 @@ private struct SubjectAverageRow: View {
             HStack(spacing: 12) {
                 AverageBadge(value: grades.average, size: 42)
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(subject.name).lineLimit(1)
+                    Text(subject.name)
                     GradeStrip(grades: grades)
                 }
                 Spacer(minLength: 0)

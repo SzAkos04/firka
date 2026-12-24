@@ -41,6 +41,18 @@ struct SearchItem: Identifiable, Hashable {
     var average: Double?
     /// A lesson's end: it ranks by its own times.
     var end: Date? = nil
+
+    /// What it is, folded: its kind's own words, a changed lesson's state (AUD-011).
+    var words: [String] {
+        switch target {
+        case .grade: ["jegyek"]
+        case .test: ["szamonkeresek"]
+        case .homework: ["hazi", "feladatok"]
+        case .message: ["uzenetek"]
+        case .lesson(let l) where kind == .lesson: l.cancelled ? ["elmaradt"] : l.substitute != nil ? ["helyettesites"] : []
+        default: []
+        }
+    }
 }
 
 enum SearchLogic {
@@ -157,7 +169,8 @@ enum SearchLogic {
     }
 
     /// The results for `query`, grouped by kind, the best group first. Every word must match (a word may be a common
-    /// abbreviation); a subject's or teacher's own name, then a word's start, count more than a match inside a text.
+    /// abbreviation); a subject's or teacher's own name, then a word's start, count more than a match inside a text, and
+    /// that more than the item only being of the kind a word names ("jegy", "elmarad"; from three letters on).
     static func search(_ query: String, in items: [SearchItem], now: Date) -> [(kind: SearchItem.Kind, items: [SearchItem])] {
         let terms = fold(query).split(whereSeparator: \.isWhitespace).map(String.init)
         guard !terms.isEmpty else { return [] }
@@ -165,7 +178,8 @@ enum SearchLogic {
         for item in items {
             var total = 0.0
             for t in terms {
-                let best = ([t] + (aliases[t] ?? [])).map { score($0, item.keys) }.max() ?? 0
+                var best = ([t] + (aliases[t] ?? [])).map { score($0, item.keys) }.max() ?? 0
+                if best == 0, t.count >= 3, item.words.contains(where: { $0.hasPrefix(t) }) { best = 10 }
                 if best == 0 { total = 0; break }
                 total += best
             }

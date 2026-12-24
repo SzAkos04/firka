@@ -167,7 +167,7 @@ struct SettingsView: View {
                     .accessibilityIdentifier("rounding\(i + 2)")
                 }
                 if store.rounding != Rounding() {
-                    Button("Visszaállítás (x,50)") { store.rounding = Rounding() }.accentAction()
+                    Button("Visszaállítás az alapértékekre") { store.rounding = Rounding() }.accentAction()
                 }
             } header: {
                 Text("Kerekítés")
@@ -198,13 +198,20 @@ struct SettingsView: View {
             await reader.reload(from: base, after: ServerPush.saving)
         }
         .onDisappear { Task { await ServerPush.sync() } }  // renames, toggles: the server should know before the next poll
-        .alert("Biztosan kijelentkezel?", isPresented: $confirmLogout) {
+        .confirmsLogout($confirmLogout) { logoutFailed = !store.logout() }
+        .alert(store.error ?? "", isPresented: $logoutFailed) { Button("OK", role: .cancel) {} }
+    }
+}
+
+extension View {
+    /// Asked before everything downloaded goes: here, and where an expired login is renewed (AUD-005).
+    func confirmsLogout(_ asked: Binding<Bool>, logout: @escaping () -> Void) -> some View {
+        alert("Biztosan kijelentkezel?", isPresented: asked) {
             Button("Mégse", role: .cancel) {}
-            Button("Kijelentkezés", role: .destructive) { logoutFailed = !store.logout() }
+            Button("Kijelentkezés", role: .destructive, action: logout)
         } message: {
             Text("A letöltött adatok törlődnek erről a telefonról.")
         }
-        .alert(store.error ?? "", isPresented: $logoutFailed) { Button("OK", role: .cancel) {} }
     }
 }
 

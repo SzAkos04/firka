@@ -14,8 +14,9 @@ struct AbsencesView: View {
 
         NavigationStack(path: $path) {
             List {
+                StaleRow(note: store.staleNote("absences", isEmpty: all.isEmpty))
                 // never downloaded (#171: a sync that failed only for them too): no zero counters
-                if HomeLogic.absenceCounters(store.data) { Section { AbsenceSummary(stats: stats) }.listSectionSpacing(filter == .all ? .default : .compact) }
+                if HomeLogic.absenceCounters(store.data, syncFailed: store.syncFailed) { Section { AbsenceSummary(stats: stats) }.listSectionSpacing(filter == .all ? .default : .compact) }
 
                 // #234 the filter is in the toolbar's menu; one that is on is said here, a tap from every absence
                 if !all.isEmpty && filter != .all {

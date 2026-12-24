@@ -85,7 +85,8 @@ extension Lesson {
 
 extension HideRule {
     var summary: String {
-        let slot = self.slot.map { Int($0) != nil ? "\($0). óra" : $0 } ?? ""
+        // a start time as everywhere else: "8:00"
+        let slot = self.slot.map { Int($0) != nil ? "\($0). óra" : $0.hasPrefix("0") ? String($0.dropFirst()) : $0 } ?? ""
         switch kind {
         case .once:
             let d = day.flatMap { Shared.dayFormat.date(from: $0) }

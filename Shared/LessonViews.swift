@@ -16,6 +16,9 @@ extension Date {
 extension String {
     var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 
+    /// The same, never broken across two lines ("7-|es terem", "január |1.").
+    var unbroken: String { replacingOccurrences(of: "-", with: "\u{2011}").replacingOccurrences(of: " ", with: "\u{00A0}") }
+
     /// #252 A room worth showing: nil when KRÉTA filled it with nothing but dashes or spaces.
     var knownRoom: String? { allSatisfy { $0.isWhitespace || "-\u{2010}\u{2011}\u{2012}–—―−".contains($0) } ? nil : self }
 
@@ -58,6 +61,9 @@ struct WidgetEntryData {
     }
 
     init(date: Date, shown: WidgetData.Shown) { self.date = date; self.shown = shown }
+
+    /// "Az órarended jan. 3-ig ismert."
+    var knownLine: String? { knownUntil.map { "Az órarended \($0.until(month: "MMM").unbroken) ismert." } }
 }
 
 /// The headline: what's on, else where to go next, and why there's a wait (a break, a free period, before the day).
@@ -272,7 +278,7 @@ struct FirkaWidgetView: View {
         let (symbol, title, detail): (String, String, String?) = switch entry.shown {
         case .unknown: ("arrow.clockwise", "Nincs friss órarend", "Nyisd meg a Firkát")
         case .allHidden(let next): ("eye.slash", "A mai óráidat elrejtetted", next.map { "\(dayWord($0.start)) \($0.start.time) · \($0.subject)" })
-        default: ("sun.max.fill", "Nincs több ismert órád", entry.knownUntil.map { "Az órarended \($0.until(month: "MMM")) ismert." })
+        default: ("sun.max.fill", "Nincs több ismert órád", entry.knownLine)
         }
         return Group {
             if family == .accessoryInline { Text(title) }

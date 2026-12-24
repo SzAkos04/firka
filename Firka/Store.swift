@@ -389,7 +389,7 @@ final class AppStore {
         return "Nem sikerült frissíteni."
     }
 
-    static let notSaved = "A bejelentkezést nem sikerült elmenteni. Próbáld újra."
+    nonisolated static let notSaved = "A bejelentkezést nem sikerült elmenteni. Próbáld újra."
     static let switchFailed = "A korábbi fiók bejelentkezését nem sikerült törölni, ezért nem történt fiókváltás. Próbáld újra."
 
     /// After hiding/renaming lessons: the widget and the Live Activity read the saved data.

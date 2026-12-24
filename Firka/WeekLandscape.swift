@@ -30,6 +30,7 @@ struct WeekLandscape<Empty: View>: View {
     /// Where the pages are centred (`TimetableNav.weekPages`): the week it opened on, moved only when the shown week
     /// reaches an edge or comes from far away, so the pages don't shift under the finger on every turn.
     @State private var anchor: Date?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Where the arrows are taking it: a second tap before the slide ends goes a week further, not the same week again.
     @State private var pending: Date?
 
@@ -70,7 +71,7 @@ struct WeekLandscape<Empty: View>: View {
                 let i = Int((g.contentOffset.x / g.containerSize.width).rounded())
                 let weeks = weeks
                 guard weeks.indices.contains(i), weeks[i] != week else { return }
-                move(Calendar.hu.dateComponents([.weekOfYear], from: week, to: weeks[i]).weekOfYear ?? 0)
+                go(to: weeks[i])
             }
             // a turn of the phone changes the page width: keep the shown week in place, not the old offset
             .onGeometryChange(for: CGFloat.self, of: \.size.width) { _ in Task { position.scrollTo(id: week) } }  // once the pages have the new width
@@ -88,9 +89,12 @@ struct WeekLandscape<Empty: View>: View {
         }
     }
 
-    /// The arrows and "Ma" slide the page in, as a swipe does.
+    private func go(to w: Date) { move(Calendar.hu.dateComponents([.weekOfYear], from: week, to: w).weekOfYear ?? 0) }
+
+    /// The arrows and "Ma" slide the page in, as a swipe does; with Reduce Motion it is there at once (AUD-024).
     private func turn(to w: Date) {
         guard weeks.contains(w) else { return }  // ponytail: more than a year of quick taps ahead of the slide
+        if reduceMotion { return go(to: w) }
         turning = true
         pending = w
         withAnimation { position.scrollTo(id: w) }
@@ -276,6 +280,7 @@ private struct WeekBlock: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(l.spoken)
+        .accessibilityValue(l.spokenMarks(test: l.testID != nil))
         .accessibilityIdentifier("weekBlock")
         .popover(isPresented: $showing) {
             VStack(alignment: .leading, spacing: 0) {

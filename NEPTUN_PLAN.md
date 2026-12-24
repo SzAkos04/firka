@@ -242,7 +242,7 @@ protocol SchoolProvider: Sendable {
 
 ### University-specific UI
 
-- **Login**: the first screen asks "KRÉTA (középiskola)" or "Egyetem (Neptun)". For Neptun a searchable list of
+- **Login**: the first screen asks "KRÉTA (iskola)" or "Egyetem (Neptun)". For Neptun a searchable list of
   institutions comes next (`Firka/Institutions.json`, built from the 56 known ones and kept to those whose config
   check passes), with "Nincs a listán? Cím megadása" for typing the Neptun web address. Firka checks the address
   (config file), then opens that university's own login page. The chosen university is shown in Settings and kept

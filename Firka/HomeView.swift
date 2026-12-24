@@ -62,7 +62,7 @@ struct HomeView: View {
         let p = Personalization.shared
         let sections = p.home.visible(university: data.university)
         let (current, next, day, dayLessons) = HomeLogic.today(data.lessons, now: now, isHidden: HiddenLessons.shared.isHidden)
-        let freshness = HomeLogic.freshness(updated: data.updated, syncedWeeks: data.syncedWeeks, error: store.error, now: now)
+        let freshness = HomeLogic.freshness(updated: data.updated, syncedWeeks: data.syncedWeeks, now: now)
         let hiddenToday = data.lessons.filter { $0.start.startOfDay == day && !$0.isEvent && HiddenLessons.shared.isHidden($0) }
         let card = HomeLogic.card(dayLessons, now: now, next: next, freshness: freshness, hidden: hiddenToday)
         // only told from a timetable that is today's, and once: in the lesson card's place, else in Mai órák (#108)
@@ -464,7 +464,7 @@ struct StatusDetails: View {
 
     var body: some View {
         let d = store.data, now = HomeLogic.now(Date())
-        let fresh = HomeLogic.freshness(updated: d.updated, syncedWeeks: d.syncedWeeks, error: store.error, now: now)
+        let fresh = HomeLogic.freshness(updated: d.updated, syncedWeeks: d.syncedWeeks, now: now)
         NavigationStack {
             List {
                 Section {

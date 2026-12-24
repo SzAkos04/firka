@@ -109,8 +109,8 @@ enum StatsLogic {
         return (top, [0, top / 2, top])
     }
 
-    /// "ápr. 16-ig"
-    static func until(_ day: Date) -> String { "\(day.hu("MMM")) \(Calendar.hu.component(.day, from: day))-ig" }
+    /// "ápr. 16-ig", "jan. 1-jéig"
+    static func until(_ day: Date) -> String { day.until(month: "MMM") }
 
     // MARK: Which grades count
 
@@ -173,8 +173,8 @@ enum StatsLogic {
     // #146 Data a failed download left in place (Snapshot.failed): shown, but never as fresh.
 
     /// The absences' note when the last sync couldn't download them.
-    static func absencesNote(_ s: Snapshot) -> String? {
-        s.failed.contains("absences") ? ListState.staleNote(failed: true, isEmpty: s.absences.isEmpty) : nil
+    static func absencesNote(_ s: Snapshot, syncFailed: Bool) -> String? {
+        ListState.staleNote(failed: syncFailed || s.failed.contains("absences"), isEmpty: s.absences.isEmpty)
     }
     static func classAveragesCurrent(_ s: Snapshot) -> Bool { !s.failed.contains("classAverages") }
     /// "jelenlegi osztályátlag", or what it is when the last sync kept the earlier one.

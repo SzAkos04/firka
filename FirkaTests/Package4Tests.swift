@@ -352,8 +352,7 @@ import Testing
         s.messageSources = ["n", "f", "p"]
         s.loadedKinds = ["absences", "homework", "tests"]
         let all = { (s: Snapshot) in
-            Dictionary(uniqueKeysWithValues: HomeLogic.sources(s, syncFailed: false, freshness: HomeLogic.freshness(updated: s.updated, syncedWeeks: s.syncedWeeks,
-                                                                                                                      error: nil, now: now), now: now).map { ($0.name, $0.state) })
+            Dictionary(uniqueKeysWithValues: HomeLogic.sources(s, syncFailed: false, freshness: HomeLogic.freshness(updated: s.updated, syncedWeeks: s.syncedWeeks, now: now), now: now).map { ($0.name, $0.state) })
         }
         #expect(all(s)["Órarend"] == .missing && all(s)["Jegyek"] == .fresh, "first sync: grades came, both weeks failed, nothing cached")
         s.syncedWeeks = [week.adding(days: 7)]
@@ -487,14 +486,14 @@ import Testing
         s.updated = monday
         s.failed = ["absences"]
         s.loadedKinds = []
-        #expect(!HomeLogic.absenceCounters(s), "never downloaded, failed")
+        #expect(!HomeLogic.absenceCounters(s, syncFailed: false), "never downloaded, failed")
         s.loadedKinds = ["absences"]
-        #expect(!HomeLogic.absenceCounters(s), "empty before, failed now: no zeros")
+        #expect(!HomeLogic.absenceCounters(s, syncFailed: false), "empty before, failed now: no zeros")
         s.absences = [Absence(id: "a", subject: Subject(id: "s", raw: "matematika"), date: monday, lessonNumber: 1, late: false, lateMinutes: nil, state: .pending)]
-        #expect(HomeLogic.absenceCounters(s), "cached records: their counts (with the stale note)")
+        #expect(HomeLogic.absenceCounters(s, syncFailed: false), "cached records: their counts (with the stale note)")
         s.absences = []
         s.failed = []
-        #expect(HomeLogic.absenceCounters(s), "loaded and empty: real zeros; recovery")
+        #expect(HomeLogic.absenceCounters(s, syncFailed: false), "loaded and empty: real zeros; recovery")
     }
 
     @Test("a link to one message, test or homework names it; a list link doesn't")

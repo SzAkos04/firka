@@ -22,15 +22,19 @@ struct LessonDetail: View {
                 Section {
                     HideLessonButton(lesson: lesson)
                 } footer: {
-                    Text("Elrejtheted az órát, ha szerepel az órarendben, de nem tartják meg.")
+                    if !HiddenLessons.shared.isHidden(lesson) { Text("Elrejtheted az órát, ha szerepel az órarendben, de nem tartják meg.") }
                 }
             }
             // #155 by the rule the lists use, against its week as known (hidden lessons too)
             if let test = lesson.announcedTest(in: store.data.tests, lessons: store.cachedLessons(week: lesson.start.startOfWeek)) {
-                Section("Számonkérés") { TestRow(test: test) }
+                Section("Számonkérés") { NavigationLink(value: test) { TestRow(test: test) }.accessibilityIdentifier("lessonTest") }
             }
             if let uid = lesson.homeworkID, let hw = store.data.homework.first(where: { $0.id == uid }) {
-                Section("Házi feladat") { HTMLText(html: hw.html ?? "") }
+                Section("Házi feladat") {
+                    NavigationLink(value: hw) { LabeledContent("Határidő", value: hw.due.hu("MMMMd EEEE")) }.accessibilityIdentifier("lessonHomework")
+                    if hw.done == true { LabeledContent("Állapot", value: "Megoldva") }
+                    HTMLText(html: hw.html ?? "")
+                }
             }
         }
         .fullTitle(lesson.title)

@@ -70,6 +70,11 @@ enum MessageFilter: String, CaseIterable {
         let sources: [(String, String)] = university ? [("m", inbox.rawValue)] : [inbox, notices, notes].map { ($0.source!, $0.rawValue) }
         return sources.filter { loaded.contains($0.0) && failed.contains("messages." + $0.0) }.map(\.1)
     }
+    /// The note over messages from before: which sources, or none by name when the whole sync failed.
+    static func staleNote(_ stale: [String], syncFailed: Bool) -> String? {
+        if syncFailed { return ListState.staleNote(failed: true, isEmpty: false, what: "üzenetek") }
+        return stale.isEmpty ? nil : "Nem sikerült frissíteni: \(stale.joined(separator: ", ")). A korábban letöltött üzenetek láthatók."
+    }
     static func menuTitle(university: Bool) -> String { university ? "Üzenetek" : "Üzenetek, feljegyzések" }
     /// Empty mailbox, empty search and empty source are told apart; "none starred / unread" only when the whole
     /// mailbox has none, otherwise it's the filters' "no match".
