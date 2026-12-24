@@ -185,6 +185,14 @@ import UserNotifications
         #expect(NewGradeRow.spoken(g, hidden: true) == "Új Matematika jegy, rejtve" && NewGradeRow.spoken(g, hidden: false) == "Matematika: 5", "nothing more to say")
     }
 
+    @Test("The new grades' rows: at most three at first, and as many as it takes to keep a hidden one in view")
+    func newGradeRowsInView() {
+        #expect(NewGradesSection.count(hidden: [false, false, false, true]) == 4, "a newer grade after three revealed")
+        #expect(NewGradesSection.count(hidden: Array(repeating: true, count: 8)) == 3)
+        #expect(NewGradesSection.count(hidden: [false, true, true, true]) == 3)
+        #expect(NewGradesSection.count(hidden: [true, true]) == 2)
+    }
+
     @Test("AUD-027 the widget's last known day stays in one piece")
     func widgetKnownDay() {
         var e = WidgetEntryData(date: monday, shown: .unknown)

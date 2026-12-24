@@ -14,16 +14,20 @@ struct NewGradesSection: View {
     /// Opens a revealed grade's page; nil where there is none (a university's).
     var open: ((Grade) -> Void)?
 
+    /// How many rows show before "További …": `shown`, and up to the first still hidden one (revealed rows stay, oldest first).
+    static func count(hidden: [Bool]) -> Int { min(hidden.count, max(shown, (hidden.firstIndex(of: true) ?? -1) + 1)) }
+
     var body: some View {
         let rows = store.newGradeRows
         let hidden = store.hiddenGrades.count
         if !rows.isEmpty {
+            let count = Self.count(hidden: rows.map(store.isHidden))
             Section {
-                ForEach(expanded ? rows : Array(rows.prefix(Self.shown))) { g in
+                ForEach(expanded ? rows : Array(rows.prefix(count))) { g in
                     NewGradeRow(grade: g, hidden: store.isHidden(g), note: store.revealNotes[g.id], onReveal: { reveal(g) }, onOpen: open.map { open in { open(g) } })
                 }
-                if !expanded, rows.count > Self.shown {
-                    Button("További \(rows.count - Self.shown) új jegy") { withAnimation { expanded = true } }
+                if !expanded, rows.count > count {
+                    Button("További \(rows.count - count) új jegy") { withAnimation { expanded = true } }
                         .accentAction()
                         .accessibilityIdentifier("moreNewGrades")
                 }
