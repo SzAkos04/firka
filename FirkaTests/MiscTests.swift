@@ -46,6 +46,7 @@ struct MiscTests {
     ])
     func stripTags(_ html: String, _ text: String) {
         #expect(html.strippingTags == text)
+        #expect(html.strippingTags == text, "the remembered one")
     }
 
     @Test func cancellationIsNotAnError() {

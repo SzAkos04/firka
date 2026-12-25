@@ -36,11 +36,14 @@ struct WeightedMean {
     /// Decimal's 38 digits, divided, and only then made the nearest Double, so the same subjects give the same, nearest value in
     /// any order (5, 29/6 and 11/3 make exactly 4,5, never 4,4999…). The badge and the chart both count with this.
     static func meanOfAverages(_ fractions: [(sum: Double, weights: Double)]) -> Double? {
-        guard !fractions.isEmpty else { return nil }
-        let total = fractions.reduce(Decimal(0)) { $0 + Decimal($1.sum) / Decimal($1.weights) }
+        mean(fractions.map(quotient))
+    }
+    static func quotient(_ f: (sum: Double, weights: Double)) -> Decimal { Decimal(f.sum) / Decimal(f.weights) }
+    static func mean(_ averages: some Collection<Decimal>) -> Double? {
+        guard !averages.isEmpty else { return nil }
         // through its digits: Double's parsing rounds to the nearest, NSDecimalNumber.doubleValue doesn't (4,4999…97
         // came out 4,500000000000002)
-        return Double((total / Decimal(fractions.count)).description)
+        return Double((averages.reduce(0, +) / Decimal(averages.count)).description)
     }
 }
 
@@ -91,10 +94,12 @@ extension Array where Element == Grade {
     /// fallback): the same as recounting every subject at each moment, without the O(n²) recount.
     var overallRunning: [(date: Date, value: Double)] {
         var subjects: [String: SubjectAverage] = [:]
+        var averages: [String: Decimal] = [:]  // only the grade's own subject is divided again: Decimal's division is slow
         var out: [(date: Date, value: Double)] = []
         for g in filter(\.isClassic).sorted(by: { $0.date < $1.date }) {
             subjects[g.subject.id, default: SubjectAverage()].add(g)
-            guard let value = WeightedMean.meanOfAverages(subjects.values.compactMap(\.fraction)) else { continue }
+            averages[g.subject.id] = subjects[g.subject.id]?.fraction.map(WeightedMean.quotient)
+            guard let value = WeightedMean.mean(averages.values) else { continue }
             if out.last?.date == g.date { out.removeLast() }  // one point per moment: after all of its grades
             out.append((g.date, value))
         }

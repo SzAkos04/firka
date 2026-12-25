@@ -203,15 +203,28 @@ enum SearchLogic {
 
     /// One word against an item's keys: the whole key, its start, a word's start (also with its own dot or dash, as typed
     /// after a space: "B.", "5.", "-"), or (3+ letters) inside it.
-    private static func score(_ term: String, _ keys: [String]) -> Double {
+    static func score(_ term: String, _ keys: [String]) -> Double {
         var best = 0.0
-        for k in keys {
+        for k in keys where k.contains(term) {  // first: most keys (whole messages too) don't have it
             if k == term { return 100 }
             if k.hasPrefix(term) { best = max(best, 80) }
-            else if k.split(whereSeparator: { " ,.·()-–/".contains($0) }).contains(where: { $0.hasPrefix(term) })
-                        || (" " + k).contains(" " + term) { best = max(best, 55) }
-            else if term.count >= 3, k.contains(term) { best = max(best, 25) }
+            else if startsWord(term, in: k) { best = max(best, 55) }
+            else if term.count >= 3 { best = max(best, 25) }
         }
         return best
+    }
+
+    private static let separators = Set<Character>(" ,.·()-–/")
+    /// After a space, or (a term without separators of its own) after any separator.
+    private static func startsWord(_ term: String, in key: String) -> Bool {
+        let oneWord = !term.contains(where: separators.contains)
+        var from = key.startIndex
+        while let r = key.range(of: term, options: .literal, range: from..<key.endIndex) {
+            guard r.lowerBound > key.startIndex else { return true }
+            let before = key[key.index(before: r.lowerBound)]
+            if before == " " || oneWord && separators.contains(before) { return true }
+            from = key.index(after: r.lowerBound)
+        }
+        return false
     }
 }

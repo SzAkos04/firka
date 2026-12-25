@@ -204,6 +204,22 @@ import UIKit
         s.messageList.append(Message(id: "p2", title: "Jegyek lezárása", author: "Igazgatóság", date: monday.adding(days: -30), html: ""))
         #expect(SearchLogic.search("jegy", in: index(), now: now).map(\.kind) == [.message, .grade])
     }
+
+    @Test("a key's score: the whole key, its start, a word's start, inside it; the same as splitting every key into words")
+    func scoreMatchesSplitting() {
+        func split(_ term: String, _ k: String) -> Double {
+            if k == term { return 100 }
+            if k.hasPrefix(term) { return 80 }
+            if k.split(whereSeparator: { " ,.·()-–/".contains($0) }).contains(where: { $0.hasPrefix(term) }) || (" " + k).contains(" " + term) { return 55 }
+            return term.count >= 3 && k.contains(term) ? 25 : 0
+        }
+        // every key of up to five of these, against every term of up to three
+        let letters = ["a", "b", " ", ".", "-"]
+        func words(_ n: Int) -> [String] { n == 0 ? [""] : words(n - 1).flatMap { w in letters.map { w + $0 } } }
+        let terms = (1...3).flatMap(words), wrong = (0...5).flatMap(words).first { k in terms.contains { SearchLogic.score($0, [k]) != split($0, k) } }
+        #expect(wrong == nil)
+        #expect(SearchLogic.score("ab", ["xab", "x ab", "ab x"]) == 80, "the best of its keys")
+    }
 }
 
 extension Global {
@@ -221,6 +237,19 @@ extension Global {
             store.data.lessons = [a]  // the same count, update time and generation
             #expect(SearchView.signature(store, epoch: 0) != before)
             #expect(SearchView.signature(store, epoch: 1) != SearchView.signature(store, epoch: 0))
+        }
+
+        @Test("the known lessons follow every change of the timetable, one of the same size too")
+        func knownLessonsFollowTheTimetable() {
+            let store = AppStore()
+            var a = lesson("1", day: Date().startOfWeek, from: 480)
+            store.data.lessons = [a]
+            #expect(store.knownLessons == [a] && store.knownLessons == [a])
+            a.room = "214"
+            store.data.lessons = [a]
+            #expect(store.knownLessons == [a])
+            store.data = Snapshot()
+            #expect(store.knownLessons.isEmpty)
         }
 
         @Test("#198 a renamed teacher: found by both names, their messages too")

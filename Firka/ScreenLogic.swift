@@ -99,7 +99,8 @@ enum HomeLogic {
     /// A test's lesson, only when certain: KRÉTA's link (on one lesson only; on several, none), else the day's only
     /// lesson of its subject (with its number, if it has one).
     static func lesson(of test: AnnouncedTest, in lessons: [Lesson]) -> Lesson? {
-        let day = lessons.filter { !$0.isEvent && $0.start.startOfDay == test.date.startOfDay }
+        let from = test.date.startOfDay, to = from.adding(days: 1)  // once, not a calendar lookup per lesson
+        let day = lessons.filter { !$0.isEvent && $0.start >= from && $0.start < to }
         let linked = day.filter { $0.testID == test.id }
         if !linked.isEmpty { return linked.count == 1 ? linked[0] : nil }
         let same = day.filter { $0.subject?.id == test.subject.id && (test.lessonNumber == nil || $0.number == test.lessonNumber) }
