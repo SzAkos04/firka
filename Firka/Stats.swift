@@ -84,7 +84,7 @@ enum StatsLogic {
     /// How many month labels fit across `width` points: about 34 pt each, 80 at the largest text sizes (measured).
     static func labelCapacity(width: Double, large: Bool) -> Int { width > 0 ? max(1, Int(width / (large ? 80 : 34))) : (large ? 3 : 7) }
 
-    /// #237 Whether each month's bar can carry its average (`value` wide at the text's size, #251) without coming near the next
+    /// Whether each month's bar can carry its average (`value` wide at the text's size) without coming near the next
     /// one's; else only the picked month's does.
     static func everyValueFits(width: Double, count: Int, value: Double) -> Bool { count > 0 && width / Double(count) >= value + 11 }
 
@@ -121,14 +121,14 @@ enum StatsLogic {
     static func emptyNote(_ grades: [Grade], in r: DayRange, month: Bool = false) -> String? {
         if !eligible(grades, in: r).isEmpty { return nil }
         let here = month ? "Ebben a hónapban" : "Ebben az időszakban"
-        // #148a the own (weighted) average has nothing; the cumulative one may still move (a 0% grade's fallback)
+        // the own (weighted) average has nothing; the cumulative one may still move (a 0% grade's fallback)
         if grades.contains(where: { $0.isMidYear && r.contains($0.date) }) { return "\(here) nincs az átlagba beszámító évközi jegy." }
-        // #163 a half-year or year-end grade is an evaluation, not a mid-year one
+        // a half-year or year-end grade is an evaluation, not a mid-year one
         if grades.contains(where: { r.contains($0.date) }) { return "\(here) nincs évközi értékelés." }
         return "\(here) nincs értékelés."
     }
 
-    // #147 A drill-down is a rule, not a list of ids: applied to the data as it is now, a corrected, deleted or new grade
+    // A drill-down is a rule, not a list of ids: applied to the data as it is now, a corrected, deleted or new grade
     // (or absence) lands where it belongs.
     struct GradePick: Hashable {
         enum Kind: Hashable { case counted, grade(Int), weight(Int), notCounted }
@@ -165,12 +165,12 @@ enum StatsLogic {
         }
     }
 
-    // #146 Data a failed download left in place (Snapshot.failed): shown, but never as fresh.
+    // Data a failed download left in place (Snapshot.failed): shown, but never as fresh.
 
     static func classAveragesCurrent(_ s: Snapshot) -> Bool { !s.failed.contains("classAverages") }
     /// "jelenlegi osztályátlag", or what it is when the last sync kept the earlier one.
     static func classAverageName(current: Bool) -> String { current ? "jelenlegi osztályátlag" : "korábban letöltött osztályátlag" }
-    /// The title of Jegyek's and a subject's class average row (#146a).
+    /// The title of Jegyek's and a subject's class average row.
     static func classAverageTitle(current: Bool) -> String { current ? "Osztályátlag" : "Korábban letöltött osztályátlag" }
     static let classAveragesNote = "Az osztályátlagot nem sikerült frissíteni; a korábban letöltött érték látszik."
 
@@ -220,9 +220,9 @@ enum StatsLogic {
         /// Less than ±0,05 as shown (`isMeaningful`).
         case unchanged(from: Date, before: Double, after: Double)
         case changed(from: Date, before: Double, after: Double)
-        /// #162 No eligible (weighted mid-year) grade in the period, yet the cumulative average moved: a half-year or
+        /// No eligible (weighted mid-year) grade in the period, yet the cumulative average moved: a half-year or
         /// year-end grade, or a subject's fallback (a 0% or weightless grade). `cause`: what the period's grades show,
-        /// nil when they don't say one thing (#162a).
+        /// nil when they don't say one thing.
         case notMidYear(from: Date, before: Double, after: Double, cause: String?)
 
         var delta: Double? {
@@ -250,7 +250,7 @@ enum StatsLogic {
         var note: String? { if case let .notMidYear(_, _, _, cause) = self { cause } else { nil } }
     }
 
-    /// #241 A change in words: its number and since when, or why there is none. An unchanged average has no number: a "0,00", or
+    /// A change in words: its number and since when, or why there is none. An unchanged average has no number: a "0,00", or
     /// one too small to mean anything, would read as a change.
     static func changeWords(_ c: Change) -> (value: String?, note: String?) {
         let since = c.from.map { "\($0.hu("MMMMd").capitalizedFirst) óta" }
@@ -270,7 +270,7 @@ enum StatsLogic {
 
     static let minOverallBefore = 5, minOverallNew = 3, minSubjectBefore = 3, minDays = 14
 
-    /// #145 A change counts from ±0,05 as shown (to the hundredth), so a displayed "+0,05" is never "unchanged", whatever
+    /// A change counts from ±0,05 as shown (to the hundredth), so a displayed "+0,05" is never "unchanged", whatever
     /// the binary fraction underneath (4,05 − 4 = 0,04999…).
     static func isMeaningful(_ delta: Double) -> Bool { abs(delta.hundredths) >= 5 }
 
@@ -289,7 +289,7 @@ enum StatsLogic {
         let e = grades.filter(eligible)
         guard e.contains(where: { $0.date < r.end }) else { return .noData }
         guard e.contains(where: { r.contains($0.date) }) else {
-            // the cumulative may still have moved through a fallback (#162): said as such, not as "nothing new"
+            // the cumulative may still have moved through a fallback: said as such, not as "nothing new"
             if let before = running.last(where: { $0.date < r.start })?.value, let after = overall(running, atEndOf: r.last),
                isMeaningful(after - before) {
                 return .notMidYear(from: r.start, before: before, after: after, cause: movedBy(grades, in: r))
@@ -304,7 +304,7 @@ enum StatsLogic {
         return isMeaningful(after - before) ? .changed(from: from, before: before, after: after) : .unchanged(from: from, before: before, after: after)
     }
 
-    /// #162a What moved the overall without a weighted mid-year grade, as far as the period's 1–5 grades say: only
+    /// What moved the overall without a weighted mid-year grade, as far as the period's 1–5 grades say: only
     /// term grades (their weight whatever it is), or only 0% / weightless ones; nil for a mix, or nothing to tell.
     static func movedBy(_ grades: [Grade], in r: DayRange) -> String? {
         let here = grades.filter { $0.classicNumber != nil && r.contains($0.date) }
@@ -369,7 +369,7 @@ enum StatsLogic {
         }
     }
 
-    /// #142 Átlag and Jegyszám: every subject in order. Javuló / Romló: only meaningful changes that way, the largest
+    /// Átlag and Jegyszám: every subject in order. Javuló / Romló: only meaningful changes that way, the largest
     /// first; `unranked`: the subjects without a comparison (an unchanged one or one going the other way is in neither).
     static func sorted(_ rows: [SubjectRow], by sort: Sort) -> (ranked: [SubjectRow], unranked: [SubjectRow]) {
         let name = { (r: SubjectRow) in r.subject.name }
@@ -407,7 +407,7 @@ enum StatsLogic {
         return months(of: r).map { m in
             let inside = e.filter { m.contains($0.date) }, now = average(m.last)
             let before = e.filter { $0.date < m.start }.count >= minBefore ? average(m.start.adding(days: -1)) : nil
-            // #148a the average at the end moves with any grade in the month (a 0% one through the fallback too)
+            // the average at the end moves with any grade in the month (a 0% one through the fallback too)
             let touched = scope.contains { m.contains($0.date) }
             return Month(range: m, grades: inside, distribution: distribution(inside), own: ownAverage(inside), average: now,
                          change: touched ? now.flatMap { n in before.map { n - $0 } } : nil)
@@ -421,7 +421,7 @@ enum StatsLogic {
     struct NextGrade: Equatable {
         var grade: Int
         var threshold: Double
-        /// #168 The average shows as the boundary (4,4975 as 4,50) but is below it: said, so the two don't seem to clash.
+        /// The average shows as the boundary (4,4975 as 4,50) but is below it: said, so the two don't seem to clash.
         var justBelow = false
         /// "A négyes határa", "Az ötös határa"
         var title: String { "\(grade == 5 ? "Az" : "A") \(gradeWords[grade]) határa" }
@@ -436,7 +436,7 @@ enum StatsLogic {
         return NextGrade(grade: g + 1, threshold: t, justBelow: a.hu2 == t.hu2)
     }
 
-    /// #164 A month's grades in words, the best first, only the ones there: "3 ötös · 2 négyes · 1 egyes".
+    /// A month's grades in words, the best first, only the ones there: "3 ötös · 2 négyes · 1 egyes".
     static func breakdown(_ distribution: [Int]) -> String {
         [5, 4, 3, 2, 1].filter { distribution[$0] > 0 }
             .map { "\(distribution[$0]) \(gradeWords[$0])" }.joined(separator: " · ")
@@ -448,7 +448,7 @@ enum StatsLogic {
         var difference: Double { mine - theirs }
         /// Subjects with an average of the student's: more than `rows` when some have no class average.
         var subjects: Int
-        /// #161 What it's made of, where it's shown: "9 közös tantárgy alapján".
+        /// What it's made of, where it's shown: "9 közös tantárgy alapján".
         var scope: String { "\(rows.count) közös tantárgy alapján" }
     }
 

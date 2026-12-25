@@ -20,7 +20,7 @@ struct HomeView: View {
                 list(now: now)
                     .navigationTitle(HomeLogic.greeting(name: store.data.studentName, hour: Calendar.hu.component(.hour, from: now)))
                     .toolbar {
-                        // KRÉTA's: its results open the school's pages (a university's come with Neptun, #197)
+                        // KRÉTA's: its results open the school's pages (a university's come with Neptun)
                         if !store.data.university {
                             ToolbarItem(placement: .topBarTrailing) {
                                 NavigationLink(value: Route.search) { Image(systemName: "magnifyingglass") }
@@ -31,7 +31,7 @@ struct HomeView: View {
                     }
             }
             .refreshable { await store.refresh() }
-            // past a break, the next school day (#117): once per sync, whichever of Home and Órarend asks first
+            // past a break, the next school day: once per sync, whichever of Home and Órarend asks first
             .task(id: store.data.updated) { store.searchAhead(from: HomeLogic.now(Date())) }
             .navigationDestination(for: Lesson.self) { LessonDetail(lesson: $0) }
             .navigationDestination(for: Grade.self) { GradeDetail(grade: $0) }
@@ -68,16 +68,16 @@ struct HomeView: View {
         let freshness = HomeLogic.freshness(updated: data.updated, syncedWeeks: data.syncedWeeks, now: now)
         let hiddenToday = data.lessons.filter { $0.start.startOfDay == day && !$0.isEvent && HiddenLessons.shared.isHidden($0) }
         let card = HomeLogic.card(dayLessons, now: now, next: next, freshness: freshness, hidden: hiddenToday)
-        // only told from a timetable that is today's, and once: in the lesson card's place, else in Mai órák (#108)
+        // only told from a timetable that is today's, and once: in the lesson card's place, else in Mai órák
         let free = freshness == .fresh
             ? HomeLogic.lessonFree(data.lessons, now: now, isHidden: HiddenLessons.shared.isHidden, ahead: store.ahead(after: now)) : nil
         // only worked out for a section that shows them (today's rows mark their tests too)
         let tests = sections.contains(.tests) || sections.contains(.today)
             ? HomeLogic.upcomingTests(data.tests, lessons: data.lessons, verified: store.trustedWeeks(at: now), now: now) : []
-        // #157a a test marked in a lesson still to come today is the tests' data too
+        // a test marked in a lesson still to come today is the tests' data too
         let rowTests = HomeLogic.rowTests(tests, lessons: data.lessons)
         let stale = HomeLogic.staleNote(sections, failed: data.failed, testsInToday: dayLessons.contains { $0.end > now && rowTests[$0] != nil })
-        // #172 every section shown has nothing to show (and no problem to tell): one line, not a blank Home
+        // every section shown has nothing to show (and no problem to tell): one line, not a blank Home
         let has = { (s: HomeSection) -> Bool in
             switch s {
             case .now: card != nil || free != nil || freshness != .fresh
@@ -94,13 +94,13 @@ struct HomeView: View {
 
         List {
             // one line when something is wrong (a failed sync says it; else the lists kept from before, else the
-            // timetable weeks that didn't come, #195), its details and the retry a tap away; nothing while everything is
-            // current. The details are KRÉTA's parts: a university's line is just the line (#197).
+            // timetable weeks that didn't come), its details and the retry a tap away; nothing while everything is
+            // current. The details are KRÉTA's parts: a university's line is just the line.
             if let line = store.error ?? stale ?? (freshness == .incomplete ? "Az órarend egy részét még nem sikerült letölteni." : nil) {
                 let label = Label(line, systemImage: "exclamationmark.triangle").foregroundStyle(Color.pending).font(.footnote)
                     .multilineTextAlignment(.leading)
                     .accessibilityIdentifier(store.error == nil ? "homeStale" : "homeError")
-                if store.loginPostponed {  // AUD-005 the expired login is the reason: the way to renew it
+                if store.loginPostponed {  // the expired login is the reason: the way to renew it
                     Button { store.needsReauth = true } label: { HStack { label; Spacer(minLength: 8); Disclosure() } }
                         .accessibilityHint("Megnyitja a bejelentkezést.")
                         .accessibilityIdentifier("homeLogin")
@@ -324,7 +324,7 @@ private struct FreshnessNotes: View {
     }
 }
 
-/// No lesson ahead (#108, #117): the next school day when a downloaded week has it, otherwise how far the timetable is
+/// No lesson ahead: the next school day when a downloaded week has it, otherwise how far the timetable is
 /// known (never as the end of the break), or that the rest are hidden. A tap opens Órarend.
 private struct FreeRow: View {
     let free: TimetableNav.Ahead
@@ -426,7 +426,7 @@ struct ThenLine: View {
         let name = Text(then.title).font(.body.weight(.semibold))
         let place = Text([then.start.time, then.room?.knownRoom].compactMap { $0 }.joined(separator: " · "))
             .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
-        // under each other where one line is too short: beside the time the name broke into letters (AUD-003)
+        // under each other where one line is too short: beside the time the name broke into letters
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .firstTextBaseline, spacing: 8) { next; name; Spacer(minLength: 8); place }.lineLimit(1)
             VStack(alignment: .leading, spacing: 2) { next; name; place }

@@ -32,7 +32,7 @@ extension Snapshot {
                 // without its subject (or, never having had one, its name) for now: that and its room stay as they were
                 if id == nil && b.subject?.id.meaningful != nil || owner == nil && b.roomOwner != nil {
                     (l.subject, l.name, l.nameIsType, l.room) = (b.subject, b.name, b.nameIsType, b.room)
-                } else if l.room?.knownRoom == nil, b.room?.knownRoom != nil, owner != nil, owner == b.roomOwner {  // #226 only its own subject's room
+                } else if l.room?.knownRoom == nil, b.room?.knownRoom != nil, owner != nil, owner == b.roomOwner {  // only its own subject's room
                     l.room = b.room
                 } else { return nil }
                 return l
@@ -77,14 +77,14 @@ extension Lesson {
     struct Occurrence: Hashable { var id: String; var start: Date }
     var occurrence: Occurrence { Occurrence(id: id, start: start) }
 
-    /// Whose room it is (#226): the subject's id; #226a without one the school system's own name for the lesson, never a
-    /// rename nor the entry's type shown for want of a name (#226b). nil: neither is known, so no other room can be said to be this one's.
+    /// Whose room it is: the subject's id; without one the school system's own name for the lesson, never a
+    /// rename nor the entry's type shown for want of a name. nil: neither is known, so no other room can be said to be this one's.
     var roomOwner: String? {
         subject?.id.meaningful.map { "id " + $0 } ?? (subject?.raw.spaced ?? (nameIsType == true ? nil : name?.spaced)).map { "name " + $0.lowercased() }
     }
 
-    /// #214 Each lesson once: one listed twice the same is one; two different ones under one id and time are left out,
-    /// neither is picked, nor is one without an id (#225: it identifies nothing). What a notification doesn't say (the topic, a linked test) is no difference.
+    /// Each lesson once: one listed twice the same is one; two different ones under one id and time are left out,
+    /// neither is picked, nor is one without an id (it identifies nothing). What a notification doesn't say (the topic, a linked test) is no difference.
     static func certain(_ all: [Lesson]) -> [Lesson] {
         func says(_ l: Lesson) -> Lesson {
             var l = l
@@ -103,7 +103,7 @@ extension Lesson {
 
 extension Snapshot {
     /// The timetable a notification matches tests with, as the server reads it: each lesson once with the one test its rows
-    /// agree on (#229: two different ones prove neither), and the weeks whose every lesson is certain.
+    /// agree on (two different ones prove neither), and the weeks whose every lesson is certain.
     var testLessons: (lessons: [Lesson], verified: Set<Date>) {
         let certain = Lesson.certain(lessons), rows = Dictionary(grouping: lessons, by: \.occurrence)
         let unsure = Set(lessons.filter { !$0.isEvent }.map(\.occurrence)).subtracting(certain.map(\.occurrence))

@@ -6,7 +6,7 @@ import WidgetKit
 // nothing here polls.
 
 extension Date {
-    /// "aug. 2-ig" ("MMM"), "augusztus 1-jéig" ("MMMM"): the 1st is read "elsejéig" (#209).
+    /// "aug. 2-ig" ("MMM"), "augusztus 1-jéig" ("MMMM"): the 1st is read "elsejéig".
     func until(month template: String) -> String {
         let d = Calendar.hu.component(.day, from: self)
         return "\(hu(template)) \(d)-\(d == 1 ? "jéig" : "ig")"
@@ -24,7 +24,7 @@ extension String {
     /// The same, never broken across two lines ("7-|es terem", "január |1.").
     var unbroken: String { replacingOccurrences(of: "-", with: "\u{2011}").replacingOccurrences(of: " ", with: "\u{00A0}") }
 
-    /// #252 A room worth showing: nil when KRÉTA filled it with nothing but dashes or spaces.
+    /// A room worth showing: nil when KRÉTA filled it with nothing but dashes or spaces.
     var knownRoom: String? { allSatisfy { $0.isWhitespace || "-\u{2010}\u{2011}\u{2012}–—―−".contains($0) } ? nil : self }
 
     /// "112-es terem", "128-as terem", "305-ös terem"; a named room as it is ("Tornaterem").
@@ -46,7 +46,7 @@ struct WidgetEntryData {
     var day: [WidgetLesson] = []
     /// The first lesson of the day after the headline's, when known (the large widget's last line).
     var nextDayFirst: WidgetLesson?
-    /// The data is from before today, or the shown lesson's week wasn't downloaded by the last sync (#188): its cached
+    /// The data is from before today, or the shown lesson's week wasn't downloaded by the last sync: its cached
     /// copy, said quietly.
     var stale = false
     /// The last day the downloaded timetable covers.

@@ -14,11 +14,11 @@ extension Grade {
 
 extension Absence {
     var stateLabel: String {
-        // a lateness without its minutes is of unknown length, not 0 (#170)
+        // a lateness without its minutes is of unknown length, not 0
         let kind = late ? Absence.validLateMinutes(lateMinutes).map { "késés (\($0) perc)" } ?? "késés" : "hiányzás"
         return "\(stateShort) \(kind)"
     }
-    /// "5 perc késés", or "késés, ismeretlen időtartam" when KRÉTA gave no minutes (#170).
+    /// "5 perc késés", or "késés, ismeretlen időtartam" when KRÉTA gave no minutes.
     var lateText: String { Absence.validLateMinutes(lateMinutes).map { "\($0) perc késés" } ?? "késés, ismeretlen időtartam" }
     var stateShort: String { state.name }
     var stateColor: Color { state.color }
@@ -55,7 +55,7 @@ extension String {
 }
 
 extension String {
-    /// #246 A room said as one: "7-es terem", "F9-es terem"; a building's code whole ("IB.025 terem", "204/A terem"); a
+    /// A room said as one: "7-es terem", "F9-es terem"; a building's code whole ("IB.025 terem", "204/A terem"); a
     /// named one ("Fizika labor", "Tornaterem 2.") as it is.
     var roomLabel: String {
         let r = spaced ?? self

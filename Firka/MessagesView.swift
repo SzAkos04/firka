@@ -24,7 +24,7 @@ struct MessagesList: View {
         let unloaded = MessageFilter.unloaded(store.data.messageSources, university: store.data.university)
         let stale = MessageFilter.stale(store.data.failed, loaded: store.data.messageSources, university: store.data.university)
         let staleNote = all.isEmpty ? nil : MessageFilter.staleNote(stale, syncFailed: store.syncFailed)
-        // cached and not refreshed isn't a confirmed empty mailbox (#157)
+        // cached and not refreshed isn't a confirmed empty mailbox
         let loaded = !store.data.messageSources.isEmpty && (stale.isEmpty && !store.syncFailed || !all.isEmpty)
         let firstSync = store.data.updated == nil && store.loading
         let active = MessageFilter.summary(read: readFilter, starred: starredOnly, sender: selectedSender?.renamedTeacher)
@@ -71,7 +71,7 @@ struct MessagesList: View {
                         Label("Nem sikerült betölteni: \(unloaded.joined(separator: ", "))", systemImage: "exclamationmark.triangle")
                             .font(.footnote).foregroundStyle(Color.pending)
                     }
-                    // #157 loaded before, not this time: what's shown is from before
+                    // loaded before, not this time: what's shown is from before
                     StaleRow(note: staleNote, id: "messagesStale")
                     if loaded { retry }  // otherwise the empty state's
                 }
@@ -152,7 +152,7 @@ struct MessagesList: View {
 }
 
 /// Like Mail: who sent it (named as in the sender filter, the role after it), the title, the start of the text.
-/// Home's row is this one without the text (#232).
+/// Home's row is this one without the text.
 struct MessageRow: View {
     let message: Message
     let sender: String?
@@ -192,7 +192,7 @@ struct MessageRow: View {
             }
             if sender != nil { Text(m.title).font(.subheadline).lineLimit(large ? nil : 1) }
             if excerpt { Text(m.html.strippingTags).font(.footnote).foregroundStyle(.secondary).lineLimit(1) }
-            // at the largest text on a line of their own: beside the sender they left it a few letters (AUD-008)
+            // at the largest text on a line of their own: beside the sender they left it a few letters
             if large { HStack(spacing: 8) { marks } }
         }
     }

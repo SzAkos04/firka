@@ -88,11 +88,11 @@ struct Snapshot: Codable {
         let hidden = real.filter(HiddenLessons.shared.isHidden)
         let shown = real.filter { !hidden.contains($0) }.sorted { $0.start < $1.start }
         return shown.map { l in
-            // a week the last sync couldn't download, or a sync from before the lesson's day (#188b): a cached copy,
-            // which proves no free period and no last lesson (#188)
+            // a week the last sync couldn't download, or a sync from before the lesson's day: a cached copy,
+            // which proves no free period and no last lesson
             let confirmed = syncedWeeks.contains(l.start.startOfWeek) && (updated.map { $0 >= l.start.startOfDay } ?? false)
             let prev = shown.last { !$0.cancelled && $0.end <= l.start && $0.start.startOfDay == l.start.startOfDay }
-            // evidence as Home sees it: a visible cancelled lesson; a hidden one, cancelled or not, proves nothing (#193)
+            // evidence as Home sees it: a visible cancelled lesson; a hidden one, cancelled or not, proves nothing
             let free = confirmed && !l.cancelled && prev.map { p in
                 FreePeriod.isFree(previousNumber: p.number, nextNumber: l.number,
                                   cancelledBetween: shown.contains { $0.cancelled && $0.start >= p.end && $0.end <= l.start },
@@ -110,7 +110,7 @@ struct Snapshot: Codable {
         return Set(Dictionary(grouping: real) { $0.start.startOfDay }.filter { $0.value.allSatisfy(HiddenLessons.shared.isHidden) }.keys)
     }
 
-    /// What the widget file holds: with an older version's hide still on (#129, no switch any more), the subject or the
+    /// What the widget file holds: with an older version's hide still on (no switch any more), the subject or the
     /// room never gets written.
     var widgetData: WidgetData {
         let p = Personalization.shared
@@ -205,7 +205,7 @@ extension Snapshot {
     /// Which optional lists have loaded at least once (a file from before `loadedKinds`: the ones its last sync didn't fail).
     var loadedHistory: Set<String> {
         let had = loadedKinds ?? (updated == nil ? [] : Set(["absences", "homework", "tests"]).subtracting(failed))
-        // before AUD-012 no sync was saved without its grades, and none said so
+        // an older version saved no sync without its grades, and none said so
         return updated == nil || failed.contains("grades") ? had : had.union(["grades"])
     }
 

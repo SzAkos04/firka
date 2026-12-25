@@ -21,7 +21,7 @@ struct Lesson: Codable, Identifiable, Hashable {
     var subject: Subject?
     /// The entry's own name (events have only this).
     var name: String?
-    /// true: `name` is only the entry's type ("Tanítási óra"), to show something: it tells no lesson from another (#226b).
+    /// true: `name` is only the entry's type ("Tanítási óra"), to show something: it tells no lesson from another.
     var nameIsType: Bool?
     var number: Int?
     var teacher: String?
@@ -67,7 +67,7 @@ struct Grade: Codable, Identifiable, Hashable {
     var kindText: String?
     /// Neptun: whether the subject counts as completed (also for a text result like "Aláírva"); nil in KRÉTA.
     var passed: Bool?
-    /// Neptun (#158): this course's result couldn't be downloaded; its result here is the last known one (none: unknown,
+    /// Neptun: this course's result couldn't be downloaded; its result here is the last known one (none: unknown,
     /// not "no result yet").
     var resultUnavailable: Bool?
 }

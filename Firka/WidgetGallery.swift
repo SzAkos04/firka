@@ -16,7 +16,7 @@ struct WidgetGallery: View {
 
     /// The countdowns and bars are the system's, against the real clock: the fictional day is moved so that its
     /// state's moment ("free" 10:05) is now (whole minutes), as on a phone at that time. Near Budapest's midnight that
-    /// would carry its 7:40–14:15 into another day (#199): then it stays as it is, at its own moment, timers and all.
+    /// would carry its 7:40–14:15 into another day: then it stays as it is, at its own moment, timers and all.
     private var moment: Date {
         let (h, m) = Self.times[state] ?? (9, 20)
         return clock.startOfDay.addingTimeInterval(Double(h * 3600 + m * 60))
@@ -32,7 +32,7 @@ struct WidgetGallery: View {
     func design(light: Bool = false) -> LessonActivityAttributes.ContentState? {
         LessonActivityAttributes.ContentState(lessons: data.lessons.filter { Calendar.hu.isDate($0.start, inSameDayAs: now) }, now: now, light: light)
     }
-    /// What the phone shows (#188a): `LessonLive.plan`'s handed-over state, the day's bars until the last lesson.
+    /// What the phone shows: `LessonLive.plan`'s handed-over state, the day's bars until the last lesson.
     func activity(light: Bool = false) -> LessonActivityAttributes.ContentState? { design(light: light).map { LessonLive.plan($0, now: now).shown } }
 
     var data: WidgetData {
@@ -76,7 +76,7 @@ struct WidgetGallery: View {
                     Text(Self.clean ? "Élő tevékenység" : "Élő tevékenység, ahogy a telefon mutatja").font(.caption).foregroundStyle(.secondary)
                     activityCard(shown).accessibilityIdentifier("galleryActivity")
                     if !Self.clean, shown.presentation(isStale: false) != design.presentation(isStale: false) {
-                        // the approved view, which the lock screen can't keep right without the app running (#188a)
+                        // the approved view, which the lock screen can't keep right without the app running
                         Text("Tervezet – élesben nem látszik: óra végén az iOS nem frissíti").font(.caption).foregroundStyle(.secondary)
                         activityCard(design).accessibilityIdentifier("galleryActivityDesign")
                     }
@@ -85,7 +85,7 @@ struct WidgetGallery: View {
                 }
                 tile(.systemLarge, entry, width: 344, height: 354)
             }
-            .padding(.horizontal, 20).padding(.vertical, Self.clean ? 4 : 20)  // README: every card whole on one screen (#211)
+            .padding(.horizontal, 20).padding(.vertical, Self.clean ? 4 : 20)  // README: every card whole on one screen
         }
         .background(Color(.systemGroupedBackground))
     }

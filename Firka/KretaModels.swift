@@ -4,7 +4,7 @@ import Foundation
 // Property names are the KRÉTA JSON keys with the first letter lowercased
 // (see `Kreta.apiDecoder`), so "SzamErtek" -> `szamErtek`.
 
-/// #154 A label read if it can be: an odd value (a number for a text) is no label, not a lost row. Only on what
+/// A label read if it can be: an odd value (a number for a text) is no label, not a lost row. Only on what
 /// describes a row (a topic, a teacher, a mode, a lateness's minutes), never on what it is (a grade's value, its weight,
 /// kind, subject or date): an unreadable one of those still fails the row.
 @propertyWrapper struct Lenient<T: Decodable>: Decodable {
@@ -85,7 +85,7 @@ struct Mulasztas: Decodable {
     var datum: Date
     @Lenient var rogzitoTanarNeve: String?
     var tipus: NUD?
-    /// #170 an unreadable one is an unknown length: the lateness stays
+    /// an unreadable one is an unknown length: the lateness stays
     @Lenient var kesesPercben: Int?
     var igazolasAllapota: String
     @Lenient var igazolasTipusa: NUD?

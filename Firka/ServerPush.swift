@@ -51,7 +51,7 @@ enum ServerPush {
         /// Taking over from another installation, decided on the server's takeover generation (`basis`).
         var takeover: Bool?
         var basis: Int?
-        /// #219 The server is to keep quiet. Only ever sent, as true, to a server that says it knows it (`Status.canPause`):
+        /// The server is to keep quiet. Only ever sent, as true, to a server that says it knows it (`Status.canPause`):
         /// an older one refuses a save with an unknown field. A save without it resumes.
         var paused: Bool?
 
@@ -97,9 +97,9 @@ enum ServerPush {
     }
 
     /// Settings' switch, at once (quick off/on/off stays in order). On: one takeover save, and the status is read when it's
-    /// answered (#200): the server's health depends on the settings it has, and the answer sets the confirmed account and
+    /// answered: the server's health depends on the settings it has, and the answer sets the confirmed account and
     /// the conflict, which no view observes; the new status is what redraws them. Off: the on-period ends and
-    /// the server is asked to pause (#219).
+    /// the server is asked to pause.
     @MainActor @discardableResult static func switched(on: Bool, base: URL?, reader: StatusReader) -> Task<Void, Never>? {
         toggled(on: on)
         guard on else { endPeriod(); return pause(base: base, reader: reader) }
@@ -108,7 +108,7 @@ enum ServerPush {
         return Task { await reader.reload(from: base, after: save) }
     }
 
-    /// #219 Asks the server to stop sending for this account; kept until it answers (`retryPause`). The phone sends its own
+    /// Asks the server to stop sending for this account; kept until it answers (`retryPause`). The phone sends its own
     /// meanwhile, whatever the answer.
     @MainActor @discardableResult static func pause(base: URL?, reader: StatusReader) -> Task<Void, Never>? {
         guard let base, let account = currentAccount else { return nil }
@@ -183,7 +183,7 @@ enum ServerPush {
         return v
     }
 
-    /// #219 An ordinary save saying "paused", with a new number: anything older of this phone landing late changes nothing.
+    /// An ordinary save saying "paused", with a new number: anything older of this phone landing late changes nothing.
     /// No answer, a server not signed in or one from before the pause: kept for the next try. Another installation in
     /// charge (412) or another account: not this phone's to pause.
     @MainActor private static func sendPause(to base: URL) async {
@@ -310,7 +310,7 @@ enum ServerPush {
         active && status?.serves(current) == true ? Delivery(byServer: true, blocker: nil) : Delivery(byServer: false, blocker: blocker)
     }
 
-    /// #220 What Settings says of the server when there is something to say, in one line, and what helps.
+    /// What Settings says of the server when there is something to say, in one line, and what helps.
     struct Notice: Equatable {
         enum Action { case retry, pause }
         var text: String
@@ -341,8 +341,8 @@ enum ServerPush {
         }
     }
 
-    /// The switch off (#219): why the server isn't paused, when this phone asked for it or could, or that it's signed out
-    /// (#230: a session that expired while paused ends there; expiry is said only when the server says it). What can't be
+    /// The switch off: why the server isn't paused, when this phone asked for it or could, or that it's signed out
+    /// (a session that expired while paused ends there; expiry is said only when the server says it). What can't be
     /// confirmed as paused keeps the standing warning too (`offWarning`).
     static func offNotice(_ status: Result<Status, Error>?, current: Prefs.Account?, conflict: Bool, pausing: Bool) -> Notice? {
         switch status {
@@ -362,8 +362,8 @@ enum ServerPush {
     /// Whether Settings, opening, asks the server how it is: with the switch off only for a signed-in account's sake.
     static func asksStatus(on: Bool, current: Prefs.Account?) -> Bool { on || current != nil }
 
-    /// The switch off: Settings' standing warning (#179, #185) until the server itself says it's paused, true for what is
-    /// known of it (#230): one from before the pause can only be stopped there, a signed-out one sends nothing for now.
+    /// The switch off: Settings' standing warning until the server itself says it's paused, true for what is
+    /// known of it: one from before the pause can only be stopped there, a signed-out one sends nothing for now.
     static func offWarning(_ status: Result<Status, Error>?, current: Prefs.Account?) -> String? {
         if case .success(let st) = status {
             if st.isPaused(current) { return nil }

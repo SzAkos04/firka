@@ -8,7 +8,7 @@ struct WeekLandscape<Empty: View>: View {
     let today: Date
     /// A week's days: Mon–Fri, plus a weekend day with lessons.
     let days: (Date) -> [Date]
-    /// A weekend day with real lessons: its header says "munkanap" (#116).
+    /// A weekend day with real lessons: its header says "munkanap".
     let workingWeekend: (Date) -> Bool
     /// A week's lessons at hand, without events and hidden ones.
     let lessons: (Date) -> [Lesson]
@@ -19,7 +19,7 @@ struct WeekLandscape<Empty: View>: View {
     let todayWeek: Date
     let move: (Int) -> Void
     let open: (Lesson) -> Void
-    /// The shown week is the cache's, its download failed (#174): the retry; nil when it's current.
+    /// The shown week is the cache's, its download failed: the retry; nil when it's current.
     var stale: (() -> Void)?
     /// A week without lessons (a break, one still loading, or one that didn't load).
     @ViewBuilder let empty: (Date) -> Empty
@@ -91,7 +91,7 @@ struct WeekLandscape<Empty: View>: View {
 
     private func go(to w: Date) { move(Calendar.hu.dateComponents([.weekOfYear], from: week, to: w).weekOfYear ?? 0) }
 
-    /// The arrows and "Ma" slide the page in, as a swipe does; with Reduce Motion it is there at once (AUD-024).
+    /// The arrows and "Ma" slide the page in, as a swipe does; with Reduce Motion it is there at once.
     private func turn(to w: Date) {
         guard weeks.contains(w) else { return }  // ponytail: more than a year of quick taps ahead of the slide
         if reduceMotion { return go(to: w) }
@@ -130,7 +130,7 @@ private struct WeekPage<Empty: View>: View {
     let days: [Date]
     let lessons: [Lesson]
     let today: Date
-    /// Its weekend days with real lessons, which say "munkanap" (#116).
+    /// Its weekend days with real lessons, which say "munkanap".
     let working: Set<Date>
     let open: (Lesson) -> Void
     @ViewBuilder let empty: Empty

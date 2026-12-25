@@ -11,7 +11,7 @@ enum StatsRoute: Hashable {
     case distribution(StatsPeriod)
     case classes
     case subject(Subject)
-    /// The grades behind a count: a rule (#147), so the list follows corrections, deletions and new grades.
+    /// The grades behind a count: a rule, so the list follows corrections, deletions and new grades.
     case grades(title: String, pick: StatsLogic.GradePick)
     case absences
     case absenceList(title: String, pick: StatsLogic.AbsencePick)
@@ -74,7 +74,7 @@ private struct PeriodSection: View {
     }
 }
 
-/// #240 The badge and what it is; the period is picked above it, its change has a section of its own.
+/// The badge and what it is; the period is picked above it, its change has a section of its own.
 private struct AverageHeader: View {
     let title: String
     let value: Double?
@@ -92,7 +92,7 @@ private struct AverageHeader: View {
     }
 }
 
-/// #241 How the average moved, since when (once), or why that can't be said: never a made-up date or a zero for a change.
+/// How the average moved, since when (once), or why that can't be said: never a made-up date or a zero for a change.
 private struct ChangeRow: View {
     let title: String
     let change: StatsLogic.Change
@@ -107,7 +107,7 @@ private struct ChangeRow: View {
 /// A period's average chart (Jegyek's chart, its points fixed to the period); no class line: there's no past one.
 private struct PeriodChart: View {
     let points: [(date: Date, value: Double)]
-    /// Why there are none (#148).
+    /// Why there are none.
     var empty: String?
 
     var body: some View {
@@ -129,7 +129,7 @@ private struct HiddenNote: View {
     }
 }
 
-/// #141 A title (wrapping as it needs) with a subtitle, and a value that keeps its place on the right; stacked at the
+/// A title (wrapping as it needs) with a subtitle, and a value that keeps its place on the right; stacked at the
 /// largest text sizes.
 struct ValueRow: View {
     let title: String
@@ -153,7 +153,7 @@ struct ValueRow: View {
     }
 }
 
-// MARK: - Months (#140, #144, #149)
+// MARK: - Months
 
 /// One month of a monthly chart: an equal slot whatever part of the month the period covers.
 struct MonthSlot: Identifiable {
@@ -162,14 +162,14 @@ struct MonthSlot: Identifiable {
     var range: DayRange
     /// Stacked from the bottom.
     var bars: [(value: Double, color: Color, name: String)] = []
-    /// The month's own average (#237), in its grade's colour.
+    /// The month's own average, in its grade's colour.
     var average: (value: Double, color: Color)?
     /// Lateness and no missed lesson: a ring on the axis, so the month isn't blank.
     var marker = false
     /// What VoiceOver says about the month.
     var spoken: String
     var hasData: Bool
-    /// The chart's category: the month's name, which VoiceOver reads for a month of several bars (#165), never its index.
+    /// The chart's category: the month's name, which VoiceOver reads for a month of several bars, never its index.
     var title: String { StatsLogic.monthTitle(range).capitalizedFirst }
 }
 
@@ -205,7 +205,7 @@ private struct MonthSlotChart: View {
                     .foregroundStyle(.clear)
                     .accessibilityHidden(true)
                 if averages {
-                    // #237 one bar from the axis' foot, so a month at exactly 1,00 is one too; none without eligible grades
+                    // one bar from the axis' foot, so a month at exactly 1,00 is one too; none without eligible grades
                     if let a = s.average {
                         BarMark(x: x, y: .value("Havi átlag", a.value), width: .ratio(0.6))
                             .foregroundStyle(a.color)
@@ -287,7 +287,7 @@ private struct MonthSlotChart: View {
     }
 }
 
-/// The picked month's title between previous and next: a tap, or VoiceOver's swipe up and down (#149).
+/// The picked month's title between previous and next: a tap, or VoiceOver's swipe up and down.
 private struct MonthHeader: View {
     let slots: [MonthSlot]
     @Binding var selected: Int
@@ -301,7 +301,7 @@ private struct MonthHeader: View {
                 .accessibilityIdentifier("previousMonth")
             VStack(spacing: 2) {
                 Text(StatsLogic.monthName(s.range)).font(.headline).lineLimit(1).minimumScaleFactor(0.6)
-                if let part = StatsLogic.monthPart(s.range) { Text(part).font(.subheadline).foregroundStyle(.secondary) }  // #238 only part of it
+                if let part = StatsLogic.monthPart(s.range) { Text(part).font(.subheadline).foregroundStyle(.secondary) }  // only part of it
             }
                 .frame(maxWidth: .infinity)
                 .accessibilityElement(children: .ignore)
@@ -322,7 +322,7 @@ private struct MonthHeader: View {
         }
         .buttonStyle(.borderless)
         .font(.headline)
-        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }  // #151 the line from the row's edge, not the title's
+        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }  // the line from the row's edge, not the title's
     }
 }
 
@@ -442,7 +442,7 @@ private struct MonthDetail: View {
     let scope: [Grade]
 
     var body: some View {
-        // #238 the month's own average, and the one of everything up to its end (spoken: until when)
+        // the month's own average, and the one of everything up to its end (spoken: until when)
         let m = month, average = subject == nil ? "Összesített átlag" : "Tantárgyi átlag"
         if m.grades.isEmpty {
             Text(StatsLogic.emptyNote(scope, in: m.range, month: true) ?? "").foregroundStyle(.secondary).accessibilityIdentifier("monthEmpty")
@@ -450,7 +450,7 @@ private struct MonthDetail: View {
         } else {
             LabeledContent("Havi átlag", value: m.own.map(\.hu2) ?? "–")
         }
-        // #148a the cumulative one is there even when the month's own average has nothing (a 0% grade can move it)
+        // the cumulative one is there even when the month's own average has nothing (a 0% grade can move it)
         if let a = m.average {
             LabeledContent(average, value: a.hu2)
                 .accessibilityElement(children: .ignore)
@@ -461,7 +461,7 @@ private struct MonthDetail: View {
         if !m.grades.isEmpty {
             NavigationLink(value: StatsRoute.grades(title: m.title.capitalizedFirst + (subject.map { " · \($0.name)" } ?? ""),
                                                     pick: .init(kind: .counted, range: m.range, subjectID: subject?.id))) {
-                // #164 the bars in words
+                // the bars in words
                 ValueRow(title: "Jegyek száma", subtitle: StatsLogic.breakdown(m.distribution), value: "\(m.grades.count)")
             }
             .accessibilityIdentifier("monthGrades")
@@ -540,7 +540,7 @@ private struct ComparisonRow: View {
     let scale: Double
     let most: Int
     let rounding: Rounding
-    /// Whether the class averages are this sync's (#146a).
+    /// Whether the class averages are this sync's.
     let current: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -581,7 +581,7 @@ private struct ComparisonRow: View {
                     Capsule().fill(.secondary).frame(width: f).offset(x: d >= 0 ? w / 2 : w / 2 - f)
                 }
             }
-            // the marks reach past the bar without making it as high as they are (AUD-022)
+            // the marks reach past the bar without making it as high as they are
             .overlay(alignment: .leading) {
                 switch sort {
                 case .average:
@@ -608,7 +608,7 @@ struct ClassComparisonView: View {
                     LabeledContent(StatsLogic.classAverageName(current: current).capitalizedFirst, value: c.theirs.hu2)
                     LabeledContent("Különbség", value: c.difference.signedHu2).accessibilityIdentifier("classDifference")
                 } footer: {
-                    // #161 one set of subjects for both: yours and the class's average in each
+                    // one set of subjects for both: yours and the class's average in each
                     Text(c.rows.count < c.subjects ? "\(c.scope), amelyeknek van osztályátlaga. Az összesített átlagod minden tantárgyadból számol."
                          : "\(c.scope).")
                 }
@@ -646,14 +646,14 @@ struct SubjectStatsSection: View {
                      value: change.delta.map(\.signedHu2) ?? "–", prominent: change.delta != nil)
                 .accessibilityIdentifier("subjectChange")
             if let c = store.data.classAverages?[subject.id], let a = grades.average {
-                // #255 the class average itself is in the page's summary; an earlier sync's is said here too
+                // the class average itself is in the page's summary; an earlier sync's is said here too
                 ValueRow(title: "Osztályátlaghoz képest",
                          subtitle: StatsLogic.classAveragesCurrent(store.data) ? nil : "a korábban letöltött osztályátlaggal számolva",
                          value: (a - c).signedHu2)
                     .accessibilityIdentifier("subjectClass")
             }
             if let next = StatsLogic.nextGrade(grades, rounding: store.rounding) {
-                // #168 the target itself; a distance only where the shown average would hide it
+                // the target itself; a distance only where the shown average would hide it
                 ValueRow(title: next.title, subtitle: next.justBelow ? "Az átlagod még épp a határ alatt van." : nil, value: next.threshold.hu2, prominent: true)
                     .accessibilityIdentifier("subjectNextGrade")
             }
@@ -730,7 +730,7 @@ private struct DistributionSections: View {
                 .accessibilityLabel("\(gradeNames[n]): \(d[n])")
                 .accessibilityIdentifier("distributionRow")
             }
-        } header: { Text("Jegyek megoszlása") } footer: { Text("\(range.text) · \(counted.count) súlyozott évközi jegy") }  // #160a the statistics' own scope
+        } header: { Text("Jegyek megoszlása") } footer: { Text("\(range.text) · \(counted.count) súlyozott évközi jegy") }  // the statistics' own scope
         if !weights.isEmpty || !other.isEmpty {
             Section("Súlyozás") {
                 ForEach(weights, id: \.weight) { w in
@@ -768,7 +768,7 @@ private struct CountRow<L: View>: View {
     }
 }
 
-/// The grades behind a count, as the data is now (#147).
+/// The grades behind a count, as the data is now.
 struct StatsGradeList: View {
     let title: String
     let pick: StatsLogic.GradePick
@@ -787,7 +787,7 @@ struct StatsGradeList: View {
 
 // MARK: - Absences
 
-/// A subject's missed lessons in the period, its lateness under the name: beside it, it left the name a few letters (AUD-003).
+/// A subject's missed lessons in the period, its lateness under the name: beside it, it left the name a few letters.
 struct AbsenceSubjectRow: View {
     let name: String
     let stats: AbsenceStats
@@ -823,7 +823,7 @@ struct AbsenceStatsView: View {
     }
 }
 
-/// Missed lessons by month and state; lateness apart (#143): each row opens exactly its own entries.
+/// Missed lessons by month and state; lateness apart: each row opens exactly its own entries.
 private struct AbsenceMonthsSection: View {
     let months: [StatsLogic.AbsenceMonth]
     @State private var picked: Date?
@@ -863,7 +863,7 @@ private struct AbsenceMonthsSection: View {
                                 Label { Text(k.name) } icon: { Circle().fill(k.color).frame(width: 9, height: 9) }
                             }
                         }
-                        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }  // #152 from the dot, like the others
+                        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }  // from the dot, like the others
                         .accessibilityIdentifier("absenceStateRow")
                     }
                 }
@@ -883,7 +883,7 @@ private struct AbsenceMonthsSection: View {
     }
 }
 
-/// The absences behind a count, as the data is now (#147).
+/// The absences behind a count, as the data is now.
 struct AbsenceList: View {
     let title: String
     let pick: StatsLogic.AbsencePick
@@ -901,7 +901,7 @@ struct AbsenceList: View {
 }
 
 private extension AbsenceStats {
-    /// "5 perc", "legalább 5 perc", "ismeretlen időtartam" (#170)
+    /// "5 perc", "legalább 5 perc", "ismeretlen időtartam"
     var lateLength: String { Self.minutes(lateMinutes, unknown: unknownLates, of: lates) }
 
     /// Missed lessons in one state.

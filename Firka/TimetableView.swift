@@ -24,7 +24,7 @@ struct TimetableView: View {
     /// Where a step back into another week landed (its last known day), until that week has loaded.
     @State private var steppedBack: (week: Date, day: Date)?
     /// A day chosen on purpose (tapped, swiped to, linked, picked in the month): in a week with no lessons at all, that
-    /// day is selected with its own state; the week arrows and "Ma" show the week's state instead (#107).
+    /// day is selected with its own state; the week arrows and "Ma" show the week's state instead.
     @State private var picked = false
     @ScaledMetric(relativeTo: .headline) private var titleWidth = TimetableNav.titleWidth
 
@@ -33,10 +33,10 @@ struct TimetableView: View {
     private var days: [Date] {
         TimetableNav.days(week: week, lessonDays: lessonDays, keep: kept)
     }
-    /// The selected day's column, unless it is the break's free weekend day, chosen automatically (#106).
+    /// The selected day's column, unless it is the break's free weekend day, chosen automatically.
     private var kept: Date? { TimetableNav.kept(day: day, today: today, lessonDays: lessonDays, synced: store.data.syncedWeeks, picked: picked) }
     /// Where "Ma" leads and shows it the way it opened: a day picked there on purpose in a week with no lessons, or the
-    /// break's weekend day picked as a column, looks different, so "Ma" can still bring the overview back (#113).
+    /// break's weekend day picked as a column, looks different, so "Ma" can still bring the overview back.
     private var atOverview: Bool {
         TimetableNav.isAtToday(day: day, today: today, lessonDays: lessonDays, synced: store.data.syncedWeeks)
             && !(picked && (weekEmpty || TimetableNav.kept(day: day, today: today, lessonDays: lessonDays, synced: store.data.syncedWeeks, picked: false) == nil))
@@ -130,7 +130,7 @@ struct TimetableView: View {
                 // arrows by the title, not over the edge days (mis-taps); the fixed width keeps them still
                 HStack(spacing: 4) {
                     WeekArrow(forward: false) { move(-1) }
-                    Text(TimetableNav.weekTitle(days.first!, days.last!)).font(.headline)  // the days shown (#106)
+                    Text(TimetableNav.weekTitle(days.first!, days.last!)).font(.headline)  // the days shown
                         .lineLimit(2).minimumScaleFactor(0.6).multilineTextAlignment(.center)
                         .frame(minWidth: 0, maxWidth: titleWidth)  // fixed while it fits; never pushes the arrows off screen
                         .accessibilityIdentifier("weekTitle")
@@ -176,11 +176,11 @@ struct TimetableView: View {
     }
 
     private var landscapeWeek: some View {
-        // one rule for the columns and the title (#113b): a free weekend day picked upright is no school day sideways
+        // one rule for the columns and the title: a free weekend day picked upright is no school day sideways
         let landscapeDays = { (w: Date) in TimetableNav.days(week: w, lessonDays: lessonDays) }
         return WeekLandscape(week: week, today: today,
                       days: landscapeDays,
-                      // the page's lessons as the grid gets them, hidden ones too (#116)
+                      // the page's lessons as the grid gets them, hidden ones too
                       workingWeekend: { d in TimetableNav.isWorkingWeekend(d, lessonDays: lessonDays.union(TimetableNav.lessonDays(store.cachedLessons(week: d.startOfWeek)))) },
                       // the shown week as loaded; its neighbours as cached, to be seen while a swipe drags them in
                       lessons: { w in (w == week ? lessons : store.cachedLessons(week: w))
@@ -189,11 +189,11 @@ struct TimetableView: View {
                       atToday: TimetableNav.isAtToday(week: week, today: today, lessonDays: lessonDays, synced: store.data.syncedWeeks),
                       todayWeek: TimetableNav.openingDay(today: today, lessonDays: lessonDays, synced: store.data.syncedWeeks).startOfWeek,
                       move: move, open: { path.append($0) },
-                      // #174 a week that didn't load this time, shown from before: said, with the retry
+                      // a week that didn't load this time, shown from before: said, with the retry
                       stale: !loading && !store.isLoaded(week: week) && lessons.contains { !$0.isEvent && $0.start.startOfWeek == week }
                         ? { Task { await retry() } } : nil) { w in
                 if w != week || loading { ProgressView() }
-                // #173 lessons there, all hidden: not a free week
+                // lessons there, all hidden: not a free week
                 else if lessons.contains(where: { !$0.isEvent && $0.start.startOfWeek == week }) {
                     FreeTime(symbol: "eye.slash", title: "A hét minden óráját elrejtetted", detail: nil)
                 } else { noLessons(weekLevel: true) }
@@ -202,7 +202,7 @@ struct TimetableView: View {
             .onChange(of: store.data.updated) { Task { await load() } }
     }
 
-    /// Nothing to show (#107): the break's free weekend, a whole week, or one day without lessons, by what the downloaded
+    /// Nothing to show: the break's free weekend, a whole week, or one day without lessons, by what the downloaded
     /// timetable says (never a holiday's name, never the end of the downloaded weeks as a return date); or a week that
     /// didn't load.
     @ViewBuilder private func noLessons(weekLevel: Bool = false) -> some View {
@@ -228,7 +228,7 @@ struct TimetableView: View {
         store.ahead(after: date).flatMap { TimetableNav.saysAhead($0, today: today) ? Self.pastBreak($0) : nil }
     }
 
-    /// #117 what is known past the free time: the next school day, or only how far the timetable is known.
+    /// what is known past the free time: the next school day, or only how far the timetable is known.
     private static func pastBreak(_ ahead: TimetableNav.Ahead) -> String {
         switch ahead {
         case .lesson(let start): "Következő tanítási nap: \(TimetableNav.dayText(start))."
@@ -246,14 +246,14 @@ struct TimetableView: View {
         let real = items.filter { !$0.isEvent }
         let hidden = real.filter(HiddenLessons.shared.isHidden)
         let shown = showHidden ? real : real.filter { !hidden.contains($0) }
-        let tests = HomeLogic.dayTests(store.data.tests, lessons: real, shown: shown, day: day)  // #155 the hidden ones decide too
+        let tests = HomeLogic.dayTests(store.data.tests, lessons: real, shown: shown, day: day)  // the hidden ones decide too
         return List {
             if let note = ListState.staleNote(failed: !loading && !store.isLoaded(week: week), isEmpty: real.isEmpty && noEvents && tests.rest.isEmpty) {
                 TimetableStaleRow(note: note) { Task { await retry() } }
             }
             DayEvents(breaks: events.breaks, others: events.others)
-            // #249 the break's free weekend or week, KRÉTA listing nothing on this day: under its card still the next school
-            // day (#107); a picked day has its card alone, as any other day of the break
+            // the break's free weekend or week, KRÉTA listing nothing on this day: under its card still the next school
+            // day; a picked day has its card alone, as any other day of the break
             if items.isEmpty && !noEvents && tests.rest.isEmpty && store.isLoaded(week: week) && (kept == nil || (weekEmpty && !picked)) {
                 Section { noLessons().listRowBackground(Color.clear).listRowInsets(EdgeInsets()) }
             }
@@ -291,7 +291,7 @@ struct TimetableView: View {
 
     private func load() async {
         let asked = week
-        store.searchAhead(from: clock)  // past a break, the next school day (#117): once per sync, as on Home
+        store.searchAhead(from: clock)  // past a break, the next school day: once per sync, as on Home
         // paged to another week meanwhile: its own load sets the list
         guard await loader.load({ await store.lessons(week: asked) }, stillShown: { asked == week }) != nil else { return }
         day = TimetableNav.landing(asked: steppedBack, week: week, day: day, lessonDays: lessonDays)  // a working Saturday found
@@ -345,7 +345,7 @@ private struct DayLessonRow: View {
 struct MonthTimetable: View {
     @Environment(AppStore.self) private var store
     @Binding var selected: Date
-    /// A day tapped here is chosen on purpose (the week view keeps its column, #113); "Ma" and another month aren't.
+    /// A day tapped here is chosen on purpose (the week view keeps its column); "Ma" and another month aren't.
     @Binding var picked: Bool
     @State private var month: Date
 
@@ -374,7 +374,7 @@ struct MonthTimetable: View {
         let breaks = store.schoolBreaks
 
         List {
-            // no line through the calendar (#242); its dots' key in the card, under its last week (#243)
+            // no line through the calendar; its dots' key in the card, under its last week
             Section {
                 HStack {
                     Button { change(-1) } label: { Image(systemName: "chevron.left") }
@@ -487,7 +487,7 @@ private struct DayCell: View {
     let hasTest: Bool
     let selected: Bool
     let today: Bool
-    /// The break it's in: its band runs behind the days instead of a dot on each (#247).
+    /// The break it's in: its band runs behind the days instead of a dot on each.
     let schoolBreak: SchoolBreak?
 
     var body: some View {
@@ -500,7 +500,7 @@ private struct DayCell: View {
                 .font(.callout.monospacedDigit().weight(today && selected ? .bold : .regular))
                 .lineLimit(1).minimumScaleFactor(0.3)  // the largest text shrinks into the circle
                 .frame(width: 32, height: 32)
-                // #245 the picked day is filled, today only outlined unless it's the picked one
+                // the picked day is filled, today only outlined unless it's the picked one
                 .background { if selected { Circle().fill(Color.accent) } else if today { Circle().strokeBorder(Color.accent, lineWidth: 1.5) } }
                 .foregroundStyle(selected ? Color(.systemBackground) : today || !real.isEmpty || schoolBreak != nil ? .primary : .secondary)
                 .frame(maxWidth: .infinity)
@@ -561,7 +561,7 @@ private struct MonthLegend: View {
     }
 }
 
-/// A free day, week or weekend: a small accent symbol, what it is, and what the loaded timetable says (#107).
+/// A free day, week or weekend: a small accent symbol, what it is, and what the loaded timetable says.
 private struct FreeTime: View {
     let symbol: String
     let title: String

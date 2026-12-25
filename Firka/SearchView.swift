@@ -22,7 +22,7 @@ struct SearchView: View {
         h.combine(store.data.updated)
         h.combine(store.data.generation)  // two syncs within one second
         h.combine(store.visibleGrades.map(\.id))
-        h.combine(store.timetableRevision)  // a week replaced by one of the same size too (#192)
+        h.combine(store.timetableRevision)  // a week replaced by one of the same size too
         h.combine(HiddenLessons.shared.rules)
         h.combine(Renames.shared.subjects)
         h.combine(Renames.shared.teachers)
@@ -83,7 +83,7 @@ struct SearchView: View {
             let now = Date(), lessons = store.knownLessons
             index = SearchLogic.index(store.data, visibleGrades: store.visibleGrades, lessons: lessons, verified: store.trustedWeeks(at: now),
                                       isHidden: HiddenLessons.shared.isHidden, now: now)
-            // #191 once more when its time-bound words change: no polling, a new signature cancels the wait
+            // once more when its time-bound words change: no polling, a new signature cancels the wait
             try? await Task.sleep(for: .seconds(max(1, SearchLogic.nextChange(lessons, after: now).timeIntervalSinceNow)))
             if !Task.isCancelled { epoch += 1 }
         }

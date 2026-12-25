@@ -4,7 +4,7 @@ struct AbsencesView: View {
     @Environment(AppStore.self) private var store
     @State private var filter = AbsenceFilter.all
     @State private var path = NavigationPath()
-    /// Set by a notification's link (#176): the list itself, every absence, over whatever was open.
+    /// Set by a notification's link: the list itself, every absence, over whatever was open.
     @Binding var showList: Bool
 
     var body: some View {
@@ -15,10 +15,10 @@ struct AbsencesView: View {
         NavigationStack(path: $path) {
             List {
                 StaleRow(note: store.staleNote("absences", isEmpty: all.isEmpty))
-                // never downloaded (#171: a sync that failed only for them too): no zero counters
+                // never downloaded (a sync that failed only for them too): no zero counters
                 if HomeLogic.absenceCounters(store.data, syncFailed: store.syncFailed) { Section { AbsenceSummary(stats: stats) }.listSectionSpacing(filter == .all ? .default : .compact) }
 
-                // #234 the filter is in the toolbar's menu; one that is on is said here, a tap from every absence
+                // the filter is in the toolbar's menu; one that is on is said here, a tap from every absence
                 if !all.isEmpty && filter != .all {
                     Section {
                         Button { filter = .all } label: {
@@ -95,7 +95,7 @@ struct AbsencesView: View {
     }
 }
 
-/// A missed lesson or a lateness in a list: its subject, lesson and length, and state (#235).
+/// A missed lesson or a lateness in a list: its subject, lesson and length, and state.
 struct AbsenceRow: View {
     let absence: Absence
     /// In a list across days (the statistics' drill-downs): the day too.
@@ -142,7 +142,7 @@ struct AbsenceDetail: View {
     }
 }
 
-/// #233 Missed lessons by state (#169), and the lateness apart, its length said once. At the largest text a line each (#206).
+/// Missed lessons by state, and the lateness apart, its length said once. At the largest text a line each.
 private struct AbsenceSummary: View {
     let stats: AbsenceStats
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -159,7 +159,7 @@ private struct AbsenceSummary: View {
                 Divider()
                 let name = Text("Késések"), length = Text(late.length).monospacedDigit().foregroundStyle(.secondary)
                 let pending = late.pending.map { Text($0).font(.subheadline).foregroundStyle(Color.pending) }
-                // #254 one line while it fits, then the pending ones under it, then everything under each other
+                // one line while it fits, then the pending ones under it, then everything under each other
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 10) { name; pending; Spacer(minLength: 6); length }.lineLimit(1)
                     VStack(alignment: .leading, spacing: 2) {

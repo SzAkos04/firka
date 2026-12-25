@@ -78,7 +78,7 @@ struct TestsList: View {
     @Environment(AppStore.self) private var store
 
     var body: some View {
-        // #156 Home's rule: over when its certain lesson has ended, else at the end of its day
+        // Home's rule: over when its certain lesson has ended, else at the end of its day
         let (upcoming, past) = HomeLogic.testSections(store.data.tests, lessons: store.data.lessons, verified: store.trustedWeeks(at: Date()), now: Date())
         List {
             StaleRow(note: store.staleNote("tests", isEmpty: store.data.tests.isEmpty))

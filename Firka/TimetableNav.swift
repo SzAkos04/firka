@@ -19,7 +19,7 @@ enum TimetableNav {
         let days = DayRange(start: first, last: last)
         return first.startOfMonth == last.startOfMonth ? StatsLogic.monthTitle(days) : days.text
     }
-    /// Its room at the default text size: fixed, so the arrows don't move from week to week, and enough for one line (AUD-023).
+    /// Its room at the default text size: fixed, so the arrows don't move from week to week, and enough for one line.
     static let titleWidth = 156.0
 
     /// Stepping back into a week picks its last known school day before the week has loaded: once it has, that is the
@@ -31,14 +31,14 @@ enum TimetableNav {
 
     /// The day the strip keeps a column for (`days`' `keep`): the selected day, unless it is the free weekend day "Ma"
     /// leads to before a known-empty week (a break), chosen automatically: then the strip stays Monday–Friday with
-    /// nothing selected (#106). A day `picked` on purpose (a link, a tap, the month view) always keeps its column, the
-    /// same date too (#36/#53/#113).
+    /// nothing selected. A day `picked` on purpose (a link, a tap, the month view) always keeps its column, the
+    /// same date too.
     static func kept(day: Date, today: Date, lessonDays: Set<Date>, synced: Set<Date>, picked: Bool) -> Date? {
         !picked && isFreeWeekend(day, lessonDays) && day == openingDay(today: today, lessonDays: lessonDays, synced: synced) ? nil : day
     }
 
     /// Coming back to the app, the timetable opens again by the day's rules (the evening move) only while it still shows
-    /// the day it chose itself, not one chosen on purpose, even the same date (#113a).
+    /// the day it chose itself, not one chosen on purpose, even the same date.
     static func reopensAutomatically(day: Date, autoSelected: Date?, picked: Bool) -> Bool { !picked && day == autoSelected }
 
     /// The last day (a Sunday) of the loaded weeks in a row from `week` on; nil when `week` itself isn't loaded.
@@ -50,7 +50,7 @@ enum TimetableNav {
         return w.adding(days: 6)
     }
 
-    /// What is known past a free time (#117): the next lesson to go to, or only how far the timetable is downloaded. The
+    /// What is known past a free time: the next lesson to go to, or only how far the timetable is downloaded. The
     /// end of the downloaded weeks is never the end of a break: past it nothing is known.
     enum Ahead: Equatable {
         /// The next lesson's start (not a cancelled one: nothing to go to; not only hidden ones).
@@ -63,7 +63,7 @@ enum TimetableNav {
         case searching(Date), failed(Date)
     }
     /// Looking past the downloaded weeks for the next lesson (AppStore.searchAhead), with the week it is downloading or
-    /// that failed: only what is known up to that week is said as searching or failed (#122), never another week's end.
+    /// that failed: only what is known up to that week is said as searching or failed, never another week's end.
     enum Search: Equatable { case running(Date), failed(Date), done }
 
     /// What is known from `after` on, from the lessons of the weeks downloaded in a row from its week (nil when that week
@@ -93,7 +93,7 @@ enum TimetableNav {
     /// How many weeks past this and next week the search downloads at most: a break, never a whole summer.
     static let searchWeeks = 4
 
-    /// The week to download next looking for the next lesson (#117): only when this and next week are downloaded with
+    /// The week to download next looking for the next lesson: only when this and next week are downloaded with
     /// none ahead, the one right after what is known, at most `searchWeeks` past next week. nil: nothing to look for.
     static func weekToSearch(now: Date, ahead: Ahead?) -> Date? {
         guard case .unknown(let end)? = ahead else { return nil }
@@ -101,7 +101,7 @@ enum TimetableNav {
         return week >= first && week < first.adding(days: 7 * searchWeeks) ? week : nil
     }
 
-    /// Órarend's clock, the instant (#201): from midnight, today's finished lessons would still count as ahead and the
+    /// Órarend's clock, the instant: from midnight, today's finished lessons would still count as ahead and the
     /// search past a break wouldn't start. UI tests: FIRKA_TIMETABLE_ENTRY_NOW.
     static func entryClock(_ env: [String: String], now: Date) -> Date {
         #if DEBUG
@@ -152,7 +152,7 @@ enum TimetableNav {
     static func entryNote(now: Date, shown: Date, lessons: [Lesson]) -> String? {
         let today = now.startOfDay
         guard shown != today, !lessons.contains(where: { !$0.isEvent && $0.start < $0.end && $0.start.startOfDay == today }) else { return nil }
-        // #175 the week it's on says which: a working Sunday is this week's, not the next one
+        // the week it's on says which: a working Sunday is this week's, not the next one
         return Calendar.hu.isDateInWeekend(today) && shown.startOfWeek != today.startOfWeek
             ? "Hétvége van, ezért a jövő hetet látod." : "Ma nincs órád, ezért a következő órákat látod."
     }
@@ -191,7 +191,7 @@ enum TimetableNav {
 
     /// One shown day forward or back, crossing weeks (back lands on a week's last shown day, working Saturdays too), by
     /// the strip's own rule. From a day outside the strip (the break's
-    /// free weekend, #106): the shown day after it or before it, else the next or previous week.
+    /// free weekend): the shown day after it or before it, else the next or previous week.
     static func step(day: Date, week: Date, lessonDays: Set<Date>, by dir: Int) -> (week: Date, day: Date) {
         let days = days(week: week, lessonDays: lessonDays)
         let j = days.firstIndex(of: day).map { $0 + dir } ?? (dir > 0 ? days.firstIndex { $0 > day } ?? days.count : (days.lastIndex { $0 < day } ?? -1))
@@ -216,7 +216,7 @@ enum TimetableNav {
     }
 
     /// "munkanap" on a weekend day: only with real lessons on it (a cancelled one counts, a school-calendar event alone
-    /// doesn't, and hiding a lesson in Firka doesn't change the school's timetable); never a free day (#116).
+    /// doesn't, and hiding a lesson in Firka doesn't change the school's timetable); never a free day.
     static func isWorkingWeekend(_ day: Date, lessonDays: Set<Date>) -> Bool {
         Calendar.hu.isDateInWeekend(day) && lessonDays.contains(day)
     }

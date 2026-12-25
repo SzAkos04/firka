@@ -21,7 +21,7 @@ struct FirkaApp: App {
     static let underUnitTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
     init() {
-        // AUD-007 iOS keeps no answer of the school systems on disk: it would outlive a logout, and another account asking
+        // iOS keeps no answer of the school systems on disk: it would outlive a logout, and another account asking
         // the same address could be given it. What an earlier version left goes.
         URLCache.shared.removeAllCachedResponses()
         URLCache.shared = URLCache(memoryCapacity: 0, diskCapacity: 0)
@@ -49,7 +49,7 @@ struct FirkaApp: App {
         WindowGroup {
             Group {
                 #if DEBUG
-                // the gallery exists in debug builds only (#187): Release never names it
+                // the gallery exists in debug builds only: Release never names it
                 if !Self.underUnitTests, let gallery = Self.widgetGallery { WidgetGallery(state: gallery) } else { root }
                 #else
                 root
@@ -89,7 +89,7 @@ struct MainTabs: View {
     @State private var morePath = NavigationPath()
     @State private var timetableDay: Date?  // a timetable notification's day, until the timetable shows it
     @State private var recentGrades = false  // firka://grades/recent, until the Jegyek tab shows Legutóbbiak
-    @State private var gradesList = false  // a link to Jegyek (#176), until it shows its list over what was open
+    @State private var gradesList = false  // a link to Jegyek, until it shows its list over what was open
     @State private var absencesList = false  // the same for Hiányzások
 
     var body: some View {
@@ -123,7 +123,7 @@ struct MainTabs: View {
             open(url)
         }
         // While the app is open, move the Live Activity headline along at lesson changes, and once the last lesson known
-        // is over look past the break (#201): the store asks once per sync, this only gives it the chance.
+        // is over look past the break: the store asks once per sync, this only gives it the chance.
         .modifier(EveryHalfMinute { phase in
             // starting is only allowed in the foreground
             await LessonLive.sync(store.data.widgetLessons, canStart: phase == .active)
@@ -143,14 +143,14 @@ struct MainTabs: View {
             morePath = path
         }
         if let day = AppTab.day(url) { timetableDay = day }  // the day whose lesson changed
-        // a list's link opens that list over a page left open there (#176); a tab switch by hand keeps it
+        // a list's link opens that list over a page left open there; a tab switch by hand keeps it
         if AppTab.isRecentGrades(url) { recentGrades = true } else if t == .grades { gradesList = true }
         if t == .absences { absencesList = true }
     }
 }
 
 /// `step` at once and then every 30 seconds, with the app's phase; over again when that changes: a running task keeps the
-/// phase it started with, at a launch "inactive" for good (AUD-019).
+/// phase it started with, at a launch "inactive" for good.
 struct EveryHalfMinute: ViewModifier {
     @Environment(\.scenePhase) private var phase
     let step: @MainActor (ScenePhase) async -> Void

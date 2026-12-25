@@ -34,13 +34,13 @@ enum Pref {
     static let serverTakeoverPrefs = "serverTakeoverPrefs"
     /// The server kept another installation's settings (412): Settings says so.
     static let serverConflict = "serverConflict"
-    /// #219 The account whose server is still to be paused (its switch went off here), until the server answers it.
+    /// The account whose server is still to be paused (its switch went off here), until the server answers it.
     static let serverPause = "serverPause"
     /// The last settings save got no usable answer: Settings says so.
     static let serverUnsent = "serverUnsent"
     /// Changes on every login (the same account's too) and logout: see AppStore.account.
     static let account = "account"
-    /// "Később" on the expired login's page (AUD-005): it isn't shown again by itself.
+    /// "Később" on the expired login's page: it isn't shown again by itself.
     static let loginPostponed = "loginPostponed"
     /// This installation has launched (AppStore.forgetLoginsAfterReinstall).
     static let installed = "installed"
@@ -52,7 +52,7 @@ enum Pref {
     static let customAccent = "customAccent"
     static let homeLayout = "homeLayout"
     static let homeCollapseFinished = "homeCollapseFinished"
-    // #129 an older version's Adatvédelem switches: read, honoured and cleared by the reset; never written
+    // an older version's Adatvédelem switches: read, honoured and cleared by the reset; never written
     static let privacyWidgetSubject = "privacyWidgetSubject"
     static let privacyWidgetRoom = "privacyWidgetRoom"
     static let privacyLive = "privacyLive"

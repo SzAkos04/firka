@@ -55,7 +55,7 @@ enum Notifier {
         let (number, time) = testPlace(t, lessons: lessons, verified: verified)
         return dayText(t.date) + (number.map { ", \($0)" } ?? "") + (time.map { " · \($0)" } ?? "")
     }
-    /// #222 A lesson the test's own number contradicts (a link the timetable hasn't moved yet) proves nothing; when that
+    /// A lesson the test's own number contradicts (a link the timetable hasn't moved yet) proves nothing; when that
     /// number is what changed (`renumbered`), neither does one without a number.
     private static func testPlace(_ t: AnnouncedTest, lessons: [Lesson], verified: Set<Date>, renumbered: Bool = false) -> (number: String?, time: String?) {
         guard let l = HomeLogic.confirmedLesson(of: t, in: lessons, verified: verified),
@@ -68,9 +68,9 @@ enum Notifier {
         var lesson: Lesson
         /// The same lesson as last known, for sure; nil: new, or not known to be the same.
         var was: Lesson?
-        /// #216 At another time than it was.
+        /// At another time than it was.
         var moved = false
-        /// #215 "112 → 204"
+        /// "112 → 204"
         var room: String?
 
         var path: String {
@@ -83,7 +83,7 @@ enum Notifier {
 
     /// The timetable's lessons matched with the known ones: by id and time; a moved one only when KRÉTA kept its id and
     /// nothing else can explain it (one lesson of that id and subject before and now, between weeks known both times). The
-    /// ambiguous ones `certain` leaves out still count there (#225): the id isn't at one place only. One under a new id is
+    /// ambiguous ones `certain` leaves out still count there: the id isn't at one place only. One under a new id is
     /// the known one only at the same time, with nothing else it could be.
     static func lessonNews(old: Snapshot, new: Snapshot, now: Date, isHidden: (Lesson) -> Bool) -> [LessonNews] {
         let known = old.compared.lessons.filter { !$0.isEvent }, current = Lesson.certain(new.lessons).filter { !$0.isEvent }
@@ -120,14 +120,14 @@ enum Notifier {
                     }
                 }
             }
-            // #226 a room is its subject's: another subject under the same id didn't move from it
+            // a room is its subject's: another subject under the same id didn't move from it
             if !new.university, let w = n.was, let whose = w.roomOwner, whose == l.roomOwner,
                let a = w.room?.knownRoom?.spaced, let b = l.room?.knownRoom?.spaced, a.lowercased() != b.lowercased() { n.room = "\(a) → \(b)" }
             return n
         }
     }
 
-    /// #217 What changed on a known test, by its own record only; nil: nothing, or it's over.
+    /// What changed on a known test, by its own record only; nil: nothing, or it's over.
     private static func edited(_ t: AnnouncedTest, was: AnnouncedTest, new: Snapshot, now: Date) -> Item? {
         func differ(_ a: String?, _ b: String?) -> Bool {
             guard let a = a?.spaced, let b = b?.spaced else { return false }
@@ -148,7 +148,7 @@ enum Notifier {
                     line: "\(t.subject.name) · \(line)", target: t.id)
     }
 
-    /// #218 A known homework's deadline on another day; nil: the same, over, or the homework is done.
+    /// A known homework's deadline on another day; nil: the same, over, or the homework is done.
     private static func edited(_ h: Homework, was: Homework, now: Date) -> Item? {
         guard let days = Calendar.hu.dateComponents([.day], from: was.due.startOfDay, to: h.due.startOfDay).day, days != 0,
               h.due.startOfDay >= now.startOfDay, h.done != true else { return nil }
@@ -195,7 +195,7 @@ enum Notifier {
         }
         /// One notification per day, so its tap has one day to open.
         /// `once`: a weekly lesson's change that says exactly the same a week later is told once; another room or substitute
-        /// there is its own news (#227).
+        /// there is its own news.
         func addByDay(_ id: String, _ news: [LessonNews], once: Bool = false, many: (Int) -> String, item: (LessonNews) -> Item) {
             var all = news.map { (day: $0.lesson.start.startOfDay, item: item($0)) }
             if once {
@@ -261,7 +261,7 @@ enum Notifier {
             let (lessons, verified) = new.testLessons
             add("tests", diff("tests", old.tests, new.tests).map { t in
                 Item(title: "Új számonkérés: \(t.subject.name)", body: [t.line, testWhen(t, lessons: lessons, verified: verified)],
-                     line: [t.subject.name, t.topic?.meaningful ?? t.mode?.meaningful].compactMap { $0 }.joined(separator: ": ")  // #204
+                     line: [t.subject.name, t.topic?.meaningful ?? t.mode?.meaningful].compactMap { $0 }.joined(separator: ": ")
                          + " · \(dayText(t.date).lowercased())", target: t.id)
             }, many: { "\($0) új számonkérés" })
             let tests = known.tests.byID
@@ -285,7 +285,7 @@ enum Notifier {
         if enabled("notifyMessages") {
             // A source's first list (e.g. the first sync with teacher messages) would otherwise announce years of them.
             let baseline = old.messages + new.messages.filter { !old.messageSources.contains($0.source) }
-            // who and what (#186: never the text); the sender as renamed, without the role
+            // who and what (never the text); the sender as renamed, without the role
             let sender = Dictionary(new.messageList.map { ($0.id, $0.author?.renamedTeacher) }, uniquingKeysWith: { a, _ in a })
             add("messages", diff("messages", baseline, new.messages).map { m in
                 let who = sender[m.id] ?? nil
@@ -318,7 +318,7 @@ enum Notifier {
                           "room": "timetable", "tests": "tests", "testsEdited": "tests", "homework": "homework", "homeworkEdited": "homework",
                           "absences": "absences", "unexcused": "absences", "messages": "messages"]
 
-    /// Where a tap opens Firka, as the server's notifications do (poll.mjs `tabs`, #177): a timetable change on its day,
+    /// Where a tap opens Firka, as the server's notifications do (poll.mjs `tabs`): a timetable change on its day,
     /// the others their list.
     static func link(_ a: Alert) -> URL? {
         if let day = a.day { return AppTab.timetable(day: day) }

@@ -28,7 +28,7 @@ struct PersonalizationView: View {
                     ForEach(AppearanceChoice.allCases) { Text($0.title).tag($0) }
                 } label: { Label("Megjelenés", systemImage: "circle.lefthalf.filled") }
                     .accessibilityIdentifier("appearancePicker")
-                // #119 Firka green, or the student's own colour from the system picker (only shown with Egyéni)
+                // Firka green, or the student's own colour from the system picker (only shown with Egyéni)
                 Picker(selection: $p.accent) {
                     Text("Eredeti").tag(AccentMode.original)
                     Text("Egyéni").tag(AccentMode.custom)
@@ -69,7 +69,7 @@ struct PersonalizationView: View {
             Button("Mégse", role: .cancel) {}
             Button("Visszaállítás", role: .destructive) {
                 Personalization.shared.resetAll()
-                store.lessonsChanged()  // an older version's hidden details (#129) show again on the widget and the Live Activity
+                store.lessonsChanged()  // an older version's hidden details show again on the widget and the Live Activity
             }
             .accessibilityIdentifier("confirmResetPersonalization")
         } message: {
@@ -78,7 +78,7 @@ struct PersonalizationView: View {
     }
 }
 
-/// The system colour picker for Egyéni (#119), presented as ColorPicker presents it (its own sheet), from a whole row:
+/// The system colour picker for Egyéni, presented as ColorPicker presents it (its own sheet), from a whole row:
 /// no opacity; the accent follows the colour as it is picked.
 @MainActor private final class SystemColorPicker: NSObject, UIColorPickerViewControllerDelegate {
     static let shared = SystemColorPicker()
@@ -120,7 +120,7 @@ struct HomeLayoutView: View {
         let to = from.map { Reorder.destination(from: $0, dy: drag?.dy ?? 0, heights: hs) }
         List {
             Section {
-                // #105 not List.onMove: it dropped or misplaced moves on the iPhone. Only the handle's vertical distance
+                // not List.onMove: it dropped or misplaced moves on the iPhone. Only the handle's vertical distance
                 // counts here.
                 VStack(spacing: 0) {
                     ForEach(Array(listed.enumerated()), id: \.element) { i, s in
@@ -160,7 +160,7 @@ struct HomeLayoutView: View {
         .scrollDisabled(drag != nil)
         .modifier(ReorderFeel(picked: drag?.section, place: drag == nil ? nil : to))
         .navigationTitle("Kezdőlap")
-        // #110 as the personalization reset: a centred native alert; only Home's order, visibility and preview lengths
+        // as the personalization reset: a centred native alert; only Home's order, visibility and preview lengths
         .alert("Kezdőlap visszaállítása?", isPresented: $confirmReset) {
             Button("Mégse", role: .cancel) {}
             Button("Visszaállítás", role: .destructive) { p.resetHome() }

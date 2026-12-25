@@ -12,7 +12,7 @@ extension Grade {
     /// The value a subject falls back on without counted grades (a weightless half-year grade, a 0% one), unless its
     /// weight is negative (malformed).
     var fallbackNumber: Int? { (weight ?? 0) >= 0 ? classicNumber : nil }
-    /// Weighs something in an average: a 1–5 grade with a positive weight (a 0% one counts for nothing, #160).
+    /// Weighs something in an average: a 1–5 grade with a positive weight (a 0% one counts for nothing).
     var isWeighted: Bool { classicNumber != nil && (weight ?? 0) > 0 }
     var isMidYear: Bool { kind == .midYear }
     /// 1–5 for coloring; nil for text grades.
@@ -23,7 +23,7 @@ extension Grade {
     }
 }
 
-/// #153 A weighted mean kept in whole numbers (grade × percent, and percent) and divided once: the same grades give the
+/// A weighted mean kept in whole numbers (grade × percent, and percent) and divided once: the same grades give the
 /// same average in any order and at any weight (5, 5, 4, 4 at 80% is 4,5, not 4,4999…). Whole numbers in a Double stay
 /// exact far beyond any real data, and an odd value from the server can't trap on an Int overflow.
 struct WeightedMean {
@@ -32,7 +32,7 @@ struct WeightedMean {
     mutating func add(_ g: Grade) { add(g.number!, weight: g.weight!) }  // only a grade that `countsInAverage`
     var value: Double? { weights > 0 ? sum / weights : nil }
 
-    /// #153a The mean of subject averages, each an exact fraction (`sum / weights`, or a fallback over 1): summed in
+    /// The mean of subject averages, each an exact fraction (`sum / weights`, or a fallback over 1): summed in
     /// Decimal's 38 digits, divided, and only then made the nearest Double, so the same subjects give the same, nearest value in
     /// any order (5, 29/6 and 11/3 make exactly 4,5, never 4,4999…). The badge and the chart both count with this.
     static func meanOfAverages(_ fractions: [(sum: Double, weights: Double)]) -> Double? {
@@ -72,7 +72,7 @@ extension Array where Element == Grade {
         return average.fraction
     }
 
-    /// How many grades the weighted average is made of ("N jegy alapján"): a 0% one weighs nothing in it (#160).
+    /// How many grades the weighted average is made of ("N jegy alapján"): a 0% one weighs nothing in it.
     var countedInAverage: Int { filter(\.isWeighted).count }
 
     /// The weighted average with some made-up grades added ("mi lenne, ha…").
@@ -128,7 +128,7 @@ struct Rounding: Equatable {
     var t: [Double] = [0.5, 0.5, 0.5, 0.5]
 
     /// The average from which `n + 1` starts (n = 1…4), to the hundredth the settings keep: one division of whole
-    /// numbers, so an average exactly on it (`WeightedMean`'s one division) is on it, never a hair below (#153).
+    /// numbers, so an average exactly on it (`WeightedMean`'s one division) is on it, never a hair below.
     func threshold(_ n: Int) -> Double { (Double(n) * 100 + (t[n - 1] * 100).rounded()) / 100 }
 
     func grade(_ v: Double) -> Int {
@@ -154,7 +154,7 @@ extension Array where Element == Grade {
 }
 
 extension Double {
-    /// In whole hundredths, exact halves away from zero, as schools round (AUD-014): 4,125 is 4,13, also where the binary
+    /// In whole hundredths, exact halves away from zero, as schools round: 4,125 is 4,13, also where the binary
     /// number lies a hair under the half (4,005).
     var hundredths: Double { (self * 100 + (self < 0 ? -1e-7 : 1e-7)).rounded() }
     /// "4,39"
@@ -250,7 +250,7 @@ extension Grade {
 }
 
 extension Array where Element == Grade {
-    /// One row per subject, each with the grade expected in its own next term (AUD-015): the half-year's until it is given,
+    /// One row per subject, each with the grade expected in its own next term: the half-year's until it is given,
     /// then the year's. Once the first year-end grade is there, no half-year one is still to come.
     func reportCard(_ r: Rounding) -> [ReportRow] {
         let yearEnds = contains { $0.term == .end }
@@ -277,7 +277,7 @@ struct CreditAverages: Equatable {
     var incomplete = false
     /// Credits of courses with no result yet: the indexes count only what's in so far.
     var awaiting = 0.0
-    /// #158 A course's result didn't download: the numbers count its last known result (or none), not a verified one.
+    /// A course's result didn't download: the numbers count its last known result (or none), not a verified one.
     var unverified = false
 
     /// One grade per subject of the term, with its credits; no grade yet counts as taken, not completed.

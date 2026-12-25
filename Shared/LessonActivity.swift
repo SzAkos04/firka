@@ -35,7 +35,7 @@ extension LessonActivityAttributes.ContentState {
 
     /// The held lesson after the headline one ("Utána"), nil if it's the last today.
     var next: WidgetLesson? { lessons.after(focus, at: since) }
-    /// The day's last lesson, and the data can say so: not of a week the last sync couldn't download (#188).
+    /// The day's last lesson, and the data can say so: not of a week the last sync couldn't download.
     var last: Bool { next == nil && focused.unconfirmed != true }
     /// Between two lessons (not before the first held one): the room to go to is what matters.
     var inBreak: Bool { !inLesson && lessons[..<focus].contains { !$0.cancelled } }
@@ -47,7 +47,7 @@ extension LessonActivityAttributes.ContentState {
 
     var passive: Bool { frozen == true }
 
-    /// What the lock screen and the Dynamic Island show (#188a): the day's self-filling bars whenever the headline could
+    /// What the lock screen and the Dynamic Island show: the day's self-filling bars whenever the headline could
     /// go out of date before the app can change it (handed over, `LessonLive.plan`) or iOS marks it so; only then
     /// nothing lesson-bound (no "MOST", room, number, countdown or "Utána") is left. Otherwise the lesson in progress,
     /// or the room to go to.
