@@ -173,6 +173,36 @@ extension Global {
             #expect(posts.count == 2 && s.needsReauth && outbox.entry("", s.data).draft.canSend)
         }
 
+        @Test("logging in again as the same student keeps the draft; one on its way meanwhile may have gone; another student's login drops it")
+        func sameStudentAgain() async throws {
+            let s = ready { _ in .init(status: 401) }, text = "Holnap nem leszek."
+            let outbox = Outbox.shared  // the app's own, which the login tells
+            outbox.reset()
+            defer { outbox.reset() }
+            outbox.edit("", MessageDraft(recipients: [anna], subject: "Hiányzás", text: text), s.data)
+            #expect(await !outbox.send("", s))
+            #expect(await s.signedIn(testToken(access: "uj")))
+            #expect(outbox.entry("", s.data).draft.text == text && !outbox.entry("", s.data).sending)
+
+            nonisolated(unsafe) var arrived = false, answer = false
+            let route = Stub.route
+            Stub.route = { r in
+                guard r.httpMethod == "POST", r.url?.path.hasSuffix("/kommunikacio/uzenetek") == true else { return route(r) }
+                arrived = true
+                return .init(body: "{}", until: { answer })
+            }
+            let sending = Task { await outbox.send("", s) }
+            await until(3) { arrived }
+            #expect(await s.signedIn(testToken(access: "uj2")))
+            answer = true
+            _ = await sending.value
+            let e = outbox.entry("", s.data)
+            #expect(e.draft.text == text && !e.sending && e.unsure, "nobody saw the answer: the student looks among the sent ones")
+
+            #expect(await s.signedIn(testToken(access: "b", user: "masik")))
+            #expect(outbox.drafts.isEmpty)
+        }
+
         @Test("another account while the login is renewed: the message never goes, under neither")
         func switchedWhileRenewing() async throws {
             let gate = Gate()
