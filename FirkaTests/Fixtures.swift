@@ -51,3 +51,8 @@ func widgetLesson(_ subject: String, _ start: Date, minutes: Int = 45, cancelled
 
 /// Every week of these lessons, as downloaded today: what tests of verified timetables pass as `verified`.
 func weeks(_ lessons: [Lesson]) -> Set<Date> { Set(lessons.map(\.start.startOfWeek)) }
+
+/// What the absences' `StaleRow` says (`AppStore.staleNote`).
+func absencesNote(_ s: Snapshot, syncFailed: Bool) -> String? {
+    ListState.staleNote(failed: ListState.status("absences", data: s, loading: false, syncFailed: syncFailed) == .failed, isEmpty: s.absences.isEmpty)
+}

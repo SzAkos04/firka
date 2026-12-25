@@ -207,7 +207,7 @@ struct StatsTests {
                    absence("e", budapest(2027, 4, 9, 8), late: 12), absence("f", budapest(2026, 12, 1, 8), subject: "bio")]
         let r = DayRange(start: budapest(2027, 3, 1), last: budapest(2027, 4, 16))
         let ms = StatsLogic.absenceMonths(all, in: r)
-        #expect(ms.map(\.missed) == [2, 1])
+        #expect(ms.map(\.stats.missed) == [2, 1])
         #expect(ms[0].stats.justified == 1 && ms[0].stats.unjustified == 1 && ms[1].stats.pending == 1)
         #expect(ms[1].stats.lates == 2 && ms[1].stats.lateMinutes == 15)
         #expect(ms.flatMap(\.items).count == 5, "December's is outside")
@@ -279,19 +279,20 @@ struct StatsTests {
     @Test("#146 data a failed sync kept is never shown as current; a good sync clears it")
     func freshness() {
         var s = Snapshot()
+        s.updated = budapest(2026, 12, 9)
         s.absences = [absence("x", budapest(2026, 12, 9), .pending)]
         s.classAverages = ["mat": 3.62]
-        #expect(StatsLogic.absencesNote(s, syncFailed: false) == nil && StatsLogic.classAveragesCurrent(s))
+        #expect(absencesNote(s, syncFailed: false) == nil && StatsLogic.classAveragesCurrent(s))
         #expect(StatsLogic.classAverageName(current: StatsLogic.classAveragesCurrent(s)) == "jelenlegi osztályátlag")
         s.failed = ["absences", "classAverages"]
-        #expect(StatsLogic.absencesNote(s, syncFailed: false) == "Nem sikerült frissíteni. A korábban letöltött adatok láthatók.")
+        #expect(absencesNote(s, syncFailed: false) == "Nem sikerült frissíteni. A korábban letöltött adatok láthatók.")
         #expect(!StatsLogic.classAveragesCurrent(s) && StatsLogic.classAverageName(current: false) == "korábban letöltött osztályátlag")
         #expect(StatsLogic.classAverageTitle(current: true) == "Osztályátlag" && StatsLogic.classAverageTitle(current: false) == "Korábban letöltött osztályátlag", "#146a Jegyek and subject rows")
         s.failed = ["classAverages"]
-        #expect(StatsLogic.absencesNote(s, syncFailed: false) == nil, "absences fine, class averages still old")
+        #expect(absencesNote(s, syncFailed: false) == nil, "absences fine, class averages still old")
         s.failed = ["absences"]
         s.absences = []
-        #expect(StatsLogic.absencesNote(s, syncFailed: false) == nil, "nothing cached: the list's own error, no stale statistics")
+        #expect(absencesNote(s, syncFailed: false) == nil, "nothing cached: the list's own error, no stale statistics")
         s.failed = []
         #expect(StatsLogic.classAveragesCurrent(s), "recovered")
     }
@@ -343,9 +344,9 @@ struct StatsTests {
         #expect(ms[3].change.map(\.signedHu2) == "−0,35", "the cumulative's change is shown even without a grade in the month's own average")
         #expect(ms[0].change == nil && ms[0].average != nil, "an empty September: the average, no change")
         let dec = StatsLogic.absenceMonths(s.absences, in: r).last!
-        #expect(dec.missed == 2 && dec.stats.pending == 2 && dec.stats.lates == 1 && dec.stats.lateMinutes == 5)
+        #expect(dec.stats.missed == 2 && dec.stats.pending == 2 && dec.stats.lates == 1 && dec.stats.lateMinutes == 5)
         let nov = StatsLogic.absenceMonths(s.absences, in: r)[2]
-        #expect(nov.missed == 0 && nov.stats.lates == 1, "late only")
+        #expect(nov.stats.missed == 0 && nov.stats.lates == 1, "late only")
     }
     #endif
 }

@@ -20,15 +20,20 @@ extension Absence {
     }
     /// "5 perc késés", or "késés, ismeretlen időtartam" when KRÉTA gave no minutes (#170).
     var lateText: String { Absence.validLateMinutes(lateMinutes).map { "\($0) perc késés" } ?? "késés, ismeretlen időtartam" }
-    var stateShort: String {
-        switch state {
+    var stateShort: String { state.name }
+    var stateColor: Color { state.color }
+}
+
+extension Absence.State {
+    var name: String {
+        switch self {
         case .excused: "Igazolt"
         case .unexcused: "Igazolatlan"
         case .pending: "Igazolandó"
         }
     }
-    var stateColor: Color {
-        switch state {
+    var color: Color {
+        switch self {
         case .excused: .justified
         case .unexcused: .unjustified
         case .pending: .pending

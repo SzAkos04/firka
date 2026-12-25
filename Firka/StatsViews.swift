@@ -793,8 +793,7 @@ struct AbsenceSubjectRow: View {
     let stats: AbsenceStats
 
     var body: some View {
-        let missed = stats.justified + stats.unjustified + stats.pending
-        ValueRow(title: name, subtitle: stats.lateLine, value: missed > 0 ? "\(missed) óra" : nil)
+        ValueRow(title: name, subtitle: stats.lateLine, value: stats.missed > 0 ? "\(stats.missed) óra" : nil)
     }
 }
 
@@ -807,7 +806,7 @@ struct AbsenceStatsView: View {
         let subjects = StatsLogic.absenceSubjects(store.data.absences, in: r)
         List {
             PeriodSection(period: $period)
-            StaleRow(note: StatsLogic.absencesNote(store.data, syncFailed: store.syncFailed), id: "absencesStale")
+            StaleRow(note: store.staleNote("absences", isEmpty: store.data.absences.isEmpty), id: "absencesStale")
             AbsenceMonthsSection(months: StatsLogic.absenceMonths(store.data.absences, in: r))
             Section("Tantárgyanként") {
                 if subjects.isEmpty { Text("Ebben az időszakban nincs hiányzás.").foregroundStyle(.secondary) }
@@ -834,7 +833,7 @@ private struct AbsenceMonthsSection: View {
         let slots = months.enumerated().map { i, m in
             MonthSlot(id: i, range: m.range,
                       bars: states.compactMap { k in m.stats.count(k) > 0 ? (Double(m.stats.count(k)), k.color, k.name) : nil },
-                      marker: m.missed == 0 && m.stats.lates > 0,
+                      marker: m.stats.missed == 0 && m.stats.lates > 0,
                       spoken: m.items.isEmpty ? "nincs hiányzás"
                         : (states.compactMap { k in m.stats.count(k) > 0 ? "\(k.name) \(m.stats.count(k)) óra" : nil }
                            + (m.stats.lates > 0 ? ["késés \(m.stats.lates) alkalom, \(m.stats.lateLength)"] : [])).joined(separator: ", "),
@@ -898,23 +897,6 @@ struct AbsenceList: View {
         .overlay { if items.isEmpty { ContentUnavailableView("Nincs ilyen hiányzás", systemImage: "checkmark.seal") } }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
-    }
-}
-
-private extension Absence.State {
-    var name: String {
-        switch self {
-        case .excused: "Igazolt"
-        case .unexcused: "Igazolatlan"
-        case .pending: "Igazolandó"
-        }
-    }
-    var color: Color {
-        switch self {
-        case .excused: .justified
-        case .unexcused: .unjustified
-        case .pending: .pending
-        }
     }
 }
 

@@ -392,6 +392,8 @@ enum AbsenceFilter: String, CaseIterable {
 /// and one without its minutes is of unknown length, never 0 (#170).
 struct AbsenceStats: Equatable {
     var justified = 0, unjustified = 0, pending = 0, lateMinutes = 0
+    /// Missed lessons in any state; lateness isn't one.
+    var missed: Int { justified + unjustified + pending }
     /// How many times late (each with its minutes in `lateMinutes`, when known).
     var lates = 0
     /// Of `lates`, the ones without their minutes: `lateMinutes` is then only what's known.

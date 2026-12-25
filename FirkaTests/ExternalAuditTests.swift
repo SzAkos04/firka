@@ -25,11 +25,11 @@ import UserNotifications
         }
         // #210 no zeros above "Nem sikerült betölteni"; cached records keep their counts, with the note
         #expect(HomeLogic.absenceCounters(s, syncFailed: false) && !HomeLogic.absenceCounters(s, syncFailed: true))
-        #expect(StatsLogic.absencesNote(s, syncFailed: true) == nil, "nothing cached to say it over")
+        #expect(absencesNote(s, syncFailed: true) == nil, "nothing cached to say it over")
         s.absences = [Absence(id: "a", subject: Subject(id: "m", raw: "matematika"), date: monday, lessonNumber: 1, late: false, lateMinutes: nil, state: .pending)]
         #expect(HomeLogic.absenceCounters(s, syncFailed: true))
-        #expect(StatsLogic.absencesNote(s, syncFailed: true) == "Nem sikerült frissíteni. A korábban letöltött adatok láthatók.")
-        #expect(StatsLogic.absencesNote(s, syncFailed: false) == nil)
+        #expect(absencesNote(s, syncFailed: true) == "Nem sikerült frissíteni. A korábban letöltött adatok láthatók.")
+        #expect(absencesNote(s, syncFailed: false) == nil)
 
         #expect(MessageFilter.staleNote([], syncFailed: true) == "Nem sikerült frissíteni. A korábban letöltött üzenetek láthatók.")
         #expect(MessageFilter.staleNote(["Faliújság"], syncFailed: true) == "Nem sikerült frissíteni. A korábban letöltött üzenetek láthatók.")

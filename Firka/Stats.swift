@@ -167,10 +167,6 @@ enum StatsLogic {
 
     // #146 Data a failed download left in place (Snapshot.failed): shown, but never as fresh.
 
-    /// The absences' note when the last sync couldn't download them.
-    static func absencesNote(_ s: Snapshot, syncFailed: Bool) -> String? {
-        ListState.staleNote(failed: syncFailed || s.failed.contains("absences"), isEmpty: s.absences.isEmpty)
-    }
     static func classAveragesCurrent(_ s: Snapshot) -> Bool { !s.failed.contains("classAverages") }
     /// "jelenlegi osztályátlag", or what it is when the last sync kept the earlier one.
     static func classAverageName(current: Bool) -> String { current ? "jelenlegi osztályátlag" : "korábban letöltött osztályátlag" }
@@ -466,7 +462,6 @@ enum StatsLogic {
         var range: DayRange
         var items: [Absence]
         var stats: AbsenceStats
-        var missed: Int { stats.justified + stats.unjustified + stats.pending }
     }
 
     static func absenceMonths(_ all: [Absence], in r: DayRange) -> [AbsenceMonth] {
@@ -481,8 +476,7 @@ enum StatsLogic {
         Dictionary(grouping: all.filter { r.contains($0.date) }, by: \.subject.id).values
             .map { ($0[0].subject, AbsenceStats($0), $0) }
             .sorted { a, b in
-                let x = a.stats.justified + a.stats.unjustified + a.stats.pending, y = b.stats.justified + b.stats.unjustified + b.stats.pending
-                return (x, a.stats.lateMinutes, b.subject.name) > (y, b.stats.lateMinutes, a.subject.name)
+                (a.stats.missed, a.stats.lateMinutes, b.subject.name) > (b.stats.missed, b.stats.lateMinutes, a.subject.name)
             }
     }
 }
