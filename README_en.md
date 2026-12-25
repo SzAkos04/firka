@@ -143,6 +143,10 @@ available in Neptun for now.
 **Messages and more**
 - Teacher messages, notices and notes in one list: search, filters (read state, starred, sender), unread marks, stars,
   opening and sharing attachments.
+- Writing to teachers and the school's management, replying to teacher messages, sent messages in a list of their own (KRÉTA
+  accounts only, no attachments; **not yet checked** with a real account). A message goes out only by the send button and
+  never again by itself; if no answer comes, the app says to look among the sent ones first. A draft stays until it is sent
+  or deleted, but quitting the app, signing out or signing in again drops it.
 - Homework, tests, absences and lateness (a filter at the top right: unexcused, pending, by subject), renaming subjects
   and teachers.
 - Absence statistics (the button at the top right of Absences): missed lessons by month and by subject, excused,
@@ -181,6 +185,7 @@ available in Neptun for now.
 | Timetable, grades | yes | yes (credits, credit indexes, term picker) |
 | Messages | teacher messages, notices, notes, attachments | titles of the latest 50 messages; the full text is readable in Neptun |
 | Exams | – | not downloaded yet (they only appear in the demo) |
+| Writing messages | yes, not yet checked | no |
 | Server notifications | yes | no |
 | Checked with a real account | yes | **no**: see the table in [`NEPTUN_PLAN.md`](NEPTUN_PLAN.md) |
 
@@ -336,6 +341,7 @@ it deletes the saved logins, hidden lessons, renames, personalization and a few 
 | `Firka/CalendarExport.swift`, `CalendarSection.swift`, `EventKitCalendars.swift` | Apple Calendar export: the plan, the setting, the EventKit adapter |
 | `Firka/HiddenLessons.swift`, `HiddenLessonsUI.swift`, `Renames.swift` | Hidden lessons; your own names for subjects and teachers |
 | `Firka/Stats.swift`, `StatsViews.swift` | The statistics' calculations without SwiftUI; their screens |
+| `Firka/MessageCompose.swift` | Writing messages: drafts, sending, recipients, the sent ones, and their screens |
 | `Firka/Search.swift`, `SearchView.swift` | Search's local index and ranking without SwiftUI; its screen |
 | `Shared/LessonViews.swift`, `Firka/WidgetGallery.swift` | The widget's and the Live Activity's views; the app's gallery that draws the same ones (debug only) |
 | `Firka/SurpriseGrades.swift` | Surprise grades on Home and the Grades tab |
