@@ -123,7 +123,7 @@ async function fetchAll(s, now, k) {
   const week = (start) => soft(list('OrarendElemek', { datumTol: day(addDays(start, -1)), datumIg: day(addDays(start, 6)) })
     .then((items) => {
       const own = items.filter((o) => {
-        // #223 a lesson whose times can't be read may be any of the week's: the week isn't known then, as in the app
+        // a lesson whose times can't be read may be any of the week's: the week isn't known then, as in the app
         // (KretaClient.week). Calendar events are never compared.
         const from = valid(o.KezdetIdopont), mine = from && from >= start && from < addDays(start, 7)
         if (!isEvent(o) && (!from || (mine && !(valid(o.VegIdopont) > from)))) throw new Error('a KRÉTA lesson without usable times; preserving its baseline')
@@ -132,7 +132,7 @@ async function fetchAll(s, now, k) {
       const lessons = own.filter((o) => !isEvent(o)).map((o) => ({ ...o, Uid: id(o.Uid), TeremNeve: room(o.TeremNeve) })), rows = Map.groupBy(lessons, lessonKey)
       // KRÉTA uses one id for a lesson on several days: a lesson is its id at its time
       return [...own.filter(isEvent), ...unique(lessons, (o) => o.Uid && lessonKey(o), RECORD.lessons).map((o) => {
-        // #229 its test: the one link its rows agree on (one without a link says nothing); two different ones prove neither
+        // its test: the one link its rows agree on (one without a link says nothing); two different ones prove neither
         const links = new Set(rows.get(lessonKey(o)).map((x) => id(x.BejelentettSzamonkeresUid)).filter((x) => x !== null))
         return { ...o, BejelentettSzamonkeresUid: links.size === 1 ? [...links][0] : null }
       })]
@@ -149,7 +149,7 @@ async function fetchAll(s, now, k) {
   // three sources, each on its own: a failed one is null (the inbox lives on another host and fails apart)
   const messages = {
     // titles as text from here on: a known id with an unusable title is still a message, with a plain title
-    // and who sent it (#186: a notification says sender and subject, never the text)
+    // and who sent it (a notification says sender and subject, never the text)
     n: notices?.map((n) => ({ id: 'n' + n.Uid, title: text(n.Cim, 'Üzenet'), from: text(n.RogzitoNeve, null) })),
     f: notes?.map((n) => ({ id: 'f' + n.Uid, title: text(n.Cim, text(n.Tipus?.Leiras, 'Feljegyzés')), from: text(n.KeszitoTanarNeve, null) })),
     p: inbox?.filter((p) => p.tipus?.kod === 'BEERKEZETT' && p.isToroltElem !== true)
@@ -172,7 +172,7 @@ const RECORD = {
 }
 
 /**
- * #214 One record per identifier, as the app (KretaProvider.unique, #154): the same record repeated counts once; two that
+ * One record per identifier, as the app (KretaProvider.unique): the same record repeated counts once; two that
  * differ, or one without a usable identifier, make the answer unreliable: no winner is picked, the source counts as failed.
  */
 function unique(items, idOf, fields) {
@@ -188,7 +188,7 @@ function unique(items, idOf, fields) {
   })
 }
 
-/** #228 A saved state with its ids and rooms in the one form the answers' have (an older server kept them as KRÉTA wrote them). */
+/** A saved state with its ids and rooms in the one form the answers' have (an older server kept them as KRÉTA wrote them). */
 function canonical(old) {
   if (!old) return old
   const list = (l) => l.map((x) => id(x) ?? x), map = (o) => (Array.isArray(o) ? list(o) : Object.fromEntries(Object.entries(o).map(([k, v]) => [k.trim(), v])))
@@ -204,14 +204,14 @@ function canonical(old) {
 const cap = (s) => s.slice(0, 1).toUpperCase() + s.slice(1)
 // a display field KRÉTA sent as something else than text (the row's id is fine): a plain label, not a failed poll
 const text = (v, plain) => (typeof v === 'string' ? v : plain)
-// text with something in it, trimmed; null otherwise (#204): an empty field gets no separator
+// text with something in it, trimmed; null otherwise: an empty field gets no separator
 const said = (v) => (typeof v === 'string' && v.trim()) || null
 // the same, with single spaces: what two names are compared by
 const spaced = (v) => said(v)?.replace(/\s+/g, ' ') ?? null
-// #252 a room KRÉTA filled with nothing but dashes or spaces is none (the app's String.knownRoom, the same dashes)
+// a room KRÉTA filled with nothing but dashes or spaces is none (the app's String.knownRoom, the same dashes)
 const room = (v) => (typeof v === 'string' && /^[\s\-\u2010-\u2015\u2212]*$/.test(v) ? null : v)
 const count = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
-// an identifier in its one form (#228): 23, "23" and " 23 " are the same; blank text or anything else identifies nothing
+// an identifier in its one form: 23, "23" and " 23 " are the same; blank text or anything else identifies nothing
 const id = (v) => (typeof v === 'string' ? v.trim() || null : Number.isSafeInteger(v) ? String(v) : null)
 const pick = (custom, original) => custom?.trim() || original
 const weekday = new Intl.DateTimeFormat('hu-HU', { weekday: 'long' })
@@ -261,7 +261,7 @@ const sameAccount = (a, t) => a != null && a.iss === t.iss && a.user === t.user
 export function changes(old, d, now, prefs = {}) {
   // an empty answer where items were known is suspect: as if it had failed to load
   const trust = (kind, items) => (items?.length === 0 && old?.[kind]?.length ? null : items)
-  // AUD-002 but a source can be really empty (the only test withdrawn, homework on 1 September): the second such answer in a
+  // but a source can be really empty (the only test withdrawn, homework on 1 September): the second such answer in a
   // row while another of the school's lists had rows is believed, until it has rows again. Both weeks (summer, a long break)
   // only after about a day of it: a session can answer grades and no lessons. What was known stays known either way. The
   // inbox is on its own host, so its rows prove nothing of the school's session.
@@ -303,7 +303,7 @@ export function changes(old, d, now, prefs = {}) {
     const date = valid(t.Datum)
     if (!date) return null
     const of = (d.lessons ?? []).filter((o) => !isEvent(o) && valid(o.KezdetIdopont) && day(valid(o.KezdetIdopont)) === day(date))
-    // #190 only a real id identifies: two missing ones (undefined === undefined) are no match
+    // only a real id identifies: two missing ones (undefined === undefined) are no match
     const test = id(t.Uid), subjectId = id(t.Tantargy?.Uid)
     const linked = test === null ? [] : of.filter((o) => id(o.BejelentettSzamonkeresUid) === test)
     if (linked.length) return linked.length === 1 ? linked[0] : null
@@ -313,8 +313,8 @@ export function changes(old, d, now, prefs = {}) {
     return same.length === 1 ? same[0] : null
   }
   /**
-   * Its lesson's number and time: the time (or that it's cancelled) only of a certain one, else KRÉTA's own number (#189).
-   * #222 A lesson the test's own number contradicts (a link the timetable hasn't moved yet) proves nothing; when that
+   * Its lesson's number and time: the time (or that it's cancelled) only of a certain one, else KRÉTA's own number.
+   * A lesson the test's own number contradicts (a link the timetable hasn't moved yet) proves nothing; when that
    * number is what changed (`renumbered`), neither does one without a number.
    */
   const testPlace = (t, renumbered = false) => {
@@ -340,7 +340,7 @@ export function changes(old, d, now, prefs = {}) {
     return said ?? (g.SzovegesErtekelesRovidNev == null && g.SzovegesErtek == null ? '–' : null)
   }
   // as the app reads it (Absence.validLateMinutes): a whole number is a lateness when above 0, its length only 0–1440;
-  // anything else is no length, never a made-up one (#170a). count() stays as it is for the other fields.
+  // anything else is no length, never a made-up one. count() stays as it is for the other fields.
   const lateness = (a) => {
     const whole = Number.isInteger(a.KesesPercben) ? a.KesesPercben : null
     return { late: text(a.Tipus?.Nev, '').toLowerCase() === 'keses' || (whole ?? 0) > 0, minutes: whole !== null && whole >= 0 && whole <= 24 * 60 ? whole : null }
@@ -405,7 +405,7 @@ export function changes(old, d, now, prefs = {}) {
     l.was = before.find((w) => w.key === l.key)
     if (!l.was && id(l.o.Uid)) {
       const onDay = (list) => list.filter((x) => x.day === l.day)
-      // #216 the id's only lesson of that day, before and now; or its only one at all, between two weeks known both times
+      // the id's only lesson of that day, before and now; or its only one at all, between two weeks known both times
       const one = onDay(before).length === 1 && onDay(now_).length === 1 ? onDay(before)[0]
         : before.length === 1 && now_.length === 1 && before[0].day >= today && checked[before[0].week]?.items.length && l.base.rows && old.weeks[l.week] ? before[0] : null
       if (one && subject_ !== null && one.subject === subject_) { l.was = one; l.moved = true }
@@ -417,8 +417,8 @@ export function changes(old, d, now, prefs = {}) {
       const there = current.filter((x) => keyed(x.key).start === start)
       if (then.length === 1 && !there.some((x) => x.uid === then[0].uid) && there.filter((x) => id(x.o.Tantargy?.Uid) === subject_).length === 1) l.was = then[0]
     }
-    // the last known room stays through an answer without one; #226 a room is its subject's: another subject's isn't
-    // compared or kept, and an answer without the subject leaves both as they were. #226a Without a subject id KRÉTA's own
+    // the last known room stays through an answer without one; a room is its subject's: another subject's isn't
+    // compared or kept, and an answer without the subject leaves both as they were. Without a subject id KRÉTA's own
     // name for the lesson stands in (never a rename; kept as a mark, not the name), and no name on either side says nothing
     const at = spaced(l.o.TeremNeve), knownSubject = l.was?.subject ?? null, knownName = l.was?.name ?? null
     const name = subject_ === null ? mark(l.o.Tantargy?.Nev) ?? mark(l.o.Nev) : null
@@ -441,7 +441,7 @@ export function changes(old, d, now, prefs = {}) {
     const news = Object.groupBy(ahead.filter(kind), kind)
     const time = (d) => `${weekday.format(d)} ${hm(d.toISOString())}`, start = (l) => new Date(l.o.KezdetIdopont)
     // a weekly lesson's room or time change that says exactly the same a week later is told once, both known (`also`);
-    // #227 another room or substitute there is its own news
+    // another room or substitute there is its own news
     const once = (list, item) => {
       const first = new Map()
       return list.toSorted((a, b) => start(a) - start(b)).filter((l) => {
@@ -475,7 +475,7 @@ export function changes(old, d, now, prefs = {}) {
       }
     }
   }
-  // #218 a homework's deadline and #217 a test as last known: only a usable value replaces one, so a gap is no change
+  // a homework's deadline and a test as last known: only a usable value replaces one, so a gap is no change
   const dueDay = (h) => { const d = valid(h.HataridoDatuma); return d && day(d) }
   const examOf = (t) => ({ d: valid(t.Datum) && day(valid(t.Datum)), n: count(t.OrarendiOraOraszama), topic: mark(t.Temaja), type: mark(t.Modja?.Leiras) })
   const due = d.homework ? Object.fromEntries(d.homework.flatMap((h) => { const x = dueDay(h) ?? old?.due?.[h.Uid]; return x ? [[h.Uid, x]] : [] })) : old?.due
@@ -500,7 +500,7 @@ export function changes(old, d, now, prefs = {}) {
       return { title: `Új számonkérés: ${of(t)}`, body: [what, testWhen(t)].filter(Boolean),
         line: `${[of(t), said(t.Temaja) ?? said(t.Modja?.Leiras)].filter(Boolean).join(': ')}${date ? ` · ${date.toLowerCase()}` : ''}`, target: t.Uid }
     }), (n) => `${n} új számonkérés`)
-    // #217 only the test's own record tells: a timetable change alone is no edit of it, a test gone from the list may be anything
+    // only the test's own record tells: a timetable change alone is no edit of it, a test gone from the list may be anything
     const edits = (d.tests ?? []).flatMap((t) => {
       const was = old?.exams?.[t.Uid], is = examOf(t), differs = (k) => was[k] !== null && is[k] !== null && was[k] !== is[k]
       if (!was || !is.d || is.d < day(now) || !['d', 'n', 'topic', 'type'].some(differs)) return []
@@ -533,7 +533,7 @@ export function changes(old, d, now, prefs = {}) {
   const knew = old?.sources ?? (old?.messages ? ['n', 'f', 'p'] : [])
   const msgs = loaded.flatMap((src) => d.messages[src])
   if (on('notifyMessages')) {
-    // sender and subject only (#186), the sender as the phone renamed them
+    // sender and subject only, the sender as the phone renamed them
     addItems('messages', fresh('messages', msgs.filter((m) => knew.includes(m.id[0])), (m) => m.id).map((m) => {
       const from = m.from ? teacher(m.from) : null
       return { title: from ? `Új üzenet: ${from}` : 'Új üzenet', body: [m.title], line: from ? `${from}: ${m.title}` : m.title, target: m.id }
@@ -558,7 +558,7 @@ export function changes(old, d, now, prefs = {}) {
   }
   // a held timetable week the same way (its baseline is kept either way); lacking: what counts under these settings
   const gaps = [...(really('timetable') ? [] : held).map((w) => ({ what: `the timetable week of ${w}`, kind: 'notifyLessons' })), ...unusable]
-  // #219 paused: the state goes on, so nothing piles up for the resume; the phone sends its own meanwhile
+  // paused: the state goes on, so nothing piles up for the resume; the phone sends its own meanwhile
   return { alerts: prefs.paused === true ? [] : out, state, baseline, held, gaps, lacking: gaps.filter((g) => on(g.kind)).map((g) => g.what) }
 }
 

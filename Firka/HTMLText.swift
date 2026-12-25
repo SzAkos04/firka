@@ -15,9 +15,9 @@ struct HTMLText: View {
 
     static func render(_ html: String, size: Double = 17) -> AttributedString? {
         // no images/scripts: the HTML importer would load remote resources synchronously on the main thread. The policy stops
-        // every other way HTML can ask for one (CSS, table backgrounds, media, frames, AUD-004)
+        // every other way HTML can ask for one (CSS, table backgrounds, media, frames)
         let policy = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\">"
-        // sizes and fonts written into the HTML (Word, tables) follow the text size setting as well (AUD-010); headings (h4 is
+        // sizes and fonts written into the HTML (Word, tables) follow the text size setting as well; headings (h4 is
         // the text's size) and superscripts keep their proportion to it
         let style = """
             body{font-family:-apple-system;font-size:\(size)px} body *{font-family:inherit !important} sup,sub{font-size:smaller !important}
@@ -51,7 +51,7 @@ extension String {
     static let softHyphen = "\u{AD}"
 
     /// Lists as plain blocks with their numbers and bullets written out, between U+E000 and U+E001: iOS 27's importer leaves
-    /// them out, so "a 2. és a 4." of a homework said nothing (AUD-010).
+    /// them out, so "a 2. és a 4." of a homework said nothing.
     var listsAsText: String {
         var lists: [(marker: (Int) -> String, next: Int)] = []
         return replacing(Self.listTag) { m in

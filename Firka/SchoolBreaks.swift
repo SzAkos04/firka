@@ -4,7 +4,7 @@ import SwiftUI
 // (Nem órarendi nap) (Kedd)"; the stored name stays as it came.
 
 extension Lesson {
-    /// A bracket's words as they're compared, whatever their spaces and capitals (#250).
+    /// A bracket's words as they're compared, whatever their spaces and capitals.
     private static func note(_ bracket: Substring) -> String { String(bracket).spaced?.lowercased() ?? "" }
     private func hasNote(_ note: String) -> Bool { (name ?? "").matches(of: /\(([^()]*)\)/).contains { Self.note($0.1) == note } }
     /// KRÉTA says the school works by the timetable that day (a working Saturday), or doesn't.
@@ -12,7 +12,7 @@ extension Lesson {
     var saysNoTeaching: Bool { isEvent && hasNote("nem órarendi nap") }
 
     /// The name without what the day's header says already: those notes and the day's own weekday (another weekday's name is
-    /// news: whose timetable it is). Any other bracket is the event's own (#244).
+    /// news: whose timetable it is). Any other bracket is the event's own.
     var eventTitle: String {
         let raw = name ?? "", weekday = start.hu("EEEE")
         let clean = raw.replacing(/\(([^()]*)\)/) { m -> String in
@@ -40,7 +40,7 @@ struct SchoolBreak: Equatable {
     /// Whether the day before `start` and the one after `last` are known not to be its days: from a downloaded week that has
     /// lessons. The end of the downloaded weeks proves nothing.
     var startKnown: Bool, endKnown: Bool
-    /// Every week it touches is downloaded: a failed week's cached copy shows its days, but proves nothing (#248).
+    /// Every week it touches is downloaded: a failed week's cached copy shows its days, but proves nothing.
     var covered = true
 
     func contains(_ day: Date) -> Bool { day >= start && day <= last }
@@ -55,7 +55,7 @@ struct SchoolBreak: Equatable {
         return t.contains("téli") ? "snowflake" : t.contains("őszi") ? "leaf" : "sun.max"
     }
 
-    /// #249 A day's cards: each break it belongs to once, listed by KRÉTA that day or not (a weekend inside it, a later day of
+    /// A day's cards: each break it belongs to once, listed by KRÉTA that day or not (a weekend inside it, a later day of
     /// one long event), and the day's other events.
     static func day(_ day: Date, events: [Lesson], breaks: [SchoolBreak]) -> (breaks: [SchoolBreak], others: [Lesson]) {
         let its = breaks.filter { $0.contains(day) }
@@ -69,7 +69,7 @@ struct SchoolBreak: Equatable {
         var days: [String: Set<Date>] = [:]
         for e in events where e.isBreakDay { days[e.eventTitle, default: []].formUnion(e.eventDays.filter { !held.contains($0) }) }
         let named = Set(days.values.joined())
-        /// A day without an event of its own that may still be the break's; another break's day isn't (#250).
+        /// A day without an event of its own that may still be the break's; another break's day isn't.
         func bridges(_ d: Date) -> Bool {
             !school.contains(d) && !held.contains(d) && !named.contains(d) && isLoaded(d.startOfWeek) && (Calendar.hu.isDateInWeekend(d) || free.contains(d))
         }

@@ -6,13 +6,13 @@ struct GradesView: View {
     @State private var path = NavigationPath()
     /// Set by firka://grades/recent: show Legutóbbiak, over whatever was open, scrolled to the list.
     @Binding var showRecent: Bool
-    /// Set by a notification's link (#176): the list, over whatever was open.
+    /// Set by a notification's link: the list, over whatever was open.
     @Binding var showList: Bool
 
     var body: some View {
         let grades = store.visibleGrades
         let subjects = GradesLogic.subjects(grades)
-        // #161 the class's over the subjects with both averages, as the comparison counts it
+        // the class's over the subjects with both averages, as the comparison counts it
         let classes = StatsLogic.classComparison(grades, classAverages: store.data.classAverages)
         let hasTermGrades = grades.contains { $0.term != nil }
 
@@ -37,7 +37,7 @@ struct GradesView: View {
                             LabeledContent("Várható bizonyítvány", value: r.hu2)
                         }
                         if let c = classes {
-                            // #146a an earlier sync's, when this one couldn't download them; #161 its subjects when not all yours
+                            // an earlier sync's, when this one couldn't download them; its subjects when not all yours
                             LabeledContent {
                                 Text(c.theirs.hu2)
                             } label: {
@@ -138,7 +138,7 @@ private struct RecentGradeRows: View {
     }
 }
 
-/// #256 Home's "Összes jegy": a page over Home, as its other lists; Jegyek stays as it was left.
+/// Home's "Összes jegy": a page over Home, as its other lists; Jegyek stays as it was left.
 struct AllGradesList: View {
     @Environment(AppStore.self) private var store
 
@@ -182,9 +182,9 @@ struct SubjectView: View {
                     LabeledContent("Várható jegy", value: "\(store.rounding.grade(a))").accessibilityIdentifier("subjectExpectedGrade")
                 }
                 if grades.countedInAverage == 0, grades.average != nil {
-                    LabeledContent("Az átlag alapja", value: "súly nélküli jegy")  // #160a its 0% or half-year grade, not "0"
+                    LabeledContent("Az átlag alapja", value: "súly nélküli jegy")  // its 0% or half-year grade, not "0"
                 } else {
-                    LabeledContent("Átlagba számító jegyek", value: "\(grades.countedInAverage)")  // #160 a 0% one isn't
+                    LabeledContent("Átlagba számító jegyek", value: "\(grades.countedInAverage)")  // a 0% one isn't
                 }
                 if let c = classAverage {
                     LabeledContent(StatsLogic.classAverageTitle(current: StatsLogic.classAveragesCurrent(store.data)), value: c.hu2)
@@ -237,7 +237,7 @@ struct SubjectView: View {
                     Button("Mind törlése", role: .destructive) { whatIf = [] }
                 }
             } header: { Text("Mi lenne, ha…") } footer: {
-                // only about the grades added here (#130): never as if a recorded one could be deleted
+                // only about the grades added here: never as if a recorded one could be deleted
                 if !whatIf.isEmpty { Text("A hozzáadott jegyre koppintva törölheted.").accessibilityIdentifier("whatIfHint") }
             }
 
@@ -258,7 +258,7 @@ struct SubjectAverageRow: View {
 
     var body: some View {
         if typeSize.isAccessibilitySize {
-            // #213 side by side they don't fit (the badge was cut to ",00", the name to "Mat…"): one under the other, read
+            // side by side they don't fit (the badge was cut to ",00", the name to "Mat…"): one under the other, read
             // in the same order
             VStack(alignment: .leading, spacing: 8) {
                 AverageBadge(value: grades.average, size: 42)
@@ -295,8 +295,8 @@ struct Distribution: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let counted = grades.filter(\.isWeighted)  // #160 the grades "N jegy alapján" counts
-        let large = typeSize.isAccessibilitySize  // #207 five columns would break "13" and "5-ös" in two: a line each
+        let counted = grades.filter(\.isWeighted)  // the grades "N jegy alapján" counts
+        let large = typeSize.isAccessibilitySize  // five columns would break "13" and "5-ös" in two: a line each
         (large ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 8))) {
             ForEach(1...5, id: \.self) { n in
                 let count = counted.filter { $0.number == n }.count
@@ -359,7 +359,7 @@ struct ReportCardSection: View {
         let half = GradesLogic.termAverage(rows, .half), end = GradesLogic.termAverage(rows, .end)
         Section {
             if typeSize.isAccessibilitySize {
-                // #207 two columns would leave the names no room: the values under each name, labelled
+                // two columns would leave the names no room: the values under each name, labelled
                 ForEach(rows) { row in
                     stacked(row.subject.name) { cell(row.half, expected: row.expected(.half)) }
                         end: { cell(row.end, expected: row.expected(.end)) }

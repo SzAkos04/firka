@@ -114,7 +114,7 @@ struct CalendarSource: Hashable, Identifiable { let id: String; let title: Strin
         /// Settings' line after a refresh: what changed, the dates covered, and the weeks left as they were.
         var text: String {
             if let error { return error }
-            // #159 with weeks left as they were, never "the calendar is current"
+            // with weeks left as they were, never "the calendar is current"
             let counts = "\(added) új, \(updated) módosított, \(removed) törölt óra."
             var t = skipped.isEmpty ? (changed == 0 ? "A naptár naprakész." : "Kész: " + counts)
                 : (changed == 0 ? "Részben frissült: a letöltött hetek naprakészek." : "Részben frissült: " + counts)
@@ -205,7 +205,7 @@ struct CalendarSource: Hashable, Identifiable { let id: String; let title: Strin
         guard backend.access == .full else { return Outcome(error: Self.noAccess) }
         guard let first = weeks.map(\.start).min(), let last = weeks.map(\.start).max() else { return Outcome() }
         var out = Outcome(range: DateInterval(start: first, end: last.adding(days: 7)), skipped: weeks.filter { !$0.loaded }.map(\.start))
-        // #159 no week known: nothing to write, no calendar made for it
+        // no week known: nothing to write, no calendar made for it
         guard weeks.contains(where: \.loaded) else {
             out.error = "Az órarendet nem sikerült letölteni, ezért a naptár nem változott. Próbáld újra."
             return out

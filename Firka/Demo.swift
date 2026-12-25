@@ -112,7 +112,7 @@ extension AppStore {
                     provider = GradeSyncsDemo()
                     data.updated = Date()  // no sync of its own at launch
                 }
-                if demo == "shortSeptember" {  // #251 one grade a day, 10–13 September: four long dates close together
+                if demo == "shortSeptember" {  // one grade a day, 10–13 September: four long dates close together
                     data.grades = data.grades.prefix(4).enumerated().map { i, g in
                         var g = g
                         g.date = Calendar.hu.date(from: DateComponents(year: 2026, month: 9, day: 10 + i, hour: i == 3 ? 16 : 0))!
@@ -201,7 +201,7 @@ extension Snapshot {
 
     /// FIRKA_DEMO=schoolBreak: a school break as on `now` (FIRKA_HOME_NOW, the UI tests' Saturday 19 December 2026): the
     /// demo's Monday–Friday lessons moved to `now`'s week, that week and the next one downloaded (the next one empty),
-    /// nothing known after; no test or homework ahead (#106–#108).
+    /// nothing known after; no test or homework ahead.
     static func schoolBreakDemo(_ s: Snapshot, now: Date) -> Snapshot {
         var s = s
         let week = now.startOfWeek, demoWeek = Date().startOfWeek
@@ -381,7 +381,7 @@ extension Snapshot {
         return s
     }
 
-    /// FIRKA_DEMO=statsDecember (#140–#150): the owner's case on 20 December 2026, every value known. 3 hónap starts on
+    /// FIRKA_DEMO=statsDecember: the owner's case on 20 December 2026, every value known. 3 hónap starts on
     /// 21 September (an empty first month); December has only evaluations no average counts; every change is a fall
     /// (Matematika 5,00 → 4,17, Történelem 4,00 → 3,75); a long name 0,00 → 3,00 against a class average of 4,16;
     /// November late only; December 2 lessons to excuse and a 5-minute lateness; absences and class averages failed in
@@ -569,7 +569,7 @@ final class SlowDemo: SchoolProvider {
     func download(_ a: Attachment) async throws -> Data { Data() }
 }
 
-/// FIRKA_DEMO=schoolBreak (#117): the weeks past the synced two download for real, after `delay`. The week after the
+/// FIRKA_DEMO=schoolBreak: the weeks past the synced two download for real, after `delay`. The week after the
 /// empty one is empty too, then school starts again with the break week's lessons; earlier weeks are empty.
 final class BreakDemo: SchoolProvider {
     let breakWeek: [Lesson], monday: Date, delay: Duration
@@ -590,7 +590,7 @@ final class BreakDemo: SchoolProvider {
     func download(_ a: Attachment) async throws -> Data { Data() }
 }
 
-/// FIRKA_DEMO=breakGap (#248): decemberDemo whose week of 28 December failed in the last sync and fails again on its own (its
+/// FIRKA_DEMO=breakGap: decemberDemo whose week of 28 December failed in the last sync and fails again on its own (its
 /// cached copy stays); the retry's sync has it.
 final class GapDemo: SchoolProvider {
     static let failed = Calendar.hu.date(from: DateComponents(year: 2026, month: 12, day: 28))!
@@ -604,7 +604,7 @@ final class GapDemo: SchoolProvider {
     func download(_ a: Attachment) async throws -> Data { Data() }
 }
 
-/// FIRKA_DEMO=gradeSyncs (#257): decemberDemo whose syncs in turn fail; come without everything but the grades; fail;
+/// FIRKA_DEMO=gradeSyncs: decemberDemo whose syncs in turn fail; come without everything but the grades; fail;
 /// come whole; come with only the two newest grades (still to reveal with FIRKA_HIDE_NEWEST=2).
 final class GradeSyncsDemo: SchoolProvider, @unchecked Sendable {
     private var syncs = 0

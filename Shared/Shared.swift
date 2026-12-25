@@ -51,7 +51,7 @@ struct WidgetLesson: Codable, Hashable {
 /// Activity: a cancelled lesson in the gap, or a skipped lesson number no hidden lesson stands in. Elapsed time,
 /// missing data or a lesson the student hid prove nothing; times are the lessons' own, never a 45-minute guess.
 enum FreePeriod {
-    /// A lesson number skipped between two lessons; numbers out of any school day's range (malformed, #138) say nothing.
+    /// A lesson number skipped between two lessons; numbers out of any school day's range (malformed) say nothing.
     static func numberMissing(_ previous: Int?, _ next: Int?) -> Bool {
         guard let p = previous, let n = next, (0...99).contains(p), (0...99).contains(n) else { return false }
         return n - p > 1
@@ -111,7 +111,7 @@ extension WidgetLesson {
     /// "helyettes: Horváth Zsuzsa", without a name "helyettesítés"; nil when it isn't substituted.
     var substitution: String? { substituted ? substitute.map { "helyettes: \($0)" } ?? "helyettesítés" : nil }
 
-    /// The lesson as a widget or the Live Activity shows it under an older version's hide (#129, no switch any more): the subject as just
+    /// The lesson as a widget or the Live Activity shows it under an older version's hide (no switch any more): the subject as just
     /// "Óra", no room; times, number and state stay. Applied before the data leaves the app.
     func masked(subject hideSubject: Bool, room hideRoom: Bool) -> WidgetLesson {
         var l = self
@@ -143,9 +143,9 @@ extension Array where Element == WidgetLesson {
         return h.inProgress ? (first, Array(later)) : (nil, [first] + later)
     }
 
-    /// The held lesson after the one at `i` still to start at `now` ("Utána"), as Home's card has it (#194): one starting
+    /// The held lesson after the one at `i` still to start at `now` ("Utána"), as Home's card has it: one starting
     /// before the other ends counts, one already running alongside it doesn't; cancelled ones are skipped.
-    /// One starting with it isn't either (#194a): before school, P and Q both at 8:00, "Utána" is the one after both.
+    /// One starting with it isn't either: before school, P and Q both at 8:00, "Utána" is the one after both.
     func after(_ i: Int, at now: Date) -> WidgetLesson? {
         let from = Swift.max(now, self[i].start)
         return self[(i + 1)...].first { !$0.cancelled && $0.start > from }
@@ -187,7 +187,7 @@ extension Color {
     static let substituted = pending
     static let cancelled = unjustified
 
-    /// A school break behind the month's days (#247): the events' purple, faint enough for the numbers on it.
+    /// A school break behind the month's days: the events' purple, faint enough for the numbers on it.
     static let breakBand = Color(light: 0xF1E3FA, dark: 0x3A2748)
 
     /// Firka green: Eredeti, and "better" in a grade's reveal whatever the accent. The values the accent always had.

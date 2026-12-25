@@ -42,7 +42,7 @@ struct SearchItem: Identifiable, Hashable {
     /// A lesson's end: it ranks by its own times.
     var end: Date? = nil
 
-    /// What it is, folded: its kind's own words, a changed lesson's state (AUD-011).
+    /// What it is, folded: its kind's own words, a changed lesson's state.
     var words: [String] {
         switch target {
         case .grade: ["jegyek"]
@@ -61,7 +61,7 @@ enum SearchLogic {
         s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "hu_HU"))
     }
 
-    /// How students say subjects (#183): each also finds the full name. "Infó" is Informatika, or Digitális kultúra
+    /// How students say subjects: each also finds the full name. "Infó" is Informatika, or Digitális kultúra
     /// where that's its name now.
     static let aliases: [String: [String]] = Dictionary(uniqueKeysWithValues: [
         ("matek", ["matematika"]), ("töri", ["történelem"]), ("föci", ["földrajz"]), ("biosz", ["biológia"]),
@@ -80,7 +80,7 @@ enum SearchLogic {
         let shown = lessons.filter { !$0.isEvent && $0.start < $0.end && !isHidden($0) }
         let upcoming = shown.filter { $0.end > now }.sorted { $0.start < $1.start }
         let dayLessons = Array(shown.filter { $0.start >= today })
-        // a lesson of a week not downloaded today: its cached copy, said once on its row (#191a)
+        // a lesson of a week not downloaded today: its cached copy, said once on its row
         let cached = { (l: Lesson) in verified.contains(l.start.startOfWeek) ? "" : " · korábbi adat" }
 
         // subjects: what's on the screens now; one only in hidden lessons stays out
@@ -96,8 +96,8 @@ enum SearchLogic {
                                       .compactMap { $0 }.joined(separator: " · "),
                                   keys: [s.name, s.raw].map(fold), date: nil, target: .subject(s), average: g.average))
         }
-        // rooms: the lesson held there now, else the next one, never one that's over (#180) or cancelled (#181); `now`
-        // moves on at each lesson start and end (`nextChange`, #191)
+        // rooms: the lesson held there now, else the next one, never one that's over or cancelled; `now`
+        // moves on at each lesson start and end (`nextChange`)
         for (room, ls) in Dictionary(grouping: upcoming.filter { !$0.cancelled && $0.room?.knownRoom != nil }, by: { $0.room! }) {
             let next = ls[0], on = next.start <= now
             out.append(SearchItem(kind: .room, id: "r:" + room, title: room.roomName,
@@ -140,7 +140,7 @@ enum SearchLogic {
                                   keys: [m.title, m.author ?? "", (sender[m.id] ?? nil) ?? "", m.html.strippingTags].map(fold), date: m.date, target: .message(m)))
         }
         // teachers: of the visible lessons, grades, tests and homework, as renamed (and by their KRÉTA name); each of those
-        // items has both names among its keys, so a teacher's search finds them (#198)
+        // items has both names among its keys, so a teacher's search finds them
         var teachers: [String: Set<String>] = [:]
         for l in shown { for t in [l.teacher, l.substitute].compactMap({ $0 }) { teachers[t, default: []].insert(l.title) } }
         for g in visibleGrades { if let t = g.teacher { teachers[t, default: []].insert(g.subject.name) } }
@@ -159,7 +159,7 @@ enum SearchLogic {
         return out
     }
 
-    /// When the index's time-bound words go out of date (#191): the next lesson start or end (a room's lesson now, its
+    /// When the index's time-bound words go out of date: the next lesson start or end (a room's lesson now, its
     /// next), else Budapest's midnight ("Ma", "Holnap").
     static func nextChange(_ lessons: [Lesson], after now: Date) -> Date {
         let midnight = now.startOfDay.adding(days: 1)
@@ -184,7 +184,7 @@ enum SearchLogic {
             guard total > 0 else { continue }
             if item.kind == .subject || item.kind == .teacher || item.kind == .room { total += 30 }
             if let start = item.date, let end = item.end {
-                // a lesson by its own times (#203): on now, then the soonest to come, then the latest over; together less
+                // a lesson by its own times: on now, then the soonest to come, then the latest over; together less
                 // than one step of `score`, so what matches better still comes first
                 let toStart = start.timeIntervalSince(now) / 86400, sinceEnd = now.timeIntervalSince(end) / 86400
                 total += toStart > 0 ? 10 + 4 / (1 + toStart) : sinceEnd < 0 ? 15 : 5 / (1 + sinceEnd)

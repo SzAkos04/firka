@@ -22,7 +22,7 @@ enum AppearanceChoice: String, CaseIterable, Identifiable {
     }
 }
 
-/// The accent (#119): Firka green, or a colour of the student's own. Saved as "green" or "custom"; an older version's
+/// The accent: Firka green, or a colour of the student's own. Saved as "green" or "custom"; an older version's
 /// preset name becomes `custom` with that colour (`AccentColor.presets`).
 enum AccentMode: String {
     case original = "green", custom
@@ -190,7 +190,7 @@ struct HomeLayout: Equatable {
 enum Reorder {
     /// Where row `from`, dragged `dy` points, lands: a neighbour's place once its leading edge passes that row's middle.
     static func destination(from: Int, dy: CGFloat, heights: [CGFloat]) -> Int {
-        // #111 every row measured (a real, positive height) before anything moves: an unmeasured 0 would send it to an end
+        // every row measured (a real, positive height) before anything moves: an unmeasured 0 would send it to an end
         guard heights.indices.contains(from), heights.allSatisfy({ $0.isFinite && $0 > 0 }) else { return from }
         var mids: [CGFloat] = [], y: CGFloat = 0
         for h in heights { mids.append(y + h / 2); y += h }
@@ -230,7 +230,7 @@ final class Personalization {
     var home: HomeLayout { didSet { defaults.set(home.encoded(), forKey: Pref.homeLayout) } }
     /// Home: the lessons over fold into one row.
     var collapseFinished: Bool { didSet { defaults.set(collapseFinished, forKey: Pref.homeCollapseFinished) } }
-    /// #129 An older version's Adatvédelem choices (the section is gone), kept only where they hid something (never shown again unasked), with
+    /// An older version's Adatvédelem choices (the section is gone), kept only where they hid something (never shown again unasked), with
     /// no switch any more; `resetAll` ends them. A new installation never has them.
     private(set) var hideWidgetSubject: Bool
     private(set) var hideWidgetRoom: Bool
@@ -269,7 +269,7 @@ final class Personalization {
 
     func resetAppearance() { (appearance, accent, customAccent) = (.system, .original, AccentColor.firkaGreen) }
     func resetHome() { home = .standard }
-    /// The reset's confirmation; with an older version's hides (#129), what they will show again, only those (#131).
+    /// The reset's confirmation; with an older version's hides, what they will show again, only those.
     var resetMessage: String {
         let widget = [hideWidgetSubject ? "a tantárgy" : nil, hideWidgetRoom ? "a terem" : nil].compactMap { $0 }
         return ["A kezdőlap és a megjelenés beállításai visszaállnak az alapértékükre. Adataid megmaradnak.",

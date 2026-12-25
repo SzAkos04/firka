@@ -25,7 +25,7 @@ struct LessonDetail: View {
                     if !HiddenLessons.shared.isHidden(lesson) { Text("Elrejtheted az órát, ha szerepel az órarendben, de nem tartják meg.") }
                 }
             }
-            // #155 by the rule the lists use, against its week as known (hidden lessons too)
+            // by the rule the lists use, against its week as known (hidden lessons too)
             if let test = lesson.announcedTest(in: store.data.tests, lessons: store.cachedLessons(week: lesson.start.startOfWeek)) {
                 Section("Számonkérés") { NavigationLink(value: test) { TestRow(test: test) }.accessibilityIdentifier("lessonTest") }
             }
@@ -97,7 +97,7 @@ struct TestDetail: View {
     @Environment(AppStore.self) private var store
 
     var body: some View {
-        // its lesson only when certain and current (`HomeLogic.confirmedLesson`, #189); otherwise KRÉTA's number, not a guess
+        // its lesson only when certain and current (`HomeLogic.confirmedLesson`); otherwise KRÉTA's number, not a guess
         let lesson = HomeLogic.confirmedLesson(of: test, in: store.knownLessons, verified: store.trustedWeeks(at: Date()))
         List {
             LabeledContent("Dátum", value: test.date.hu("MMMMd EEEE"))

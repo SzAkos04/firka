@@ -70,7 +70,7 @@ enum MessageFilter: String, CaseIterable {
         university ? (loaded.contains("m") ? [] : [inbox.rawValue])
                    : [inbox, notices, notes].filter { !loaded.contains($0.source!) }.map(\.rawValue)
     }
-    /// #157 The account's sources that loaded before but failed in the last sync (Snapshot.failed): shown from before.
+    /// The account's sources that loaded before but failed in the last sync (Snapshot.failed): shown from before.
     static func stale(_ failed: Set<String>, loaded: Set<String>, university: Bool) -> [String] {
         let sources: [(String, String)] = university ? [("m", inbox.rawValue)] : [inbox, notices, notes].map { ($0.source!, $0.rawValue) }
         return sources.filter { loaded.contains($0.0) && failed.contains("messages." + $0.0) }.map(\.1)
@@ -117,7 +117,7 @@ enum MessageFilter: String, CaseIterable {
 }
 
 extension Message {
-    /// The sender picker's order (#208): the names as shown (renamed), in Hungarian order (Cukor before Csizmadia); two
+    /// The sender picker's order: the names as shown (renamed), in Hungarian order (Cukor before Csizmadia); two
     /// shown alike by KRÉTA's name, which stays the one picked and filtered by.
     static func senderOrder(_ names: Set<String>) -> [String] {
         let hu = Locale(identifier: "hu_HU")

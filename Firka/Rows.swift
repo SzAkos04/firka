@@ -18,7 +18,7 @@ struct LessonRow: View {
     var body: some View {
         // the substitute in the teacher's place; a missing teacher or room leaves no gap
         let teacher: String? = lesson.substitute ?? lesson.teacher
-        let room: String? = lesson.room?.knownRoom.map { $0.roomLabel }.map { $0.count > 16 ? $0 : $0.unbroken }  // #246 "7-es terem", not a bare "7"
+        let room: String? = lesson.room?.knownRoom.map { $0.roomLabel }.map { $0.count > 16 ? $0 : $0.unbroken }  // "7-es terem", not a bare "7"
         let details: String = [lesson.status, teacher?.renamedTeacher.meaningful, room].compactMap { $0 }.joined(separator: " · ")
         let titleColor: Color = lesson.cancelled ? .cancelled : lesson.substitute != nil ? .substituted : .primary
         let numberBackground: Color = (active ? Color.accent : Color.secondary).opacity(0.18)
@@ -37,7 +37,7 @@ struct LessonRow: View {
             .strikethrough(lesson.cancelled)
             .foregroundStyle(titleColor)
         let words = VStack(alignment: .leading, spacing: 2) {
-            // at the largest sizes the marks follow the name: beside the times they cut them to "8:00–…" (AUD-009)
+            // at the largest sizes the marks follow the name: beside the times they cut them to "8:00–…"
             typeSize.isAccessibilitySize ? marks.reduce(name) { Text("\($0) \(Text(Image(systemName: $1.0)).foregroundStyle($1.1))") } : name
             if !details.isEmpty { Text(details).font(.subheadline).foregroundStyle(.secondary) }
             if let t = test {
@@ -92,7 +92,7 @@ struct GradeRow: View {
         .font(.caption)
         .foregroundStyle(.secondary)
         if typeSize.isAccessibilitySize {
-            // #253 beside each other the name would break into pieces: it gets the row's width, the day goes by the badge
+            // beside each other the name would break into pieces: it gets the row's width, the day goes by the badge
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 12) {
                     badge
@@ -139,7 +139,7 @@ struct HomeworkRow: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        // the day beside the subject; under it at the largest text, so a long name keeps its width (AUD-008)
+        // the day beside the subject; under it at the largest text, so a long name keeps its width
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout())
         layout {
             VStack(alignment: .leading, spacing: 2) {
@@ -169,8 +169,8 @@ extension AnnouncedTest {
 
 // MARK: - Parts of the lists
 
-/// The first row of a list that shows what an earlier sync downloaded (#257): a row, not a bar over the list, which
-/// smeared the page's large title (AUD-006).
+/// The first row of a list that shows what an earlier sync downloaded: a row, not a bar over the list, which
+/// smeared the page's large title.
 struct StaleRow: View {
     let note: String?
     var id = "listStale"
@@ -231,7 +231,7 @@ struct Disclosure: View {
 }
 
 extension AnyLayout {
-    /// A row's words with its badge beside them; under them at the largest text, where the words need the width (AUD-008).
+    /// A row's words with its badge beside them; under them at the largest text, where the words need the width.
     static func beside(_ size: DynamicTypeSize) -> AnyLayout {
         size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 12))
     }

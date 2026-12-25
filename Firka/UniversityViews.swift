@@ -54,7 +54,7 @@ struct UniversityGradesView: View {
                         Text(picked.name)
                     }
                 } footer: {
-                    VStack(alignment: .leading, spacing: 8) {  // one view: a footer shows only its first (AUD-021)
+                    VStack(alignment: .leading, spacing: 8) {  // one view: a footer shows only its first
                         if picked == current, data.courseListUnavailable == true, !courses.isEmpty, shown.problem == nil { Text("A korábban letöltött tárgyak láthatók.") }
                         if avg.unverified { Text("Egy vagy több tárgy eredményét nem sikerült frissíteni, ezért az összesítés a korábban letöltött eredményekkel számol.") }
                         if avg.incomplete { Text("Egy vagy több tárgy kreditszáma hiányzik, ezért az összesítés nem teljes.") }

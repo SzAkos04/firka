@@ -11,7 +11,7 @@ struct AverageChart: View {
     @State private var readoutSize = CGSize.zero
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorScheme) private var scheme
-    /// Under the line, for the dates (accessibility sizes, #212).
+    /// Under the line, for the dates (accessibility sizes).
     @ScaledMetric(relativeTo: .caption) private var axisRoom = 20.0
 
     /// At accessibility text sizes the labels keep their size and fewer of them fit.
@@ -19,7 +19,7 @@ struct AverageChart: View {
     nonisolated static func xLabelCount(large: Bool) -> Int { large ? 2 : 4 }
     /// A day on the chart, its marks' and its readout's alike.
     nonisolated static func xLabel(_ d: Date) -> String { d.hu("MMMd") }
-    /// The marked days, at most `count`: Budapest's midnights (#202; Charts' own marks are the phone's, hours off the
+    /// The marked days, at most `count`: Budapest's midnights (Charts' own marks are the phone's, hours off the
     /// school's days in another zone). Every so many days, Mondays, or firsts of months, the densest that fits.
     nonisolated static func xTicks(from a: Date, to b: Date, count: Int) -> [Date] {
         func every(_ unit: Calendar.Component, _ n: Int, from first: Date) -> [Date] {
@@ -38,7 +38,7 @@ struct AverageChart: View {
         return choices.first { (1...count).contains($0.count) } ?? []
     }
 
-    /// #251 Which of the dates centred at `xs` (`widths` wide, moved inside `width`) are written: all, or every second, third…
+    /// Which of the dates centred at `xs` (`widths` wide, moved inside `width`) are written: all, or every second, third…
     /// so that none comes near the next. Their grid lines all stay.
     nonisolated static func labelled(at xs: [CGFloat], widths: [CGFloat], in width: CGFloat) -> [Int] {
         let spans = zip(xs, widths).map { x, w in (from: min(max(0, x - w / 2), max(0, width - w)), w: w) }
@@ -57,7 +57,7 @@ struct AverageChart: View {
         max(min(point - width / 2, plot.maxX - width), plot.minX)
     }
 
-    /// #239 Its top edge, inside the plot and away from the line: under a high point, over a low one, so no room has to be
+    /// Its top edge, inside the plot and away from the line: under a high point, over a low one, so no room has to be
     /// kept free above the chart while nothing is picked.
     nonisolated static func readoutY(value: Double, height: CGFloat, plot: CGRect) -> CGFloat {
         value >= 3 ? plot.maxY - height - 4 : plot.minY + 4
@@ -65,7 +65,7 @@ struct AverageChart: View {
 
     var body: some View {
         if typeSize.isAccessibilitySize {
-            // #212 in a fixed height the grown readout, dates and legend would leave the line 1 pt: the line keeps its own
+            // in a fixed height the grown readout, dates and legend would leave the line 1 pt: the line keeps its own
             // height, they get theirs on top of it, and the legend wraps in its own place under the chart
             VStack(alignment: .leading, spacing: 8) {
                 if points.count < 2 { chart } else {
@@ -80,7 +80,7 @@ struct AverageChart: View {
         }
     }
 
-    /// The class average's dashed line, named. Its number is in the summary's row above (#255), and in the line for VoiceOver.
+    /// The class average's dashed line, named. Its number is in the summary's row above, and in the line for VoiceOver.
     @ViewBuilder private var legend: some View {
         if classAverage != nil {
             HStack(spacing: 5) {
@@ -101,7 +101,7 @@ struct AverageChart: View {
         if points.count < 2 {
             Text("A grafikonhoz legalább két különböző napon kapott jegy szükséges.").font(.caption).foregroundStyle(.secondary)
         } else {
-            // #127 coloured by its value at the student's own thresholds: one section per grade, cut where the curve crosses
+            // coloured by its value at the student's own thresholds: one section per grade, cut where the curve crosses
             let curve = GradeCurve.sample(points.map { .init(x: $0.date.timeIntervalSinceReferenceDate, y: $0.value) })
             let runs = GradeCurve.runs(curve, rounding: store.rounding)
             let large = typeSize.isAccessibilitySize
@@ -113,7 +113,7 @@ struct AverageChart: View {
                                  series: .value("Szakasz", i))
                             .interpolationMethod(.linear)  // the curve is already monotone and dense
                             .foregroundStyle(Color.onGrade(run.grade))
-                            .accessibilityHidden(true)  // #165 drawn between the averages, not one of them
+                            .accessibilityHidden(true)  // drawn between the averages, not one of them
                     }
                 }
                 // what VoiceOver reads: the averages themselves, by their day
@@ -128,7 +128,7 @@ struct AverageChart: View {
                 }
                 if let classAverage {
                     // today's class average: a reference line, not its history
-                    // #167 named under the chart, so nothing covers the curve
+                    // named under the chart, so nothing covers the curve
                     RuleMark(y: .value("Osztályátlag", classAverage))
                         .foregroundStyle(.secondary)
                         .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
@@ -178,7 +178,7 @@ struct AverageChart: View {
                 // Not a Charts annotation: its material rendered black or grey-violet, and UI tests can't see its views.
                 GeometryReader { geo in
                     #if DEBUG
-                    // UI tests (FIRKA_CHART_PLOT): the plot's own frame, without the axes (#212)
+                    // UI tests (FIRKA_CHART_PLOT): the plot's own frame, without the axes
                     if ProcessInfo.processInfo.environment["FIRKA_CHART_PLOT"] != nil, let plot = proxy.plotFrame.map({ geo[$0] }) {
                         Color.clear.frame(width: plot.width, height: plot.height).accessibilityElement()
                             .accessibilityLabel(ticks.compactMap { proxy.position(forX: $0) }.map { String(format: "%.1f", $0) }.joined(separator: " "))
@@ -186,7 +186,7 @@ struct AverageChart: View {
                             .offset(x: plot.minX, y: plot.minY).allowsHitTesting(false)
                     }
                     #endif
-                    // #239 the dates, each centred under its own grid line (Charts starts a date's label at the line); one at
+                    // the dates, each centred under its own grid line (Charts starts a date's label at the line); one at
                     // the chart's edge moves in as far as it must. The axis keeps their room.
                     if let plot = proxy.plotFrame.map({ geo[$0] }) {
                         let marks = ticks.compactMap { d in proxy.position(forX: d).map { (text: Self.xLabel(d), x: plot.minX + $0) } }
@@ -266,7 +266,7 @@ private struct AxisDate: View {
     #endif
 }
 
-/// #127 The average chart coloured by its value, at the student's own rounding thresholds (`Rounding.grade`): the curve
+/// The average chart coloured by its value, at the student's own rounding thresholds (`Rounding.grade`): the curve
 /// computed here (monotone, as Charts' `.monotone`: never past its neighbouring averages), cut exactly where it crosses
 /// a threshold into one section per grade. The view draws the sections; their colours are exact between data points too.
 enum GradeCurve {
@@ -292,7 +292,7 @@ enum GradeCurve {
             for j in 0..<per {
                 let u = Double(j) / Double(per), u2 = u * u, u3 = u2 * u
                 let y = (2 * u3 - 3 * u2 + 1) * p.y + (u3 - 2 * u2 + u) * h * m[i] + (-2 * u3 + 3 * u2) * q.y + (u3 - u2) * h * m[i + 1]
-                // within its two data points, as the maths says (a flat stretch stays exactly on its value, #133)
+                // within its two data points, as the maths says (a flat stretch stays exactly on its value)
                 out.append(Point(x: p.x + u * h, y: j == 0 ? p.y : min(max(y, min(p.y, q.y)), max(p.y, q.y))))
             }
         }

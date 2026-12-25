@@ -32,14 +32,14 @@ struct SettingsView: View {
         Task { await reader.reload(from: base, after: save) }
     }
 
-    /// #220 What there is to say of the server now, if anything.
+    /// What there is to say of the server now, if anything.
     private var serverNotice: ServerPush.Notice? {
         guard server != nil else { return nil }
         let current = ServerPush.currentAccount, conflict = ServerPush.conflict != nil
         return serverPush ? ServerPush.notice(serverStatus, current: current, conflict: conflict, unsent: UserDefaults.standard.bool(forKey: Pref.serverUnsent))
             : ServerPush.offNotice(serverStatus, current: current, conflict: conflict, pausing: ServerPush.pausing != nil)
     }
-    /// #219 The server says it's paused: nothing else counts as switched off there.
+    /// The server says it's paused: nothing else counts as switched off there.
     private var serverPaused: Bool { !serverPush && (try? serverStatus?.get())?.isPaused(ServerPush.currentAccount) == true }
 
     /// Asks the server again: the settings with the switch on, the pause with it off.
@@ -130,7 +130,7 @@ struct SettingsView: View {
                 } else {
                     VStack(alignment: .leading, spacing: 8) {  // one view: a footer shows only its first
                         Text("Az iOS dönti el, milyen gyakran frissül a Firka a háttérben.")
-                        // #179 #185 #219 stays in view until the server itself says it's paused
+                        // stays in view until the server itself says it's paused
                         if server != nil, let warning = ServerPush.offWarning(serverStatus, current: ServerPush.currentAccount) {
                             Text(warning)
                                 .accessibilityIdentifier("serverOffWarning")
@@ -194,8 +194,8 @@ struct SettingsView: View {
         .navigationTitle("Beállítások")
         // again on return from the iOS Settings
         .task(id: phase) { notifStatus = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus }
-        // Settings opening, or the app coming back to it: only read, after a save still out; the switch reads on its own
-        // (#200). Off too: whether the server is paused.
+        // Settings opening, or the app coming back to it: only read, after a save still out; the switch reads on its
+        // own. Off too: whether the server is paused.
         .task(id: phase) {
             guard phase == .active, let base = server, ServerPush.asksStatus(on: serverPush, current: ServerPush.currentAccount) else { return }
             await ServerPush.retryPause(to: base)
@@ -208,7 +208,7 @@ struct SettingsView: View {
 }
 
 extension View {
-    /// Asked before everything downloaded goes: here, and where an expired login is renewed (AUD-005).
+    /// Asked before everything downloaded goes: here, and where an expired login is renewed.
     func confirmsLogout(_ asked: Binding<Bool>, logout: @escaping () -> Void) -> some View {
         alert("Biztosan kijelentkezel?", isPresented: asked) {
             Button("Mégse", role: .cancel) {}

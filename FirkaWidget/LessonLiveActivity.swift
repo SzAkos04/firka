@@ -13,7 +13,7 @@ struct LessonLiveActivity: Widget {
                 .activityBackgroundTint(Color.liveCard(light: ctx.state.light))
                 .widgetURL(Shared.timetableLink(for: ctx.attributes.day))
         } dynamicIsland: { ctx in
-            // the same decision as the lock screen (#188a): handed over or out of date, only the day, nothing lesson-bound
+            // the same decision as the lock screen: handed over or out of date, only the day, nothing lesson-bound
             let s = ctx.state, l = s.focused, shown = s.presentation(isStale: ctx.isStale)
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {

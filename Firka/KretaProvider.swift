@@ -43,7 +43,7 @@ extension Snapshot {
         async let gradeList = attempt("Ertekelesek") { try unique(try await (c.list("Ertekelesek", complete: true) as [Ertekeles]).map(Grade.init(kreta:))) }
         async let w1 = soft("OrarendElemek") { try await c.week(week) }
         async let w2 = soft("OrarendElemek") { try await c.week(week.adding(days: 7)) }
-        // #154 the lists that count (grades, absences, homework, tests): whole and one row per id, or not loaded
+        // the lists that count (grades, absences, homework, tests): whole and one row per id, or not loaded
         async let absences = soft("Mulasztasok") { try unique(try await (c.list("Mulasztasok", complete: true) as [Mulasztas]).map(Absence.init(kreta:))) }
         async let homework = soft("HaziFeladatok") {
             try unique(try await (c.list("HaziFeladatok", from: schoolStart, complete: true) as [HaziFeladat]).map(Homework.init(kreta:)))
@@ -51,7 +51,7 @@ extension Snapshot {
         async let tests = soft("BejelentettSzamonkeresek") {
             try unique(try await (c.list("BejelentettSzamonkeresek", complete: true) as [Szamonkeres]).map(AnnouncedTest.init(kreta:)))
         }
-        // messages: nil when a source fails, so it keeps what it had (Message.merge); one row per id here too (#214)
+        // messages: nil when a source fails, so it keeps what it had (Message.merge); one row per id here too
         async let notices = soft("FaliujsagElemek") { try unique(try await (c.list("FaliujsagElemek") as [FaliujsagElem]).map(Message.init(kreta:))) }
         async let notes = soft("Feljegyzesek") { try unique(try await (c.list("Feljegyzesek") as [Feljegyzes]).map(Message.init(kreta:))) }
         async let inbox = soft("postaladaelemek") {
@@ -60,7 +60,7 @@ extension Snapshot {
         }
         async let classAvg = classAverages(c)
 
-        // AUD-012 one bad grade doesn't hold up the timetable: the last good grades stay, marked. Both failing: KRÉTA can't be
+        // one bad grade doesn't hold up the timetable: the last good grades stay, marked. Both failing: KRÉTA can't be
         // reached (or used), and the whole sync says so
         let (asked, listed) = try await (student, gradeList)
         if case .failure(let e) = asked, case .failure = listed { throw e }
@@ -84,7 +84,7 @@ extension Snapshot {
         return snapshot
     }
 
-    /// #154 One row per id: an exact repeat counts once; two different rows under one id make the answer unreliable
+    /// One row per id: an exact repeat counts once; two different rows under one id make the answer unreliable
     /// (neither is picked): the list fails, and what was known stays.
     static func unique<T: Identifiable & Equatable>(_ rows: [T]) throws -> [T] {
         var seen: [T.ID: T] = [:]
@@ -129,7 +129,7 @@ extension Snapshot {
             let tasks = Set(groups.filter { $0.isAktiv != false }
                 .compactMap { $0.oktatasNevelesiFeladat?.uid?.split(separator: ",").first.map(String.init) })
             var result: [String: Double] = [:]
-            for t in tasks.sorted() {  // two tasks averaging one subject: the first one's, not a Set's random last (AUD-031)
+            for t in tasks.sorted() {  // two tasks averaging one subject: the first one's, not a Set's random last
                 // the parameter is sent twice, like firka (and the official app) do
                 let q = [URLQueryItem(name: "oktatasiNevelesiFeladatUid", value: t), URLQueryItem(name: "oktatasiNevelesiFeladatUid", value: t)]
                 let avgs: [OsztalyAtlag] = try await c.list("Ertekelesek/Atlagok/OsztalyAtlagok", query: q)

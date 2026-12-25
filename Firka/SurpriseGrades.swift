@@ -57,7 +57,7 @@ struct NewGradesSection: View {
         guard !revealingAll else { return }
         let all = store.hiddenGrades
         revealingAll = true
-        withAnimation(reduceMotion ? nil : .snappy) { expanded = true }  // the ones behind "További …" flip in view too (AUD-016)
+        withAnimation(reduceMotion ? nil : .snappy) { expanded = true }  // the ones behind "További …" flip in view too
         Task {
             for g in all {
                 withAnimation(reduceMotion ? nil : .snappy) { store.reveal(g) }  // skips one a sync took away meanwhile
@@ -89,7 +89,7 @@ struct NewGradeRow: View {
     let hidden: Bool
     let note: RevealNote?
     let onReveal: () -> Void
-    /// Once revealed, a tap opens it (AUD-034). The same row all along, not a link in its place, which would lose the reveal's animation.
+    /// Once revealed, a tap opens it. The same row all along, not a link in its place, which would lose the reveal's animation.
     var onOpen: (() -> Void)?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -134,7 +134,7 @@ struct NewGradeRow: View {
         let opens = !hidden && onOpen != nil
         HStack(spacing: 12) {
             if large {
-                // as in a grade's row (#253): the name gets the row's width, the action goes by the badge (AUD-008)
+                // as in a grade's row: the name gets the row's width, the action goes by the badge
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 12) { badge; if hidden { action } }
                     words
@@ -154,7 +154,7 @@ struct NewGradeRow: View {
         .accessibilityIdentifier("newGradeRow")
     }
 
-    /// hidden: no value, but what the row shows of it (AUD-024).
+    /// hidden: no value, but what the row shows of it.
     static func spoken(_ g: Grade, hidden: Bool) -> String {
         [hidden ? "Új \(g.subject.name) jegy, rejtve" : "\(g.subject.name): \(g.display)", g.details.nilIfEmpty].compactMap { $0 }.joined(separator: ", ")
     }

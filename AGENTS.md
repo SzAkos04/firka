@@ -234,7 +234,8 @@ later, never lower the bar to push on.
 ### What to run for a change
 
 Candidates, not a checklist: take the ones the change touches. An audit's regression tests are in their
-feature's suite, named with their finding (#nnn, AUD-nnn).
+feature's suite, named with their finding (#nnn, AUD-nnn). Comments in the app and the server give the reason, not the
+number: the audits aren't in this repository, and GitHub links #nnn to an unrelated issue.
 
 | Change | Tests |
 |---|---|

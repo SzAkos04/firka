@@ -83,7 +83,7 @@ struct UndoHideBanner: View {
             .padding(.horizontal).padding(.bottom, 6)
             .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             .task(id: rule) {
-                // AUD-024 VoiceOver says it once the dialog is gone, and has longer to get to the button
+                // VoiceOver says it once the dialog is gone, and has longer to get to the button
                 try? await Task.sleep(for: .seconds(1))
                 if !Task.isCancelled { AccessibilityNotification.Announcement("Óra elrejtve, a képernyő alján visszavonható.").post() }  // not once taken back
                 try? await Task.sleep(for: .seconds(UIAccessibility.isVoiceOverRunning ? 20 : 5))
@@ -111,7 +111,7 @@ struct HideLessonButton: View {
 }
 
 /// "N elrejtett óra · Mutasd" under a day's lessons, a section of its own: a clear row in theirs squared their card's lower
-/// corners (AUD-022).
+/// corners.
 struct HiddenFooter: View {
     let count: Int
     @Binding var showing: Bool
@@ -133,7 +133,7 @@ struct HiddenFooter: View {
     }
 }
 
-/// Egyebek › Elrejtett órák: every rule, and the way back. Not iOS's red delete, which looks like deleting the lesson (AUD-025).
+/// Egyebek › Elrejtett órák: every rule, and the way back. Not iOS's red delete, which looks like deleting the lesson.
 struct HiddenLessonsView: View {
     @Environment(AppStore.self) private var store
 

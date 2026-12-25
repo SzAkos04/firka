@@ -346,7 +346,7 @@ actor KretaClient {
     }
 
     /// A list endpoint; malformed items are skipped (and logged) instead of failing the request.
-    /// - complete: all or nothing (#154): a row that can't be read may be one that counts (a grade, an absence), so the
+    /// - complete: all or nothing: a row that can't be read may be one that counts (a grade, an absence), so the
     ///   list isn't known rather than known without it (its labels are read leniently: `Lenient`).
     func list<T: Decodable>(_ path: String, from: Date? = nil, to: Date? = nil, query: [URLQueryItem] = [], complete: Bool = false) async throws -> [T] {
         let items: [Lossy<T>] = try await get(path, from: from, to: to, query: query)
