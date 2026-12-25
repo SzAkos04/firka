@@ -45,6 +45,40 @@ critical or high blocker remains, known limits are stated honestly, and more cha
 no bug exists is not required. Say plainly when a task is done; don't manufacture follow-up work or propose another
 audit by default.
 
+## Parallel work: one agent, one worktree, one pull request
+
+Several agents work on this Mac at once. The main checkout is `/Users/admin/Projects/firka-ios`.
+
+- **Worktree.** Every agent that changes the repo works in its own git worktree, on a new branch from the latest
+  `origin/ios`, never in the main checkout. Not started in one? Before the first edit, from the main checkout: `git fetch origin`,
+  `git worktree add --no-track -b <topic> ../firka-ios-<topic> origin/ios`. Read-only work (questions, reviews) needs none.
+- If the main checkout's `ios` is ahead (`git rev-list --count origin/ios..ios` isn't 0), the new branch would lack those
+  commits: ask the owner to have `ios` pushed first; don't push it or build on old code unasked.
+- The main checkout stays on `ios`, without half-done edits: the phone's renewal job (launchd) builds whatever is there.
+- **Local files.** Before building or testing, copy `Config/Local.xcconfig` and `scripts/simulator.local.sh` from the main
+  checkout (without them: another app id, no pinned simulator). Never commit them. Leave `scripts/renew.local.sh` there.
+- **One task, one area** per agent. First look at the open PRs (`gh pr list -R SzAkos04/firka`) and `git worktree list`;
+  if the task overlaps one, say so. Don't touch another agent's worktree or branch, nor use `git stash` (all worktrees
+  share it).
+- **Pull request.** Standing permission: when the task is done, commit, push your own branch and open its PR, no need to
+  ask. No forks: always name the repo and the base, as the defaults are wrong (default branch `dev`, parent QwIT):
+  `gh pr create -R SzAkos04/firka --base ios --head <topic>`. The PR text follows the commit rules (Working here): English,
+  no AI attribution. Review fixes go on the same branch.
+- **Merging** needs the owner's word, one PR at a time. The other open ones then rebase on `origin/ios`, rerun their
+  selected tests and push with `--force-with-lease`. A merged branch's worktree is removed by its agent
+  (`git worktree remove`).
+- **Tests.** For a task branch's commits and PR the selected tests are enough. The complete `scripts/test.sh` is due on the
+  merged `ios`, before a release or phone install; installing happens only from the main checkout, pulled to that `ios`.
+- **Simulator.** Coding is parallel, script runs are not: `scripts/test.sh` and `ui.sh` hold one lock from before the build
+  to the end. A second run stops with exit 1, "Another simulator test run … is still going": no test failure; wait a few
+  minutes and run it again. Never pick another simulator, delete the lock or stop the other run.
+- The lock is a file in `$TMPDIR`, so every agent needs the same one: if `$TMPDIR` isn't `getconf DARWIN_USER_TEMP_DIR`'s,
+  set it to that for the run, and leave `SIM_LOCK` unset. It covers only those two scripts: before using the simulator any
+  other way (demo, `simctl`, `xcodebuild test`), check that none is running, and never shut down one you didn't boot.
+- No `KEEP_SIM=1` while other agents may be working: only the worktree that booted the simulator has the record
+  (`build/simulator-owner`), so if its batch stops halfway, no other run shuts the simulator down.
+- Each worktree has its own `build/`: its first build is a full one (~0.7 GB, growing to ~3 GB with results).
+
 ## Token efficiency and audit quality
 
 Applies to Claude and Codex alike.
@@ -76,8 +110,9 @@ owner doesn't name them.
 
 - Run only what the change can break: its suites, and a UI test only when what a screen shows changes. Widen only when
   the change's reach justifies it (shared code, many callers).
-- Never run the whole suite after each edit. The complete `scripts/test.sh` runs before a commit, a release or a phone
-  install, or when the owner asks: not otherwise.
+- Never run the whole suite after each edit. The complete `scripts/test.sh` runs on `ios` before a release, a phone
+  install or a code commit made directly on `ios`, or when the owner asks: not otherwise. Commits on a task branch need only the
+  selected tests (Parallel work), whatever the scripts' own "before a commit" text says.
 - Batch the chosen tests into one invocation. Date-sensitive change: add `LA=1` (the same selection again in
   America/Los_Angeles, not rebuilt); otherwise no second time zone.
 - Selectors are type names, not file names: `ScreenLogicTests` (display name "Screens"), and the serialized ones are
@@ -117,9 +152,9 @@ later, never lower the bar to push on.
 - Settings go before the command: `scripts/test.sh` takes no arguments (`--help` shows usage), so a misplaced
   `scripts/test.sh ONLY=X` is refused instead of becoming the complete run.
 - A run boots a shut-down simulator itself and shuts it down at its end; one that was already running is left alone.
-  In a batch, pass `KEEP_SIM=1` to every run but the last, so the simulator boots once: only a run that passed hands it
-  on; a failing, timed-out or interrupted one shuts it down. A shutdown is checked: if it fails the run says
-  "SIMULATOR CLEANUP FAILED", keeps `build/simulator-owner` for a retry and (if the tests passed) exits 4.
+  In a batch, with no other agent working, pass `KEEP_SIM=1` to every run but the last, so the simulator boots once:
+  only a run that passed hands it on; a failing, timed-out or interrupted one shuts it down. A shutdown is checked: if
+  it fails the run says "SIMULATOR CLEANUP FAILED", keeps `build/simulator-owner` for a retry and (if the tests passed) exits 4.
 - Development runs (`FAST`, `ONLY`, `ui.sh`) end by saying they are not a release verification. `scripts/test.sh`
   alone is the complete check: Node and script tests, unit and UI tests (both bundles must have run, and every
   EventKit adapter test: skipped ones get calendar access on the pinned simulator and run alone on the same build, each
@@ -172,7 +207,8 @@ feature's suite, named with their finding (#nnn, AUD-nnn).
 | One screen | its unit tests + its own UI journey |
 | Shared navigation or components | the relevant unit tests + `scripts/ui.sh smoke` |
 | Broad architecture | every affected unit suite (`FAST=1` when it's most of them), widened as justified |
-| Commit, release, phone install | the complete `scripts/test.sh` |
+| Commit on a task branch, its PR | the rows above that apply |
+| Code commit directly on `ios`, release, phone install | the complete `scripts/test.sh`, on `ios` |
 
 Example, a change like #71–#74 (Home's assessments): `ONLY="ScreenLogicTests" LA=1`, then
 `scripts/ui.sh testFinishedTestLeavesHome testAnnouncedTestInTheDayList` (the second only when timetable matching
@@ -186,8 +222,8 @@ could be affected). Not the other ~660 unit tests, the other UI journeys, Node o
 - Never create simulator clones, install another Firka variant, erase simulator data or uninstall unrelated apps.
 - Tests never run on the owner's iPhone: the test host is the real app, and the tests wipe its login and data.
   Nothing is installed on the phone without the owner's explicit go-ahead.
-- Reuse the booted simulator across a batch (`KEEP_SIM=1` on all runs but the last); the scripts shut down only a
-  simulator the batch booted. Leave no test runners going.
+- Reuse the booted simulator across a batch (`KEEP_SIM=1` on all runs but the last) when no other agent is working;
+  the scripts shut down only a simulator the batch booted. Leave no test runners going.
 
 ### Reporting
 
@@ -206,7 +242,7 @@ After work from an audit, the summary also goes in one plain-text code block, re
 - Commits use the owner's own git identity, with no co-author or attribution lines for any AI assistant (Claude, Codex or another).
 - Personal settings stay out of git: `Config/Local.xcconfig` (APP_ID, DEVELOPMENT_TEAM), `scripts/renew.local.sh` (iPhone id),
   `scripts/simulator.local.sh` (the test simulator).
-- Install on the owner's iPhone: `scripts/renew-on-iphone.sh --force`, only after the complete `scripts/test.sh` passed;
-  the build number in Beállítások › Névjegy shows which build is on it.
+- Install on the owner's iPhone: `scripts/renew-on-iphone.sh --force`, from the main checkout, only after the complete
+  `scripts/test.sh` passed; the build number in Beállítások › Névjegy shows which build is on it.
 - The remote is the owner's fork (`origin`): branch `ios` is the app on the phone, Neptun (university) support included.
-  Never open pull requests against QwIT-Development/firka.
+  Pull requests go there with base `ios`, never to QwIT-Development/firka.
