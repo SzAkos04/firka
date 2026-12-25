@@ -470,7 +470,7 @@ setup; run with-simulator.sh SIM_STATE=Shutdown zsh -c 'print "in $SIM_ID" >> $S
 check "with-simulator.sh <command>: boots, runs it, shuts down" '(( rc == 0 )) && [[ $calls == "simulator.sh|simctl boot|in SIMID|simctl shutdown SIMID|" ]]'
 setup; run with-simulator.sh SIM_STATE=Shutdown zsh -c 'exit 7'
 check "with-simulator.sh keeps the command's status ($rc) and still shuts down" '(( rc == 7 )) && [[ $calls == *"simctl shutdown SIMID|" ]]'
-setup; ( cd "$T/proj" && exec env STUB_DIR="$T" SIM=test SIM_LOCK="$T/lock" SIM_STATE=Shutdown PATH="$T/bin:/usr/bin:/bin" scripts/with-simulator.sh zsh -c 'print $$ > $STUB_DIR/child; exec /bin/sleep 30' >/dev/null 2>&1 ) & holder=$!; BG+=($holder)
+setup; ( cd "$T/proj" && exec env -u SIM_UDID -u KEEP_SIM -u SIM_WAIT STUB_DIR="$T" SIM=test SIM_LOCK="$T/lock" SIM_STATE=Shutdown PATH="$T/bin:/usr/bin:/bin" scripts/with-simulator.sh zsh -c 'print $$ > $STUB_DIR/child; exec /bin/sleep 30' >/dev/null 2>&1 ) & holder=$!; BG+=($holder)
 for i in {1..100}; do [[ -s $T/child ]] && break; /bin/sleep 0.1; done
 SECONDS=0; kill -TERM $holder; wait $holder; rc=$?; calls=$(tr '\n' '|' < "$T/calls") out="after $SECONDS s"
 check "with-simulator.sh stopped: at once, its command ended, simulator shut down → exit $rc" '(( rc == 130 && SECONDS < 10 )) && ! kill -0 $(<"$T/child") 2>/dev/null && [[ $calls == *"simctl shutdown SIMID|" ]]'
