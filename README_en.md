@@ -325,20 +325,21 @@ it deletes the saved logins, hidden lessons, renames, personalization and a few 
 | `Firka/Keychain.swift` | Where both logins are stored |
 | `Firka/Store.swift`, `Snapshot.swift` | `AppStore`: sign-in, refresh, week downloads; the data on disk and the widget's file |
 | `Firka/ScreenLogic.swift`, `Messages.swift`, `TermLoads.swift`, `Grades.swift` | Screen logic without SwiftUI: Home, absences, messages, university terms, averages and rounding |
-| `Firka/TimetableNav.swift` | Timetable navigation: which week and day show, weekends, breaks, swiping |
-| `Firka/TimetableView.swift`, `WeekLandscape.swift` | The week and month views; the landscape week |
+| `Firka/TimetableNav.swift`, `SchoolBreaks.swift` | Timetable navigation: which week and day show, weekends, swiping; the school breaks |
+| `Firka/TimetableView.swift`, `WeekLandscape.swift`, `DayGrid.swift` | The week and month views; the landscape week; where its lessons go |
+| `Firka/AverageChart.swift` | The average's chart and its colouring (Grades, a subject, the statistics) |
 | `Firka/Personalization.swift`, `PersonalizationView.swift` | Personalization settings and screen, the order of Home's sections |
 | `Firka/CalendarExport.swift`, `CalendarSection.swift`, `EventKitCalendars.swift` | Apple Calendar export: the plan, the setting, the EventKit adapter |
 | `Firka/HiddenLessons.swift`, `HiddenLessonsUI.swift`, `Renames.swift` | Hidden lessons; your own names for subjects and teachers |
 | `Firka/Stats.swift`, `StatsViews.swift` | The statistics' calculations without SwiftUI; their screens |
 | `Firka/Search.swift`, `SearchView.swift` | Search's local index and ranking without SwiftUI; its screen |
-| `Shared/LessonViews.swift` | The widget's and the Live Activity's views (the app's debug gallery draws the same ones) |
+| `Shared/LessonViews.swift`, `Firka/WidgetGallery.swift` | The widget's and the Live Activity's views; the app's gallery that draws the same ones (debug only) |
 | `Firka/SurpriseGrades.swift` | Surprise grades on Home and the Grades tab |
-| `Firka/Notifier.swift`, `Background.swift`, `ServerPush.swift` | Notifications, background refresh, notifications from your own server |
+| `Firka/Notifier.swift`, `NewsBaseline.swift`, `Background.swift`, `ServerPush.swift` | Notifications; what a sync's changes are compared with; background refresh; notifications from your own server |
 | `Firka/LiveActivity.swift`, `FirkaWidget/` | The Live Activity; the widget and Live Activity views |
-| `Firka/AppTab.swift` | The tabs and `firka://` links (the server's: `server/push/links.json`) |
-| `Firka/*View.swift`, `Rows.swift`, `DetailViews.swift`, `Badges.swift`, `HTMLText.swift`, `Helpers.swift` | The other screens, shared rows, detail pages, badges, helpers |
-| `Firka/Demo.swift`, `Prefs.swift` | Demo data (debug only); every settings key |
+| `Firka/FirkaApp.swift`, `AppTab.swift` | The app's start; the tabs and `firka://` links (the server's: `server/push/links.json`) |
+| `Firka/*View.swift`, `UniversityViews.swift`, `Rows.swift`, `DetailViews.swift`, `Attachments.swift`, `Badges.swift`, `HTMLText.swift`, `Helpers.swift` | The other screens, the university's too, shared rows and list parts, detail pages, attachments, badges, helpers |
+| `Firka/Demo.swift`, `Prefs.swift` | Demo data and launch flags (debug only); every settings key |
 | `Shared/` | Code shared by the app and the widget |
 | `FirkaTests/` | Swift Testing unit tests, the KRÉTA client against a fake server (`Stub.swift`) |
 | `FirkaUITests/` | XCUITest journeys through the real app in demo mode |

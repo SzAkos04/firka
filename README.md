@@ -331,20 +331,21 @@ néhány beállítást.
 | `Firka/Keychain.swift` | A bejelentkezések tárolása |
 | `Firka/Store.swift`, `Snapshot.swift` | `AppStore`: bejelentkezés, frissítés, hetek letöltése; a lemezen tárolt adatok és a widget fájlja |
 | `Firka/ScreenLogic.swift`, `Messages.swift`, `TermLoads.swift`, `Grades.swift` | Képernyőlogika SwiftUI nélkül: kezdőlap, hiányzások, üzenetek, egyetemi félévek, átlagok és kerekítés |
-| `Firka/TimetableNav.swift` | Az órarend navigációja: melyik hét és nap látszik, hétvégék, szünetek, lapozás |
-| `Firka/TimetableView.swift`, `WeekLandscape.swift` | Heti és havi nézet; fekvő hétnézet |
+| `Firka/TimetableNav.swift`, `SchoolBreaks.swift` | Az órarend navigációja: melyik hét és nap látszik, hétvégék, lapozás; az iskolai szünetek |
+| `Firka/TimetableView.swift`, `WeekLandscape.swift`, `DayGrid.swift` | Heti és havi nézet; fekvő hétnézet; az órák helye benne |
+| `Firka/AverageChart.swift` | Az átlag grafikonja és színezése (Jegyek, tantárgy, statisztikák) |
 | `Firka/Personalization.swift`, `PersonalizationView.swift` | A személyre szabás beállításai és képernyője, a kezdőlap szakaszainak sorrendje |
 | `Firka/CalendarExport.swift`, `CalendarSection.swift`, `EventKitCalendars.swift` | Export az Apple Naptárba: a terv, a beállítás, az EventKit-illesztő |
 | `Firka/HiddenLessons.swift`, `HiddenLessonsUI.swift`, `Renames.swift` | Elrejtett órák; saját nevek tantárgyaknak és tanároknak |
 | `Firka/Stats.swift`, `StatsViews.swift` | A statisztikák számításai SwiftUI nélkül; a képernyőik |
 | `Firka/Search.swift`, `SearchView.swift` | A keresés helyi indexe és rangsora SwiftUI nélkül; a képernyője |
-| `Shared/LessonViews.swift` | A widget és az Élő tevékenység nézetei (az app hibakereső galériája ugyanezeket rajzolja) |
+| `Shared/LessonViews.swift`, `Firka/WidgetGallery.swift` | A widget és az Élő tevékenység nézetei; az app hibakereső galériája, amely ugyanezeket rajzolja (csak debug) |
 | `Firka/SurpriseGrades.swift` | Meglepetésjegyek a kezdőlapon és a Jegyek fülön |
-| `Firka/Notifier.swift`, `Background.swift`, `ServerPush.swift` | Értesítések, háttérfrissítés, értesítések a saját szerverről |
+| `Firka/Notifier.swift`, `NewsBaseline.swift`, `Background.swift`, `ServerPush.swift` | Értesítések; amihez a frissítés változásait hasonlítják; háttérfrissítés; értesítések a saját szerverről |
 | `Firka/LiveActivity.swift`, `FirkaWidget/` | Élő tevékenység; a widget és az Élő tevékenység nézetei |
-| `Firka/AppTab.swift` | A fülek és a `firka://` hivatkozások (a szerveréi: `server/push/links.json`) |
-| `Firka/*View.swift`, `Rows.swift`, `DetailViews.swift`, `Badges.swift`, `HTMLText.swift`, `Helpers.swift` | A többi képernyő, közös sorok, részletes oldalak, jelvények, segédek |
-| `Firka/Demo.swift`, `Prefs.swift` | Demóadatok (csak debug); az összes beállítás kulcsa |
+| `Firka/FirkaApp.swift`, `AppTab.swift` | Az app indulása; a fülek és a `firka://` hivatkozások (a szerveréi: `server/push/links.json`) |
+| `Firka/*View.swift`, `UniversityViews.swift`, `Rows.swift`, `DetailViews.swift`, `Attachments.swift`, `Badges.swift`, `HTMLText.swift`, `Helpers.swift` | A többi képernyő, az egyetemiek is, közös sorok és listarészek, részletes oldalak, mellékletek, jelvények, segédek |
+| `Firka/Demo.swift`, `Prefs.swift` | Demóadatok és indítási kapcsolók (csak debug); az összes beállítás kulcsa |
 | `Shared/` | Az app és a widget közös kódja |
 | `FirkaTests/` | Swift Testing unit-tesztek, a KRÉTA-kliens egy hamis szerver (`Stub.swift`) ellen |
 | `FirkaUITests/` | XCUITest-utak a valódi appal, demó módban |
