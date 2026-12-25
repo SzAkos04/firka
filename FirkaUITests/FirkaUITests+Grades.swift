@@ -44,6 +44,58 @@ extension FirkaUITests {
                       "the grade's teacher on the detail screen")
     }
 
+    /// A subject's goal: the grades that reach it, for the weight picked in "Mi lenne, ha…"; saved, and removable.
+    func testGoalPlanner() {
+        launch()
+        openMath()  // 5, 5, 3, 3, all at 200%: 4,00
+        let set = app.buttons["goalSet"], stepper = app.steppers["goalStepper"], reached = app.staticTexts["goalReached"]
+        let rows = app.staticTexts.matching(identifier: "goalRow"), remove = app.buttons["goalRemove"]
+        func says(_ text: [String], _ message: String) {
+            XCTAssertTrue(poll(3) { rows.allElementsBoundByIndex.map(\.label) == text }, "\(message): \(rows.allElementsBoundByIndex.map(\.label))")
+        }
+        scrollTo(set)
+        set.tap()
+        scrollTo(remove)
+        says(["8 db 5-ös"], "the next better grade, 5 from 4,50")
+        XCTAssertFalse(app.staticTexts["goalWeight"].exists, "100%: the weight goes unsaid")
+        keepScreenshot("goal-light")
+        XCUIDevice.shared.appearance = .dark
+        Thread.sleep(forTimeInterval: 1)  // the app repaints after the call returns
+        keepScreenshot("goal-dark")
+        XCUIDevice.shared.appearance = .light
+        let heavy = app.buttons["200%"]
+        scrollUp(4) { heavy.exists && heavy.isHittable }
+        heavy.tap()
+        scrollTo(remove)
+        says(["4 db 5-ös"], "at 200%")
+        XCTAssertEqual(app.staticTexts["goalWeight"].label, "200%-os jegyekkel számolva.")
+        stepper.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(shows(reached), "a 4 is there already")
+        XCTAssertEqual(rows.count, 0)
+        app.buttons["Átlag"].tap()
+        XCTAssertTrue(shows(reached), "the same aim as an average: 3,50")
+        for _ in 0..<11 { stepper.buttons.element(boundBy: 1).tap() }
+        scrollTo(remove)
+        says(["1 db 5-ös"], "4,05 at 200%")
+        // saved: there again on the page opened anew
+        back()
+        openMath()
+        scrollTo(remove)
+        says(["1 db 5-ös"], "4,05 at 100%, the page's weight anew")
+        XCTAssertFalse(app.staticTexts["goalWeight"].exists)
+        remove.tap()
+        XCTAssertTrue(shows(set) && !stepper.exists, "removed")
+        // the largest text: nothing cut
+        textSize = Self.largestText
+        relaunch([:])
+        openMath()
+        scrollTo(set, 20)
+        set.tap()
+        scrollTo(app.staticTexts["goalRow"].firstMatch, 8)
+        says(["8 db 5-ös"], "at the largest text")
+        both("goal-large")
+    }
+
     func testWhatIfWithAWeightAndRemovingOne() {
         launch()
         openMath()
