@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// Beállítások › Naptár: the timetable in Apple Calendar, opt-in and refreshed by hand.
+/// Beállítások › Naptár: the timetable in Apple Calendar, opt-in; refreshed after a sync and by hand.
 struct CalendarSection: View {
     @Environment(AppStore.self) private var store
     @AppStorage(Pref.calendarSync) private var on = false
+    @AppStorage(Pref.calendarAuto) private var auto = Data()  // read through `export.state`: redraws after a sync's refresh
     @State private var export = CalendarExport(backend: EventKitCalendars())
     @State private var explaining = false
     @State private var confirmRemove = false
@@ -11,11 +12,8 @@ struct CalendarSection: View {
     @State private var note: String?
     @State private var seen = 0  // EventKit isn't observable: read again after each change
 
-    /// This week and the next three: the sync has two of them, the other two are downloaded.
-    static let weeks = 4
-
     var body: some View {
-        let _ = seen
+        let _ = (seen, auto)
         let access = export.backend.access, calendar = access == .full ? export.calendar : nil
         Section {
             Toggle("Órarend az Apple Naptárban", isOn: Binding(get: { on }, set: { want in
@@ -39,6 +37,8 @@ struct CalendarSection: View {
                 Button(running ? "Frissítés…" : "Naptár frissítése") { Task { await refresh() } }
                     .disabled(running)
                     .accessibilityIdentifier("calendarRefresh")
+                if let problem = export.gone ?? export.state.notice { WarningLabel(text: problem) }
+                if let refreshed = export.state.refreshed { LabeledContent("Utoljára frissítve", value: refreshed.hu("MMMd HH:mm")) }
             }
             if let note { Text(note).font(.footnote).foregroundStyle(.secondary).accessibilityIdentifier("calendarNote") }
             if calendar != nil {
@@ -47,7 +47,7 @@ struct CalendarSection: View {
         } header: {
             Text("Naptár")
         } footer: {
-            Text("Az aktuális és a következő \(Self.weeks - 1) hét órái (tantárgy, kezdés, vége, terem) a „\(CalendarExport.title)” naptárba kerülnek. A Firka csak ezt a naptárat olvassa és írja. A naptár a fiókjával együtt a többi eszközödre is átkerülhet, és kijelentkezés után is megmarad, amíg itt nem törlöd. Nem frissül magától: a gombbal frissítheted.")
+            Text("Az aktuális és a következő \(CalendarExport.starts.count - 1) hét órái (tantárgy, kezdés, vége, terem) a „\(CalendarExport.title)” naptárba kerülnek. A Firka csak ezt a naptárat olvassa és írja. A naptár a fiókjával együtt a többi eszközödre is átkerülhet, és kijelentkezés után is megmarad, amíg itt nem törlöd. Az első frissítést a gombbal indítsd el. Utána a Firka magától frissíti, ha az app használata közben változást talál az órarendben, legfeljebb óránként.")
         }
         .alert("Hozzáférés a naptárhoz", isPresented: $explaining) {
             Button("Tovább") {
@@ -74,8 +74,6 @@ struct CalendarSection: View {
     private func refresh() async {
         running = true
         defer { running = false; seen += 1 }
-        let monday = Date().startOfWeek
-        note = await export.refresh(store: store, starts: (0..<Self.weeks).map { monday.adding(days: 7 * $0) },
-                                    hidden: HiddenLessons.shared.isHidden)?.text
+        note = await export.refresh(store: store, starts: CalendarExport.starts, hidden: HiddenLessons.shared.isHidden)?.text
     }
 }

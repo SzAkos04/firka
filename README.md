@@ -122,8 +122,10 @@ Neptunban érhetők el.
 - A meg nem tartott órákat elrejtheted (húzd balra): csak azt az egyet, minden héten, vagy a tantárgy összes óráját.
   Visszaállítás: Egyebek › Elrejtett órák, vagy a nap alján.
 - Az órák exportálhatók az Apple Naptárba (Beállítások › Órarend az Apple Naptárban): az aktuális és a következő három
-  hét egy „Firka – Órarend” nevű naptárba kerül. Kézzel frissül, teljes naptár-hozzáférés kell hozzá, és
-  kijelentkezés után is megmarad, amíg az appban nem törlöd. Magát a naptárat a Naptár appban törölheted.
+  hét egy „Firka – Órarend” nevű naptárba kerül. Az első frissítést a gombbal indítod, utána a Firka magától frissíti,
+  ha az app használata közben változást talál az órarendben (legfeljebb óránként; a háttérben nem). Teljes
+  naptár-hozzáférés kell hozzá, és kijelentkezés után is megmarad, amíg az appban nem törlöd. Magát a naptárat a
+  Naptár appban törölheted.
 
 **Jegyek**
 - Összesített és tantárgyankénti átlag, osztályátlag, jegyeloszlás, átlaggrafikon, „Mi lenne, ha…” kalkulátor.

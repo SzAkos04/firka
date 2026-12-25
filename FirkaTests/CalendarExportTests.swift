@@ -314,12 +314,13 @@ struct CalendarExportTests {
         #expect(r.updated == 1 && r.removed == 0, "the deleted one wasn't removed by Firka")
     }
 
-    /// Holds a refresh at one step (the timetable sync before it, or a week's download) until released.
+    /// Holds a refresh at one step (the timetable sync before it, or a week's download) until released. Both waits give
+    /// up (`Gate`): a refresh that never gets there, or never ends, fails its test instead of hanging the run.
     @MainActor final class Hold {
-        var waiting: CheckedContinuation<Void, Never>?
-        func here() async { await withCheckedContinuation { waiting = $0 } }
-        func reached() async { while waiting == nil { await Task.yield() } }
-        func release() { waiting?.resume(); waiting = nil }
+        private let arrived = Gate(), go = Gate()
+        func here() async { arrived.release(); await go.wait() }
+        func reached() async { await arrived.wait(); #expect(arrived.isOpen, "the refresh never got here") }
+        func release() { go.release() }
     }
     /// The school account as Settings sees it: nil when logged out.
     @MainActor final class Account { var id: String? = "A" }
@@ -411,6 +412,138 @@ struct CalendarExportTests {
         #expect(export.refresh([week(0, [none])]).changed == 0 && export.refresh([week(0, [blank])]).changed == 0)
     }
 
+    // MARK: After a sync
+
+    /// The export on, its calendar made by a first tap on the button with `lessons`.
+    func exporting(_ lessons: [Lesson]) -> CalendarExport {
+        let e = export
+        e.enabled = true
+        _ = e.refresh([week(0, lessons)])
+        return e
+    }
+    /// Lets `hours` later's sync refresh the calendar; returns how many weeks it downloaded.
+    @discardableResult func synced(_ e: CalendarExport, _ lessons: [Lesson], hours: Double = 0, loaded: Bool = true,
+                                   account: Account = Account(), load: Hold? = nil) async -> Int {
+        var loads = 0
+        await e.refreshAfterSync(starts: [monday], account: { account.id }, load: { _ in loads += 1; await load?.here() },
+                                 current: { .init(start: $0, lessons: lessons, loaded: loaded) },
+                                 now: monday.addingTimeInterval(hours * 3600))
+        return loads
+    }
+
+    @Test("after a sync: a changed timetable is written once, at most hourly; an unchanged one isn't")
+    func autoChanged() async {
+        let e = exporting([math("a")])
+        await synced(e, [math("a")])
+        #expect(cal.applied == 1, "as last exported")
+        await synced(e, [math("a", room: "214")])
+        #expect(cal.applied == 2 && ours.map(\.room) == ["214"] && e.state.refreshed == monday)
+        #expect(await synced(e, [math("a", room: "1")], hours: 0.9) == 0, "within the hour: nothing downloaded either")
+        #expect(cal.applied == 2)
+        await synced(e, [math("a", room: "214")], hours: 2)
+        #expect(cal.applied == 2 && e.state.refreshed == monday)
+        await synced(e, [math("a", room: "1")], hours: 2)
+        #expect(cal.applied == 3 && ours.map(\.room) == ["1"] && e.state.refreshed == monday.addingTimeInterval(7200))
+    }
+
+    @Test("after a sync: nothing when off, without full access, or before the button ever made the calendar")
+    func autoNotAllowed() async {
+        let e = export
+        #expect(await synced(e, [math("a")]) == 0, "off")
+        e.enabled = true
+        #expect(await synced(e, [math("a")]) == 0 && cal.created == 0, "no calendar yet: the account is the student's to pick")
+        _ = e.refresh([week(0, [math("a")])])
+        for access in [CalendarAccess.notAsked, .denied, .writeOnly] {
+            cal.access = access
+            #expect(await synced(e, [math("b")]) == 0 && cal.applied == 1)
+        }
+        cal.access = .full
+        e.enabled = false
+        #expect(await synced(e, [math("b")]) == 0 && cal.applied == 1)
+    }
+
+    @Test("after a sync: turned off and on again, the next one restores what was removed")
+    func autoAfterRemoval() async {
+        let e = exporting([math("a")])
+        _ = e.remove()
+        e.enabled = true
+        await synced(e, [math("a")])
+        #expect(ours.count == 1)
+    }
+
+    @Test("after a sync: logged out, another account or switched off while it downloads: nothing written")
+    func autoAccountChanged() async {
+        let e = exporting([math("a")])
+        for next in [nil, "B"] as [String?] {
+            let account = Account(), hold = Hold()
+            let task = Task { await synced(e, [math("b")], account: account, load: hold) }
+            await hold.reached()
+            account.id = next
+            hold.release()
+            _ = await task.value
+            #expect(cal.applied == 1 && e.state.tried == nil)
+        }
+        let hold = Hold()
+        let task = Task { await synced(e, [math("b")], load: hold) }
+        await hold.reached()
+        e.enabled = false
+        hold.release()
+        _ = await task.value
+        #expect(cal.applied == 1)
+    }
+
+    @Test("after a sync: nothing while the button's refresh runs, which writes as ever; a tap overtakes an automatic one")
+    func autoBesideManual() async {
+        let e = exporting([math("a")]), hold = Hold()
+        let manual = run(CalendarExport(backend: cal, defaults: defaults), [math("a", room: "214")], load: hold)
+        await hold.reached()
+        #expect(await synced(e, [math("b")]) == 0)
+        hold.release()
+        #expect(await manual.value?.updated == 1)
+
+        let slow = Hold()
+        let auto = Task { await synced(e, [math("b")], hours: 2, load: slow) }
+        await slow.reached()
+        #expect(await run(e, [math("a", room: "1")]).value?.updated == 1)
+        slow.release()
+        _ = await auto.value
+        #expect(ours.map(\.room) == ["1"])
+    }
+
+    @Test("after a sync: a failing calendar is said in the section, and tried again after the hour")
+    func autoFails() async {
+        let e = exporting([math("a")]), first = e.state.refreshed
+        cal.failApply = true
+        await synced(e, [math("a", room: "214")])
+        #expect(e.state.notice == "Nem sikerült frissíteni a naptárat, semmi sem változott. Próbáld újra." && e.state.refreshed == first)
+        cal.failApply = false
+        await synced(e, [math("a", room: "214")], hours: 0.5)
+        #expect(ours.map(\.room) == ["107"])
+        await synced(e, [math("a", room: "214")], hours: 1)
+        #expect(ours.map(\.room) == ["214"] && e.state.notice == nil)
+    }
+
+    @Test("after a sync: a week that didn't download changes nothing")
+    func autoNotLoaded() async {
+        let e = exporting([math("a")])
+        await synced(e, [], loaded: false)
+        #expect(cal.applied == 1 && ours.count == 1 && e.state.notice == nil)
+    }
+
+    @Test("after a sync: a calendar deleted in the Calendar app isn't made again, and the section says so")
+    func autoCalendarGone() async {
+        let e = exporting([math("a")])
+        #expect(e.gone == nil)
+        let id = cal.calendars.keys.first!
+        cal.calendars[id] = nil
+        #expect(await synced(e, [math("b")]) == 0 && cal.created == 1 && cal.applied == 1)
+        #expect(e.gone?.contains("nincs meg") == true)
+        cal.calendars["users"] = (CalendarExport.title, "icloud")
+        #expect(e.gone == CalendarExport.unverifiedText)
+        await synced(e, [math("b")])
+        #expect(cal.created == 1 && cal.applied == 1)
+    }
+
     @Test("what Settings says after a refresh")
     func text() {
         let range = DateInterval(start: monday, end: monday.adding(days: 28))
@@ -459,6 +592,43 @@ struct CalendarExportTests {
             .refresh((0..<4).map { CalendarExport.Week(start: monday.adding(days: 7 * $0), lessons: [], loaded: false) })
         #expect(cal.created == 0 && cal.applied == 0)
         #expect(out.error != nil && !out.text.contains("naprakész"), "\(out.text)")
+    }
+}
+
+extension Global {
+    /// The store's own sync, against the fake KRÉTA.
+    @MainActor @Suite("Calendar after a sync", .serialized)
+    final class CalendarSync {
+        private let saved = SavedAppState()
+
+        @Test("a sync refreshes the calendar without being waited for; a failed one doesn't")
+        func wiring() async throws {
+            let cal = FakeCalendars(), defaults = UserDefaults(suiteName: "calendar-\(UUID())")!
+            let before = CalendarExport.automaticSetup
+            CalendarExport.automaticSetup = (defaults, { cal })
+            defer { CalendarExport.automaticSetup = before }
+            let export = CalendarExport(backend: cal, defaults: defaults)
+            export.enabled = true
+            _ = export.refresh([.init(start: Date().startOfWeek, lessons: [], loaded: true)])
+
+            let s = store(), p = FakeProvider()
+            UserDefaults.standard.set("A", forKey: Pref.account)  // signed in, as after a login
+            s.provider = p
+            p.fetchError = URLError(.notConnectedToInternet)
+            let none = CalendarExport.automatic
+            await s.refresh()
+            #expect(CalendarExport.automatic == none && export.state.tried == nil)
+
+            let week = Date().startOfWeek
+            p.fetchError = nil
+            p.snapshot.lessons = [lesson("a", day: week, from: 480)]
+            p.snapshot.syncedWeeks = [week, week.adding(days: 7)]
+            p.snapshot.updated = Date()
+            await s.refresh()
+            try await #require(CalendarExport.automatic).value
+            #expect(cal.events.values.flatMap { $0 }.count == 1 && export.state.tried != nil && export.state.notice == nil)
+            #expect(p.weekCalls.count == 2, "the two weeks the sync doesn't bring")
+        }
     }
 }
 
