@@ -25,7 +25,7 @@ extension YearRecap {
         let levels = finals.compactMap(\.level)
 
         return YearRecap(
-            firstName: data.studentName.split(whereSeparator: \.isWhitespace).last.map(String.init) ?? "",
+            firstName: HomeLogic.firstName(data.studentName),
             schoolYear: "\(y)/" + String(format: "%02d", (y + 1) % 100),
             gradeCount: counted.count,
             counts: Array(StatsLogic.distribution(counted).dropFirst()),
