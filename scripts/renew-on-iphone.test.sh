@@ -48,8 +48,8 @@ profile() {  # profile <name> <app id> <days left>
   local d=$(date -u -v+${3}d '+%Y-%m-%dT%H:%M:%SZ')
   print "<?xml version=\"1.0\"?><plist version=\"1.0\"><dict><key>Entitlements</key><dict><key>application-identifier</key><string>TEAM.$2</string></dict><key>ExpirationDate</key><date>$d</date></dict></plist>" > "$P/$1.mobileprovision"
 }
-run() { "$T/proj/scripts/renew-on-iphone.sh" "$@" >/dev/null 2>&1 }
-logged() { grep -q -- "$1" "$HOME/Library/Logs/firka-renew.log" }
+run() { "$T/proj/scripts/renew-on-iphone.sh" "$@" >/dev/null 2>&1; rc=$? }
+logged() { grep -qs -- "$1" "$HOME/Library/Logs/firka-renew.log" }
 check() { if eval "$2"; then print "ok   $1"; else print "FAIL $1"; fails=$((fails + 1)); fi }
 
 setup; profile a app.id 1; profile w app.id.widget 1
@@ -90,6 +90,20 @@ check 'a lock left by a run that died is taken over' 'logged "done"'
 setup; profile a app.id 1; profile w app.id.widget 1
 BUILD_RC=1 run
 check 'a failed build puts the old profiles back' '[[ -f "$P/a.mobileprovision" && -f "$P/w.mobileprovision" ]]'
+
+setup; profile a app.id 1; profile w app.id.widget 1
+mkdir -p "$HOME/Library/Caches/firka-renew"; sleep 30 & BG+=($!); print $! > "$HOME/Library/Caches/firka-renew/lock"
+run --force
+check 'a manual --force while another run is going fails: nothing was installed' '(( rc != 0 )) && ! logged "renewing"'
+
+setup; profile a app.id 1; profile w app.id.widget 1
+print 'gitdir: /main/.git/worktrees/x' > "$T/proj/.git"
+run --force
+check 'a git worktree never installs on the phone' '(( rc != 0 )) && ! logged "renewing"'
+cp "${SCRIPT:h}/install-renew-schedule.sh" "$T/proj/scripts/"
+print '#!/bin/zsh\nprint "$@" >> "$HOME/launchctl"' > "$T/bin/launchctl"; chmod +x "$T/bin/launchctl"
+PATH="$T/bin:$PATH" "$T/proj/scripts/install-renew-schedule.sh" >/dev/null 2>&1; rc=$?
+check 'a git worktree never becomes the renewal job' '(( rc != 0 )) && [[ ! -e $HOME/launchctl ]]'
 
 print "\n$fails failed"
 exit $(( fails > 0 ))

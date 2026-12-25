@@ -5,7 +5,7 @@
 #   scripts/ui.sh all      # every UI test: slow and hot, rarely the right choice
 # Names are exact XCTest journeys (`func test…()` of FirkaUITests), checked before anything starts, and each must
 # have run. Builds what changed first, so a source or fixture edit can't run stale products. Settings as
-# scripts/test.sh (SIM, SIM_UDID, JOBS, THERMAL_WAIT, KEEP_SIM). Results: build/ui/<what>.xcresult.
+# scripts/test.sh (SIM, SIM_UDID, JOBS, THERMAL_WAIT, KEEP_SIM, SIM_WAIT). Results: build/ui/<what>.xcresult.
 set -euo pipefail
 cd ${0:A:h:h}
 source scripts/common.sh

@@ -47,37 +47,89 @@ audit by default.
 
 ## Parallel work: one agent, one worktree, one pull request
 
-Several agents work on this Mac at once. The main checkout is `/Users/admin/Projects/firka-ios`.
+Several agents work on this Mac at once: assume another one is working right now. The main checkout is
+`/Users/admin/Projects/firka-ios`.
 
-- **Worktree.** Every agent that changes the repo works in its own git worktree, on a new branch from the latest
-  `origin/ios`, never in the main checkout. Not started in one? Before the first edit, from the main checkout: `git fetch origin`,
-  `git worktree add --no-track -b <topic> ../firka-ios-<topic> origin/ios`. Read-only work (questions, reviews) needs none.
+**Before starting**
+- `git fetch origin`, then look at what is going on: `git worktree list`, `gh pr list -R SzAkos04/firka` (drafts too).
+  A worktree without a PR is work in progress: `git -C <its path> status --short` and `git -C <its path> diff --stat
+  origin/ios` show the files. If your task overlaps one, stop and tell the owner; don't work around it.
+- **Worktree.** Every agent that changes the repo, docs included, works in its own git worktree, on a new branch from the
+  latest `origin/ios`, never in the main checkout. Not started in one? Before the first edit, from the main checkout:
+  `git worktree add --no-track -b <topic> ../firka-ios-<topic> origin/ios`. If the branch or folder exists, the topic is
+  taken: never `-B` or `--force`. Read-only work (questions, reviews) needs none.
 - If the main checkout's `ios` is ahead (`git rev-list --count origin/ios..ios` isn't 0), the new branch would lack those
   commits: ask the owner to have `ios` pushed first; don't push it or build on old code unasked.
-- The main checkout stays on `ios`, without half-done edits: the phone's renewal job (launchd) builds whatever is there.
-- **Local files.** Before building or testing, copy `Config/Local.xcconfig` and `scripts/simulator.local.sh` from the main
-  checkout (without them: another app id, no pinned simulator). Never commit them. Leave `scripts/renew.local.sh` there.
-- **One task, one area** per agent. First look at the open PRs (`gh pr list -R SzAkos04/firka`) and `git worktree list`;
-  if the task overlaps one, say so. Don't touch another agent's worktree or branch, nor use `git stash` (all worktrees
-  share it).
-- **Pull request.** Standing permission: when the task is done, commit, push your own branch and open its PR, no need to
-  ask. No forks: always name the repo and the base, as the defaults are wrong (default branch `dev`, parent QwIT):
+- **One task, one area** per agent. Work that takes long or touches shared files: push the first commit and open the PR as
+  a draft (`--draft`), so the others see it.
+
+**While working**
+- Write only in your own worktree. Not in another agent's worktree or branch, nor in the main checkout: that one stays on
+  `ios` without half-done edits (the phone's renewal job, launchd, builds whatever is there), and its untracked files are
+  the owner's.
+- Every worktree shares one git repository: no `git stash`, `gc`, `prune`, `config`, and no deleting or moving of
+  branches, tags or worktrees that aren't yours. "index.lock exists" or "cannot lock ref" means another git command is
+  running: wait and retry, never delete the lock.
+- Stage your files by name and read `git status` before every commit: no `git add -A`, no change you can't explain.
+- Stop only processes you started, by pid: no `killall`, no `pkill` (xcodebuild, Simulator, node…).
+- Temporary files go in a folder of your own (`mktemp -d`, the session's scratchpad), never at a fixed `/tmp` path; a
+  local server takes a free port (0), never a fixed one.
+- Each worktree has its own `build/`: its first build is a full one (~0.7 GB, growing to ~3 GB with results). Build only
+  through the scripts: they also keep two builds from heating the Mac at once.
+- The scripts copy `Config/Local.xcconfig` and `scripts/simulator.local.sh` from the main checkout when they are missing.
+  Never commit them. Leave `scripts/renew.local.sh` there.
+
+**The simulator, tests and builds: one agent at a time**
+- `scripts/test.sh`, `ui.sh` and `with-simulator.sh` take one lock, shared by every worktree, before they touch the
+  simulator, and hold it to the end. Starting one is the check; `scripts/with-simulator.sh` alone only says whether it's
+  free, or which worktree has it and since when.
+- **Exit 5, "BUSY"**: another agent has it. Nothing ran and no test failed, so don't report or fix anything. Do other work
+  and try later, or let the run queue, in the background: `SIM_WAIT=1800 ONLY=… scripts/test.sh`. Never pick another
+  simulator, delete the lock, set `SIM_LOCK` or stop the other run.
+- Any other use (demo, screenshots, `simctl`, Simulator or device tools of your own) goes under the same lock:
+  `scripts/with-simulator.sh <command>`, or for work in several steps `scripts/with-simulator.sh sleep 1800` in the
+  background, stopped as soon as you're done. It boots the simulator and shuts it down. Wait for its "== simulator" line
+  before the first step; if it ended, take it again before going on. Not around `test.sh` or `ui.sh`: they'd find it busy.
+- Never `xcodebuild test`, `simctl boot`, `shutdown`, `erase` or `install` outside the lock.
+- Between two runs of a batch another agent may get its turn: never rely on what an earlier run left on the simulator.
+
+**Pull request, merge, release**
+- Standing permission: when the task is done, commit, push your own branch and open its PR, no need to ask. No forks:
+  always name the repo and the base, as the defaults are wrong (default branch `dev`, parent QwIT):
   `gh pr create -R SzAkos04/firka --base ios --head <topic>`. The PR text follows the commit rules (Working here): English,
   no AI attribution. Review fixes go on the same branch.
-- **Merging** needs the owner's word, one PR at a time. The other open ones then rebase on `origin/ios`, rerun their
-  selected tests and push with `--force-with-lease`. A merged branch's worktree is removed by its agent
-  (`git worktree remove`).
-- **Tests.** For a task branch's commits and PR the selected tests are enough. The complete `scripts/test.sh` is due on the
-  merged `ios`, before a release or phone install; installing happens only from the main checkout, pulled to that `ios`.
-- **Simulator.** Coding is parallel, script runs are not: `scripts/test.sh` and `ui.sh` hold one lock from before the build
-  to the end. A second run stops with exit 1, "Another simulator test run … is still going": no test failure; wait a few
-  minutes and run it again. Never pick another simulator, delete the lock or stop the other run.
-- The lock is a file in `$TMPDIR`, so every agent needs the same one: if `$TMPDIR` isn't `getconf DARWIN_USER_TEMP_DIR`'s,
-  set it to that for the run, and leave `SIM_LOCK` unset. It covers only those two scripts: before using the simulator any
-  other way (demo, `simctl`, `xcodebuild test`), check that none is running, and never shut down one you didn't boot.
-- No `KEEP_SIM=1` while other agents may be working: only the worktree that booted the simulator has the record
-  (`build/simulator-owner`), so if its batch stops halfway, no other run shuts the simulator down.
-- Each worktree has its own `build/`: its first build is a full one (~0.7 GB, growing to ~3 GB with results).
+- **Merging** needs the owner's word, one PR at a time, by one agent. Right before it: `git fetch origin`, and the branch
+  must contain `origin/ios` (`git merge-base --is-ancestor origin/ios HEAD`); if not, rebase, rerun the selected tests and
+  push with `--force-with-lease`, own branch only. The other open PRs then do the same. In a conflict keep both sides'
+  intent; if you can't tell it, ask. A merged branch's worktree is removed by its agent (`git worktree remove`, no `--force`).
+- For a task branch's commits and PR the selected tests are enough. The complete `scripts/test.sh` is due on the merged
+  `ios`, before a release or phone install.
+- Phone installs, releases and push server deployments: one agent, with the owner's go-ahead, from the main checkout
+  pulled to the merged `ios` (`git pull --ff-only`). Until it is over nobody pulls, switches or edits there. The install
+  scripts refuse a worktree, and a second install while one is running; it succeeded only if
+  `~/Library/Logs/firka-renew.log` ends with "done".
+
+## Subagents and their prompts
+
+- Delegate only what gains from it (independent, sizeable work); do the rest yourself. Subagents follow the rules above: one
+  that edits has its own worktree and branch, or is the only one writing in yours. Only you, not they, run the simulator,
+  push and open PRs, unless the prompt hands that over.
+- **Write the prompt for the exact model that will run it**, name and version, not for your own. Find out which one that is
+  first (the call's model setting, the agent's definition, else it inherits yours), then follow its vendor's guide for that
+  version: Claude, `https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-<model>`
+  (`prompting-claude-sonnet-5-6`); OpenAI, `https://developers.openai.com/api/docs/guides/prompt-guidance`. Read it once
+  per model and session. No guide for that version, or not reachable: a plain, explicit prompt, no guessed quirks.
+- What the guides said in December 2026 (the guide wins once it differs):
+  - Sonnet 5.6 follows format instructions very closely and may change more than asked: give the exact output format, ask
+    for the smallest change that does the task.
+  - Haiku 5.5 at low effort may report done without checking, or stop early: name the check to run and have it show the
+    result, tell it to go on until the listed end state.
+  - Opus 5 is wordy, delegates and verifies readily: ask for a short report, tell it not to delegate, leave out "verify again".
+  - GPT-6.3: remove broad, general instructions; keep the concrete ones.
+- Another model for the same task means a rewritten prompt, not the same one sent again. Effort follows the task too.
+- Whatever the model, the prompt stands alone, as a subagent may see neither this conversation nor this file: the goal and
+  why, the exact files, what is already known, what it must not touch, the rules from here that apply, how to check the
+  result, when to stop, and the form and length of the report. Its report is a claim: check it before you rely on it.
 
 ## Token efficiency and audit quality
 
@@ -120,8 +172,8 @@ owner doesn't name them.
 - A run that ran zero tests is a failure (the scripts refuse it); read the passed/failed/skipped counts every time.
 - No automatic retries of a failing full run, no benchmark loops, no clean builds or deleting `build/` (incremental builds are the cool path).
 - Never run the complete verification just because an ordinary development task is finished.
-- The runner (`scripts/test.sh`, `ui.sh`, `common.sh`, `thermal.sh` and their stubbed tests) is frozen as of the #75–#90
-  fixes. Change it only when a real test run fails, required coverage is silently skipped, a simulator safety rule
+- The runner (`scripts/test.sh`, `ui.sh`, `with-simulator.sh`, `common.sh`, `thermal.sh` and their stubbed tests) is
+  frozen as of the #75–#90 fixes and the parallel-work guards. Change it only when a real test run fails, required coverage is silently skipped, a simulator safety rule
   fails, it causes measurable slowness or heat, a new feature truly needs it, or the owner asks. No tests for the
   tests' tests.
 
@@ -136,6 +188,8 @@ FAST=1 scripts/test.sh                                         # every unit test
 scripts/ui.sh testFinishedTestLeavesHome testAnnouncedTestInTheDayList   # UI journeys, one build, one run
 scripts/ui.sh smoke                                            # scripts/ui-smoke.txt: one journey per tab and route
 scripts/test.sh                                                # complete release verification
+scripts/with-simulator.sh                                      # is the simulator free, or who has it?
+SIM_WAIT=1800 scripts/ui.sh smoke                              # any of them: wait for another agent's run to end
 ```
 
 On the owner's Mac `scripts/simulator.local.sh` (not in git) pins `SIM` and `SIM_UDID`; an environment naming another
@@ -152,9 +206,9 @@ later, never lower the bar to push on.
 - Settings go before the command: `scripts/test.sh` takes no arguments (`--help` shows usage), so a misplaced
   `scripts/test.sh ONLY=X` is refused instead of becoming the complete run.
 - A run boots a shut-down simulator itself and shuts it down at its end; one that was already running is left alone.
-  In a batch, with no other agent working, pass `KEEP_SIM=1` to every run but the last, so the simulator boots once:
-  only a run that passed hands it on; a failing, timed-out or interrupted one shuts it down. A shutdown is checked: if
-  it fails the run says "SIMULATOR CLEANUP FAILED", keeps `build/simulator-owner` for a retry and (if the tests passed) exits 4.
+  In a batch pass `KEEP_SIM=1` to every run but the last, so the simulator boots once: only a run that passed hands it
+  on, to the next run in any worktree; a failing, timed-out or interrupted one shuts it down. A shutdown is checked: if
+  it fails the run says "SIMULATOR CLEANUP FAILED", keeps its record for the next run's retry and (if the tests passed) exits 4.
 - Development runs (`FAST`, `ONLY`, `ui.sh`) end by saying they are not a release verification. `scripts/test.sh`
   alone is the complete check: Node and script tests, unit and UI tests (both bundles must have run, and every
   EventKit adapter test: skipped ones get calendar access on the pinned simulator and run alone on the same build, each
@@ -218,12 +272,12 @@ could be affected). Not the other ~660 unit tests, the other UI journeys, Node o
 
 - Only "iPhone 11 Pro Max test" (`18D3389C-1476-4503-8E1D-C28FB78B6D96`): the scripts check the UDID and stop on any
   other device. Never boot or use iPhone 17e, never pick another simulator silently.
-- One simulator session at a time; never two runs at once.
+- One simulator session at a time, over all agents: always under the scripts' lock (Parallel work).
 - Never create simulator clones, install another Firka variant, erase simulator data or uninstall unrelated apps.
 - Tests never run on the owner's iPhone: the test host is the real app, and the tests wipe its login and data.
   Nothing is installed on the phone without the owner's explicit go-ahead.
-- Reuse the booted simulator across a batch (`KEEP_SIM=1` on all runs but the last) when no other agent is working;
-  the scripts shut down only a simulator the batch booted. Leave no test runners going.
+- Reuse the booted simulator across a batch (`KEEP_SIM=1` on all runs but the last); the scripts shut down only a
+  simulator they booted. Leave no test runners going.
 
 ### Reporting
 

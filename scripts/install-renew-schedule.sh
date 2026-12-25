@@ -5,6 +5,7 @@ set -euo pipefail
 LABEL=local.firka-ios.renew
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 SCRIPT=${0:A:h}/renew-on-iphone.sh
+[[ -f ${0:A:h:h}/.git ]] && { echo "Not from a git worktree: run it in the main checkout." >&2; exit 1; }
 
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
 if [[ ${1:-} == --remove ]]; then rm -f "$PLIST"; echo "removed"; exit 0; fi
