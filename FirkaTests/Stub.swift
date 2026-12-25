@@ -184,6 +184,7 @@ final class SavedAppState {
         Stub.stop()
         (TestFault.keychainWrites, TestFault.keychainDeletes, TestFault.cacheWrites) = (false, false, false)  // or nothing below works
         TestFault.failingDeletes = []
+        TestFault.keychainLocked = false
         clear()
         for (k, v) in prefs { UserDefaults.standard.set(v, forKey: k) }
         token?.save()

@@ -324,6 +324,17 @@ extension Global {
             #expect(NeptunSession.load() != nil)
         }
 
+        @Test("before the first unlock the logins can't be read: nothing is forgotten, nothing marked done")
+        func lockedAtLaunch() {
+            signIn()
+            TestFault.keychainLocked = true
+            defer { TestFault.keychainLocked = false }
+            #expect(!AppStore.forgetLoginsAfterReinstall(defaults))
+            #expect(defaults.object(forKey: Pref.installed) == nil)
+            TestFault.keychainLocked = false
+            #expect(Token.load() != nil && NeptunSession.load() != nil)
+        }
+
         @Test("#44 the reinstall clean-up counts as done only once the old logins are gone")
         func reinstallCleanup() {
             let d = UserDefaults(suiteName: "audit2-reinstall-\(UUID())")!

@@ -47,6 +47,7 @@ struct Token: Codable {
     @discardableResult func save() -> Bool { Keychain.save(self, account: Token.account) }
     /// false: still in the Keychain (locked, say); gone or never there is true.
     @discardableResult static func delete() -> Bool { Keychain.delete(account: account) }
+    static var isLocked: Bool { Keychain.isLocked(account: account) }
 }
 
 // MARK: - Auth (OAuth2 + PKCE against idp.e-kreta.hu, same as the official app)
@@ -386,10 +387,13 @@ enum TestFault {
     nonisolated(unsafe) static var keychainDeletes = false
     /// Only these Keychain accounts ("kreta-token", "neptun") refuse deletion.
     nonisolated(unsafe) static var failingDeletes: Set<String> = []
+    /// As before the first unlock after a restart: saved logins exist but can't be read (deleting still works).
+    nonisolated(unsafe) static var keychainLocked = false
     #else
     static let keychainWrites = false
     static let cacheWrites = false
     static let keychainDeletes = false
     static let failingDeletes: Set<String> = []
+    static let keychainLocked = false
     #endif
 }
