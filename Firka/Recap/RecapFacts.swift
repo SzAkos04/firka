@@ -1,15 +1,135 @@
 import Foundation
 
-// STUB, package 1: counting the year.
+// Counting the year. A number another screen shows too is counted by that screen's own function.
 
 extension YearRecap {
     /// nil: there is no recap (a university account, no final grades). `visible`: the revealed grades only.
-    static func make(_ data: Snapshot, visible: [Grade]) -> YearRecap? { nil }
+    static func make(_ data: Snapshot, visible: [Grade]) -> YearRecap? {
+        // one order whatever the data's, so ties always fall the same way
+        let grades = visible.sorted { ($0.date, $0.recorded, $0.id) < ($1.date, $1.recorded, $1.id) }
+        guard !data.university, let newest = grades.last(where: { $0.kind == .yearEnd }) else { return nil }
+        let year = StatsLogic.schoolYearStart(newest.date), y = Calendar.hu.component(.year, from: year)
+        let counted = grades.filter(StatsLogic.eligible)
+        // the subjects with a counted grade, in KRÉTA's order; each with the average Jegyek shows for it
+        let subjects = GradesLogic.subjects(grades).filter { $0.grades.contains(where: StatsLogic.eligible) }
+        let scores = subjects.map { s in
+            Score(subject: s.subject, average: s.grades.average!, fives: s.grades.filter { StatsLogic.eligible($0) && $0.classicNumber == 5 }.count)
+        }
+        // newest first: of two final grades of one day the card takes the one entered later
+        let finals = Array(grades.reversed()).reportCard(Rounding()).compactMap { row in
+            row.end.map { end in
+                Final(subject: row.subject, shown: end.level == nil ? end.shortText ?? end.text ?? "–" : end.display, level: end.level,
+                      half: row.half?.level)
+            }
+        }
+        let levels = finals.compactMap(\.level)
+
+        return YearRecap(
+            firstName: data.studentName.split(whereSeparator: \.isWhitespace).last.map(String.init) ?? "",
+            schoolYear: "\(y)/" + String(format: "%02d", (y + 1) % 100),
+            gradeCount: counted.count,
+            counts: Array(StatsLogic.distribution(counted).dropFirst()),
+            homeworkCount: data.homework.filter { StatsLogic.schoolYearStart($0.given) == year }.count,
+            testCount: data.tests.filter { StatsLogic.schoolYearStart($0.date) == year }.count,
+            average: grades.overallAverage,
+            top: Array(scores.enumerated().sorted { ($1.element.average, $0.offset) < ($0.element.average, $1.offset) }.map(\.element).prefix(5)),
+            nemesis: scores.count >= 3 ? scores.min { $0.average < $1.average } : nil,
+            streak: streak(counted),
+            comeback: comeback(subjects),
+            rhythm: rhythm(counted),
+            pressure: pressure(counted),
+            duel: StatsLogic.classAveragesCurrent(data) ? duel(subjects.flatMap(\.grades), classAverages: data.classAverages) : nil,
+            missed: missed(data.absences),
+            reportCard: finals,
+            reportAverage: levels.isEmpty ? nil : Double(levels.reduce(0, +)) / Double(levels.count))
+    }
+
+    /// The longest run of fives, the earlier of two as long; `counted`: in time order.
+    private static func streak(_ counted: [Grade]) -> Streak? {
+        var best: Streak?, run: [Grade] = []
+        for g in counted {
+            if g.classicNumber == 5 { run.append(g) } else { run = [] }
+            if run.count >= 3, run.count > best?.length ?? 0 { best = Streak(length: run.count, from: run[0].date, to: g.date) }
+        }
+        return best
+    }
+
+    /// The largest rise from a subject's lowest running average, once 3 grades are in, to its last one.
+    private static func comeback(_ subjects: [GradesLogic.SubjectGrades]) -> Comeback? {
+        var best: Comeback?
+        for s in subjects {
+            let grades = s.grades.filter(StatsLogic.eligible)
+            guard grades.count >= 5 else { continue }
+            let line = grades.runningAverage.filter { $0.date >= grades[2].date }.map(\.value)
+            guard let low = line.indices.min(by: { line[$0] < line[$1] }), let last = line.last else { continue }
+            let rise = last - line[low]
+            // the limit as shown, to the hundredth (3,3 − 3 is a hair under 0,3); a later subject has to beat the best
+            guard rise.hundredths >= 30, rise > best.map({ $0.to - $0.from + 1e-9 }) ?? 0 else { continue }
+            best = Comeback(subject: s.subject, from: line[low], to: last, line: Array(line[low...]))
+        }
+        return best
+    }
+
+    private static func rhythm(_ counted: [Grade]) -> Rhythm? {
+        let fives = counted.filter { $0.classicNumber == 5 }
+        guard fives.count >= 10, let day = most(fives, { Calendar.hu.component(.weekday, from: $0.date) }),
+              let month = most(counted, { $0.date.startOfMonth }) else { return nil }
+        return Rhythm(weekday: day.key, weekdayFives: day.count, month: month.key, monthGrades: month.count)
+    }
+
+    /// The most frequent `key`; of equals the one that came first (`grades`: in time order).
+    private static func most<Key: Hashable>(_ grades: [Grade], _ key: (Grade) -> Key) -> (key: Key, count: Int)? {
+        Dictionary(grouping: grades, by: key).max { ($0.value.count, $1.value[0].date) < ($1.value.count, $0.value[0].date) }
+            .map { ($0.key, $0.value.count) }
+    }
+
+    private static func pressure(_ counted: [Grade]) -> Pressure? {
+        let big = counted.filter { $0.weight! >= 200 }, small = counted.filter { $0.weight! <= 100 }
+        guard big.count >= 3, small.count >= 3, let b = StatsLogic.ownAverage(big), let s = StatsLogic.ownAverage(small) else { return nil }
+        return Pressure(big: b, small: s)
+    }
+
+    private static func duel(_ grades: [Grade], classAverages: [String: Double]?) -> Duel? {
+        guard let c = StatsLogic.classComparison(grades, classAverages: classAverages), c.rows.count >= 3 else { return nil }
+        // equal as shown (4,333… against 4,33) counts for neither; the rows come with the largest lead first
+        let leads = c.rows.map { ($0.mine - $0.theirs).hundredths }
+        return Duel(won: leads.filter { $0 > 0 }.count, lost: leads.filter { $0 < 0 }.count, best: c.rows[0].subject,
+                    lead: c.rows[0].mine - c.rows[0].theirs)
+    }
+
+    private static func missed(_ absences: [Absence]) -> Missed {
+        let a = AbsenceStats(absences)
+        return Missed(lessons: a.missed, unexcused: a.unjustified, lates: a.lates, lateMinutes: a.lateMinutes)
+    }
 
     /// The pages with enough data, in the story's order.
-    var pages: [RecapPage] { RecapPage.allCases }
+    var pages: [RecapPage] {
+        RecapPage.allCases.filter {
+            switch $0 {
+            case .guess: gradeCount >= 10
+            case .top: top.count >= 3
+            case .streak: streak != nil
+            case .comeback: comeback != nil
+            case .rhythm: rhythm != nil
+            case .pressure: pressure != nil
+            case .duel: duel != nil
+            case .nemesis: nemesis != nil
+            case .intro, .numbers, .missed, .reportCard, .persona, .summary: true
+            }
+        }
+    }
 }
 
 extension RecapEntry {
-    static func state(_ data: Snapshot, hidden: [Grade], now: Date) -> RecapEntry { .none }
+    /// `hidden`: the surprise grades still to reveal; `data.grades`: all of them.
+    static func state(_ data: Snapshot, hidden: [Grade], now: Date) -> RecapEntry {
+        let finals = data.grades.filter { $0.kind == .yearEnd }
+        guard !data.university, let newest = finals.map(\.recorded).max() else { return .none }
+        // still coming in: a subject waits for its own, but not forever (one may never get it)
+        let done = Set(finals.map(\.subject.id))
+        if now < newest.adding(days: 7), data.grades.contains(where: { StatsLogic.eligible($0) && !done.contains($0.subject.id) }) {
+            return .none
+        }
+        return hidden.isEmpty ? .ready : .unrevealed(hidden.count)
+    }
 }
