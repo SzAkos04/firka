@@ -440,16 +440,27 @@ actor KretaClient {
                 log.error("message: no answer: \(logSummary(error), privacy: .public)")
                 throw MessageError.maybeSent
             }
+            // led elsewhere: whatever that page says, a 401 too, is no answer to the message
+            guard resp.url == url else {
+                log.error("message: redirected")
+                throw MessageError.maybeSent
+            }
             let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
             if status == 401 { turnedAway = t; continue }
+            let answer = try? JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed)
             // KRÉTA's own error code, whatever status it comes with
-            if let code = (try? Kreta.apiDecoder.decode(UzenetValasz.self, from: data))?.hibakod?.nilIfEmpty {
+            switch (answer as? [String: Any])?["hibakod"] {
+            case nil, is NSNull, "" as String: break
+            case let code as String:
                 log.error("message refused: HTTP \(status, privacy: .public)")
                 throw code == "UzenetKuldesEngedelyRule" ? MessageError.notAllowed : .refused
+            default:
+                log.error("message: HTTP \(status, privacy: .public) with an unknown kind of error code")
+                throw MessageError.maybeSent
             }
-            if (200..<300).contains(status), data.isEmpty || (try? JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed)) != nil { return }
+            if (200..<300).contains(status), data.isEmpty || answer != nil { return }
             log.error("message: HTTP \(status, privacy: .public) without a known answer")
-            // a page instead of an answer, a redirect, a server that broke down or gave up on it: it may have been taken
+            // a page instead of an answer, a server that broke down or gave up on it: it may have been taken
             throw (400..<500).contains(status) && status != 408 ? KretaError.http(status) : MessageError.maybeSent
         }
         throw KretaError.reauth
@@ -465,6 +476,8 @@ enum TestFault {
     /// Only these Keychain accounts ("kreta-token", "neptun", "parked") refuse deletion, or a write.
     nonisolated(unsafe) static var failingDeletes: Set<String> = []
     nonisolated(unsafe) static var failingWrites: Set<String> = []
+    /// A parked snapshot can't be moved back into place.
+    nonisolated(unsafe) static var moves = false
     /// A change of account goes on for this many steps and stops there, as if the app were killed (Accounts.step).
     nonisolated(unsafe) static var steps: Int?
     /// As before the first unlock after a restart: saved logins exist but can't be read (deleting still works).
@@ -475,6 +488,7 @@ enum TestFault {
     static let keychainDeletes = false
     static let failingDeletes: Set<String> = []
     static let failingWrites: Set<String> = []
+    static let moves = false
     static let keychainLocked = false
     #endif
 }
