@@ -175,8 +175,7 @@ struct CreditMathTests {
 
 /// A JWT whose payload says when it expires (Neptun's access token; NeptunClient reads `exp`).
 func neptunJWT(_ access: String, expires: Date) -> String {
-    let payload = Data(#"{"sub":"\#(access)","exp":\#(Int(expires.timeIntervalSince1970))}"#.utf8).base64EncodedString()
-        .replacingOccurrences(of: "=", with: "").replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
+    let payload = Data(#"{"sub":"\#(access)","exp":\#(Int(expires.timeIntervalSince1970))}"#.utf8).base64URL
     return "eyJhbGciOiJIUzI1NiJ9.\(payload).sig"
 }
 
@@ -185,13 +184,10 @@ extension Global {
     /// sections 2–3); the response bodies are NOT verified at BME yet.
     @Suite("Neptun: the client", .serialized)
     final class NeptunClientTests {
-        let uni = Institution(name: "Teszt", web: URL(string: "https://uni.neptun.test/hallgatoi/")!,
-                              api: URL(string: "https://uni.neptun.test/hallgatoi/api/")!)
         deinit { Stub.stop() }
 
         func session(_ access: String = "a1", expiresIn: TimeInterval = 600, cookie: String = "old") -> NeptunSession {
-            NeptunSession(institution: uni, accessToken: neptunJWT(access, expires: Date().addingTimeInterval(expiresIn)),
-                          cookies: ["rt": cookie])
+            neptunSession(access, cookies: ["rt": cookie], expiresIn: expiresIn)
         }
         func bearer(_ r: URLRequest) -> String? { r.value(forHTTPHeaderField: "authorization") }
 
@@ -417,13 +413,13 @@ struct FakeNeptun {
 extension Global {
     @Suite("Neptun: from its answers to the app's models (shapes UNVERIFIED at BME)", .serialized)
     final class NeptunProviderTests {
-        let uni = Institution(name: "Teszt Egyetem", web: URL(string: "https://uni.neptun.test/hallgatoi/")!,
-                              api: URL(string: "https://uni.neptun.test/hallgatoi/api/")!)
         deinit { Stub.stop() }
 
         func provider(_ fake: FakeNeptun = FakeNeptun()) -> NeptunProvider {
             Stub.start(fake.reply)
-            return NeptunProvider(session: NeptunSession(institution: uni, accessToken: neptunJWT("a", expires: Date().addingTimeInterval(600)), cookies: [:]))
+            var session = neptunSession()
+            session.institution.name = "Teszt Egyetem"
+            return NeptunProvider(session: session)
         }
 
         @Test("newest term is current whatever the list order")
@@ -940,7 +936,7 @@ struct NeptunListTests {
 
 @Suite("Neptun: taking over the session after logging in on Neptun's page")
 struct NeptunLoginTests {
-    let uni = Institution(name: "Teszt", web: URL(string: "https://uni.neptun.test/hallgatoi/")!, api: URL(string: "https://uni.neptun.test/hallgatoi/api/")!)
+    let uni = testUniversity
 
     func cookie(_ name: String, _ value: String, domain: String) -> HTTPCookie {
         HTTPCookie(properties: [.name: name, .value: value, .domain: domain, .path: "/"])!

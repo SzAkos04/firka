@@ -1,4 +1,5 @@
 import Foundation
+import Testing
 @testable import Firka
 
 // Builders for realistic KRÉTA data. JSON shapes follow real responses (keys, nulls, date formats).
@@ -28,6 +29,18 @@ func notices(_ json: String) throws -> [Message] { try (decode(json) as [Faliujs
 func notes(_ json: String) throws -> [Message] { try (decode(json) as [Feljegyzes]).map(Message.init(kreta:)) }
 func inbox(_ json: String) throws -> [Message] { try (decode(json) as [PostaladaElem]).map(Message.init(kreta:)) }
 
+/// A grade built directly.
+func grade(_ id: String, _ number: Int?, _ weight: Int? = 100, on day: Date, subject: String = "mat", kind: Grade.Kind = .midYear,
+           value: Grade.Value = .grade) -> Grade {
+    Grade(id: id, date: day, recorded: day, subject: Subject(id: subject, raw: subject), kind: kind, value: value, number: number, weight: weight)
+}
+
+/// The `i`th day's grade from `day` on; its id is the subject, the day's number and the kind.
+func pg(_ i: Int, _ n: Int?, _ w: Int?, subject: String = "mat", kind: Grade.Kind = .midYear, value: Grade.Value = .grade,
+        on day: Date = budapest(2026, 10, 1)) -> Grade {
+    grade("\(subject)\(i)\(kind)", n, w, on: day.adding(days: i), subject: subject, kind: kind, value: value)
+}
+
 /// A lesson built directly; times are minutes after `day` midnight (local).
 func lesson(_ uid: String, day: Date, from: Int, minutes: Int = 45, number: Int? = 1, subject: String = "matematika",
             cancelled: Bool = false, substitute: String? = nil, event: Bool = false) -> Lesson {
@@ -55,4 +68,32 @@ func weeks(_ lessons: [Lesson]) -> Set<Date> { Set(lessons.map(\.start.startOfWe
 /// What the absences' `StaleRow` says (`AppStore.staleNote`).
 func absencesNote(_ s: Snapshot, syncFailed: Bool) -> String? {
     ListState.staleNote(failed: ListState.status("absences", data: s, loading: false, syncFailed: syncFailed) == .failed, isEmpty: s.absences.isEmpty)
+}
+
+/// What an earlier sync left on disk.
+func cachedSnapshot(_ name: String = "Nagy László", age: TimeInterval = 3600) -> Snapshot {
+    var s = Snapshot()
+    s.studentName = name
+    s.updated = Date().addingTimeInterval(-age)
+    return s
+}
+
+/// A snapshot written and read back as the cache file is; `edit` changes the JSON between the two (a file of another version).
+func reloaded(_ s: Snapshot, edit: ((inout [String: Any]) -> Void)? = nil) throws -> Snapshot {
+    let e = JSONEncoder(), d = JSONDecoder()
+    e.dateEncodingStrategy = .iso8601
+    d.dateDecodingStrategy = .iso8601
+    var data = try e.encode(s)
+    if let edit {
+        var json = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        edit(&json)
+        data = try JSONSerialization.data(withJSONObject: json)
+    }
+    return try d.decode(Snapshot.self, from: data)
+}
+
+/// What a sync that brought `new` after `old` announces; `off`: the kinds switched off.
+func news(_ old: Snapshot, _ new: Snapshot, at now: Date = Date(), surprise: Bool = true, off: Set<String> = [],
+          hidden: (Lesson) -> Bool = { _ in false }) -> [Notifier.Alert] {
+    Notifier.changes(old: old, new: new, now: now, enabled: { !off.contains($0) }, surprise: surprise, isHidden: hidden)
 }

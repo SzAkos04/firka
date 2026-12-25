@@ -103,6 +103,14 @@ func testToken(access: String = "acc1", refresh: String = "ref1", expiresIn: Tim
           idToken: jwt(institute: institute, user: user), expiry: Date().addingTimeInterval(expiresIn))
 }
 
+let testUniversity = Institution(name: "Teszt", web: URL(string: "https://uni.neptun.test/hallgatoi/")!,
+                                 api: URL(string: "https://uni.neptun.test/hallgatoi/api/")!)
+
+func neptunSession(_ who: String = "a", cookies: [String: String] = [:], expiresIn: TimeInterval = 600, loginID: UUID? = nil) -> NeptunSession {
+    NeptunSession(loginID: loginID, institution: testUniversity, accessToken: neptunJWT(who, expires: Date().addingTimeInterval(expiresIn)),
+                  cookies: cookies)
+}
+
 func grantJSON(access: String, refresh: String? = "ref2", idToken: String? = nil, expiresIn: Int = 1800) -> String {
     let parts = [#""access_token":"\#(access)""#, #""expires_in":\#(expiresIn)"#, #""token_type":"Bearer""#]
         + (refresh.map { [#""refresh_token":"\#($0)""#] } ?? []) + (idToken.map { [#""id_token":"\#($0)""#] } ?? [])
@@ -152,4 +160,46 @@ final class Box<T>: @unchecked Sendable {
     private var v: T
     init(_ v: T) { self.v = v }
     var value: T { get { lock.withLock { v } } set { lock.withLock { v = newValue } } }
+}
+
+/// The app's own saved state (settings, logins, the cache file) put aside for one test, which starts logged out with
+/// nothing saved and no real Live Activity. A suite holds one: Swift Testing makes a new suite for every test, so all of
+/// it is put back as the test ends, whatever failed in it.
+final class SavedAppState {
+    private let keys = [Pref.demo, Pref.seenGrades, Pref.surpriseGrades, Pref.liveActivity, Pref.lastBackgroundRun, Pref.account,
+                        Pref.loginPostponed, Pref.installed, Pref.serverPush, Pref.serverAccount, Pref.serverTakeover,
+                        Pref.serverTakeoverBasis, Pref.serverTakeoverVersion, Pref.serverTakeoverPrefs]
+    private let prefs: [String: Any]
+    private let token = Token.load(), neptun = NeptunSession.load()
+    private let cache = try? Data(contentsOf: Snapshot.file)
+
+    init() {
+        prefs = Dictionary(uniqueKeysWithValues: keys.compactMap { k in UserDefaults.standard.object(forKey: k).map { (k, $0) } })
+        clear()
+        UserDefaults.standard.set(true, forKey: Pref.installed)  // no reinstall clean-up when a store opens
+        UserDefaults.standard.set(false, forKey: Pref.liveActivity)
+    }
+
+    deinit {
+        Stub.stop()
+        (TestFault.keychainWrites, TestFault.keychainDeletes, TestFault.cacheWrites) = (false, false, false)  // or nothing below works
+        TestFault.failingDeletes = []
+        clear()
+        for (k, v) in prefs { UserDefaults.standard.set(v, forKey: k) }
+        token?.save()
+        neptun?.save()
+        try? cache?.write(to: Snapshot.file)
+    }
+
+    private func clear() {
+        keys.forEach { UserDefaults.standard.removeObject(forKey: $0) }
+        Token.delete()
+        NeptunSession.delete()
+        Snapshot.delete()
+    }
+}
+
+/// Until `done` (the main actor gets its turns meanwhile), at most `seconds`: a step that never comes fails its test, it doesn't hang it.
+@MainActor func until(_ seconds: Double = 1, _ done: () -> Bool) async {
+    for _ in 0..<Int(seconds * 200) where !done() { try? await Task.sleep(for: .milliseconds(5)) }
 }

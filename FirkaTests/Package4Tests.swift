@@ -39,7 +39,7 @@ import Testing
     }
 
     func changes(_ old: Snapshot, _ new: Snapshot) -> [Notifier.Alert] {
-        Notifier.changes(old: old, new: new, now: monday.addingTimeInterval(7 * 3600), enabled: { _ in true }, surprise: true, isHidden: { _ in false })
+        news(old, new, at: monday.addingTimeInterval(7 * 3600))
     }
 
     @Test("notifications: the subject in the title, the day, lesson and time in the text; grouped by topic; a message's sender and subject only")
@@ -225,14 +225,21 @@ import Testing
         #expect(HomeLogic.sources(s, syncFailed: true, freshness: .stale(monday), now: monday).first { $0.name == "Jegyek" }?.state == .cached)
     }
 
+    let today = Date().startOfDay
+    /// Today's (or `day`'s) lesson `n` at h:m, 45 minutes long, in room "1n".
+    func w(_ n: Int, _ h: Int, _ m: Int, free: Bool? = nil, cancelled: Bool = false, on day: Date? = nil) -> WidgetLesson {
+        let s = (day ?? today).addingTimeInterval(Double(h * 3600 + m * 60))
+        return WidgetLesson(subject: "Óra \(n)", room: "1\(n)", start: s, end: s.addingTimeInterval(2700), number: n, cancelled: cancelled,
+                            substituted: false, freeBefore: free)
+    }
+    /// Today's lesson between two times, in minutes after midnight.
+    func w(_ s: String, _ from: Int, _ to: Int, cancelled: Bool = false) -> WidgetLesson {
+        widgetLesson(s, today.addingTimeInterval(Double(from * 60)), minutes: to - from, cancelled: cancelled)
+    }
+
     @Test("widget: the headline says lesson, break, free period, first lesson or a later day, as Home does")
     func widgetHeadlines() {
-        let day = Date().startOfDay
-        func w(_ n: Int, _ h: Int, _ m: Int, cancelled: Bool = false, free: Bool? = nil, on: Date? = nil) -> WidgetLesson {
-            let s = (on ?? day).addingTimeInterval(Double(h * 3600 + m * 60))
-            return WidgetLesson(subject: "Óra \(n)", room: "1\(n)", start: s, end: s.addingTimeInterval(2700), number: n, cancelled: cancelled,
-                                substituted: false, freeBefore: free)
-        }
+        let day = today
         let lessons = [w(1, 8, 0), w(2, 8, 55), w(3, 9, 50, cancelled: true), w(4, 10, 45, free: true), w(1, 8, 0, on: day.adding(days: 1))]
         let data = WidgetData(lessons: lessons, syncedWeeks: [day.startOfWeek, day.startOfWeek.adding(days: 7)], updated: day.addingTimeInterval(7 * 3600))
         let kind = { (h: Int, m: Int) in WidgetHeadline(WidgetEntryData(data, at: day.addingTimeInterval(Double(h * 3600 + m * 60))))?.kind }
@@ -247,12 +254,7 @@ import Testing
 
     @Test("#188 a week the sync failed: its cached lessons stay, marked from before, claiming nothing they can't know")
     func widgetCoverage() {
-        let day = Date().startOfDay, week = day.startOfWeek
-        func w(_ n: Int, _ h: Int, _ m: Int, free: Bool? = nil, cancelled: Bool = false, on: Date? = nil) -> WidgetLesson {
-            let s = (on ?? day).addingTimeInterval(Double(h * 3600 + m * 60))
-            return WidgetLesson(subject: "Óra \(n)", room: "1\(n)", start: s, end: s.addingTimeInterval(2700), number: n, cancelled: cancelled,
-                                substituted: false, freeBefore: free)
-        }
+        let day = today, week = day.startOfWeek
         let lessons = [w(1, 8, 0), w(2, 8, 55), w(3, 9, 50, cancelled: true), w(4, 10, 45, free: true)]
         func entry(_ weeks: Set<Date>, _ h: Int, _ m: Int, _ ls: [WidgetLesson]? = nil) -> WidgetEntryData {
             WidgetEntryData(WidgetData(lessons: ls ?? lessons, syncedWeeks: weeks, updated: day.addingTimeInterval(7 * 3600)),
@@ -326,11 +328,7 @@ import Testing
 
     @Test("#194 the widget's next lesson is Home's and the Live Activity's: an overlapping later lesson counts, a cancelled one doesn't")
     func widgetNext() {
-        let d = Date().startOfDay
-        func w(_ s: String, _ from: Int, _ to: Int, cancelled: Bool = false) -> WidgetLesson {
-            WidgetLesson(subject: s, room: nil, start: d.addingTimeInterval(Double(from * 60)), end: d.addingTimeInterval(Double(to * 60)), number: nil,
-                         cancelled: cancelled, substituted: false)
-        }
+        let d = today
         let a = w("A", 480, 570), b = w("B", 540, 585), x = w("X", 590, 635, cancelled: true), c = w("C", 600, 645)
         let data = WidgetData(lessons: [a, b, x, c], syncedWeeks: [d.startOfWeek, d.startOfWeek.adding(days: 7)], updated: d.addingTimeInterval(7 * 3600))
         let head = { (min: Int) in WidgetHeadline(WidgetEntryData(data, at: d.addingTimeInterval(Double(min * 60)))) }
@@ -429,11 +427,7 @@ import Testing
 
     @Test("#194a two lessons at the same time: \"Utána\" is the one after both, before school, in a lesson, in a break")
     func sameStartNext() {
-        let d = Date().startOfDay
-        func w(_ s: String, _ from: Int, _ to: Int, cancelled: Bool = false) -> WidgetLesson {
-            WidgetLesson(subject: s, room: nil, start: d.addingTimeInterval(Double(from * 60)), end: d.addingTimeInterval(Double(to * 60)), number: nil,
-                         cancelled: cancelled, substituted: false)
-        }
+        let d = today
         let p = w("P", 480, 525), q = w("Q", 480, 525), r = w("R", 535, 580), x = w("X", 590, 635, cancelled: true)
         let data = WidgetData(lessons: [p, q, r, x], syncedWeeks: [d.startOfWeek, d.startOfWeek.adding(days: 7)], updated: d.addingTimeInterval(6 * 3600))
         let head = { (min: Int) in WidgetHeadline(WidgetEntryData(data, at: d.addingTimeInterval(Double(min * 60)))) }

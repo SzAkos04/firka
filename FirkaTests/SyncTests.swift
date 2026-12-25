@@ -50,6 +50,14 @@ struct FakeKreta {
     }
 }
 
+/// A store logged in to `fake`, with `cache` on disk (the suites that call it hold a SavedAppState).
+@MainActor func store(cache: Snapshot? = nil, _ fake: FakeKreta = FakeKreta()) -> AppStore {
+    testToken().save()
+    cache?.save(widget: false)
+    Stub.start(fake.reply)
+    return AppStore()
+}
+
 /// Week downloads answered in the order a test chooses: call n waits for `gates[n]`, then gives `answers[n]`.
 final class ScriptedWeeks: SchoolProvider, @unchecked Sendable {
     var answers: [Result<[Lesson], Error>]
@@ -90,7 +98,9 @@ final class FakeProvider: SchoolProvider, @unchecked Sendable {
     var weeks: [Date: [Lesson]] = [:]
     var bodies: [String: String] = [:]
     var fetches = 0
-    var weekError: Error?
+    /// What a sync, a week or a message's text fails with; a download's own answer (nil: the file's name).
+    var fetchError: Error?, weekError: Error?, bodyError: Error?
+    var file: Result<Data, Error>?
     /// Weeks that fail as without internet; every week asked, in order.
     var failWeeks: Set<Date> = []
     var weekCalls: [Date] = []
@@ -101,7 +111,12 @@ final class FakeProvider: SchoolProvider, @unchecked Sendable {
     let reached = Gate()
 
     private func hold() async { reached.release(); await gate?.wait() }
-    func fetch(old: Snapshot?) async throws -> Snapshot { fetches += 1; await hold(); return snapshot }
+    func fetch(old: Snapshot?) async throws -> Snapshot {
+        fetches += 1
+        await hold()
+        if let fetchError { throw fetchError }
+        return snapshot
+    }
     func week(_ start: Date) async throws -> [Lesson] {
         weekCalls.append(start)
         await hold()
@@ -110,44 +125,15 @@ final class FakeProvider: SchoolProvider, @unchecked Sendable {
         if failWeeks.contains(start) { throw URLError(.notConnectedToInternet) }
         return weeks[start] ?? []
     }
-    func fullMessage(_ id: String) async throws -> String? { await hold(); return bodies[id] }
-    func download(_ a: Firka.Attachment) async throws -> Data { await hold(); return Data(a.name.utf8) }
+    func fullMessage(_ id: String) async throws -> String? { await hold(); if let bodyError { throw bodyError }; return bodies[id] }
+    func download(_ a: Firka.Attachment) async throws -> Data { await hold(); return try file?.get() ?? Data(a.name.utf8) }
 }
 
 extension Global {
     /// Syncing, logging in and out, and the app state around it, against the fake KRÉTA.
     @MainActor @Suite("Sync and app state", .serialized)
     final class Sync {
-        private let keys = [Pref.demo, Pref.seenGrades, Pref.surpriseGrades, Pref.liveActivity, Pref.lastBackgroundRun, Pref.account, Pref.loginPostponed]
-        nonisolated(unsafe) private let savedPrefs: [String: Any]  // read back in deinit
-        private let savedToken = Token.load()
-        private let savedCache = try? Data(contentsOf: Snapshot.file)
-
-        init() {
-            savedPrefs = Dictionary(uniqueKeysWithValues: keys.compactMap { k in UserDefaults.standard.object(forKey: k).map { (k, $0) } })
-            keys.forEach { UserDefaults.standard.removeObject(forKey: $0) }
-            UserDefaults.standard.set(false, forKey: Pref.liveActivity)  // no real Live Activity from the tests
-            Token.delete()
-            Snapshot.delete()
-        }
-
-        deinit {
-            Stub.stop()
-            keys.forEach { UserDefaults.standard.removeObject(forKey: $0) }
-            for (k, v) in savedPrefs { UserDefaults.standard.set(v, forKey: k) }
-            Token.delete()
-            savedToken?.save()
-            Snapshot.delete()
-            try? savedCache?.write(to: Snapshot.file)
-        }
-
-        /// A logged-in store with `cache` on disk.
-        func store(cache: Snapshot? = nil, _ fake: FakeKreta = FakeKreta()) -> AppStore {
-            testToken().save()
-            cache?.save(widget: false)
-            Stub.start(fake.reply)
-            return AppStore()
-        }
+        private let saved = SavedAppState()
 
         @Test("read and star state survives a refresh, including removing the last star")
         func messageReadAndStarsPersist() async throws {
@@ -235,11 +221,9 @@ extension Global {
 
         @Test("one failing extra endpoint keeps its cached data; the sync still succeeds")
         func softFailure() async throws {
-            var old = Snapshot()
-            old.studentName = "Nagy László"
+            var old = cachedSnapshot()
             old.absences = try absences(#"[{"Uid":"77","Tantargy":\#(subjectJSON),"Datum":"2025-11-09T23:00:00Z","IgazolasAllapota":"Igazolt"}]"#)
             old.classAverages = ["1,MAT": 4.1]
-            old.updated = Date().addingTimeInterval(-3600)
             var fake = FakeKreta()
             fake.fail = ["Mulasztasok", "OsztalyCsoportok"]
             let s = store(cache: old, fake)
@@ -264,9 +248,7 @@ extension Global {
 
         @Test("background refresh downloads, saves and records the run")
         func backgroundRun() async throws {
-            var old = Snapshot()
-            old.studentName = "Nagy László"
-            old.updated = Date().addingTimeInterval(-3600)
+            var old = cachedSnapshot()
             old.messageBodies = ["9": "megnyitva közben"]
             _ = store(cache: old)
             #expect(await Background.run())
@@ -281,12 +263,10 @@ extension Global {
 
         // MARK: Account switch: nothing of the previous account's survives or comes back
 
-        private static let uni = Institution(name: "Teszt", web: URL(string: "https://uni.neptun.test/hallgatoi/")!,
-                                             api: URL(string: "https://uni.neptun.test/hallgatoi/api/")!)
         private func neptun(_ who: String) -> NeptunSession {
-            NeptunSession(institution: Self.uni, accessToken: neptunJWT(who, expires: Date().addingTimeInterval(600)), cookies: ["rt": who])
+            neptunSession(who, cookies: ["rt": who])
         }
-        private func student(grade: Int) -> FakeNeptun {
+        private nonisolated static func student(grade: Int) -> FakeNeptun {
             var f = FakeNeptun()
             f.results = ["s1": #"{"resultValue":\#(grade),"resultName":"x","passed":true}"#]
             return f
@@ -295,7 +275,6 @@ extension Global {
 
         @Test("Neptun: a first sync without the course list has loaded no grades; their first download is a baseline, not news")
         func neptunFirstSyncWithoutCourseList() async throws {
-            defer { NeptunSession.delete() }
             var fake = FakeNeptun()
             fake.fail = ["TakenSubjects"]
             Stub.start(fake.reply)
@@ -303,14 +282,11 @@ extension Global {
             await s.signedIn(neptun: neptun("a"))
             #expect(s.data.updated != nil && s.data.grades.isEmpty && !s.data.loadedHistory.contains("grades"))
             let before = s.data
-            func news(since old: Snapshot) -> [String] {
-                Notifier.changes(old: old, new: s.data, now: Date(), enabled: { _ in true }, surprise: true, isHidden: { _ in false }).map(\.id)
-            }
             fake.fail = []
             Stub.start(fake.reply)
             await s.refresh()
             #expect(s.data.grades.count == 2 && s.hiddenGrades.isEmpty, "a term's results aren't surprises")
-            #expect(!news(since: before).contains("grades"))
+            #expect(!news(before, s.data).contains { $0.id == "grades" })
             // the list fails later: the earlier one stays the baseline, so a result after it is still news
             fake.fail = ["TakenSubjects"]
             Stub.start(fake.reply)
@@ -321,13 +297,12 @@ extension Global {
             fake.results["s3"] = #"{"resultValue":5,"resultName":"Jeles","passed":true}"#
             Stub.start(fake.reply)
             await s.refresh()
-            #expect(s.hiddenGrades.map(\.subject.id) == ["s3"] && news(since: stale).contains("grades"))
+            #expect(s.hiddenGrades.map(\.subject.id) == ["s3"] && news(stale, s.data).contains { $0.id == "grades" })
         }
 
         @Test("a second student starts clean")
         func sameUniversityDirectLogin() async {
-            defer { NeptunSession.delete() }
-            Stub.start(student(grade: 5).reply)
+            Stub.start(Self.student(grade: 5).reply)
             let s = AppStore()
             await s.signedIn(neptun: neptun("a"))
             #expect(s.data.grades.compactMap(\.number) == [5])
@@ -335,19 +310,18 @@ extension Global {
             Stub.start { _ in .init(status: 500, body: "") }  // B's first sync fails: what's left is what was kept
             await s.signedIn(neptun: neptun("b"))
             #expect(s.data.grades.isEmpty && s.data.courses.isEmpty, "no Neptun user id to prove it's A again: a new login starts clean")
-            Stub.start(student(grade: 2).reply)
+            Stub.start(Self.student(grade: 2).reply)
             #expect((await s.courses(semester: earlier) ?? []).compactMap(\.number) == [2])
         }
 
         @Test("two students of one university, B after A's logout: A's earlier term isn't B's")
         func sameUniversityAfterLogout() async {
-            defer { NeptunSession.delete() }
-            Stub.start(student(grade: 5).reply)
+            Stub.start(Self.student(grade: 5).reply)
             let s = AppStore()
             await s.signedIn(neptun: neptun("a"))
             #expect((await s.courses(semester: earlier) ?? []).compactMap(\.number) == [5])
             s.logout()
-            Stub.start(student(grade: 2).reply)
+            Stub.start(Self.student(grade: 2).reply)
             await s.signedIn(neptun: neptun("b"))
             #expect(s.data.grades.compactMap(\.number) == [2])
             #expect((await s.courses(semester: earlier) ?? []).compactMap(\.number) == [2])
@@ -366,9 +340,7 @@ extension Global {
 
         @Test("a background refresh after logout writes nothing")
         func backgroundAfterLogout() async throws {
-            var old = Snapshot()
-            old.studentName = "Nagy László"
-            old.updated = Date().addingTimeInterval(-3600)
+            let old = cachedSnapshot()
             let s = store(cache: old)
             let gate = Gate()
             holdBackground(gate) { _ in true }
@@ -383,9 +355,7 @@ extension Global {
 
         @Test("A's background refresh ending after B's login doesn't overwrite B's data")
         func backgroundAfterOtherLogin() async throws {
-            var old = Snapshot()
-            old.studentName = "Nagy László"
-            old.updated = Date().addingTimeInterval(-3600)
+            let old = cachedSnapshot()
             let s = store(cache: old)
             let gate = Gate()
             var b = FakeKreta()
@@ -402,9 +372,7 @@ extension Global {
 
         @Test("an older background refresh doesn't overwrite a newer sync")
         func backgroundOlderThanSaved() async throws {
-            var old = Snapshot()
-            old.studentName = "Nagy László"
-            old.updated = Date().addingTimeInterval(-3600)
+            let old = cachedSnapshot()
             let s = store(cache: old)
             let gate = Gate(), foreground = Gate()
             var newer = FakeKreta()
@@ -422,9 +390,7 @@ extension Global {
 
         @Test("a failed background refresh keeps the newer Live Activity")
         func failedBackgroundKeepsNewerActivity() async throws {
-            var old = Snapshot()
-            old.studentName = "Nagy László"
-            old.updated = Date().addingTimeInterval(-3600)
+            let old = cachedSnapshot()
             let s = store(cache: old)
             let gate = Gate(), foreground = Gate()
             var newer = FakeKreta()
@@ -449,9 +415,7 @@ extension Global {
         /// opens and then answered 503 (down: the phone announces). KRÉTA answers `later` once `front` opens.
         private func backgroundWithHeldHealth(_ gate: Gate, front: Gate = Gate(), later: FakeKreta = FakeKreta())
             -> (AppStore, Task<Bool, Never>) {
-            var old = Snapshot()
-            old.studentName = "Nagy László"
-            old.updated = Date().addingTimeInterval(-3600)
+            let old = cachedSnapshot()
             let s = store(cache: old)
             Stub.start { r in
                 if r.url?.path == "/api/status" { return .init(status: 503, body: "no good poll yet", until: { gate.isOpen }) }
@@ -819,13 +783,12 @@ extension Global {
 
         @Test("an earlier term arriving after the switch isn't B's")
         func lateTermAfterSwitch() async throws {
-            defer { NeptunSession.delete() }
             let sa = neptun("a")
-            Stub.start(student(grade: 5).reply)
+            Stub.start(Self.student(grade: 5).reply)
             let s = AppStore()
             await s.signedIn(neptun: sa)
             let gate = Gate()
-            let a = student(grade: 5), b = student(grade: 2)
+            let a = Self.student(grade: 5), b = Self.student(grade: 2)
             Stub.start { r in  // A's requests (its token) wait for the gate, B's are answered
                 guard r.value(forHTTPHeaderField: "Authorization") == "Bearer \(sa.accessToken)" else { return b.reply(r) }
                 var reply = a.reply(r)
@@ -844,11 +807,10 @@ extension Global {
         @Test("an older term answer doesn't replace a newer one",
               arguments: ["result", "failure", "cancelled"])
         func termAnswersOutOfOrder(_ late: String) async throws {
-            defer { NeptunSession.delete() }
-            Stub.start(student(grade: 5).reply)
+            Stub.start(Self.student(grade: 5).reply)
             let s = AppStore()
             await s.signedIn(neptun: neptun("a"))
-            let gateA = Gate(), gateB = Gate(), seen = Counter(), old = student(grade: 5), new = student(grade: 2)
+            let gateA = Gate(), gateB = Gate(), seen = Counter(), old = Self.student(grade: 5), new = Self.student(grade: 2)
             let isTerm = { @Sendable (r: URLRequest, term: String) in
                 r.url!.path.hasSuffix("/TakenSubjects") && r.url!.query?.contains("request.termId=\(term)") == true
             }
@@ -894,14 +856,9 @@ extension Global {
                     reply.until = { call.gate.isOpen }
                     return reply
                 }
-                return Self.studentReply(r, answering.value)
+                return Self.student(grade: answering.value).reply(r)
             }
             return answering
-        }
-        private nonisolated static func studentReply(_ r: URLRequest, _ grade: Int) -> Stub.Reply {
-            var f = FakeNeptun()
-            f.results = ["s1": #"{"resultValue":\#(grade),"resultName":"x","passed":true}"#]
-            return f.reply(r)
         }
         private nonisolated static func t1Requests() -> Int {
             Stub.requests.filter { $0.url!.path.hasSuffix("/TakenSubjects") && $0.url!.query?.contains("request.termId=t1") == true }.count
@@ -912,8 +869,7 @@ extension Global {
         @Test("out-of-order term downloads keep the newest data",
               arguments: ["older first, newer good", "older first, newer fails", "last good, newer fails, older good"])
         func termOrderings(_ order: String) async throws {
-            defer { NeptunSession.delete() }
-            Stub.start(student(grade: 5).reply)
+            Stub.start(Self.student(grade: 5).reply)
             let s = AppStore()
             await s.signedIn(neptun: neptun("a"))
             let lastGood = order.hasPrefix("last good")
@@ -950,8 +906,7 @@ extension Global {
         @Test("a cancelled term refresh keeps the last good data",
               arguments: ["cancelled", "logout"])
         func termRefreshAbandoned(_ how: String) async throws {
-            defer { NeptunSession.delete() }
-            Stub.start(student(grade: 5).reply)
+            Stub.start(Self.student(grade: 5).reply)
             let s = AppStore()
             await s.signedIn(neptun: neptun("a"))
             let seed = Gate(), held = Gate(), next = Gate()
@@ -967,7 +922,7 @@ extension Global {
             if how == "cancelled" {
                 #expect(await s.courses(semester: earlier)?.compactMap(\.number) == [3], "the last good stays")
             } else {
-                Stub.start(student(grade: 5).reply)
+                Stub.start(Self.student(grade: 5).reply)
                 await s.signedIn(neptun: neptun("b"))
                 _ = scriptTerm([(next, 1)])
                 let fresh = await s.courses(semester: earlier)?.compactMap(\.number)
@@ -980,8 +935,7 @@ extension Global {
         @Test("a failed term refresh keeps the last download",
               arguments: ["empty", "courses", "none"])
         func termScreenRefreshFails(_ before: String) async throws {
-            defer { NeptunSession.delete() }
-            Stub.start(student(grade: 5).reply)
+            Stub.start(Self.student(grade: 5).reply)
             let s = AppStore()
             await s.signedIn(neptun: neptun("a"))
             let open = Gate()
@@ -1003,8 +957,7 @@ extension Global {
         @Test("term screen with out-of-order downloads",
               arguments: ["newer fails, older good", "newer good, older fails", "another term meanwhile", "another account meanwhile"])
         func termScreenOrderings(_ order: String) async throws {
-            defer { NeptunSession.delete() }
-            Stub.start(student(grade: 5).reply)
+            Stub.start(Self.student(grade: 5).reply)
             let s = AppStore()
             await s.signedIn(neptun: neptun("a"))
             let a = Gate(), b = Gate()
@@ -1043,7 +996,7 @@ extension Global {
                 #expect(!screen.needsLoad("t1") && !screen.needsLoad("t0"))
             default:
                 s.logout()
-                Stub.start(student(grade: 5).reply)
+                Stub.start(Self.student(grade: 5).reply)
                 await s.signedIn(neptun: neptun("b"))
                 answering.value = 4; a.release(); await older.value
                 #expect(screen.screen("t1") == TermScreen(loading: true) && screen.needsLoad("t1"),
@@ -1102,7 +1055,7 @@ extension Global {
             old.studentName = "Original"
             old.save()
             TestFault.keychainWrites = true
-            defer { TestFault.keychainWrites = false; NeptunSession.delete() }
+            defer { TestFault.keychainWrites = false }
             Stub.start(FakeKreta().reply)
             let s = AppStore()
             await s.signedIn(testToken(access: "new", user: "masik"))
@@ -1155,9 +1108,7 @@ extension Global {
 
         @Test("an unwritable cache keeps the last good one")
         func cacheWriteFails() async throws {
-            var old = Snapshot()
-            old.studentName = "Nagy László"
-            old.updated = Date().addingTimeInterval(-3600)
+            let old = cachedSnapshot()
             let s = store(cache: old)
             TestFault.cacheWrites = true
             defer { TestFault.cacheWrites = false }
@@ -1237,7 +1188,7 @@ extension Global {
         @Test("a failed login save keeps the previous account",
               arguments: [(Kind.kreta, Kind.kreta), (.kreta, .neptun), (.neptun, .neptun), (.neptun, .kreta)])
         func failedSaveKeepsA(from: Kind, to: Kind) async {
-            defer { TestFault.keychainWrites = false; NeptunSession.delete() }
+            defer { TestFault.keychainWrites = false }
             let s = accountA(from)
             #expect(s.data.studentName == "A diák")
             Stub.start { _ in .init(status: 503, body: "") }  // nothing B could download either
@@ -1291,7 +1242,6 @@ extension Global {
 
         @Test("a failed first university sync shows university tabs, and the login survives a restart")
         func neptunRestartAfterFailedFirstSync() async {
-            defer { NeptunSession.delete() }
             Token.delete()
             Stub.start { _ in .init(status: 503, body: "") }
             let s = AppStore()
@@ -1303,13 +1253,12 @@ extension Global {
 
         @Test("an earlier term is kept for the launch, and a pull to refresh downloads it again")
         func earlierTermManualRefresh() async {
-            defer { NeptunSession.delete() }
             Token.delete()
-            Stub.start(student(grade: 3).reply)
+            Stub.start(Self.student(grade: 3).reply)
             let s = AppStore()
             await s.signedIn(neptun: neptun("a"))
             #expect((await s.courses(semester: earlier) ?? []).compactMap(\.number) == [3])
-            Stub.start(student(grade: 5).reply)  // a result entered later
+            Stub.start(Self.student(grade: 5).reply)  // a result entered later
             #expect((await s.courses(semester: earlier) ?? []).compactMap(\.number) == [3], "kept for the launch")
             #expect((await s.courses(semester: earlier, refresh: true) ?? []).compactMap(\.number) == [5])
         }
@@ -1320,7 +1269,6 @@ extension Global {
                           (#"{"subjectResult":{"resultName":"\t"}}"#, true), (#"{"subjectResult":{"resultName":"\n"}}"#, true),
                           (#"{"subjectResult":null}"#, false)])
         func unknownDetailsKeepTheGrade(details: String, kept: Bool) async throws {
-            defer { NeptunSession.delete() }
             Token.delete()
             var fake = FakeNeptun()
             fake.results = ["s1": #"{"resultValue":5,"resultName":"Jeles","passed":true}"#]
@@ -1346,9 +1294,7 @@ extension Global {
 
         @Test("an inbox that never loaded stays a baseline")
         func inboxNeverLoaded() async throws {
-            var old = Snapshot()
-            old.studentName = "Nagy László"
-            old.updated = Date().addingTimeInterval(-3600)
+            let old = cachedSnapshot()
             var fake = FakeKreta()
             fake.fail = ["postaladaelemek"]
             let s = store(cache: old, fake)
@@ -1362,9 +1308,7 @@ extension Global {
         func weekFails(_ offsets: [Int]) async {
             let monday = Date().startOfWeek
             let failed = Set(offsets.map { monday.adding(days: $0) }), all: Set = [monday, monday.adding(days: 7)]
-            var old = Snapshot()
-            old.studentName = "Régi"
-            old.updated = Date().addingTimeInterval(-3600)
+            var old = cachedSnapshot("Régi")
             old.lessons = all.sorted().map { lesson("cached-\($0.timeIntervalSince(monday) > 0 ? 1 : 0)", day: $0, from: 480) }
             old.syncedWeeks = all
             var fake = FakeKreta()
@@ -1397,9 +1341,7 @@ extension Global {
         @Test("offline start shows cached weeks")
         func offlineStartup() async {
             let monday = Date().startOfWeek
-            var old = Snapshot()
-            old.studentName = "Régi"
-            old.updated = Date().addingTimeInterval(-3600)
+            var old = cachedSnapshot("Régi")
             old.lessons = [lesson("cached", day: monday, from: 480)]
             old.syncedWeeks = [monday, monday.adding(days: 7)]
             let s = store(cache: old)
@@ -1413,9 +1355,7 @@ extension Global {
 
         @Test("the student and the grades both failing fail the sync, which keeps everything as it was")
         func hardFailure() async {
-            var old = Snapshot()
-            old.studentName = "Régi"
-            old.updated = Date().addingTimeInterval(-3600)
+            let old = cachedSnapshot("Régi")
             var fake = FakeKreta()
             fake.fail = ["Ertekelesek", "TanuloAdatlap"]
             let s = store(cache: old, fake)
@@ -1438,7 +1378,7 @@ extension Global {
             #expect(s.error == nil && !s.syncFailed && s.data.failed == ["grades"], "\(s.error ?? "") \(s.data.failed)")
             #expect(s.data.grades.map(\.id) == before.grades.map(\.id) && s.data.absences.count == 1, "the rest went on")
             #expect(s.hiddenGrades.isEmpty && Snapshot.load()?.failed == ["grades"])
-            let news = Notifier.changes(old: before, new: s.data, now: Date(), enabled: { _ in true }, surprise: true, isHidden: { _ in false })
+            let news = news(before, s.data)
             #expect(!news.contains { ["grades", "edited"].contains($0.id) }, "\(news.map(\.title))")
             // back, with a new one: that one is news, once
             fake.fail = []
@@ -1463,7 +1403,7 @@ extension Global {
             Stub.start(fake.reply)
             await s.refresh()
             #expect(s.data.grades.count == 2 && s.hiddenGrades.isEmpty, "a year's grades aren't surprises")
-            let news = Notifier.changes(old: before, new: s.data, now: Date(), enabled: { _ in true }, surprise: true, isHidden: { _ in false })
+            let news = news(before, s.data)
             #expect(!news.contains { $0.id == "grades" }, "\(news.map(\.title))")
         }
 
@@ -1481,9 +1421,7 @@ extension Global {
 
         @Test("AUD-005 \"Később\": the saved data with the reason, and the login page back only when asked for, also after a relaunch")
         func postponedLogin() async {
-            var old = Snapshot()
-            old.studentName = "Régi"
-            old.updated = Date().addingTimeInterval(-3600)
+            let old = cachedSnapshot("Régi")
             let s = store(cache: old)
             let refused: (URLRequest) -> Stub.Reply = { _ in .init(status: 401, body: "") }
             Stub.start(refused)
@@ -1520,9 +1458,7 @@ extension Global {
 
         @Test("a fresh cache isn't downloaded again")
         func refreshIfStale() async {
-            var c = Snapshot()
-            c.studentName = "Friss"
-            c.updated = Date().addingTimeInterval(-60)
+            let c = cachedSnapshot("Friss", age: 60)
             let s = store(cache: c)
             await s.refreshIfStale()
             #expect(Stub.requests.isEmpty)
@@ -1536,9 +1472,7 @@ extension Global {
 
         @Test("#195a a background sync saved after a failed one in front: its data, no failed sync left; an unrelated error stays")
         func backgroundSuccessClearsFailure() async {
-            var c = Snapshot()
-            c.studentName = "Régi"
-            c.updated = Date().addingTimeInterval(-3600)
+            let c = cachedSnapshot("Régi")
             let s = store(cache: c)
             s.provider = ScriptedWeeks([])  // offline in front
             await s.refresh()
@@ -1606,9 +1540,7 @@ extension Global {
 
         @Test("university login keeps the Neptun session")
         func universityLogin() async throws {
-            let uni = Institution(name: "Teszt", web: URL(string: "https://uni.neptun.test/hallgatoi/")!, api: URL(string: "https://uni.neptun.test/hallgatoi/api/")!)
-            let session = NeptunSession(institution: uni, accessToken: neptunJWT("a", expires: Date().addingTimeInterval(600)), cookies: ["rt": "x"])
-            defer { NeptunSession.delete() }
+            let session = neptun("x")
             let s = store()
             Stub.start(FakeNeptun().reply)
             await s.signedIn(neptun: session)
@@ -1745,7 +1677,7 @@ extension Global {
             let s = await breakStore(p)
             p.weekGate = held
             s.searchAhead(from: breakNow)
-            for _ in 0..<600 where p.weekCalls.isEmpty { try? await Task.sleep(for: .milliseconds(5)) }
+            await until(3) { !p.weekCalls.isEmpty }
             if meanwhile == "refresh" { await s.refresh() } else { s.logout() }
             held.release()
             await s.aheadTask?.value
@@ -1789,11 +1721,6 @@ extension Global {
             let s = store(cache: c)
             s.provider = p
             return s
-        }
-
-        /// Up to `seconds`, until `done` (a step only one implementation takes doesn't hang the other).
-        private func until(_ seconds: Double = 1, _ done: () -> Bool) async {
-            for _ in 0..<Int(seconds * 200) where !done() { try? await Task.sleep(for: .milliseconds(5)) }
         }
 
         @Test("#120 the timetable opens the week the search is about to download: both get its lessons, one download")
@@ -1960,7 +1887,7 @@ extension Global {
             defer { unsetenv("FIRKA_PUSH_SERVER"); UserDefaults.standard.removeObject(forKey: Pref.serverPush) }
             let s = store()
             s.lessonsChanged()
-            for _ in 0..<200 where !Stub.paths().contains("/api/prefs") { try await Task.sleep(for: .milliseconds(10)) }
+            try await Stub.waitForRequest { $0.url?.path == "/api/prefs" }
             #expect(Stub.requests.contains { $0.url?.path == "/api/prefs" && $0.httpMethod == "PUT" })
         }
 

@@ -19,8 +19,7 @@ struct NotifierTests {
     }
 
     func changes(_ old: Snapshot, _ new: Snapshot, surprise: Bool = true, off: Set<String> = [], hidden: Set<String> = []) -> [Notifier.Alert] {
-        Notifier.changes(old: old, new: new, now: now, enabled: { !off.contains($0) }, surprise: surprise,
-                         isHidden: { hidden.contains($0.id) })
+        news(old, new, at: now, surprise: surprise, off: off, hidden: { hidden.contains($0.id) })
     }
 
     @Test func newGradeKeepsTheSurprise() throws {
@@ -77,15 +76,10 @@ struct NotifierTests {
         let history = snapshot(grades: try (1...4).map { try grades(gradeJSON("g\($0)", 5, 100))[0] })
         var empty = snapshot()
         empty.keepBaseline(from: history)
-        let e = JSONEncoder(); e.dateEncodingStrategy = .iso8601
-        let d = JSONDecoder(); d.dateDecodingStrategy = .iso8601
-        let loaded = try d.decode(Snapshot.self, from: try e.encode(empty))
+        let loaded = try reloaded(empty)
         #expect(loaded.knownIDs == ["grades": ["g1", "g2", "g3", "g4"]])
         #expect(changes(loaded, history).isEmpty, "the grades back after a restart are not news")
-
-        var json = try #require(try JSONSerialization.jsonObject(with: e.encode(empty)) as? [String: Any])
-        json["knownIDs"] = nil
-        #expect(try d.decode(Snapshot.self, from: JSONSerialization.data(withJSONObject: json)).knownIDs == nil)
+        #expect(try reloaded(empty) { $0["knownIDs"] = nil }.knownIDs == nil)
     }
 
     @Test func manyGradesAreCappedAtFiveLines() throws {

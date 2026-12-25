@@ -27,7 +27,7 @@ struct NotifierChangeTests {
         return l
     }
     func changes(_ old: Snapshot, _ new: Snapshot, off: Set<String> = [], hidden: (Lesson) -> Bool = { _ in false }) -> [Notifier.Alert] {
-        Notifier.changes(old: old, new: new, now: now, enabled: { !off.contains($0) }, surprise: true, isHidden: hidden)
+        news(old, new, at: now, off: off, hidden: hidden)
     }
     /// Syncs one after the other, as the background refresh saves them; what each announced.
     func sequence(_ snapshots: [Snapshot]) -> [[Notifier.Alert]] {
@@ -336,14 +336,12 @@ struct NotifierChangeTests {
         // still what's shown, and still so from the cache; an older cache file has no such mark
         let shown = try kreta("112", name: nil)
         #expect(shown.lessons.last?.title == "Tanítási óra")
-        let e = JSONEncoder(), d = JSONDecoder()
-        e.dateEncodingStrategy = .iso8601; d.dateDecodingStrategy = .iso8601
-        let loaded = try d.decode(Snapshot.self, from: e.encode(shown))
+        let loaded = try reloaded(shown)
         #expect(loaded.lessons == shown.lessons)
         #expect(try said([loaded, kreta("204", name: nil)]) == [[]])
-        var json = try #require(try JSONSerialization.jsonObject(with: e.encode(shown)) as? [String: Any])
-        json["lessons"] = (json["lessons"] as? [[String: Any]])?.map { $0.filter { $0.key != "nameIsType" } }
-        let older = try d.decode(Snapshot.self, from: JSONSerialization.data(withJSONObject: json))
+        let older = try reloaded(shown) { json in
+            json["lessons"] = (json["lessons"] as? [[String: Any]])?.map { $0.filter { $0.key != "nameIsType" } }
+        }
         #expect(older.lessons.last?.title == "Tanítási óra")
         #expect(try said([older, kreta("204", name: nil), kreta("204", name: "matematika")]) == [[], []], "nothing made up after the update")
     }
@@ -387,11 +385,7 @@ struct NotifierChangeTests {
     @Test("a cache file from before the kept baseline loads, and nothing in it is news")
     func olderCache() throws {
         let s = snapshot([math(tue, room: "112")], tests: [exam(tue)])
-        let e = JSONEncoder(), d = JSONDecoder()
-        e.dateEncodingStrategy = .iso8601; d.dateDecodingStrategy = .iso8601
-        var json = try #require(try JSONSerialization.jsonObject(with: e.encode(s)) as? [String: Any])
-        json["baseline"] = nil
-        let loaded = try d.decode(Snapshot.self, from: JSONSerialization.data(withJSONObject: json))
+        let loaded = try reloaded(s) { $0["baseline"] = nil }
         #expect(changes(loaded, s).isEmpty)
     }
 }

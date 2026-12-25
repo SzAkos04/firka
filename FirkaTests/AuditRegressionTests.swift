@@ -23,7 +23,7 @@ struct AuditNotifierTests {
     }
 
     func changes(_ old: Snapshot, _ new: Snapshot) -> [Notifier.Alert] {
-        Notifier.changes(old: old, new: new, now: now, enabled: { _ in true }, surprise: true, isHidden: { _ in false })
+        news(old, new, at: now)
     }
 
     @Test("#22 a list that never loaded is a baseline on its first download, not news")
@@ -64,30 +64,28 @@ struct AuditNotifierTests {
 
 @Suite("Audit: grades and absences from odd values")
 struct AuditGradeTests {
-    func grade(_ id: String, _ n: Int?, weight: Int?, value: Grade.Value = .grade, day: Int = 1) -> Grade {
-        let d = budapest(2026, 10, day)
-        return Grade(id: id, date: d, recorded: d, subject: Subject(id: "m", raw: "matek"), kind: .midYear, value: value,
-                     number: n, weight: weight)
+    func g(_ id: String, _ n: Int?, _ weight: Int?, day: Int = 1, value: Grade.Value = .grade) -> Grade {
+        grade(id, n, weight, on: budapest(2026, 10, day), value: value)
     }
 
     @Test("#10 a huge weight in a reveal note doesn't trap on Int overflow")
     func revealHugeWeight() {
-        let note = grade("b", 2, weight: 5_000_000_000_000_000_000, day: 2).revealNote(previous: [grade("a", 5, weight: 100)], rounding: Rounding())
+        let note = g("b", 2, 5_000_000_000_000_000_000, day: 2).revealNote(previous: [g("a", 5, 100)], rounding: Rounding())
         #expect(note != nil)
-        let pct = grade("p", 1, weight: nil, value: .percent, day: 2).revealNote(previous: [grade("q", .max, weight: nil, value: .percent)], rounding: Rounding())
+        let pct = g("p", 1, nil, day: 2, value: .percent).revealNote(previous: [g("q", .max, nil, value: .percent)], rounding: Rounding())
         #expect(pct != nil)
     }
 
     @Test("#27 only 1–5 grades with a weight of 0 or more count in averages")
     func invalidGradesStayOut() {
-        #expect([grade("a", 6, weight: 100)].average == nil)
-        #expect([grade("a", 5, weight: 100), grade("b", 1, weight: -50, day: 2)].average == 5)
-        #expect([grade("a", 5, weight: 100), grade("b", 0, weight: 100, day: 2)].average == 5)
-        #expect([grade("a", 5, weight: 100), grade("b", 7, weight: 100, day: 2)].runningAverage.map(\.value) == [5])
-        #expect([grade("a", 4, weight: 100), grade("b", 9, weight: 100, day: 2)].overallRunning.map(\.value) == [4, 4])
-        #expect([grade("a", 4, weight: 100), grade("b", 9, weight: -1, day: 2)].average(adding: [WhatIf(2)]) == 3)
-        #expect([grade("a", 6, weight: nil, day: 1)].average == nil, "not even as the fallback")
-        #expect(grade("a", 6, weight: 100).level == nil)
+        #expect([g("a", 6, 100)].average == nil)
+        #expect([g("a", 5, 100), g("b", 1, -50, day: 2)].average == 5)
+        #expect([g("a", 5, 100), g("b", 0, 100, day: 2)].average == 5)
+        #expect([g("a", 5, 100), g("b", 7, 100, day: 2)].runningAverage.map(\.value) == [5])
+        #expect([g("a", 4, 100), g("b", 9, 100, day: 2)].overallRunning.map(\.value) == [4, 4])
+        #expect([g("a", 4, 100), g("b", 9, -1, day: 2)].average(adding: [WhatIf(2)]) == 3)
+        #expect([g("a", 6, nil, day: 1)].average == nil, "not even as the fallback")
+        #expect(g("a", 6, 100).level == nil)
     }
 
     @Test("#11 huge lateness minutes don't trap the absences screen")
@@ -195,9 +193,7 @@ struct AuditGradeTests {
     @Test("#34 the Neptun login page says when it can't load")
     func neptunPageFails() {
         var failed: Error?
-        let c = NeptunLoginWebView.Coordinator(institution: Institution(name: "T", web: URL(string: "https://uni.neptun.test/")!,
-                                                                        api: URL(string: "https://uni.neptun.test/api/")!),
-                                               onSession: { _ in }, onFailed: { failed = $0 })
+        let c = NeptunLoginWebView.Coordinator(institution: testUniversity, onSession: { _ in }, onFailed: { failed = $0 })
         let web = WKWebView()
         c.webView(web, didFailProvisionalNavigation: nil, withError: URLError(.notConnectedToInternet))
         #expect((failed as? URLError)?.code == .notConnectedToInternet)
@@ -298,61 +294,11 @@ struct AuditSnapshotTests {
 
 // MARK: - App state against the fake KRÉTA (keychain, cache, UserDefaults)
 
-/// A school system whose answers a test sets one by one.
-final class AuditProvider: SchoolProvider, @unchecked Sendable {
-    var snapshot: Snapshot?
-    var weeks: [Date: [Lesson]] = [:]
-    var bodyError: Error?
-    var file: Result<Data, Error> = .success(Data("%PDF-1.4".utf8))
-    func fetch(old: Snapshot?) async throws -> Snapshot {
-        guard let snapshot else { throw URLError(.notConnectedToInternet) }
-        return snapshot
-    }
-    func week(_ start: Date) async throws -> [Lesson] { weeks[start] ?? [] }
-    func fullMessage(_ id: String) async throws -> String? { if let bodyError { throw bodyError }; return "x" }
-    func download(_ a: Firka.Attachment) async throws -> Data { try file.get() }
-}
-
 extension Global {
     @MainActor @Suite("Audit: app state", .serialized)
     final class AuditAppState {
-        private let keys = [Pref.demo, Pref.seenGrades, Pref.surpriseGrades, Pref.liveActivity, Pref.lastBackgroundRun, Pref.account,
-                            Pref.serverPush, Pref.serverAccount, Pref.serverTakeover, Pref.serverTakeoverBasis,
-                            Pref.serverTakeoverVersion, Pref.serverTakeoverPrefs]
-        nonisolated(unsafe) private let savedPrefs: [String: Any]
-        private let savedToken = Token.load()
-        private let savedNeptun = NeptunSession.load()
-        private let savedCache = try? Data(contentsOf: Snapshot.file)
+        private let saved = SavedAppState()
         let monday = Date().startOfWeek
-
-        init() {
-            savedPrefs = Dictionary(uniqueKeysWithValues: keys.compactMap { k in UserDefaults.standard.object(forKey: k).map { (k, $0) } })
-            keys.forEach { UserDefaults.standard.removeObject(forKey: $0) }
-            UserDefaults.standard.set(false, forKey: Pref.liveActivity)
-            Token.delete()
-            NeptunSession.delete()
-            Snapshot.delete()
-        }
-
-        deinit {
-            Stub.stop()
-            TestFault.keychainDeletes = false
-            keys.forEach { UserDefaults.standard.removeObject(forKey: $0) }
-            for (k, v) in savedPrefs { UserDefaults.standard.set(v, forKey: k) }
-            Token.delete()
-            NeptunSession.delete()
-            savedToken?.save()
-            savedNeptun?.save()
-            Snapshot.delete()
-            try? savedCache?.write(to: Snapshot.file)
-        }
-
-        func store(cache: Snapshot? = nil, _ fake: FakeKreta = FakeKreta()) -> AppStore {
-            testToken().save()
-            cache?.save(widget: false)
-            Stub.start(fake.reply)
-            return AppStore()
-        }
 
         @Test("#1 another account's login (reauthentication included) starts the screens over")
         func accountSwitchResetsScreens() async {
@@ -435,22 +381,21 @@ extension Global {
             login.cancel()  // the sheet's onDisappear
             gate.release()
             _ = await login.value
-            for _ in 0..<100 where s.data.updated == nil { try await Task.sleep(for: .milliseconds(20)) }
+            await until(2) { s.data.updated != nil }
             #expect(s.data.studentName == "Nagy László")
         }
 
         @Test("#7 after a failed sync, cached weeks older than its 5 minutes aren't written to the calendar")
         func staleWeeksNotExported() async {
-            var cached = Snapshot()
-            cached.studentName = "Nagy László"
+            var cached = cachedSnapshot()
             cached.lessons = [lesson("a", day: monday.adding(days: 1), from: 480)]
             cached.syncedWeeks = [monday]
-            cached.updated = Date().addingTimeInterval(-3600)
             testToken().save()
             cached.save(widget: false)
             UserDefaults.standard.set("audit", forKey: Pref.account)
             let s = AppStore()
-            let provider = AuditProvider()
+            let provider = FakeProvider()
+            provider.fetchError = URLError(.notConnectedToInternet)
             s.provider = provider
             let cal = FakeCalendars()
             let defaults = UserDefaults(suiteName: "audit-\(UUID())")!
@@ -460,9 +405,7 @@ extension Global {
 
         @Test("#13 a sync that lands after a newer saved one keeps that one's copy of a list it failed to download")
         func overlappingRefresh() async throws {
-            var a1 = Snapshot()
-            a1.studentName = "Nagy László"
-            a1.updated = Date().addingTimeInterval(-3600)
+            var a1 = cachedSnapshot()
             a1.absences = try absences(#"[{"Uid":"A1","Tantargy":\#(subjectJSON),"Datum":"2025-11-09T23:00:00Z","IgazolasAllapota":"Igazolt"}]"#)
             let s = store(cache: a1)
             let provider = FakeProvider()
@@ -489,7 +432,7 @@ extension Global {
         func detailReauth() async throws {
             let s = store()
             await s.refresh()
-            let provider = AuditProvider()
+            let provider = FakeProvider()
             provider.bodyError = KretaError.reauth
             provider.file = .failure(KretaError.reauth)
             s.provider = provider
@@ -502,9 +445,7 @@ extension Global {
 
         @Test("#14 an expired Neptun login on another term asks to log in again")
         func termReauth() async throws {
-            let uni = Institution(name: "Teszt", web: URL(string: "https://uni.neptun.test/hallgatoi/")!, api: URL(string: "https://uni.neptun.test/hallgatoi/api/")!)
-            let session = NeptunSession(loginID: UUID(), institution: uni, accessToken: neptunJWT("a", expires: Date().addingTimeInterval(-60)), cookies: [:])
-            session.save()
+            neptunSession(expiresIn: -60, loginID: UUID()).save()
             Stub.start { _ in .init(status: 401, body: "") }
             let s = AppStore()
             #expect(await s.courses(semester: Semester(id: "t1", name: "2025/26/2", current: false), refresh: true) == nil)
@@ -513,16 +454,16 @@ extension Global {
 
         @Test("#15 a renewal sends the newest saved cookies, not the client's older ones")
         func neptunRenewalCookies() async throws {
-            let uni = Institution(name: "Teszt", web: URL(string: "https://uni.neptun.test/hallgatoi/")!, api: URL(string: "https://uni.neptun.test/hallgatoi/api/")!)
-            let access = neptunJWT("a", expires: Date().addingTimeInterval(10))
-            let id = UUID()
-            let persisted = Box(NeptunSession(loginID: id, institution: uni, accessToken: access, cookies: ["rt": "new"]))
+            let old = neptunSession(cookies: ["rt": "old"], expiresIn: 10, loginID: UUID())
+            var newer = old
+            newer.cookies = ["rt": "new"]
+            let persisted = Box(newer)
             let store = NeptunClient.Store(load: { persisted.value }, save: { persisted.value = $0; return true })
             let fresh = neptunJWT("b", expires: Date().addingTimeInterval(600))
             Stub.start { r in
                 r.url!.path.hasSuffix("GetNewTokens") ? .init(body: #"{"accessToken":"\#(fresh)"}"#) : .init(body: #"{"data":[]}"#)
             }
-            let c = NeptunClient(session: NeptunSession(loginID: id, institution: uni, accessToken: access, cookies: ["rt": "old"]), store: store)
+            let c = NeptunClient(session: old, store: store)
             let _: [NeptunTerm] = try await c.get("TakenSubjects/Terms")
             let renewal = try #require(Stub.requests.first { $0.url!.path.hasSuffix("GetNewTokens") })
             #expect(renewal.value(forHTTPHeaderField: "cookie") == "rt=new")
@@ -530,15 +471,13 @@ extension Global {
 
         @Test("#20 a week downloaded again updates Home, the widget and the offline cache")
         func retriedWeekIsSaved() async throws {
-            var cached = Snapshot()
-            cached.studentName = "Nagy László"
+            var cached = cachedSnapshot(age: 0)
             var l = lesson("a", day: monday.adding(days: 1), from: 480)
             l.room = "101"
             cached.lessons = [l]
             cached.syncedWeeks = [monday.adding(days: 7)]
-            cached.updated = Date()
             let s = store(cache: cached)
-            let provider = AuditProvider()
+            let provider = FakeProvider()
             l.room = "202"
             provider.weeks[monday] = [l]
             s.provider = provider
@@ -552,10 +491,8 @@ extension Global {
         @Test("a week opened while a sync fails to download it stays, in the app and the offline cache")
         func weekOpenedDuringSync() async {
             let next = monday.adding(days: 7)
-            var cached = Snapshot()
-            cached.studentName = "Nagy László"
+            var cached = cachedSnapshot(age: 0)
             cached.syncedWeeks = [monday]
-            cached.updated = Date()
             let s = store(cache: cached)
             var fake = FakeKreta()
             fake.lessons = [lessonJSON("n1", start: next.addingTimeInterval(8 * 3600))]
@@ -601,7 +538,7 @@ extension Global {
         @Test("#26 an empty or HTML answer for a file isn't cached as the file")
         func badAttachment() async throws {
             let s = store()
-            let provider = AuditProvider()
+            let provider = FakeProvider()
             s.provider = provider
             let a = Firka.Attachment(id: "audit-\(UUID())", name: "dolgozat.pdf", url: URL(string: "https://x.e-kreta.hu/a")!)
             for bad in [Data(), Data("  <!DOCTYPE html><html><body>Hiba</body></html>".utf8)] {
@@ -652,8 +589,7 @@ extension Global {
 
         @Test("#32 refreshing another term keeps its earlier result when a detail fails")
         func otherTermKeepsResult() async throws {
-            let uni = Institution(name: "Teszt", web: URL(string: "https://uni.neptun.test/hallgatoi/")!, api: URL(string: "https://uni.neptun.test/hallgatoi/api/")!)
-            NeptunSession(loginID: UUID(), institution: uni, accessToken: neptunJWT("a", expires: Date().addingTimeInterval(600)), cookies: [:]).save()
+            neptunSession(loginID: UUID()).save()
             var fake = FakeNeptun()
             fake.results = ["s1": #"{"resultValue":5,"resultName":"Jeles","passed":true}"#]
             Stub.start(fake.reply)
@@ -680,10 +616,7 @@ extension Global {
         var s = Snapshot()
         s.studentName = "Nagy László"
         s.absences = [absence("1"), absence("2")]
-        let e = JSONEncoder(), d = JSONDecoder()
-        e.dateEncodingStrategy = .iso8601
-        d.dateDecodingStrategy = .iso8601
-        let back = try d.decode(Snapshot.self, from: e.encode(s))
+        let back = try reloaded(s)
         #expect(back.absences.allSatisfy { $0.late && $0.lateMinutes == nil }, "an impossible value isn't kept from an old cache")
         #expect(AbsenceStats(s.absences).lateMinutes >= 0, "models made directly: still no trap")
         #expect(AbsenceFilter.bySubject(s.absences).allSatisfy { $0.lateMinutes >= 0 })
@@ -746,10 +679,7 @@ extension Global {
 
     @Test("#51 an explicitly negative weight isn't a fallback average; weightless and 0% grades still are")
     func negativeWeightFallback() {
-        func g(_ id: String, _ n: Int, _ w: Int?, day: Int) -> Grade {
-            let d = budapest(2026, 10, day)
-            return Grade(id: id, date: d, recorded: d, subject: Subject(id: "m", raw: "matek"), kind: .midYear, value: .grade, number: n, weight: w)
-        }
+        func g(_ id: String, _ n: Int, _ w: Int?, day: Int) -> Grade { grade(id, n, w, on: budapest(2026, 10, day)) }
         #expect([g("a", 2, -50, day: 1)].average == nil)
         #expect([g("a", 2, -50, day: 1)].overallRunning.isEmpty)
         #expect([g("a", 4, nil, day: 1), g("b", 2, -50, day: 2)].average == 4, "the latest valid one")
@@ -797,51 +727,7 @@ extension Global {
 extension Global {
     @MainActor @Suite("Audit 2: app state", .serialized)
     final class Audit2AppState {
-        private let keys = [Pref.demo, Pref.seenGrades, Pref.surpriseGrades, Pref.liveActivity, Pref.lastBackgroundRun, Pref.account]
-        nonisolated(unsafe) private let savedPrefs: [String: Any]
-        nonisolated(unsafe) private let installed: Any?
-        private let savedToken = Token.load()
-        private let savedNeptun = NeptunSession.load()
-        private let savedCache = try? Data(contentsOf: Snapshot.file)
-        let uni = Institution(name: "Teszt", web: URL(string: "https://uni.neptun.test/hallgatoi/")!, api: URL(string: "https://uni.neptun.test/hallgatoi/api/")!)
-
-        init() {
-            savedPrefs = Dictionary(uniqueKeysWithValues: keys.compactMap { k in UserDefaults.standard.object(forKey: k).map { (k, $0) } })
-            installed = UserDefaults.standard.object(forKey: Pref.installed)
-            keys.forEach { UserDefaults.standard.removeObject(forKey: $0) }
-            UserDefaults.standard.set(true, forKey: Pref.installed)
-            UserDefaults.standard.set(false, forKey: Pref.liveActivity)
-            Token.delete()
-            NeptunSession.delete()
-            Snapshot.delete()
-        }
-
-        deinit {
-            Stub.stop()
-            TestFault.keychainDeletes = false
-            TestFault.failingDeletes = []
-            keys.forEach { UserDefaults.standard.removeObject(forKey: $0) }
-            for (k, v) in savedPrefs { UserDefaults.standard.set(v, forKey: k) }
-            UserDefaults.standard.set(installed, forKey: Pref.installed)
-            Token.delete()
-            NeptunSession.delete()
-            savedToken?.save()
-            savedNeptun?.save()
-            Snapshot.delete()
-            try? savedCache?.write(to: Snapshot.file)
-        }
-
-        func store(cache: Snapshot? = nil, _ fake: FakeKreta = FakeKreta()) -> AppStore {
-            testToken().save()
-            cache?.save(widget: false)
-            Stub.start(fake.reply)
-            UserDefaults.standard.set("audit", forKey: Pref.account)
-            return AppStore()
-        }
-
-        func neptunSession() -> NeptunSession {
-            NeptunSession(institution: uni, accessToken: neptunJWT("n", expires: Date().addingTimeInterval(600)), cookies: [:])
-        }
+        private let saved = SavedAppState()
 
         @Test("#40 a lesson of no length doesn't make its week known: the calendar keeps its event (end to end)")
         func zeroLengthLesson() async throws {
@@ -849,12 +735,10 @@ extension Global {
             let start = week.adding(days: 1).addingTimeInterval(8 * 3600)
             var fake = FakeKreta()
             fake.lessons = [lessonJSON("a", start: start)]
-            var cached = Snapshot()
-            cached.studentName = "Nagy László"
-            cached.updated = Date()
+            UserDefaults.standard.set("audit", forKey: Pref.account)
             let cal = FakeCalendars()
             let defaults = UserDefaults(suiteName: "audit2-\(UUID())")!
-            let first = await CalendarExport(backend: cal, defaults: defaults).refresh(store: store(cache: cached, fake), starts: [week], hidden: { _ in false })
+            let first = await CalendarExport(backend: cal, defaults: defaults).refresh(store: store(cache: cachedSnapshot(age: 0), fake), starts: [week], hidden: { _ in false })
             #expect(first?.added == 1)
             let f = ISO8601DateFormatter()
             fake.lessons = [lessonJSON("a", start: start).replacingOccurrences(of: f.string(from: start.addingTimeInterval(2700)), with: f.string(from: start))]
@@ -1049,22 +933,19 @@ extension Global {
                 }
             }
             let kinds: Set<String> = ["homework", "tests", "absences"]
-            func news(_ old: Snapshot, _ new: Snapshot) -> Set<String> {
-                Set(Notifier.changes(old: old, new: new, now: Date(), enabled: { _ in true }, surprise: true, isHidden: { _ in false }).map(\.id))
-                    .intersection(kinds)
-            }
+            func newKinds(_ old: Snapshot, _ new: Snapshot) -> Set<String> { Set(news(old, new).map(\.id)).intersection(kinds) }
             Stub.start(fake.reply)
             let empty = try await Snapshot.fetch(c, old: nil)
             fake.fail = ["HaziFeladatok", "BejelentettSzamonkeresek", "Mulasztasok"]
             Stub.start(fake.reply)
             let outage = try await Snapshot.fetch(c, old: empty)
             Stub.start(filled)
-            #expect(news(outage, try await Snapshot.fetch(c, old: outage)) == kinds, "verified empty before the outage")
+            #expect(newKinds(outage, try await Snapshot.fetch(c, old: outage)) == kinds, "verified empty before the outage")
 
             Stub.start(fake.reply)  // the endpoints never loaded
             let never = try await Snapshot.fetch(c, old: nil)
             Stub.start(filled)
-            #expect(news(never, try await Snapshot.fetch(c, old: never)).isEmpty, "the first load is the baseline")
+            #expect(newKinds(never, try await Snapshot.fetch(c, old: never)).isEmpty, "the first load is the baseline")
         }
 
         @Test("#49 an HTML answer by its Content-Type isn't cached as a text attachment")
@@ -1080,7 +961,7 @@ extension Global {
         @Test("#50 a file cached empty or as an HTML page by an earlier build is downloaded again")
         func poisonedCache() async throws {
             let s = store()
-            let provider = AuditProvider()
+            let provider = FakeProvider()
             s.provider = provider
             for bad in [Data(), Data("<html><body>Hiba</body></html>".utf8)] {
                 let a = Firka.Attachment(id: "audit2-\(UUID())", name: "dolgozat.pdf", url: URL(string: "https://x.e-kreta.hu/a")!)

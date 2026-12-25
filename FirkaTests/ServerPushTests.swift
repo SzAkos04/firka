@@ -151,6 +151,20 @@ extension Global {
         /// The requests so far as "METHOD /path": checked before any body is decoded.
         func trace() -> [String] { Stub.requests.map { "\($0.httpMethod ?? "?") \($0.url?.path ?? "?")" } }
 
+        /// Whether the phone itself would announce a new grade now; false: it leaves that to the server.
+        func phoneAnnounces(switchedOn: Bool? = nil) -> Bool {
+            var old = Snapshot(), new = Snapshot()
+            old.studentName = "x"; new.studentName = "x"; old.updated = budapest(2026, 11, 26)
+            new.grades = [grade("n1", 4, on: budapest(2025, 10, 1))]
+            let server = ServerPush.isActive(configured: true, switchedOn: switchedOn ?? UserDefaults.standard.bool(forKey: Pref.serverPush))
+            return !Notifier.toPost(old: old, new: new, server: server, enabled: { _ in true }, surprise: true, isHidden: { _ in false }).isEmpty
+        }
+
+        /// The settings a save carried.
+        nonisolated func prefs(_ r: URLRequest) throws -> ServerPush.Prefs {
+            try JSONDecoder().decode(ServerPush.Prefs.self, from: try #require(r.httpBody))
+        }
+
         @Test("the fixture clears a pending takeover")
         func fixtureIsolation() async throws {
             let wasPending = UserDefaults.standard.object(forKey: Pref.serverTakeover), token = Token.load()
@@ -349,7 +363,7 @@ extension Global {
             gate.release()
             await old.value; await newer.value; await newest.value
             #expect(trace() == ["PUT /api/prefs", "PUT /api/prefs"], "two ordinary saves, nothing else")
-            let bodies = try Stub.requests.map { try JSONDecoder().decode(ServerPush.Prefs.self, from: try #require($0.httpBody)) }
+            let bodies = try Stub.requests.map(prefs)
             #expect(bodies.map(\.surprise) == [false, true], "the open one, then only the latest: the server's last write is the latest choice")
             // numbered for the server too, which keeps the newer one if an older save lands late (a slow hop, a restart)
             let client = try #require(UserDefaults.standard.string(forKey: Pref.serverClient))
@@ -366,20 +380,12 @@ extension Global {
             testToken(user: "B").save()
             UserDefaults.standard.set(true, forKey: Pref.serverPush)
             ServerPush.toggled(on: false); ServerPush.toggled(on: true); UserDefaults.standard.set(false, forKey: Pref.serverTakeover)  // on, no takeover pending
-            var old = Snapshot(), new = Snapshot()
-            old.studentName = "x"; new.studentName = "x"; old.updated = budapest(2026, 11, 26)
-            new.grades = try grades(gradeJSON("n1", 4, 100))
-            let phoneAnnounces = {
-                !Notifier.toPost(old: old, new: new, server: ServerPush.isActive(configured: true, switchedOn: true),
-                                 enabled: { _ in true }, surprise: true, isHidden: { _ in false }).isEmpty
-            }
-            let body = { (r: URLRequest) in try JSONDecoder().decode(ServerPush.Prefs.self, from: try #require(r.httpBody)) }
 
             Stub.start { _ in .init(status: 412, body: "") }
             await ServerPush.sync(to: base)
             #expect(Stub.requests.count == 1, "not sent again on its own, with or without taking over")
-            #expect(try body(Stub.requests[0]).takeover == nil)
-            #expect(ServerPush.confirmedAccount == ServerPush.Prefs.Account(iss: "klik000000001", user: "B") && !phoneAnnounces(),
+            #expect(try prefs(Stub.requests[0]).takeover == nil)
+            #expect(ServerPush.confirmedAccount == ServerPush.Prefs.Account(iss: "klik000000001", user: "B") && !phoneAnnounces(switchedOn: true),
                     "the server polls this account: it sends the notification, the phone doesn't (no double)")
             #expect(ServerPush.conflict != nil, "Settings says another installation's settings apply")
 
@@ -390,10 +396,10 @@ extension Global {
             #expect(UserDefaults.standard.bool(forKey: Pref.serverTakeover), "still to do: kept for the next save")
             Stub.start { status($0) ?? .init(status: 204, body: "") }
             await ServerPush.sync(to: base)
-            #expect(try body(Stub.requests.last!).takeover == true && ServerPush.conflict == nil)
+            #expect(try prefs(Stub.requests.last!).takeover == true && ServerPush.conflict == nil)
             Stub.start { _ in .init(status: 204, body: "") }
             await ServerPush.sync(to: base)
-            #expect(try body(Stub.requests[0]).takeover == nil, "taken over once; ordinary saves after it")
+            #expect(try prefs(Stub.requests[0]).takeover == nil, "taken over once; ordinary saves after it")
         }
 
         @Test("a takeover is bound to the generation at switch-on")
@@ -402,14 +408,6 @@ extension Global {
             defer { restore() }
             testToken(user: "X").save()
             UserDefaults.standard.set(true, forKey: Pref.serverPush)
-            var old = Snapshot(), new = Snapshot()
-            old.studentName = "x"; new.studentName = "x"; old.updated = budapest(2026, 11, 26)
-            new.grades = try grades(gradeJSON("n1", 4, 100))
-            let phoneAnnounces = {
-                !Notifier.toPost(old: old, new: new, server: ServerPush.isActive(configured: true, switchedOn: true),
-                                 enabled: { _ in true }, surprise: true, isHidden: { _ in false }).isEmpty
-            }
-            let body = { (r: URLRequest) in try JSONDecoder().decode(ServerPush.Prefs.self, from: try #require(r.httpBody)) }
             let puts = { Stub.requests.filter { $0.httpMethod == "PUT" } }
             var generation = 0
             func serve(put: @escaping (ServerPush.Prefs) -> Stub.Reply) {
@@ -422,27 +420,27 @@ extension Global {
             ServerPush.toggled(on: true)  // the user's switch-on here, while generation 0 is the server's
             serve { _ in .init(status: 502, body: "") }  // the server took it, the answer was lost on the way
             await ServerPush.sync(to: base)
-            let first = try body(try #require(puts().first))
+            let first = try prefs(try #require(puts().first))
             #expect(first.takeover == true && first.basis == 0)
             #expect(UserDefaults.standard.bool(forKey: Pref.serverTakeover), "still to do")
 
             generation = 2  // Y took over meanwhile; then X syncs with no new switch-on (the store re-read: a restart)
             serve { p in p.basis == 2 ? .init(status: 204, body: "") : .init(status: 412, body: "") }
             await ServerPush.sync(to: base)
-            let again = try body(try #require(puts().first))
+            let again = try prefs(try #require(puts().first))
             #expect(again.version == first.version && again.basis == 0 && again.takeover == true, "the same operation, not re-decided")
             #expect(!Stub.requests.contains { $0.url?.path == "/api/status" }, "its generation isn't read again")
             #expect(!UserDefaults.standard.bool(forKey: Pref.serverTakeover), "refused: it's over, no retry")
-            #expect(ServerPush.conflict != nil && !phoneAnnounces(), "Settings tells; the server sends this account's notifications")
+            #expect(ServerPush.conflict != nil && !phoneAnnounces(switchedOn: true), "Settings tells; the server sends this account's notifications")
 
             serve { _ in .init(status: 204, body: "") }
             await ServerPush.sync(to: base)
-            #expect(try body(try #require(puts().first)).takeover == nil, "an ordinary save after it, no takeover")
+            #expect(try prefs(try #require(puts().first)).takeover == nil, "an ordinary save after it, no takeover")
 
             ServerPush.toggled(on: true)  // the user takes it back deliberately: decided on what the server says now
             serve { p in p.basis == 2 ? .init(status: 204, body: "") : .init(status: 412, body: "") }
             await ServerPush.sync(to: base)
-            #expect(try body(try #require(puts().first)).basis == 2 && ServerPush.conflict == nil)
+            #expect(try prefs(try #require(puts().first)).basis == 2 && ServerPush.conflict == nil)
             #expect(!UserDefaults.standard.bool(forKey: Pref.serverTakeover))
         }
 
@@ -453,8 +451,7 @@ extension Global {
             testToken(user: "X").save()
             UserDefaults.standard.set(true, forKey: Pref.serverPush)
             UserDefaults.standard.set(false, forKey: Pref.surpriseGrades)
-            let body = { (r: URLRequest) in try JSONDecoder().decode(ServerPush.Prefs.self, from: try #require(r.httpBody)) }
-            let puts = { try Stub.requests.filter { $0.httpMethod == "PUT" }.map(body) }
+            let puts = { try Stub.requests.filter { $0.httpMethod == "PUT" }.map(self.prefs) }
             // as server/push keeps them: the newest version wins, the same one again is already had (204, unchanged)
             let stored = Box<ServerPush.Prefs?>(nil), lost = Box(true)
             Stub.start { r in
@@ -494,18 +491,17 @@ extension Global {
             defer { restore() }
             testToken(user: "X").save()
             UserDefaults.standard.set(true, forKey: Pref.serverPush)
-            let body = { (r: URLRequest) in try JSONDecoder().decode(ServerPush.Prefs.self, from: try #require(r.httpBody)) }
             Stub.start { _ in .init(status: 204, body: "") }
             UserDefaults.standard.set(false, forKey: "notifyGrades")
             await ServerPush.changed(base: base)?.value
-            #expect(try Stub.requests.map(body).map { $0.kinds["notifyGrades"] } == [false])
+            #expect(try Stub.requests.map(prefs).map { $0.kinds["notifyGrades"] } == [false])
             Stub.start(Stub.route)
             UserDefaults.standard.set(false, forKey: Pref.surpriseGrades)
             let a = ServerPush.changed(base: base)
             UserDefaults.standard.set(true, forKey: Pref.surpriseGrades)  // flipped back at once: the newest goes
             await ServerPush.changed(base: base)?.value
             await a?.value
-            #expect(try Stub.requests.map(body).last?.surprise == true)
+            #expect(try Stub.requests.map(prefs).last?.surprise == true)
             UserDefaults.standard.set(false, forKey: Pref.serverPush)
             Stub.start(Stub.route)
             #expect(ServerPush.changed(base: base) == nil && Stub.requests.isEmpty, "switched off: nothing goes")
@@ -713,13 +709,6 @@ extension Global {
             defer { restore() }
             testToken(user: "B").save()
             UserDefaults.standard.set(true, forKey: Pref.serverPush)
-            var old = Snapshot(), new = Snapshot()
-            old.studentName = "x"; new.studentName = "x"; old.updated = budapest(2026, 11, 26)
-            new.grades = try grades(gradeJSON("n1", 4, 100))
-            let phoneAnnounces = {
-                !Notifier.toPost(old: old, new: new, server: ServerPush.isActive(configured: true, switchedOn: UserDefaults.standard.bool(forKey: Pref.serverPush)),
-                                 enabled: { _ in true }, surprise: true, isHidden: { _ in false }).isEmpty
-            }
             let g1 = Gate(), g2 = Gate(), first = Gate()
             Stub.start { _ in
                 if !first.isOpen { first.release(); return .init(status: 204, body: "", until: { g1.isOpen }) }
@@ -742,13 +731,6 @@ extension Global {
             defer { restore() }
             UserDefaults.standard.set(true, forKey: Pref.serverPush)
             let account = { (u: String) in ServerPush.Prefs.Account(iss: "klik000000001", user: u) }
-            var old = Snapshot(), new = Snapshot()
-            old.studentName = "x"; new.studentName = "x"; old.updated = budapest(2026, 11, 26)
-            new.grades = try grades(gradeJSON("n1", 4, 100))
-            let phoneAnnounces = {
-                !Notifier.toPost(old: old, new: new, server: ServerPush.isActive(configured: true, switchedOn: UserDefaults.standard.bool(forKey: Pref.serverPush)),
-                                 enabled: { _ in true }, surprise: true, isHidden: { _ in false }).isEmpty
-            }
             /// The first request waits for `gate` and answers `first`; later ones answer `then` at once.
             func serve(first: Int, then: Int, gate: Gate) {
                 let seen = Gate()

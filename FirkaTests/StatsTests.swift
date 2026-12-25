@@ -4,7 +4,7 @@ import Testing
 
 private func g(_ id: String, _ n: Int?, _ w: Int?, _ day: Date, subject: String = "mat", kind: Grade.Kind = .midYear,
                value: Grade.Value = .grade) -> Grade {
-    Grade(id: id, date: day, recorded: day, subject: Subject(id: subject, raw: subject), kind: kind, value: value, number: n, weight: w)
+    grade(id, n, w, on: day, subject: subject, kind: kind, value: value)
 }
 
 private func absence(_ id: String, _ day: Date, subject: String = "mat", late: Int? = nil, _ state: Absence.State = .excused) -> Absence {

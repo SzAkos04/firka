@@ -4,13 +4,6 @@ import Testing
 
 // Whole-app QA #153–#179: each confirmed logic defect, reproduced before its fix.
 
-private func pg(_ i: Int, _ n: Int?, _ w: Int?, subject: String = "mat", kind: Grade.Kind = .midYear, value: Grade.Value = .grade,
-                on day: Date = budapest(2026, 10, 1)) -> Grade {
-    let d = day.adding(days: i)
-    return Grade(id: "\(subject)\(i)\(kind)", date: d, recorded: d, subject: Subject(id: subject, raw: subject), kind: kind, value: value,
-                 number: n, weight: w)
-}
-
 @Suite("Audit 3: pure logic")
 @MainActor struct Audit3LogicTests {
     @Test("#153 an average exactly on a boundary is on it, whatever the order or the weights")
@@ -229,34 +222,7 @@ extension Global {
     /// Sync and download integrity (#154, #158), against the fake KRÉTA and Neptun.
     @MainActor @Suite("Audit 3: app state", .serialized)
     final class Audit3AppState {
-        private let keys = [Pref.demo, Pref.seenGrades, Pref.surpriseGrades, Pref.liveActivity, Pref.lastBackgroundRun, Pref.account]
-        nonisolated(unsafe) private let savedPrefs: [String: Any]
-        private let savedToken = Token.load()
-        private let savedCache = try? Data(contentsOf: Snapshot.file)
-
-        init() {
-            savedPrefs = Dictionary(uniqueKeysWithValues: keys.compactMap { k in UserDefaults.standard.object(forKey: k).map { (k, $0) } })
-            keys.forEach { UserDefaults.standard.removeObject(forKey: $0) }
-            UserDefaults.standard.set(false, forKey: Pref.liveActivity)
-            Token.delete()
-            Snapshot.delete()
-        }
-
-        deinit {
-            Stub.stop()
-            keys.forEach { UserDefaults.standard.removeObject(forKey: $0) }
-            for (k, v) in savedPrefs { UserDefaults.standard.set(v, forKey: k) }
-            Token.delete()
-            savedToken?.save()
-            Snapshot.delete()
-            try? savedCache?.write(to: Snapshot.file)
-        }
-
-        private func store(_ fake: FakeKreta) -> AppStore {
-            testToken().save()
-            Stub.start(fake.reply)
-            return AppStore()
-        }
+        private let saved = SavedAppState()
 
         @Test("#154 an odd label keeps its grade; a repeat counts once; a conflict or an unreadable grade keeps the last good ones")
         func gradesIntegrity() async throws {
@@ -303,9 +269,7 @@ extension Global {
 
         @Test("a tapped notification finds the item a background refresh saved while the app was suspended")
         func linkToBackgroundNews() async throws {
-            var old = Snapshot()
-            old.studentName = "Nagy László"
-            old.updated = Date().addingTimeInterval(-3600)
+            var old = cachedSnapshot()
             old.messageSources = ["p"]
             #expect(old.save())
             var fake = FakeKreta()
@@ -343,11 +307,9 @@ extension Global {
 
         @Test("#158 a course whose result didn't download is marked, not shown as one without a result")
         func neptunUnverifiedResult() async throws {
-            let uni = Institution(name: "Teszt Egyetem", web: URL(string: "https://uni.neptun.test/hallgatoi/")!,
-                                  api: URL(string: "https://uni.neptun.test/hallgatoi/api/")!)
             let fake = FakeNeptun()
             Stub.start { r in r.url!.query?.contains("subjectId=s3") == true ? .init(status: 503, body: "") : fake.reply(r) }
-            let p = NeptunProvider(session: NeptunSession(institution: uni, accessToken: neptunJWT("a", expires: Date().addingTimeInterval(600)), cookies: [:]))
+            let p = NeptunProvider(session: neptunSession())
             let s = try await p.fetch(old: nil)
             #expect(s.failed.contains("courseResults"), "\(s.failed)")
             #expect(s.courses.first { $0.subject.id == "s1" }?.number == 4)

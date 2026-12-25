@@ -136,7 +136,7 @@ import UserNotifications
     @Test("AUD-015 the report card's forecast, subject by subject: the half-year's until its grade is there, then the year's")
     func forecastPerSubject() throws {
         func g(_ subject: String, _ n: Int, _ kind: Grade.Kind = .midYear) -> Grade {
-            Grade(id: "\(subject)\(n)\(kind)", date: monday, recorded: monday, subject: Subject(id: subject, raw: subject), kind: kind, value: .grade, number: n, weight: 100)
+            grade("\(subject)\(n)\(kind)", n, on: monday, subject: subject, kind: kind)
         }
         func row(_ s: String, _ all: [Grade]) throws -> ReportRow { try #require(all.reportCard(Rounding()).first { $0.subject.id == s }) }
         var all = [g("a", 5), g("b", 3)]
@@ -243,16 +243,16 @@ import UserNotifications
         window.rootViewController = UIHostingController(rootView: PhaseHost(phase: phase, step: { seen.value.append($0) }))
         window.isHidden = false
         defer { window.isHidden = true }
-        for _ in 0..<200 where seen.value.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        await until(2) { !seen.value.isEmpty }
         #expect(seen.value == [.inactive], "launching")
         phase.now = .active
-        for _ in 0..<100 where seen.value.count < 2 { try await Task.sleep(for: .milliseconds(10)) }
+        await until { seen.value.count >= 2 }
         #expect(seen.value == [.inactive, .active])
         phase.now = .background
         for _ in 0..<30 where seen.value.count < 3 { try await Task.sleep(for: .milliseconds(10)) }
         #expect(seen.value == [.inactive, .active], "not in the background")
         phase.now = .active
-        for _ in 0..<100 where seen.value.count < 3 { try await Task.sleep(for: .milliseconds(10)) }
+        await until { seen.value.count >= 3 }
         #expect(seen.value == [.inactive, .active, .active], "back in front: at once")
     }
 }
@@ -310,7 +310,7 @@ extension Global {
             window.isHidden = false
             defer { window.isHidden = true }
             func list(_ v: UIView) -> UICollectionView? { v as? UICollectionView ?? v.subviews.lazy.compactMap(list).first }
-            for _ in 0..<200 where list(window) == nil { try await Task.sleep(for: .milliseconds(10)) }
+            await until(2) { list(window) != nil }
             // left to itself the searchable list has .none; UI tests can't see it, they type without a keyboard on screen
             #expect(try #require(list(window)).keyboardDismissMode == .onDragWithAccessory)
         }

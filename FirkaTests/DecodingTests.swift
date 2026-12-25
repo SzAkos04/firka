@@ -76,9 +76,7 @@ struct DecodingTests {
         s.messageList = try FirkaTests.inbox("[\(inboxJSON(5, read: false))]")
         s.messageSources = ["p"]
         s.updated = Date(timeIntervalSince1970: 1_800_000_000)
-        let e = JSONEncoder(); e.dateEncodingStrategy = .iso8601
-        let d = JSONDecoder(); d.dateDecodingStrategy = .iso8601
-        let back = try d.decode(Snapshot.self, from: try e.encode(s))
+        let back = try reloaded(s)
         #expect(back.studentName == s.studentName && back.grades == s.grades && back.lessons == s.lessons && back.updated == s.updated)
         #expect(back.messageList == s.messageList && back.messageSources == s.messageSources)
     }

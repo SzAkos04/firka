@@ -45,8 +45,6 @@ extension Global {
         @Test("undo takes back only the last hide rule")
         func undoOnlyTheNewRule() {
             let h = HiddenLessons.shared
-            let saved = h.rules
-            defer { h.rules = saved }
             h.rules = []
             let monday8 = lesson("a", day: monday, from: 480), tuesday = lesson("b", day: monday.adding(days: 1), from: 600)
             h.hide(.weekly, monday8)
@@ -252,7 +250,7 @@ struct NotifierKindsTests {
         new.tests = try announcedTests(#"[{"Uid":"t1","Datum":"2026-11-26T08:00:00Z","BejelentesDatuma":"2026-11-20T08:00:00Z","Tantargy":\#(subjectJSON),"Temaja":"Törtek"}]"#)
         new.absences = try absences(#"[{"Uid":"a1","Tantargy":\#(subjectJSON),"Datum":"2026-11-20T08:00:00Z","IgazolasAllapota":"Igazolando"}]"#)
         new.messageList = try inbox("[\(inboxJSON(9, subject: "Fogadóóra"))]")
-        let all = Notifier.changes(old: old, new: new, now: now, enabled: { _ in true }, surprise: false, isHidden: { _ in false })
+        let all = news(old, new, at: now, surprise: false)
         #expect(all == [
             // Package 4: one change in its own words: the subject in the title, the day (and lesson) in the text
             .init(id: "homework", title: "Új házi feladat: Matematika", lines: ["Határidő: szerda, nov. 25."], target: "h1"),
@@ -261,11 +259,10 @@ struct NotifierKindsTests {
             .init(id: "messages", title: "Új üzenet: Varga Szabolcs", lines: ["Fogadóóra"], target: "p9"),
         ])
         for (key, id) in [("notifyHomework", "homework"), ("notifyAbsences", "absences"), ("notifyMessages", "messages")] {
-            let some = Notifier.changes(old: old, new: new, now: now, enabled: { $0 != key }, surprise: false, isHidden: { _ in false })
+            let some = news(old, new, at: now, surprise: false, off: [key])
             #expect(!some.map(\.id).contains(id))
         }
-        #expect(Notifier.changes(old: new, new: new, now: now, enabled: { _ in true }, surprise: false, isHidden: { _ in false }).isEmpty,
-                "nothing new, nothing sent")
+        #expect(news(new, new, at: now, surprise: false).isEmpty, "nothing new, nothing sent")
     }
 
     @Test("no duplicate or past timetable notifications")
@@ -276,7 +273,7 @@ struct NotifierKindsTests {
         var new = base()
         new.lessons = [lesson("a", day: day, from: 480, cancelled: true, substitute: "X Y"),
                        lesson("p", day: budapest(2026, 11, 20), from: 480, substitute: "X Y")]
-        let a = Notifier.changes(old: old, new: new, now: now, enabled: { _ in true }, surprise: false, isHidden: { _ in false })
+        let a = news(old, new, at: now, surprise: false)
         #expect(a.map(\.id) == ["cancelled"])
     }
 
@@ -284,7 +281,7 @@ struct NotifierKindsTests {
     func noLessonBaseline() {
         var new = base()
         new.lessons = [lesson("a", day: budapest(2026, 11, 23), from: 480, cancelled: true)]
-        #expect(Notifier.changes(old: base(), new: new, now: now, enabled: { _ in true }, surprise: false, isHidden: { _ in false }).isEmpty)
+        #expect(news(base(), new, at: now, surprise: false).isEmpty)
     }
 }
 
@@ -304,9 +301,7 @@ extension Global {
 
         func signIn() {
             testToken().save()
-            NeptunSession(institution: Institution(name: "Teszt", web: URL(string: "https://uni.neptun.test/hallgatoi/")!,
-                                                   api: URL(string: "https://uni.neptun.test/hallgatoi/api/")!),
-                          accessToken: "a", cookies: [:]).save()
+            neptunSession().save()
         }
 
         @Test("a fresh install forgets old Keychain logins")

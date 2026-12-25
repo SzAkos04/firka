@@ -349,11 +349,6 @@ struct MonthLoadTests {
         }
     }
 
-    /// Until `ok` holds (the main actor gets its turns meanwhile), at most a second.
-    func until(_ ok: () -> Bool) async {
-        for _ in 0..<200 where !ok() { try? await Task.sleep(for: .milliseconds(5)) }
-    }
-
     @Test("cached weeks show at once and a fast week lands while another is held")
     func progressive() async {
         let screen = MonthLoad(), gate = Gate()

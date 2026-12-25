@@ -138,39 +138,31 @@ struct TimetableTests {
 
 @Suite("Widget and Live Activity at the edges (Budapest time)")
 struct WidgetEdgeTests {
-    func at(_ y: Int, _ m: Int, _ d: Int, _ h: Int, _ min: Int = 0) -> Date {
-        Calendar.hu.date(from: DateComponents(year: y, month: m, day: d, hour: h, minute: min))!
-    }
-    func l(_ name: String, _ start: Date, minutes: Int = 45, cancelled: Bool = false) -> WidgetLesson {
-        WidgetLesson(subject: name, room: nil, start: start, end: start.addingTimeInterval(Double(minutes) * 60), number: nil,
-                     cancelled: cancelled, substituted: false)
-    }
-
     @Test("at the exact start a lesson is on; at its exact end the next one is the headline")
     func exactEdges() {
-        let a = l("A", at(2026, 12, 1, 8)), b = l("B", at(2026, 12, 1, 8, 55))
+        let a = widgetLesson("A", budapest(2026, 12, 1, 8)), b = widgetLesson("B", budapest(2026, 12, 1, 8, 55))
         #expect([a, b].headline(at: a.start)! == (0, true))
         #expect([a, b].headline(at: a.end)! == (1, false))
     }
 
     @Test("overlapping lessons: the other one running isn't dropped from the widget")
     func overlapping() {
-        let a = l("A", at(2026, 12, 1, 8), minutes: 90), b = l("B", at(2026, 12, 1, 9))
-        let v = [a, b].widgetView(at: at(2026, 12, 1, 9, 10))
+        let a = widgetLesson("A", budapest(2026, 12, 1, 8), minutes: 90), b = widgetLesson("B", budapest(2026, 12, 1, 9))
+        let v = [a, b].widgetView(at: budapest(2026, 12, 1, 9, 10))
         #expect(v.current?.subject == "A" && v.upcoming.map(\.subject) == ["B"])
     }
 
     @Test("only cancelled lessons: no headline, no Live Activity")
     func onlyCancelled() {
-        let day = [l("A", at(2026, 12, 1, 8), cancelled: true), l("B", at(2026, 12, 1, 9), cancelled: true)]
-        #expect(day.headline(at: at(2026, 12, 1, 7)) == nil)
-        #expect(!LessonLive.shouldStart(day, now: at(2026, 12, 1, 7)))
+        let day = [widgetLesson("A", budapest(2026, 12, 1, 8), cancelled: true), widgetLesson("B", budapest(2026, 12, 1, 9), cancelled: true)]
+        #expect(day.headline(at: budapest(2026, 12, 1, 7)) == nil)
+        #expect(!LessonLive.shouldStart(day, now: budapest(2026, 12, 1, 7)))
     }
 
     @Test("widget says 'Nincs több óra' only when known")
     func widgetKnowsWhatItShows() throws {
-        let now = at(2026, 12, 2, 18), week = now.startOfWeek, next = week.adding(days: 7)
-        let tomorrow = l("Fizika", at(2026, 12, 3, 8))
+        let now = budapest(2026, 12, 2, 18), week = now.startOfWeek, next = week.adding(days: 7)
+        let tomorrow = widgetLesson("Fizika", budapest(2026, 12, 3, 8))
         let e = JSONEncoder()
         e.dateEncodingStrategy = .iso8601
         func shown(_ data: Data?) -> WidgetData.Shown { WidgetData.decode(data).shown(at: now) }
@@ -179,16 +171,16 @@ struct WidgetEdgeTests {
         }
         #expect(shown(nil) == .unknown, "missing file")
         #expect(shown(Data("{broken".utf8)) == .unknown, "corrupt file")
-        #expect(shown(file([], synced: [week, next], updated: at(2026, 12, 2, 9))) == .noMore, "confirmed empty: loaded today, both weeks")
-        #expect(shown(file([], synced: [week], updated: at(2026, 12, 2, 9))) == .unknown, "next week failed to load")
-        #expect(shown(file([], synced: [week, next], updated: at(2026, 12, 1, 9))) == .unknown, "stale: loaded yesterday")
-        #expect(shown(file([tomorrow], synced: [], updated: at(2026, 11, 20, 9))) == .lessons(current: nil, upcoming: [tomorrow]),
+        #expect(shown(file([], synced: [week, next], updated: budapest(2026, 12, 2, 9))) == .noMore, "confirmed empty: loaded today, both weeks")
+        #expect(shown(file([], synced: [week], updated: budapest(2026, 12, 2, 9))) == .unknown, "next week failed to load")
+        #expect(shown(file([], synced: [week, next], updated: budapest(2026, 12, 1, 9))) == .unknown, "stale: loaded yesterday")
+        #expect(shown(file([tomorrow], synced: [], updated: budapest(2026, 11, 20, 9))) == .lessons(current: nil, upcoming: [tomorrow]),
                 "a known upcoming lesson shows, stale or partial")
         let old = try e.encode([tomorrow])  // a build before this one wrote the lessons alone
         #expect(shown(old) == .lessons(current: nil, upcoming: [tomorrow]), "an old lessons-only cache still shows its lessons")
         #expect(shown(try e.encode([WidgetLesson]())) == .unknown, "an old empty cache: coverage unknown")
         var snap = Snapshot()
-        snap.syncedWeeks = [week, next]; snap.updated = at(2026, 12, 2, 9)
+        snap.syncedWeeks = [week, next]; snap.updated = budapest(2026, 12, 2, 9)
         #expect(shown(snap.widgetData.encoded()) == .noMore, "the app shares how far its timetable is known")
         snap.syncedWeeks = [week]
         #expect(shown(snap.widgetData.encoded()) == .unknown)
@@ -196,30 +188,30 @@ struct WidgetEdgeTests {
 
     @Test("a working Saturday is a school day like any other")
     func workingSaturday() {
-        let sat = l("A", at(2026, 12, 12, 8))
-        #expect([sat].widgetView(at: at(2026, 12, 12, 7)).upcoming.map(\.subject) == ["A"])
-        #expect(LessonLive.shouldStart([sat], now: at(2026, 12, 12, 7)))
+        let sat = widgetLesson("A", budapest(2026, 12, 12, 8))
+        #expect([sat].widgetView(at: budapest(2026, 12, 12, 7)).upcoming.map(\.subject) == ["A"])
+        #expect(LessonLive.shouldStart([sat], now: budapest(2026, 12, 12, 7)))
     }
 
     @Test("Friday to Monday across the clock change")
     func acrossClockChange() {
-        let fri = l("P", at(2026, 10, 23, 13)), mon = l("H", at(2026, 10, 26, 8))
+        let fri = widgetLesson("P", budapest(2026, 10, 23, 13)), mon = widgetLesson("H", budapest(2026, 10, 26, 8))
         #expect([fri, mon].changeTimes(after: fri.end) == [mon.start, mon.end])
         #expect(Calendar.hu.component(.hour, from: mon.start) == 8, "8:00 local after the change")
-        #expect([fri, mon].widgetView(at: at(2026, 10, 25, 22)).upcoming.map(\.subject) == ["H"], "Sunday night shows Monday")
+        #expect([fri, mon].widgetView(at: budapest(2026, 10, 25, 22)).upcoming.map(\.subject) == ["H"], "Sunday night shows Monday")
     }
 
     @Test("the widget's entries: every midnight up to the last lesson, so a day without a sync doesn't leave \"Holnap\" on the lesson's own day")
     func entryAtEveryMidnight() throws {
-        let days = [11, 12, 13].map { l("Matek", at(2027, 1, $0, 8)) }, now = at(2027, 1, 11, 7)
+        let days = [11, 12, 13].map { widgetLesson("Matek", budapest(2027, 1, $0, 8)) }, now = budapest(2027, 1, 11, 7)
         let data = WidgetData(lessons: days, syncedWeeks: [now.startOfWeek], updated: now)
         let times = data.entryTimes(after: now)
-        let shown = try #require(times.last { $0 <= at(2027, 1, 13, 7, 30) })
+        let shown = try #require(times.last { $0 <= budapest(2027, 1, 13, 7, 30) })
         #expect(WidgetHeadline(WidgetEntryData(data, at: shown))?.kind == .firstOfDay, "\(shown)")
         #expect(times == times.sorted() && Set(times).count == times.count && times.last == days[2].end)
-        #expect(WidgetData(lessons: [], syncedWeeks: [], updated: nil).entryTimes(after: now) == [at(2027, 1, 12, 0)], "no lessons: the next midnight")
-        let many = (0..<60).map { l("Matek", now.adding(days: $0 * 30)) }
+        #expect(WidgetData(lessons: [], syncedWeeks: [], updated: nil).entryTimes(after: now) == [budapest(2027, 1, 12, 0)], "no lessons: the next midnight")
+        let many = (0..<60).map { widgetLesson("Matek", now.adding(days: $0 * 30)) }
         let capped = WidgetData(lessons: many, syncedWeeks: [], updated: now).entryTimes(after: now)
-        #expect(capped.count == 40 && capped.contains(at(2027, 1, 12, 0)))
+        #expect(capped.count == 40 && capped.contains(budapest(2027, 1, 12, 0)))
     }
 }
