@@ -91,7 +91,7 @@ messages, plus changes of what is already known, all worded as the app words the
 
 | Change | Told when | Not told |
 |---|---|---|
-| Room (`room`) | a known lesson ahead has another room than its last known one | a room missing, unreadable or first learnt; another subject under the same id (without subject ids: another or no lesson name) |
+| Room (`room`) | a known lesson ahead has another room than its last known one | a room missing (only dashes count as missing), unreadable or first learnt; another subject under the same id (without subject ids: another or no lesson name) |
 | Time (`moved`) | the same KRÉTA id and subject is at another time: its only lesson of that day, or its only one in the two weeks, both weeks known before and now | one lesson gone and another there, a new id, a week that failed or just entered the window. KRÉTA may give a moved lesson a new id: then nothing says it moved |
 | Test (`testsEdited`) | its own date, lesson number, type or topic changed; its lesson's time only when that is certain and the lesson numbers agree | a timetable change alone; a test gone from the list (KRÉTA has no "cancelled" for tests, and expiry, filtering and an incomplete answer look the same) |
 | Deadline (`homeworkEdited`) | another Budapest day, still ahead, homework not done | a missing or unreadable deadline (KRÉTA always sends one: added or removed deadlines aren't told apart from a bad answer) |

@@ -129,7 +129,7 @@ async function fetchAll(s, now, k) {
         if (!isEvent(o) && (!from || (mine && !(valid(o.VegIdopont) > from)))) throw new Error('a KRÉTA lesson without usable times; preserving its baseline')
         return mine
       })
-      const lessons = own.filter((o) => !isEvent(o)).map((o) => ({ ...o, Uid: id(o.Uid) })), rows = Map.groupBy(lessons, lessonKey)
+      const lessons = own.filter((o) => !isEvent(o)).map((o) => ({ ...o, Uid: id(o.Uid), TeremNeve: room(o.TeremNeve) })), rows = Map.groupBy(lessons, lessonKey)
       // KRÉTA uses one id for a lesson on several days: a lesson is its id at its time
       return [...own.filter(isEvent), ...unique(lessons, (o) => o.Uid && lessonKey(o), RECORD.lessons).map((o) => {
         // #229 its test: the one link its rows agree on (one without a link says nothing); two different ones prove neither
@@ -188,14 +188,15 @@ function unique(items, idOf, fields) {
   })
 }
 
-/** #228 A saved state with its ids in the one form the answers' ids have (an older server kept them as KRÉTA wrote them). */
+/** #228 A saved state with its ids and rooms in the one form the answers' have (an older server kept them as KRÉTA wrote them). */
 function canonical(old) {
   if (!old) return old
   const list = (l) => l.map((x) => id(x) ?? x), map = (o) => (Array.isArray(o) ? list(o) : Object.fromEntries(Object.entries(o).map(([k, v]) => [k.trim(), v])))
   const fix = (o, how) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v && how[k] ? how[k](v) : v]))
+  const rows = (o) => Object.fromEntries(Object.entries(o).map(([k, row]) => [k, { ...row, room: room(row.room) }]))
   return fix(old, { grades: list, homework: list, tests: list, absences: list, unexcused: list, cancelled: list, subst: map, values: map, due: map, exams: map,
     messages: (l) => l.map((x) => x[0] + x.slice(1).trim()),
-    weeks: (w) => Object.fromEntries(Object.entries(w).map(([k, v]) => [k, fix(v, { cancelled: list, subst: map })])) })
+    weeks: (w) => Object.fromEntries(Object.entries(w).map(([k, v]) => [k, fix(v, { cancelled: list, subst: map, rows })])) })
 }
 
 // --- what is new ---
@@ -207,6 +208,8 @@ const text = (v, plain) => (typeof v === 'string' ? v : plain)
 const said = (v) => (typeof v === 'string' && v.trim()) || null
 // the same, with single spaces: what two names are compared by
 const spaced = (v) => said(v)?.replace(/\s+/g, ' ') ?? null
+// #252 a room KRÉTA filled with nothing but dashes or spaces is none (the app's String.knownRoom, the same dashes)
+const room = (v) => (typeof v === 'string' && /^[\s\-\u2010-\u2015\u2212]*$/.test(v) ? null : v)
 const count = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 // an identifier in its one form (#228): 23, "23" and " 23 " are the same; blank text or anything else identifies nothing
 const id = (v) => (typeof v === 'string' ? v.trim() || null : Number.isSafeInteger(v) ? String(v) : null)

@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createServer } from 'node:http'
-import { mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { changes, pollOnce, api, readJSON, startStatus, step } from './poll.mjs'
@@ -175,6 +175,36 @@ test('#215 another room for a known lesson: said once, opens its day; spaces, ca
     [[], [], [['Teremváltozás: Matematika', 'Kedd, 2. óra · 8:55–9:40\n204 → 301']]], 'from the last known room, across an answer without one')
   assert.deepEqual(await sequence(s, [[math({ Uid: 'n', KezdetIdopont: '2026-12-02T07:00:00Z', VegIdopont: '2026-12-02T07:45:00Z', TeremNeve: null })],
     [math({ Uid: 'n', KezdetIdopont: '2026-12-02T07:00:00Z', VegIdopont: '2026-12-02T07:45:00Z' })]]), [[], []], 'a room first learnt is no change')
+})
+
+test('#252 a room of only dashes or spaces is no room, as in the app: never shown, compared or saved; one saved earlier is no change', async (t) => {
+  const s = school(t), rooms = () => Object.values(s.state().weeks['2026-11-30'].rows).filter((r) => r.n === 2).map((r) => r.room)
+  // each on a server that knows nothing yet
+  const anew = (polls) => { rmSync(join(s.d, 'state.json'), { force: true }); return sequence(s, polls) }
+  const change = [['Teremváltozás: Matematika', 'Kedd, 2. óra · 8:55–9:40\n112 → 204']]
+  for (const none of ['-', '–', ' - ', '— —', '\u2010\u2011\u2012―−']) {
+    assert.deepEqual(await anew([[math()], [math({ TeremNeve: none })], [math({ TeremNeve: '204' })]]), [[], [], change], `"${none}": the last known room stays`)
+    const sub = { HelyettesTanarNeve: 'Kiss Anna', TeremNeve: none }
+    assert.deepEqual(await anew([[math({ TeremNeve: none })], [math(sub)]]),
+      [[], [['Helyettesítés: Matematika', 'Kedd, 2. óra · 8:55–9:40\nHelyettesít: Kiss Anna']]], `"${none}": a substitution without a room`)
+    assert.deepEqual(rooms(), [null], `"${none}": not saved`)
+    const [, moved] = await anew([[math({ TeremNeve: none })], [math({ TeremNeve: none, KezdetIdopont: '2026-12-01T09:50:00+01:00', VegIdopont: '2026-12-01T10:35:00+01:00' })]])
+    assert.deepEqual(moved, [['Áthelyezett óra: Matematika', 'Kedd, 8:55 → 9:50']], `"${none}": a move without a room`)
+    // the same lesson listed twice, once with dashes and once without a room: one record
+    assert.deepEqual(await anew([[math({ TeremNeve: none }), math({ TeremNeve: null })]]), [[]])
+    assert.deepEqual(rooms(), [null], `"${none}": both rows say the same`)
+  }
+  // an earlier version saved it
+  for (const next of ['-', '112']) {
+    await anew([[math()]])
+    const st = s.state()
+    for (const row of Object.values(st.weeks['2026-11-30'].rows)) if (row.n === 2) row.room = '-'
+    writeFileSync(join(s.d, 'state.json'), JSON.stringify(st))
+    s.a.lessons = [L0, M0, math({ TeremNeve: next })]
+    assert.equal(await s.poll(), 'ok')
+    assert.deepEqual([s.said(), rooms()], [[], [next === '-' ? null : '112']], `"-" saved, now ${next}`)
+  }
+  assert.deepEqual(await anew([[math()], [math({ TeremNeve: 'A-1' })]]), [[], [['Teremváltozás: Matematika', 'Kedd, 2. óra · 8:55–9:40\n112 → A-1']]], 'a dash in a name is a name')
 })
 
 test('#215 silent: a finished or hidden lesson, timetable alerts off; a cancellation says only that; renamed subjects; one alert with a substitution', async (t) => {
