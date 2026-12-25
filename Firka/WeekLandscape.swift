@@ -256,11 +256,11 @@ private struct WeekBlock: View {
                     if let test {
                         UprightLabel(lesson: l, room: room, test: test)
                     } else if short {
-                        (Text(l.title).fontWeight(.semibold) + Text(narrow ? "" : room.map { " · \($0)" } ?? "").foregroundStyle(.secondary))
+                        (Text(l.title).fontWeight(.semibold) + Text(narrow ? "" : room.map { " · \($0)" } ?? "").foregroundStyle(l.cancelled ? .primary : .secondary))
                             .font(.caption).lineLimit(1)
                     } else {
                         Text(l.title).font(narrow ? .caption2.weight(.semibold) : .caption.weight(.semibold)).lineLimit(2)
-                        if !narrow, let room { Text(room).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
+                        if !narrow, let room { Text(room).font(.caption2).foregroundStyle(l.cancelled ? .primary : .secondary).lineLimit(1) }
                     }
                 }
                 .strikethrough(l.cancelled)
