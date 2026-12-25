@@ -30,7 +30,7 @@ struct FirkaApp: App {
             Renames.shared.subjects = [:]
             Renames.shared.teachers = [:]
             HiddenLessons.shared.rules = []
-            Personalization.shared.resetAll()  // ...nor their personalization (hidden widget subjects, a reordered Home)
+            Personalization.shared.resetAll()  // ...nor their personalization (a reordered Home)
         }
         Background.register()
         UNUserNotificationCenter.current().delegate = NotificationTaps.shared  // here: a tap that launched the app arrives right after

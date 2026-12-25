@@ -495,33 +495,21 @@ extension FirkaUITests {
     func testSimplifiedPersonalization() {
         // typed as the old version saved them (a plain "YES" would be a string, which no Bool read accepts)
         app.launchArguments += ["-timetableWeekends", "<true/>", "-timetableRoom", "<false/>", "-timetableTeacher", "<false/>"]
-        launch(["FIRKA_LEGACY_HIDES": "room,live"])  // the demo's reset clears saved hides: the upgrade's, set after it
+        launch()
         openPersonalization()
-        for id in ["weekendsPicker", "showRoom", "hideWidgetSubject", "hideWidgetRoom", "hideLiveDetails"] {
+        for id in ["weekendsPicker", "showRoom"] {
             XCTAssertFalse(app.descendants(matching: .any)[id].exists, id)
         }
         XCTAssertFalse(app.staticTexts["Órarend"].exists || app.staticTexts["Adatvédelem"].exists)
         XCTAssertTrue(app.switches["collapseFinished"].exists && app.buttons["resetPersonalization"].exists)
         keepScreenshot("personalization")
 
-        // #131 the reset names what the older version's hides (room on the widgets, the Live Activity's details) show again
-        let alert = app.alerts.firstMatch, reset = reveal(app.buttons["resetPersonalization"])
-        let legacy = alert.staticTexts.matching(NSPredicate(format: "label CONTAINS 'A widgeteken újra látszik a terem.' AND "
-                                                            + "label CONTAINS 'Az Élő tevékenységben újra látszanak az óra részletei.'")).firstMatch
-        reset.tap()
-        XCTAssertTrue(shows(alert) && legacy.exists, alert.debugDescription)
-        XCTAssertFalse(alert.staticTexts.matching(NSPredicate(format: "label CONTAINS 'tantárgy'")).firstMatch.exists, "only what was hidden")
-        keepScreenshot("reset-legacy")
-        alert.buttons["Mégse"].tap()
-        XCTAssertTrue(gone(alert))
-        reset.tap()
-        XCTAssertTrue(shows(alert) && legacy.exists, "Mégse kept them hidden")
-        alert.buttons["confirmResetPersonalization"].firstMatch.tap()
-        XCTAssertTrue(gone(alert))
-        reset.tap()
-        XCTAssertTrue(shows(alert) && !legacy.exists, "shown again: the short text")
+        let alert = app.alerts.firstMatch
+        reveal(app.buttons["resetPersonalization"]).tap()
+        XCTAssertTrue(shows(alert))
         XCTAssertTrue(alert.staticTexts["A kezdőlap és a megjelenés beállításai visszaállnak az alapértékükre. Adataid megmaradnak."].exists)
         alert.buttons["Mégse"].tap()
+        XCTAssertTrue(gone(alert))
 
         tab("Órarend")
         XCTAssertTrue(shows(weekTitle))

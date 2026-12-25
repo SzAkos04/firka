@@ -22,8 +22,7 @@ enum AppearanceChoice: String, CaseIterable, Identifiable {
     }
 }
 
-/// The accent: Firka green, or a colour of the student's own. Saved as "green" or "custom"; an older version's
-/// preset name becomes `custom` with that colour (`AccentColor.presets`).
+/// The accent: Firka green, or a colour of the student's own. Saved as "green" or "custom".
 enum AccentMode: String {
     case original = "green", custom
 }
@@ -32,9 +31,6 @@ enum AccentMode: String {
 /// it (a picked date), in both modes (ColorTests), in the hue picked.
 enum AccentColor {
     static let firkaGreen: UInt32 = 0x3A7A0C
-    /// The older versions' accents (their light-mode values), kept as the custom colour.
-    static let presets: [String: UInt32] = ["blue": 0x0A5FCC, "teal": 0x00727A, "purple": 0x7440CC, "pink": 0xC0185C,
-                                            "orange": 0xA94A00, "red": 0xC4281C, "graphite": 0x4A4A4F]
 
     static func color(_ rgb: UInt32) -> Color { Color(light: readable(rgb, dark: false), dark: readable(rgb, dark: true)) }
 
@@ -212,7 +208,7 @@ enum Reorder {
 /// The settings themselves, saved in UserDefaults as they change; every screen updates at once (Observation).
 @Observable
 final class Personalization {
-    // changed from the UI (main thread); background work (the widget file, the Live Activity) only reads it
+    // read and changed from the UI (main thread) only
     nonisolated(unsafe) static let shared = Personalization()
 
     @ObservationIgnored private let defaults: UserDefaults
@@ -230,56 +226,24 @@ final class Personalization {
     var home: HomeLayout { didSet { defaults.set(home.encoded(), forKey: Pref.homeLayout) } }
     /// Home: the lessons over fold into one row.
     var collapseFinished: Bool { didSet { defaults.set(collapseFinished, forKey: Pref.homeCollapseFinished) } }
-    /// An older version's Adatvédelem choices (the section is gone), kept only where they hid something (never shown again unasked), with
-    /// no switch any more; `resetAll` ends them. A new installation never has them.
-    private(set) var hideWidgetSubject: Bool
-    private(set) var hideWidgetRoom: Bool
-    private(set) var hideLiveDetails: Bool
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        func flag(_ key: String, _ standard: Bool) -> Bool { defaults.object(forKey: key) as? Bool ?? standard }
         appearance = defaults.string(forKey: Pref.appearance).flatMap(AppearanceChoice.init) ?? .system
-        let saved = defaults.string(forKey: Pref.accent), preset = saved.flatMap { AccentColor.presets[$0] }
-        accent = preset != nil ? .custom : saved.flatMap(AccentMode.init) ?? .original
-        let custom = preset ?? (defaults.object(forKey: Pref.customAccent) as? Int).map { UInt32($0 & 0xFFFFFF) } ?? AccentColor.firkaGreen
+        accent = defaults.string(forKey: Pref.accent).flatMap(AccentMode.init) ?? .original
+        let custom = (defaults.object(forKey: Pref.customAccent) as? Int).map { UInt32($0 & 0xFFFFFF) } ?? AccentColor.firkaGreen
         customAccent = custom
         customColor = AccentColor.color(custom)
-        if let preset {  // an older version's preset, saved in the new form
-            defaults.set(AccentMode.custom.rawValue, forKey: Pref.accent)
-            defaults.set(Int(preset), forKey: Pref.customAccent)
-        }
         home = HomeLayout.decode(defaults.data(forKey: Pref.homeLayout))
-        collapseFinished = flag(Pref.homeCollapseFinished, true)
-        hideWidgetSubject = flag(Pref.privacyWidgetSubject, false)
-        hideWidgetRoom = flag(Pref.privacyWidgetRoom, false)
-        hideLiveDetails = flag(Pref.privacyLive, false)
+        collapseFinished = defaults.object(forKey: Pref.homeCollapseFinished) as? Bool ?? true
     }
-
-    #if DEBUG
-    /// UI tests: an older version's hides, saved as it saved them.
-    func legacyHides(_ hides: [String]) {
-        (hideWidgetSubject, hideWidgetRoom, hideLiveDetails) = (hides.contains("subject"), hides.contains("room"), hides.contains("live"))
-        for (key, on) in [(Pref.privacyWidgetSubject, hideWidgetSubject), (Pref.privacyWidgetRoom, hideWidgetRoom), (Pref.privacyLive, hideLiveDetails)]
-        where on { defaults.set(true, forKey: key) }
-    }
-    #endif
 
     // MARK: Resets: these settings only; logins, data, renames, hidden lessons, rounding, notifications stay
 
     func resetAppearance() { (appearance, accent, customAccent) = (.system, .original, AccentColor.firkaGreen) }
     func resetHome() { home = .standard }
-    /// The reset's confirmation; with an older version's hides, what they will show again, only those.
-    var resetMessage: String {
-        let widget = [hideWidgetSubject ? "a tantárgy" : nil, hideWidgetRoom ? "a terem" : nil].compactMap { $0 }
-        return ["A kezdőlap és a megjelenés beállításai visszaállnak az alapértékükre. Adataid megmaradnak.",
-                widget.isEmpty ? nil : "A widgeteken újra látszik \(widget.joined(separator: " és ")).",
-                hideLiveDetails ? "Az Élő tevékenységben újra látszanak az óra részletei." : nil].compactMap { $0 }.joined(separator: " ")
-    }
     func resetAll() {
         resetAppearance(); resetHome(); collapseFinished = true
-        (hideWidgetSubject, hideWidgetRoom, hideLiveDetails) = (false, false, false)
-        for key in [Pref.privacyWidgetSubject, Pref.privacyWidgetRoom, Pref.privacyLive] { defaults.removeObject(forKey: key) }
     }
 }
 

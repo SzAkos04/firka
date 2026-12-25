@@ -211,8 +211,6 @@ final class AppStore {
             loginPostponed = false
             // Egyéni's colour as if picked before (UI tests: the system colour picker isn't the app's to drive)
             if let hex = env["FIRKA_CUSTOM_ACCENT"].flatMap({ UInt32($0, radix: 16) }) { Personalization.shared.customAccent = hex }
-            // an older version's Adatvédelem hides, as an upgrade finds them: "subject", "room", "live"
-            if let hides = env["FIRKA_LEGACY_HIDES"] { Personalization.shared.legacyHides(hides.components(separatedBy: ",")) }
         }
         #endif
         let saved: SchoolProvider? = token.map(KretaProvider.init(token:)) ?? (clean ? NeptunSession.load().map(NeptunProvider.init(session:)) : nil)
@@ -223,9 +221,6 @@ final class AppStore {
         else if clean, let session = NeptunSession.load() { data.ownerID = session.loginID }
         seedSeenGrades()
         if loginPostponed { if saved == nil { loginPostponed = false } else { sayLoginExpired() } }
-        // an old debug build's raw KRÉTA dumps (personal data)
-        try? FileManager.default.removeItem(at: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("probe"))
         #if DEBUG
         applyDemo(env)
         #endif

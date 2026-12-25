@@ -52,10 +52,6 @@ enum Pref {
     static let customAccent = "customAccent"
     static let homeLayout = "homeLayout"
     static let homeCollapseFinished = "homeCollapseFinished"
-    // an older version's Adatvédelem switches: read, honoured and cleared by the reset; never written
-    static let privacyWidgetSubject = "privacyWidgetSubject"
-    static let privacyWidgetRoom = "privacyWidgetRoom"
-    static let privacyLive = "privacyLive"
 
     /// A Bool setting that defaults to on.
     static func on(_ key: String) -> Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
