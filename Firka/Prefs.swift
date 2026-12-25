@@ -9,6 +9,10 @@ enum Pref {
     static let hiddenLessons = "hiddenLessons"
     static let renameSubjects = "renameSubjects"
     static let renameTeachers = "renameTeachers"
+    // what the student marks on this phone (OwnMarks.swift), the account's
+    static let goals = "goals"
+    static let doneHomework = "doneHomework"
+    static let recapOpened = "recapOpened"
     static let timetableMonth = "timetableMonth"
     /// Beállítások › Naptár: on, the dedicated calendar's identifier, and the account it was made in.
     static let calendarSync = "calendarSync"

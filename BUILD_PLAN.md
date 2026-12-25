@@ -158,6 +158,10 @@ struct RecapPageView: View { … }     // package 0: the switch over the pages, 
 }
 ```
 
+As built, where it says more than the above: the pages are in `Firka/Recap/Pages/`; `RecapKit.swift` has `RecapGradient` (tested),
+the fonts, `RecapStage` (a page's one on/off switch) and `RecapCounter`; `RecapPage.asks`; `RecapCopy.guessed(_:_:)`; `summary` also
+gets `again: () -> Void`; `RecapPlayer(recap:start:close:)`. The code wins over this file.
+
 Debug hooks, package 0: `FIRKA_DEMO=yearEnd` (the `stats` demo carried on to 18 June 2027, with final grades),
 `FIRKA_RECAP=<page>` (opens the story there with `YearRecap.sample`), `FIRKA_RECAP_STILL=1` (no autoplay, `still` pages).
 

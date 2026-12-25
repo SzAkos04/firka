@@ -24,6 +24,9 @@ extension AppStore {
     //   FIRKA_DEMO=finishedTest     the demo with today's test in a maths lesson 10:45–11:30 (FIRKA_HOME_NOW's day)
     //   FIRKA_HOME_NOW=<ISO 8601>   Home's clock, fixed
     //   FIRKA_DEMO=stats            Nagy László's 2026/27 year to 16 April 2027 (Snapshot.statsDemo), two grades to reveal
+    //   FIRKA_DEMO=yearEnd          the same year on 18 June 2027 with its final grades (Snapshot.yearEndDemo), all revealed
+    //   FIRKA_RECAP=<page>          the year recap instead of the app, opened at that page (YearRecap.sample)
+    //   FIRKA_RECAP_STILL=1         the recap without autoplay or animation
     //   FIRKA_DEMO=statsDecember    the statistics' QA case on 20 December 2026 (Snapshot.statsDecemberDemo)
     //   FIRKA_DEMO=december, manyMonths  22 December 2026 (Snapshot.decemberDemo); breakGap: a week inside its break
     //                                failed, the retry has it; shortSeptember: four grades in four days; gradeSyncs: syncs
@@ -94,9 +97,9 @@ extension AppStore {
                 data.grades += half
                 seenGrades?.formUnion(half.map(\.id))
                 data.save()
-            case "stats", "statsDecember":
+            case "stats", "statsDecember", "yearEnd":
                 let lessons = data.lessons
-                data = demo == "stats" ? .statsDemo : .statsDecemberDemo
+                data = demo == "stats" ? .statsDemo : demo == "yearEnd" ? .yearEndDemo : .statsDecemberDemo
                 data.lessons = lessons
                 data.syncedWeeks = [Date().startOfWeek, Date().startOfWeek.adding(days: 7)]
                 data.save()
@@ -378,6 +381,29 @@ extension Snapshot {
         s.absences = absences
         s.classAverages = Dictionary(uniqueKeysWithValues: plan.compactMap { p in p.cls.map { (p.id, $0) } })
         s.updated = last.addingTimeInterval(14 * 3600)
+        return s
+    }
+
+    /// FIRKA_DEMO=yearEnd: `statsDemo`'s year to its end: May's grades, then a final grade in every subject on 15 June 2027.
+    static var yearEndDemo: Snapshot {
+        var s = statsDemo
+        let day = { (m: Int, d: Int) in Calendar.hu.date(from: DateComponents(year: 2027, month: m, day: d, hour: 9))! }
+        for (i, subject) in GradesLogic.subjects(s.grades).enumerated() {
+            guard let last = subject.grades.filter(\.isWeighted).max(by: { $0.date < $1.date }) else { continue }
+            let may = [(4, 100), (5, 200)].enumerated().map { n, g in
+                var new = last
+                (new.id, new.date, new.recorded) = ("may\(i)-\(n)", day(5, 4 + i + 12 * n), day(5, 4 + i + 12 * n))
+                (new.number, new.weight, new.mode) = (g.0, g.1, g.1 == 200 ? "Témazáró dolgozat" : "Röpdolgozat")
+                return new
+            }
+            s.grades += may
+            var final = last
+            (final.id, final.date, final.recorded) = ("end\(i)", day(6, 15), day(6, 15))
+            (final.kind, final.kindText, final.weight, final.mode) = (.yearEnd, "Év végi jegy", nil, nil)
+            final.number = (subject.grades + may).filter(\.isMidYear).average.map(Rounding().grade)
+            s.grades.append(final)
+        }
+        s.updated = day(6, 18)
         return s
     }
 
