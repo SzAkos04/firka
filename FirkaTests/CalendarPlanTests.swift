@@ -41,6 +41,19 @@ struct CalendarPlanTests {
         #expect(p.add.isEmpty && p.remove.isEmpty)
     }
 
+    @Test("#252 a room of only dashes is no place; an event exported with one gets it cleared, once", arguments: ["-", "–", " - "])
+    func roomOfDashes(none: String) {
+        let want = CalendarPlan.wanted([l("a", room: none)])
+        #expect(want.map(\.room) == [nil])
+        var have = exported([l("a", room: nil)])
+        have[0].room = none
+        #expect(CalendarPlan.plan(want: want, have: have, verified: verified) == CalendarPlan.Plan(update: [.init(event: "e0", to: want[0])]))
+        for cleared in [nil, ""] {
+            have[0].room = cleared
+            #expect(CalendarPlan.plan(want: want, have: have, verified: verified).isEmpty)
+        }
+    }
+
     @Test("a cancelled or hidden lesson is removed; one gone from the timetable too")
     func removed() {
         let have = exported([l("a"), l("b", from: 540), l("c", from: 600)])

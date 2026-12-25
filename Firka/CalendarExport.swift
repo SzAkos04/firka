@@ -32,7 +32,8 @@ enum CalendarPlan {
         let digest = SHA256.hash(data: Data("\(l.id)|\(l.start.startOfDay.timeIntervalSince1970)".utf8))
         return digest.prefix(16).map { String(format: "%02x", $0) }.joined()
     }
-    /// No room, whether missing or blank, is nil: on both sides of a comparison, so it is never a false change.
+    /// An event's place; missing and blank are both none, so neither is a false change. Not `knownRoom`: a "-" exported by
+    /// an earlier version is a change, which clears it.
     static func room(_ r: String?) -> String? { r.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 } }
     static func marker(_ key: String) -> URL { URL(string: "firka-orarend:\(key)")! }
     /// The key of a marker of exactly Firka's shape (32 lowercase hex digits), else nil. Shape only: whether the event
@@ -50,7 +51,7 @@ enum CalendarPlan {
         func rank(_ w: Want) -> (Date, Date, String, String) { (w.start, w.end, w.title, w.room ?? "") }
         var byKey: [String: Want] = [:]
         for l in lessons where !l.isEvent && !l.cancelled && !hidden(l) && l.end > l.start {
-            let w = Want(key: key(l), title: l.title, start: l.start, end: l.end, room: room(l.room))
+            let w = Want(key: key(l), title: l.title, start: l.start, end: l.end, room: l.room?.knownRoom)
             if let had = byKey[w.key], rank(had) <= rank(w) { continue }
             byKey[w.key] = w
         }

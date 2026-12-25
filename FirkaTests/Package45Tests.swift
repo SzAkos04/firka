@@ -52,6 +52,18 @@ struct NotifierChangeTests {
         #expect(sequence([m(nil), m("112")]).map(said) == [[]], "a room first learnt is no change")
     }
 
+    @Test("#252 a room of only dashes or spaces is no room: never said nor compared, a last known one neither", arguments: ["-", "–", " - ", "— —"])
+    func roomOfDashes(none: String) {
+        let m = { (room: String?) in snapshot([math(tue, room: room, number: 2)]) }
+        #expect(sequence([m("112"), m(none), m("204")]).map(said) == [[], ["Teremváltozás: Matematika\nKedd, 2. óra · 8:55–9:40\n112 → 204"]], "the last known room stays")
+        #expect(sequence([m(none), m("112")]).map(said) == [[]], "a last known one")
+        let sub = { (room: String?) in math(tue, room: room, number: 2, substitute: "Kiss Anna") }
+        let replaced = ["Helyettesítés: Matematika\nKedd, 2. óra · 8:55–9:40\nHelyettesít: Kiss Anna"]
+        #expect(said(changes(m(none), snapshot([sub(none)]))) == replaced)
+        #expect(said(changes(m(none), snapshot([math(tue, 590, room: none)]))) == ["Áthelyezett óra: Matematika\nKedd, 8:55 → 9:50"])
+        #expect(said(changes(m(nil), snapshot([sub(none), sub(nil)]))) == replaced, "listed with dashes and without a room: one lesson, no conflict")
+    }
+
     @Test("#215 one alert per lesson; hidden, finished and switched-off ones are silent")
     func roomChangeWithOthers() {
         let before = snapshot([math(tue, room: "112", number: 2)])

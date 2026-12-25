@@ -274,7 +274,7 @@ extension Snapshot {
                 // without its subject (or, never having had one, its name) for now: that and its room stay as they were
                 if id == nil && b.subject?.id.meaningful != nil || owner == nil && b.roomOwner != nil {
                     (l.subject, l.name, l.nameIsType, l.room) = (b.subject, b.name, b.nameIsType, b.room)
-                } else if l.room?.spaced == nil, b.room?.spaced != nil, owner != nil, owner == b.roomOwner {  // #226 only its own subject's room
+                } else if l.room?.knownRoom == nil, b.room?.knownRoom != nil, owner != nil, owner == b.roomOwner {  // #226 only its own subject's room
                     l.room = b.room
                 } else { return nil }
                 return l
@@ -331,7 +331,7 @@ extension Lesson {
         func says(_ l: Lesson) -> Lesson {
             var l = l
             (l.topic, l.stateText, l.attendance, l.testID, l.homeworkID) = (nil, nil, nil, nil, nil)
-            (l.room, l.substitute, l.teacher) = (l.room?.spaced, l.substitute?.spaced, l.teacher?.spaced)
+            (l.room, l.substitute, l.teacher) = (l.room?.knownRoom?.spaced, l.substitute?.spaced, l.teacher?.spaced)
             return l
         }
         let rows = Dictionary(grouping: all, by: \.occurrence)

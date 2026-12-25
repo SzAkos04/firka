@@ -122,7 +122,7 @@ enum Notifier {
             }
             // #226 a room is its subject's: another subject under the same id didn't move from it
             if !new.university, let w = n.was, let whose = w.roomOwner, whose == l.roomOwner,
-               let a = w.room?.spaced, let b = l.room?.spaced, a.lowercased() != b.lowercased() { n.room = "\(a) → \(b)" }
+               let a = w.room?.knownRoom?.spaced, let b = l.room?.knownRoom?.spaced, a.lowercased() != b.lowercased() { n.room = "\(a) → \(b)" }
             return n
         }
     }
@@ -236,13 +236,13 @@ enum Notifier {
             }
             addByDay("moved", on.filter(\.moved), once: true, many: { "\($0) áthelyezett óra" }) { n in
                 Item(title: "Áthelyezett óra: \(n.lesson.title)",
-                     body: [n.path.capitalizedFirst, (n.room ?? n.lesson.room?.spaced).map { "Terem: \($0)" }, substituted(n) ? "Helyettesít: \(who(n))" : nil].compactMap { $0 },
+                     body: [n.path.capitalizedFirst, (n.room ?? n.lesson.room?.knownRoom?.spaced).map { "Terem: \($0)" }, substituted(n) ? "Helyettesít: \(who(n))" : nil].compactMap { $0 },
                      line: "\(n.lesson.title) · \(n.path)")
             }
             addByDay("substituted", on.filter { !$0.moved && substituted($0) }, many: { "\($0) helyettesítés" }) { n in
                 let l = n.lesson
                 return Item(title: "Helyettesítés: \(l.title)",
-                            body: [lessonWhen(l) + (n.room == nil ? l.room?.meaningful.map { " · \($0)" } ?? "" : ""), "Helyettesít: \(who(n))"] + (n.room.map { ["Terem: \($0)"] } ?? []),
+                            body: [lessonWhen(l) + (n.room == nil ? l.room?.knownRoom?.meaningful.map { " · \($0)" } ?? "" : ""), "Helyettesít: \(who(n))"] + (n.room.map { ["Terem: \($0)"] } ?? []),
                             line: "\(l.title) · \(l.start.hu("EEEE")) \(l.start.time): \(who(n))" + (n.room.map { " · terem: \($0)" } ?? ""))
             }
             addByDay("room", on.filter { !$0.moved && !substituted($0) && $0.room != nil }, once: true, many: { "\($0) teremváltozás" }) { n in
