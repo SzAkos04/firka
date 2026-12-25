@@ -32,7 +32,7 @@ extension YearRecap {
             counts: Array(StatsLogic.distribution(counted).dropFirst()),
             homeworkCount: data.homework.filter { StatsLogic.schoolYearStart($0.given) == year }.count,
             testCount: data.tests.filter { StatsLogic.schoolYearStart($0.date) == year }.count,
-            average: grades.overallAverage,
+            average: visible.overallAverage,  // in the list's own order, as Jegyek: it decides between weightless grades of one day
             top: Array(scores.enumerated().sorted { ($1.element.average, $0.offset) < ($0.element.average, $1.offset) }.map(\.element).prefix(5)),
             nemesis: scores.count >= 3 ? scores.min { $0.average < $1.average } : nil,
             streak: streak(counted),

@@ -57,7 +57,9 @@ struct RecapStressTests {
             var shuffled = s
             shuffled.grades.reverse()
             shuffled.absences.reverse()
-            #expect(YearRecap.make(shuffled, visible: shuffled.grades) == r, "year \(seed): the order the lists came in")
+            var other = YearRecap.make(shuffled, visible: shuffled.grades)
+            other?.average = r.average  // Jegyek's own, which goes by the list's order between weightless grades of one day
+            #expect(other == r, "year \(seed): the order the lists came in")
             let jegyek = s.grades.overallAverage
             #expect(r.average == jegyek && r.counts.reduce(0, +) == r.gradeCount, "year \(seed): as Jegyek shows it")
             #expect(r.streak.map { $0.length <= r.counts[4] && $0.from <= $0.to } ?? true, "year \(seed): \(String(describing: r.streak))")
