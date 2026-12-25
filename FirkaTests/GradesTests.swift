@@ -151,6 +151,14 @@ struct GradesTests {
         #expect(card.map(\.subject.id) == ["1,MAT", "2,TOR"])  // KRÉTA's sort order
     }
 
+    @Test("two final grades of one day: the one entered later, whatever order KRÉTA lists them in")
+    func correctedFinal() {
+        let day = budapest(2027, 6, 15)
+        var first = grade("e1", 2, nil, on: day, kind: .yearEnd), second = grade("e2", 3, nil, on: day, kind: .yearEnd)
+        (first.recorded, second.recorded) = (day, day.adding(days: 3))
+        #expect([first, second].reportCard(Rounding())[0].end?.id == "e2" && [second, first].reportCard(Rounding())[0].end?.id == "e2")
+    }
+
     @Test func reportCardBeforeAnyTerm() throws {
         let card = try grades(gradeJSON("x", 3, 100)).reportCard(r)
         #expect(card[0].expected(.half) == 3)
