@@ -153,10 +153,11 @@ struct RecapClockTests {
     }
 
     @Test("VoiceOver, Reduce Motion and FIRKA_RECAP_STILL each switch autoplay off", arguments: [
-        (false, false, false, true), (true, false, false, false), (false, true, false, false), (false, false, true, false),
+        (false, false, false, false, true), (true, false, false, false, false), (false, true, false, false, false), (false, false, true, false, false),
+        (false, false, false, true, false),
     ])
-    func autoplay(_ voiceOver: Bool, _ reduceMotion: Bool, _ still: Bool, _ plays: Bool) {
-        #expect(RecapClock.autoplays(voiceOver: voiceOver, reduceMotion: reduceMotion, still: still) == plays)
+    func autoplay(_ voiceOver: Bool, _ reduceMotion: Bool, _ still: Bool, _ largeText: Bool, _ plays: Bool) {
+        #expect(RecapClock.autoplays(voiceOver: voiceOver, reduceMotion: reduceMotion, still: still, largeText: largeText) == plays)
     }
 
     @Test("the pages that are always there run through to the summary, stopping at the persona")
