@@ -173,6 +173,12 @@ Neptunban érhetők el.
   (az app ilyenkor nem fut), ezért köztes órát és szünetet nem mutat külön: a lejárt „Most” vagy 0:00 helyett a nap
   látszik.
 
+**Első használat**
+- Az első bejelentkezés után legfeljebb ötoldalas bemutató (kezdőlap, meglepetésjegyek, elmaradó óra elrejtése,
+  widgetek, értesítések), átugorható; az értesítési engedélyt ezután kéri. A Beállításokból újra megnyitható.
+- Kezdő fül (Beállítások › Kezdő fül): melyik fülön nyíljon meg a Firka. Egy koppintott értesítés vagy widget a sajátját
+  nyitja meg.
+
 **Személyre szabás** (Beállítások › Személyre szabás)
 - Rendszer, világos vagy sötét megjelenés. Kiemelőszín: az eredeti Firka zöld, vagy egyéni szín az iOS színválasztójával;
   az egyéni szín árnyalatát a Firka világos és sötét módban is olvashatóvá igazítja.
@@ -309,6 +315,7 @@ néhány beállítást.
 |---|---|
 | `FIRKA_DEMO=1` | demó mód kitalált adatokkal (a UI-tesztek ezt használják) |
 | `FIRKA_DEMO=neptun` | egyetemi demóadatok |
+| `FIRKA_TUTORIAL=1` | az első bejelentkezés utáni bemutató demó módban is (egyébként ott nem jelenik meg) |
 | `FIRKA_DEMO=stats` | Nagy László 2026/27-es tanéve 2027. április 16-ig (a statisztikák UI-tesztjei), két felfedetlen jeggyel |
 | `FIRKA_DEMO=statsDecember` | a statisztikák ellenőrző esete 2026. december 20-án: csak romló átlagok, hosszú tantárgynév, csak késéses hónap, sikertelenül frissített hiányzások és osztályátlagok |
 | `FIRKA_DEMO=december`, `manyMonths` | 2026. december 22-e hosszú tantárgynevekkel, azonos című üzenetekkel és téli szünettel; ugyanez 2027. június 20-ig, egy jegy nélküli hónappal |

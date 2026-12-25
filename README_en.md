@@ -172,6 +172,12 @@ available in Neptun for now.
   rooms; during the last lesson, that lesson with its countdown. iOS doesn't refresh it at a lesson's end (the app isn't
   running then), so it shows no lesson or break in between: the day instead of an expired "Most" or 0:00.
 
+**First use**
+- After the first sign-in, a tutorial of at most five pages (Home, surprise grades, hiding a lesson that isn't held,
+  widgets, notifications), which can be skipped; the notification permission is asked after it. Beállítások opens it
+  again.
+- Opening tab (Beállítások › Kezdő fül): the tab Firka opens on. A tapped notification or widget opens its own.
+
 **Personalization** (Beállítások › Személyre szabás)
 - System, light or dark appearance. Accent colour: the original Firka green, or a custom colour from the iOS colour
   picker; Firka adjusts a custom colour's shade so it stays readable in light and dark mode.
@@ -302,6 +308,7 @@ it deletes the saved logins, hidden lessons, renames, personalization and a few 
 |---|---|
 | `FIRKA_DEMO=1` | demo mode with fictional data (what the UI tests use) |
 | `FIRKA_DEMO=neptun` | university demo data |
+| `FIRKA_TUTORIAL=1` | the first sign-in's tutorial in demo mode too (it stays away there otherwise) |
 | `FIRKA_DEMO=stats` | Nagy László's 2026/27 school year up to 16 April 2027 (the statistics UI tests), two grades unrevealed |
 | `FIRKA_DEMO=statsDecember` | the statistics' check case on 20 December 2026: falling averages only, a long subject name, a late-only month, absences and class averages that failed to refresh |
 | `FIRKA_DEMO=december`, `manyMonths` | 22 December 2026 with long subject names, messages with the same title and a winter break; the same up to 20 June 2027, one month without grades |
