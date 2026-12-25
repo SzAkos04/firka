@@ -302,9 +302,13 @@ enum ServerPush {
     }
 
     /// Who sends the notifications now and, when it's the phone, what stops them.
-    struct Delivery: Equatable { var mode: String; var blocker: String? }
+    struct Delivery: Equatable {
+        var byServer: Bool
+        var blocker: String?
+        var mode: String { byServer ? "a szerver (ntfy)" : "ez a telefon" }
+    }
     static func delivery(active: Bool, status: Status?, current: Prefs.Account?, blocker: String?) -> Delivery {
-        active && status?.serves(current) == true ? Delivery(mode: "a szerver (ntfy)", blocker: nil) : Delivery(mode: "ez a telefon", blocker: blocker)
+        active && status?.serves(current) == true ? Delivery(byServer: true, blocker: nil) : Delivery(byServer: false, blocker: blocker)
     }
 
     /// #220 What Settings says of the server when there is something to say, in one line, and what helps.

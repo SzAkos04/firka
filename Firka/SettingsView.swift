@@ -20,7 +20,7 @@ struct SettingsView: View {
         guard let notifStatus else { return nil }
         let blocker = Notifier.blocker(auth: notifStatus, refresh: UIApplication.shared.backgroundRefreshStatus,
                                        lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled)
-        guard serverPush, server != nil else { return .init(mode: "ez a telefon", blocker: blocker) }
+        guard serverPush, server != nil else { return .init(byServer: false, blocker: blocker) }
         return ServerPush.delivery(active: ServerPush.active, status: try? serverStatus?.get(), current: ServerPush.currentAccount, blocker: blocker)
     }
 
@@ -115,7 +115,7 @@ struct SettingsView: View {
                 }
                 NavigationLink("Hogyan érkeznek az értesítések?") { NotificationHelp() }
                     .accessibilityIdentifier("notificationHelp")
-                if delivery?.mode != "a szerver (ntfy)" {
+                if delivery?.byServer != true {
                     LabeledContent("Utolsó háttérfrissítés",
                                    value: (UserDefaults.standard.object(forKey: Pref.lastBackgroundRun) as? Date)?.hu("MMMd. HH:mm") ?? "még nem volt")
                 }

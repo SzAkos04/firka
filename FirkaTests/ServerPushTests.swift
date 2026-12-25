@@ -44,9 +44,9 @@ struct ServerPushTests {
         }
         let denied = Notifier.blocker(auth: .denied, refresh: .available, lowPower: false)
         #expect(ServerPush.delivery(active: true, status: try st(true), current: me, blocker: denied)
-                == .init(mode: "a szerver (ntfy)", blocker: nil), "healthy: the server sends, the phone's permission doesn't matter")
+                == .init(byServer: true, blocker: nil), "healthy: the server sends, the phone's permission doesn't matter")
         let down = ServerPush.delivery(active: true, status: try st(false), current: me, blocker: denied)
-        #expect(down == .init(mode: "ez a telefon", blocker: denied), "unhealthy: the phone sends, so its blocker is told")
+        #expect(down == .init(byServer: false, blocker: denied), "unhealthy: the phone sends, so its blocker is told")
         #expect(down.blocker == "A Firka értesítései ki vannak kapcsolva az iOS Beállításokban.")
         #expect(ServerPush.delivery(active: true, status: nil, current: me, blocker: nil).mode == "ez a telefon", "unreachable")
         #expect(ServerPush.delivery(active: true, status: try st(true, user: "B"), current: me, blocker: nil).mode == "ez a telefon", "another account")
@@ -202,13 +202,13 @@ extension Global {
                                     current: ServerPush.currentAccount, blocker: denied)
             }
             await reader.reload(from: base)  // Settings opens
-            #expect(shown() == .init(mode: "a szerver (ntfy)", blocker: nil))
+            #expect(shown() == .init(byServer: true, blocker: nil))
 
             healthy.value = [false]  // lessons on: the down source now counts
             UserDefaults.standard.set(true, forKey: "notifyLessons")
             await reader.reload(from: base, after: ServerPush.changed(base: base))
             #expect(trace() == ["GET /api/status", "PUT /api/prefs", "GET /api/status"], "read again after the save: \(trace())")
-            #expect(shown() == .init(mode: "ez a telefon", blocker: denied), "the phone sends, and says what stops it")
+            #expect(shown() == .init(byServer: false, blocker: denied), "the phone sends, and says what stops it")
 
             healthy.value = [true]  // the source is back; lessons off and on again
             UserDefaults.standard.set(false, forKey: "notifyLessons")
