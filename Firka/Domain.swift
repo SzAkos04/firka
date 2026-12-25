@@ -138,7 +138,7 @@ struct Attachment: Codable, Hashable, Identifiable {
 }
 
 /// Notice-board items, teacher notes and teacher messages in one list. The id's first letter is its source
-/// (KRÉTA: n notice board, f note, p inbox), which the filter and the notifications go by.
+/// (KRÉTA: n notice board, f note, p inbox; Neptun: m), which the filter and the notifications go by.
 struct Message: Codable, Identifiable, Hashable {
     var id: String
     var title: String

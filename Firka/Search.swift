@@ -1,6 +1,6 @@
 import Foundation
 
-// Package 4: Home's search. Local only: what this account has downloaded, as the screens show it (renames applied),
+// Home's search. Local only: what this account has downloaded, as the screens show it (renames applied),
 // never an unrevealed grade or a hidden lesson. Nothing is remembered, sent or downloaded for it.
 
 struct SearchItem: Identifiable, Hashable {

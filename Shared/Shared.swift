@@ -37,13 +37,13 @@ struct WidgetLesson: Codable, Hashable {
     var number: Int?
     var cancelled: Bool
     var substituted: Bool
-    /// The substitute teacher's name as the student renamed it, when known (Package 4; older files: nil).
+    /// The substitute teacher's name as the student renamed it, when known (older files: nil).
     var substitute: String? = nil
     /// The time before it, after the day's previous held lesson, is a free period on evidence (`FreePeriod`), worked
     /// out by the app with what only it knows (hidden lessons); nil: not one, or an older file.
     var freeBefore: Bool? = nil
     /// Not confirmed on its own day: its week is a cached copy the last sync couldn't download, or that sync was before
-    /// the lesson's day (Package 4; older files: nil).
+    /// the lesson's day (older files: nil).
     var unconfirmed: Bool? = nil
 }
 
@@ -67,7 +67,7 @@ struct WidgetData: Codable {
     var lessons: [WidgetLesson]
     var syncedWeeks: Set<Date>
     var updated: Date?
-    /// Days whose every lesson the student hid (Package 4; older files: nil): not "no lessons".
+    /// Days whose every lesson the student hid (older files: nil): not "no lessons".
     var hiddenDays: Set<Date>? = nil
 
     /// - allHidden: today's lessons are all hidden; `next`: the next visible one, on a later day.

@@ -10,7 +10,7 @@ enum Pref {
     static let renameSubjects = "renameSubjects"
     static let renameTeachers = "renameTeachers"
     static let timetableMonth = "timetableMonth"
-    /// Órarend › Apple Naptár: on, the dedicated calendar's identifier, and the account it was made in.
+    /// Beállítások › Naptár: on, the dedicated calendar's identifier, and the account it was made in.
     static let calendarSync = "calendarSync"
     static let calendarID = "calendarID"
     static let calendarSource = "calendarSource"

@@ -32,7 +32,7 @@ extension String {
     var renamedTeacher: String { Renames.shared.teacher(self) }
 }
 
-/// Settings › Átnevezés: every subject and teacher from the cached data, with a field for an own name.
+/// Egyebek › Tantárgyak, tanárok átnevezése: every subject and teacher from the cached data, with a field for an own name.
 struct RenameView: View {
     @Environment(AppStore.self) private var store
     @State private var search = ""

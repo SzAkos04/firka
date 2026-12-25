@@ -127,7 +127,7 @@ struct AverageChart: View {
                     RuleMark(x: .value("Dátum", picked.date)).foregroundStyle(.secondary.opacity(0.5))
                 }
                 if let classAverage {
-                    // today's class average: a reference line, not its history (Package 3)
+                    // today's class average: a reference line, not its history
                     // #167 named under the chart, so nothing covers the curve
                     RuleMark(y: .value("Osztályátlag", classAverage))
                         .foregroundStyle(.secondary)
@@ -137,7 +137,7 @@ struct AverageChart: View {
                 }
             }
             .chartBackground { proxy in
-                // the fill under the curve in each section's colour, blended only around a crossing (design C), fading down
+                // the fill under the curve in each section's colour, blended only around a crossing, fading down
                 GeometryReader { geo in
                     if let plot = proxy.plotFrame.map({ geo[$0] }), let base = proxy.position(forY: 1.0) {
                         let at = curve.compactMap { p in
@@ -320,7 +320,7 @@ enum GradeCurve {
         return runs
     }
 
-    /// The fill's colours (design C): each section's own, blended over `soft` (a share of the width) on either side of a
+    /// The fill's colours: each section's own, blended over `soft` (a share of the width) on either side of a
     /// crossing, so the area changes gently while the line stays exact.
     static func fillStops(_ runs: [Run], soft: Double) -> [Stop] {
         guard let x0 = runs.first?.points.first?.x, let x1 = runs.last?.points.last?.x, x1 > x0 else {

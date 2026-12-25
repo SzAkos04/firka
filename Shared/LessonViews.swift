@@ -1,7 +1,7 @@
 import SwiftUI
 import WidgetKit
 
-// Package 4: the widget's and the Live Activity's views, in Shared so the app's debug gallery (FIRKA_WIDGET_GALLERY)
+// The widget's and the Live Activity's views, in Shared so the app's debug gallery (FIRKA_WIDGET_GALLERY)
 // renders exactly what the extension does. Countdowns and bars are the system's own (timer texts, progress views):
 // nothing here polls.
 
@@ -318,7 +318,7 @@ struct FirkaWidgetView: View {
     }
 }
 
-// MARK: - Live Activity (concept C, with concept B's day bars in a break)
+// MARK: - Live Activity
 
 struct LockScreenLessons: View {
     let state: LessonActivityAttributes.ContentState

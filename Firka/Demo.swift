@@ -24,7 +24,7 @@ extension AppStore {
     //   FIRKA_HOME_NOW=<ISO 8601>   Home's clock, fixed
     //   FIRKA_DEMO=stats            Nagy László's 2026/27 year to 16 April 2027 (Snapshot.statsDemo), two grades to reveal
     //   FIRKA_DEMO=statsDecember    the statistics' QA case on 20 December 2026 (Snapshot.statsDecemberDemo)
-    //   FIRKA_DEMO=december, manyMonths  Package 4.6's screens (Snapshot.decemberDemo); breakGap: a week inside its break
+    //   FIRKA_DEMO=december, manyMonths  22 December 2026 (Snapshot.decemberDemo); breakGap: a week inside its break
     //                                failed, the retry has it; shortSeptember: four grades in four days; gradeSyncs: syncs
     //                                that fail and come in turn (GradeSyncsDemo)
     //   FIRKA_DEMO=reauth           the demo with its login expired (the re-login screen)

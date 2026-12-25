@@ -117,7 +117,7 @@ struct GradeRow: View {
     }
 }
 
-/// Package 4 (concept A), on Home and in the list alike: the subject, what it is, and when: "Holnap, 2. óra · 08:55–09:40"
+/// On Home and in the list alike: the subject, what it is, and when: "Holnap, 2. óra · 8:55–9:40"
 /// only when its lesson is certain (`HomeLogic.testWhen`), else the day.
 struct TestRow: View {
     let test: AnnouncedTest

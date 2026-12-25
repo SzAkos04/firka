@@ -1,7 +1,7 @@
 import SwiftUI
 import UserNotifications
 
-// MARK: - Notifications (old vs new snapshot, like firka's NotificationDiffService)
+// MARK: - Notifications: what changed between two syncs
 
 enum Notifier {
     static let kinds: [(key: String, label: String)] = [
@@ -43,7 +43,7 @@ enum Notifier {
     /// One change: its notification alone (`title`, `body`), or its line among several of a kind (`line`).
     struct Item { var title: String; var body: [String]; var line: String; var target: String? = nil }
 
-    /// "Hétfő, 3. óra · 09:50–10:35": a lesson's day and time; the number only when KRÉTA gives one.
+    /// "Hétfő, 3. óra · 9:50–10:35": a lesson's day and time; the number only when KRÉTA gives one.
     static func lessonWhen(_ l: Lesson) -> String {
         "\(l.start.hu("EEEE").capitalizedFirst)\(l.number.map { ", \($0). óra" } ?? "") · \(l.span)"
     }
@@ -63,7 +63,7 @@ enum Notifier {
         return (l.number.map { "\($0). óra" }, l.testTime)
     }
 
-    /// A lesson still ahead against what was known of it (Package 4.5).
+    /// A lesson still ahead against what was known of it.
     struct LessonNews {
         var lesson: Lesson
         /// The same lesson as last known, for sure; nil: new, or not known to be the same.

@@ -70,8 +70,7 @@ import EventKit
         }
     }
 
-    /// Batched and committed once; on a failure the batch is dropped (`reset`), and a partly committed one is finished
-    /// by the next refresh (the plan removes a second copy).
+    /// Batched and committed once; on a failure the batch is dropped (`reset`).
     @discardableResult func apply(_ plan: CalendarPlan.Plan, to calendar: String) throws -> CalendarPlan.Applied {
         guard access == .full else { throw CocoaError(.fileWriteNoPermission) }
         guard !plan.isEmpty else { return .init() }

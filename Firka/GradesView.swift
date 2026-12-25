@@ -96,7 +96,7 @@ struct GradesView: View {
             }
             .navigationTitle("Jegyek")
             .toolbar {
-                // Package 3: the statistics, once a grade counts in them
+                // the statistics, once a grade counts in them
                 if grades.contains(where: StatsLogic.eligible) {
                     ToolbarItem(placement: .topBarTrailing) {
                         NavigationLink(value: StatsRoute.overview) { Image(systemName: "chart.bar.xaxis") }

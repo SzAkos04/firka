@@ -56,7 +56,7 @@ struct TimetableView: View {
         picked = false
     }
 
-    /// The asked day itself, even a Saturday: a lesson on it changed.
+    /// Opens on the asked day, else by the day's rules, unless a day was picked.
     private func openTimetable() {
         if opening != nil { openAsked(); return }
         var now = Date()
@@ -77,6 +77,7 @@ struct TimetableView: View {
         entryNote = TimetableNav.entryNote(now: now, shown: initialDay, lessons: store.data.lessons + lessons)
     }
 
+    /// The asked day itself, even a Saturday: a lesson on it changed.
     private func openAsked() {
         guard let d = opening else { return }
         opening = nil
@@ -290,8 +291,8 @@ struct TimetableView: View {
 
     private func load() async {
         let asked = week
-        // paged to another week meanwhile: its own load sets the list
         store.searchAhead(from: clock)  // past a break, the next school day (#117): once per sync, as on Home
+        // paged to another week meanwhile: its own load sets the list
         guard await loader.load({ await store.lessons(week: asked) }, stillShown: { asked == week }) != nil else { return }
         day = TimetableNav.landing(asked: steppedBack, week: week, day: day, lessonDays: lessonDays)  // a working Saturday found
         steppedBack = nil
@@ -581,7 +582,7 @@ private struct FreeTime: View {
     }
 }
 
-/// A day in the week strip: filled circle when chosen (green if today), light green for today, red dot for a test.
+/// A day in the week strip: a filled circle when chosen (the accent if today), a light one for today, a red dot for a test.
 private struct DayButton: View {
     let date: Date
     let selected: Bool

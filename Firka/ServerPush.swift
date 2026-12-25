@@ -58,7 +58,6 @@ enum ServerPush {
         struct Account: Codable, Equatable { var iss: String; var user: String }
     }
 
-
     static func current() -> Prefs {
         Prefs(kinds: Dictionary(uniqueKeysWithValues: Notifier.kinds.map { ($0.key, Pref.on($0.key)) }),
               surprise: Pref.on(Pref.surpriseGrades), subjects: Renames.shared.subjects, teachers: Renames.shared.teachers,

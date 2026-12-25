@@ -1,7 +1,7 @@
 import SwiftUI
 import Charts
 
-// Package 3 (design D): Jegyek's chart button opens the overview; the details are pushed in the same stack. Every number
+// Jegyek's chart button opens the overview; the details are pushed in the same stack. Every number
 // comes from StatsLogic over `store.visibleGrades`; a chart's finger selection is its own view's state, so dragging
 // redraws the chart, not the statistics.
 
@@ -104,7 +104,7 @@ private struct ChangeRow: View {
     }
 }
 
-/// A period's average chart (Package 2's chart, its points fixed to the period); no class line: there's no past one.
+/// A period's average chart (Jegyek's chart, its points fixed to the period); no class line: there's no past one.
 private struct PeriodChart: View {
     let points: [(date: Date, value: Double)]
     /// Why there are none (#148).
@@ -267,7 +267,7 @@ private struct MonthSlotChart: View {
         // a finger dragging across (leftwards: rightwards is iOS's swipe back), or a tap on a month
         .chartXSelection(value: $touching)
         .onChange(of: touching) { _, t in if let t, let i = slots.firstIndex(where: { $0.title == t }) { selected = i } }
-        // Package 4: a light tick as a dragging finger crosses into another month (not on a tap or the arrows)
+        // a light tick as a dragging finger crosses into another month (not on a tap or the arrows)
         .sensoryFeedback(.selection, trigger: touching) { (old: String?, new: String?) -> Bool in
             guard let old, let new else { return false }
             return old != new

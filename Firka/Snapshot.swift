@@ -32,8 +32,8 @@ struct Snapshot: Codable {
     /// The ids of a kind that came back empty right after it had items (KRÉTA's stale-session answer): the
     /// notifications' baseline for it until items arrive. An empty kind without an entry is verified empty.
     var knownIDs: [String: [String]]?
-    /// Lists ("grades", "absences", "homework", "tests") whose download failed in the last sync: what's shown is the cached
-    /// list, or nothing if there never was one. Each sync sets it anew.
+    /// What the last sync couldn't download: "grades", "absences", "homework", "tests", "classAverages", "courses",
+    /// "courseResults", "messages.<source>". What's shown is the cached copy, or nothing. Each sync sets it anew.
     var failed: Set<String> = []
     /// Which sync this is, counting up with every sync saved: orders two syncs where `updated` can't (the file keeps
     /// whole seconds). 0: a file from before it.

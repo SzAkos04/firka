@@ -41,7 +41,7 @@ extension Snapshot {
     var unreadCount: Int { messages.count(where: \.unread) }
 }
 
-/// The messages screen's filter: which source, and a search.
+/// The messages screen's read state filter.
 enum MessageReadFilter: String, CaseIterable {
     case all = "Összes üzenet", unread = "Olvasatlanok", read = "Olvasottak"
 
@@ -54,6 +54,7 @@ enum MessageReadFilter: String, CaseIterable {
     }
 }
 
+/// The messages screen's filter: which source, and a search.
 enum MessageFilter: String, CaseIterable {
     case all = "Mind", inbox = "Üzenetek", notices = "Faliújság", notes = "Feljegyzések"
 

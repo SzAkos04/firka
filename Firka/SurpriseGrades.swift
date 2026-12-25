@@ -1,8 +1,8 @@
 import SwiftUI
 import UIKit
 
-// firka's "meglepetés jegyek": new grades sit blurred at the top of Home; a tap reveals one and shows what it
-// did to the subject average.
+// New grades wait behind a "?" on top of Home and Jegyek; a tap reveals one and shows what it did to the subject's
+// average.
 
 struct NewGradesSection: View {
     @Environment(AppStore.self) private var store

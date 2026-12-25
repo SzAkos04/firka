@@ -36,7 +36,6 @@ struct AverageBadge: View {
     }
 }
 
-
 /// Corners that follow an outer one: an inset surface's radius is the outer radius less the gap between them.
 enum Concentric {
     /// An inset-grouped card's corner: about 26 pt from iOS 26 (measured on its screenshots), 10 before.

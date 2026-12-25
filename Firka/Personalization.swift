@@ -1,8 +1,7 @@
 import Observation
 import SwiftUI
 
-// Egyebek › Beállítások › Személyre szabás: how Firka looks and what Home shows, device-wide. Every default is the app
-// as it was before these settings existed.
+// Egyebek › Beállítások › Személyre szabás: how Firka looks and what Home shows, device-wide.
 
 enum AppearanceChoice: String, CaseIterable, Identifiable {
     case system, light, dark
@@ -229,7 +228,7 @@ final class Personalization {
     }
     private(set) var customColor: Color
     var home: HomeLayout { didSet { defaults.set(home.encoded(), forKey: Pref.homeLayout) } }
-    /// Home: the lessons over fold into one row (Package 2).
+    /// Home: the lessons over fold into one row.
     var collapseFinished: Bool { didSet { defaults.set(collapseFinished, forKey: Pref.homeCollapseFinished) } }
     /// #129 An older version's Adatvédelem choices (the section is gone), kept only where they hid something (never shown again unasked), with
     /// no switch any more; `resetAll` ends them. A new installation never has them.

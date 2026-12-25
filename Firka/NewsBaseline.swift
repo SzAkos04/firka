@@ -1,7 +1,7 @@
 import Foundation
 
 extension Snapshot {
-    /// The lessons, tests and homework the notifications compare (Package 4.5), as last usable: a lesson KRÉTA lists as two
+    /// The lessons, tests and homework the notifications compare, as last usable: a lesson KRÉTA lists as two
     /// different ones, one now without its room, a test now without its topic or number, a list suddenly empty all keep
     /// what was known, so the gap is no change and what it hides isn't lost.
     struct Compared: Codable {

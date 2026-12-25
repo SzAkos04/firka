@@ -116,7 +116,7 @@ enum HomeLogic {
         }
     }
 
-    /// When a test is (Package 4, concept A): its lesson's number and time only when that lesson is certain and current
+    /// When a test is: its lesson's number and time only when that lesson is certain and current
     /// (`confirmedLesson`): "Holnap, 2. óra · 8:55–9:40"; a cancelled lesson says so without a time (the test itself may
     /// still be on); otherwise the day, with KRÉTA's own lesson number for the test if it gave one (#189).
     /// `lessons`: the known timetable, hidden lessons too.
@@ -135,7 +135,7 @@ enum HomeLogic {
         return l
     }
 
-    /// One downloaded part of the account and how current it is (the status details, concept C).
+    /// One downloaded part of the account and how current it is (the status details).
     struct Source: Equatable {
         enum State: Equatable { case fresh, partial, cached, missing }
         var name: String
@@ -198,7 +198,7 @@ enum HomeLogic {
     /// A home section's preview: five, and whether a link to the whole list is needed (only with a sixth).
     static func preview<T>(_ items: [T], limit: Int = 5) -> ([T], Bool) { (Array(items.prefix(limit)), items.count > limit) }
 
-    // MARK: Package 2 D3: the card says what is on and where next; the day's section says how many are left, until when
+    // MARK: The card says what is on and where next; the day's section says how many are left, until when
 
     /// Home's card. `lesson`: the one going on, or the one coming; `then`: during a lesson, the next one.
     struct Card: Equatable {

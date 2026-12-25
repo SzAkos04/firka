@@ -5,7 +5,7 @@ struct HomeView: View {
     @Environment(AppStore.self) private var store
     /// The finished lessons' row opened by hand: kept across the timeline's redraws.
     @State private var finishedOpen = false
-    /// The data's state, on demand (Package 4, concept C).
+    /// The data's state, on demand.
     @State private var statusOpen = false
     /// A revealed grade tapped: its page.
     @State private var openedGrade: Grade?
@@ -93,7 +93,7 @@ struct HomeView: View {
         let nothing = !sections.isEmpty && data.updated != nil && stale == nil && store.error == nil && !sections.contains(where: has)
 
         List {
-            // concept C: one line when something is wrong (a failed sync says it; else the lists kept from before, else the
+            // one line when something is wrong (a failed sync says it; else the lists kept from before, else the
             // timetable weeks that didn't come, #195), its details and the retry a tap away; nothing while everything is
             // current. The details are KRÉTA's parts: a university's line is just the line (#197).
             if let line = store.error ?? stale ?? (freshness == .incomplete ? "Az órarend egy részét még nem sikerült letölteni." : nil) {
@@ -386,7 +386,7 @@ private struct FreeRow: View {
     }
 }
 
-/// Package 2 D3: what is on now, and where next (`HomeLogic.card`); how many are left and until when is the day section's.
+/// What is on now, and where next (`HomeLogic.card`); how many are left and until when is the day section's.
 struct NowCard: View {
     let card: HomeLogic.Card
     let now: Date
@@ -464,7 +464,7 @@ struct ThenLine: View {
     }
 }
 
-/// What is current and what is from before (concept C): each part, the last good sync, and the retry.
+/// What is current and what is from before: each part, the last good sync, and the retry.
 struct StatusDetails: View {
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss

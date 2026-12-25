@@ -120,9 +120,8 @@ struct HomeLayoutView: View {
         let to = from.map { Reorder.destination(from: $0, dy: drag?.dy ?? 0, heights: hs) }
         List {
             Section {
-                // #105: one card of rows rather than List.onMove. Its native drag cancelled a move let go outside a row,
-                // landed short when let go while moving, and snapped back under the owner's finger on the iPhone. Here
-                // only the handle's vertical distance counts.
+                // #105 not List.onMove: it dropped or misplaced moves on the iPhone. Only the handle's vertical distance
+                // counts here.
                 VStack(spacing: 0) {
                     ForEach(Array(listed.enumerated()), id: \.element) { i, s in
                         row(s, at: i, of: listed.count, heights: hs, university: university)
@@ -204,8 +203,7 @@ struct HomeLayoutView: View {
     }
 }
 
-/// Package 4: a light tap when a section is picked up by its handle, a tick at each place it moves to (not for the
-/// arrows or VoiceOver's actions).
+/// A light tap when a section is picked up by its handle, a tick at each place it moves to (not for VoiceOver's actions).
 private struct ReorderFeel: ViewModifier {
     let picked: HomeSection?
     let place: Int?

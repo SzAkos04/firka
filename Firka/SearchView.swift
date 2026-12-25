@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Package 4 (concept B): Home's search, pushed from its navigation bar. Results lead to the pages that already exist;
+/// Home's search, pushed from its navigation bar. Results lead to the pages that already exist;
 /// a teacher narrows the search to them. Nothing is stored, sent or downloaded.
 struct SearchView: View {
     @Environment(AppStore.self) private var store

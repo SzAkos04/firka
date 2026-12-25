@@ -1,6 +1,6 @@
 import Foundation
 
-// Package 3 (design D): the statistics as pure functions. Callers pass `store.visibleGrades`, so a grade still hidden
+// The statistics as pure functions. Callers pass `store.visibleGrades`, so a grade still hidden
 // as a surprise is in no count, chart, difference, ranking or list. Days are Budapest's (Calendar.hu).
 
 enum StatsPeriod: String, CaseIterable, Identifiable, Hashable {
@@ -208,7 +208,7 @@ enum StatsLogic {
         return [(r.start, before.value)] + inside
     }
 
-    // MARK: Changes (design C's rules)
+    // MARK: Changes
 
     enum Change: Equatable {
         /// Not a single eligible grade yet.

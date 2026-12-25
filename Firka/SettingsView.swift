@@ -124,11 +124,11 @@ struct SettingsView: View {
             } header: {
                 Text("Értesítések")
             } footer: {
-                // Package 4: the gist here, the rest a tap away (Hogyan érkeznek az értesítések?)
+                // the gist here, the rest a tap away (Hogyan érkeznek az értesítések?)
                 if usesServer {
                     Text("A szervered értesít az ntfy appban; ha nem érhető el, a telefon.")
                 } else {
-                    VStack(alignment: .leading, spacing: 8) {  // one view: a footer shows only its first (the warning never appeared)
+                    VStack(alignment: .leading, spacing: 8) {  // one view: a footer shows only its first
                         Text("Az iOS dönti el, milyen gyakran frissül a Firka a háttérben.")
                         // #179 #185 #219 stays in view until the server itself says it's paused
                         if server != nil, let warning = ServerPush.offWarning(serverStatus, current: ServerPush.currentAccount) {

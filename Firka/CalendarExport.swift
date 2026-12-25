@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 
-/// Órarend › Apple Naptár, the part without EventKit: which events a refresh adds, changes and removes in the
+/// Beállítások › Naptár, the part without EventKit: which events a refresh adds, changes and removes in the
 /// dedicated calendar. Firka's events carry an opaque key (`marker`) in their URL field; an event without a
 /// well-formed one is the user's own and is never touched. Two with the same key can't be told apart (the user's copy
 /// of Firka's event carries its marker too), so neither is touched. The backend checks again at the write that each
@@ -239,8 +239,9 @@ struct CalendarSource: Hashable, Identifiable { let id: String; let title: Strin
     }
 
     /// Firka's events (those with its key, but not copies: see `CalendarPlan`) out of its calendar, from 2020 (before
-    /// any export) to two years ahead, read a year at a time (EventKit reads at most four years at once), and the export off. The calendar itself stays: EventKit reads only a window of dates, so an empty read can't
-    /// prove the user has nothing in it.
+    /// any export) to two years ahead, read a year at a time (EventKit reads at most four years at once), and the
+    /// export off. The calendar itself stays: EventKit reads only a window of dates, so an empty read can't prove the user
+    /// has nothing in it.
     /// - Returns: what went wrong or was left, nil when done.
     func remove() -> String? {
         guard backend.access == .full else { return Self.noAccess }

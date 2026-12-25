@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Package 4.6: school-calendar events as the timetable shows them. KRÉTA lists one event per day, named like "Téli szünet
+// School-calendar events as the timetable shows them. KRÉTA lists one event per day, named like "Téli szünet
 // (Nem órarendi nap) (Kedd)"; the stored name stays as it came.
 
 extension Lesson {
