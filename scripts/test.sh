@@ -10,7 +10,7 @@
 #                                         suites' own @Test declarations before anything starts, and against what ran
 #   LA=1 (with FAST or ONLY)              the same tests once more in America/Los_Angeles, without rebuilding
 # Only an unset FAST/ONLY/LA means "not given": an empty one is an error, never the complete run.
-# Settings (scripts/common.sh): SIM, SIM_UDID, JOBS (default 2), THERMAL_WAIT, KEEP_SIM. Products stay in build/
+# Settings (scripts/common.sh): SIM, SIM_UDID, JOBS (default 2), THERMAL_WAIT, KEEP_SIM, SIM_WAIT. Products stay in build/
 # between runs, so only what changed is compiled; the tests are built once per run and every pass reuses that build.
 # Development runs say so at the end: they never stand in for the complete run.
 set -euo pipefail

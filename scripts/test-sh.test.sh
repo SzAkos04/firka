@@ -5,6 +5,8 @@
 #   development settings can't weaken it, and an empty one can't start it
 # - FAST=1, ONLY=… (checked against the suites' own @Test declarations, then against what xcresult says ran), LA=1
 # - JOBS, nice, the simulator's pin and boot ownership, waiting for (and stopping on) a hot Mac, one run at a time
+# - several agents: one lock whatever TMPDIR says, who holds it, waiting for it, scripts/with-simulator.sh, a worktree's
+#   missing local settings
 # - scripts/ui.sh: exact journey names, the smoke list, what ran
 # - this file leaves no temporary folders behind
 # Run: scripts/test-sh.test.sh
@@ -32,7 +34,7 @@ setup() {
   T=$ROOT/case$n
   mkdir -p "$T/proj/scripts" "$T/proj/FirkaTests" "$T/proj/FirkaUITests" "$T/bin"
   [[ -n ${TEST_HANG:-} ]] && { : > "$ROOT/hanging"; /bin/sleep 30 & BG+=($!); wait $! }   # the cleanup checks: stopped mid-run
-  cp "$DIR/test.sh" "$DIR/ui.sh" "$DIR/common.sh" "$T/proj/scripts/"
+  cp "$DIR/test.sh" "$DIR/ui.sh" "$DIR/common.sh" "$DIR/with-simulator.sh" "$T/proj/scripts/"
   print -l FirkaUITests/FirkaUITests/testFinishedTestLeavesHome FirkaUITests/FirkaUITests/testAnnouncedTestInTheDayList > "$T/proj/scripts/ui-smoke.txt"
   : > "$T/calls"
   for name in renew-on-iphone simulator; do
@@ -45,8 +47,8 @@ setup() {
   print '#!/bin/zsh\nf=$STUB_DIR/thermal\nif [[ -s $f ]]; then head -1 $f; tail -n +2 $f > $f.n; mv $f.n $f; else print nominal; fi' > "$T/proj/scripts/thermal.sh"
   print '#!/bin/zsh\nprint node >> $STUB_DIR/calls\nexit ${NODE_RC:-0}' > "$T/bin/node"
   print '#!/bin/zsh\nprint sleep $1 >> $STUB_DIR/calls' > "$T/bin/sleep"
-  # the booted simulator's launchd_sim: one line of $T/pids per call (the last one stays), else SIM_PID
-  print '#!/bin/zsh\nf=$STUB_DIR/pids\nif [[ -s $f ]]; then head -1 $f; (( $(wc -l < $f) > 1 )) && { tail -n +2 $f > $f.n; mv $f.n $f }\nelif [[ -n ${SIM_PID:-} ]]; then print $SIM_PID; fi' > "$T/bin/pgrep"
+  # an xcodebuild left on the simulator (XCODEBUILD_PID); the booted simulator's launchd_sim: one line of $T/pids per call (the last one stays), else SIM_PID
+  print '#!/bin/zsh\n[[ "$*" == *xcodebuild* ]] && { print -rn -- "${XCODEBUILD_PID:-}"; exit 0 }\nf=$STUB_DIR/pids\nif [[ -s $f ]]; then head -1 $f; (( $(wc -l < $f) > 1 )) && { tail -n +2 $f > $f.n; mv $f.n $f }\nelif [[ -n ${SIM_PID:-} ]]; then print $SIM_PID; fi' > "$T/bin/pgrep"
   cat > "$T/bin/xcodebuild" <<'STUB'
 #!/bin/zsh
 act="" cfg="" jobs=- serial=n only=()
@@ -175,7 +177,7 @@ run() {
     elif [[ $a == ARG:* ]]; then args+=("${a#ARG:}")   # a positional argument, even one that looks like VAR=value
     elif [[ $a =~ '^[A-Z_]+=' ]]; then vars+=("$a"); else args+=("$a"); fi
   done
-  out=$(cd "$T/proj" && env -u FAST -u ONLY -u LA -u JOBS -u SIM -u SIM_UDID -u THERMAL_WAIT -u TEST_RUNNER_TZ -u KEEP_SIM \
+  out=$(cd "$T/proj" && env -u FAST -u ONLY -u LA -u JOBS -u SIM -u SIM_UDID -u THERMAL_WAIT -u TEST_RUNNER_TZ -u KEEP_SIM -u SIM_WAIT \
     STUB_DIR="$T" SIM_LOCK="$T/lock" PATH="$T/bin:/usr/bin:/bin" "${vars[@]}" "scripts/$script" "${args[@]}" 2>&1)
   rc=$?
   calls=$(tr '\n' '|' < "$T/calls")
@@ -349,9 +351,9 @@ check "#81 failing tests still shut down the simulator this run booted" '(( rc !
 setup; run test.sh FAST=1 SIM_STATE=Shutdown INTERRUPT=1
 check "#81 an interrupted run shuts it down too → exit $rc" '(( rc != 0 )) && [[ $calls == *"simctl shutdown SIMID|" && $calls != *test-without-building* ]]'
 setup; run test.sh FAST=1 SIM_STATE=Shutdown KEEP_SIM=1 SIM_PID=4242
-check "#81 KEEP_SIM=1: left booted for the batch's next run" '(( rc == 0 )) && [[ $calls != *shutdown* && -f $T/proj/build/simulator-owner ]]'
+check "#81 KEEP_SIM=1: left booted for the batch's next run" '(( rc == 0 )) && [[ $calls != *shutdown* && -f $T/lock.simulator-owner ]]'
 : > "$T/calls"; run test.sh FAST=1 SIM_PID=4242
-check "#81 the batch's last run (no KEEP_SIM) shuts down the simulator an earlier run booted" '(( rc == 0 )) && [[ $calls == *"|simctl shutdown SIMID|" && ! -f $T/proj/build/simulator-owner ]]'
+check "#81 the batch's last run (no KEEP_SIM) shuts down the simulator an earlier run booted" '(( rc == 0 )) && [[ $calls == *"|simctl shutdown SIMID|" && ! -f $T/lock.simulator-owner ]]'
 setup; run test.sh FAST=1 SIM_STATE=Shutdown KEEP_SIM=1 SIM_PID=4242
 : > "$T/calls"; run test.sh FAST=1 SIM_PID=999
 check "#81 rebooted by someone else since (another launchd_sim): not ours, left running" '(( rc == 0 )) && [[ $calls != *shutdown* ]]'
@@ -363,14 +365,14 @@ for fail in XCODEBUILD_RC=65 TEST_RC=65 INTERRUPT=1 THERMAL; do
   setup
   if [[ $fail == THERMAL ]]; then print -l nominal critical > "$T/thermal"; run test.sh FAST=1 SIM_STATE=Shutdown KEEP_SIM=1 SIM_PID=4242 THERMAL_WAIT=0; want=3
   else run test.sh FAST=1 SIM_STATE=Shutdown KEEP_SIM=1 SIM_PID=4242 $fail; want=${${fail:#INTERRUPT=1}:+1}; want=${want:-130}; fi
-  check "#86 KEEP_SIM=1 but $fail: shut down, no handover, exit $rc kept (want $want)" '(( rc == want )) && [[ $calls == *"|simctl shutdown SIMID|" && ! -f $T/proj/build/simulator-owner ]]'
+  check "#86 KEEP_SIM=1 but $fail: shut down, no handover, exit $rc kept (want $want)" '(( rc == want )) && [[ $calls == *"|simctl shutdown SIMID|" && ! -f $T/lock.simulator-owner ]]'
 done
 setup; run test.sh FAST=1 KEEP_SIM=1 TEST_RC=65
 check "#86 a failing run never shuts down a simulator it didn't boot" '(( rc == 1 )) && [[ $calls != *shutdown* ]]'
 
 # #87: shutdown is checked, not assumed
 setup; run test.sh FAST=1 SIM_STATE=Shutdown SIM_PID=4242 SHUTDOWN_RC=164
-check "#87 a failed shutdown is reported, the record kept for a retry, exit 4 → $rc" '(( rc == 4 )) && [[ $out == *"CLEANUP FAILED"* && $out != *"shut down the simulator this batch booted"* && -f $T/proj/build/simulator-owner ]]'
+check "#87 a failed shutdown is reported, the record kept for a retry, exit 4 → $rc" '(( rc == 4 )) && [[ $out == *"CLEANUP FAILED"* && $out != *"shut down the simulator this batch booted"* && -f $T/lock.simulator-owner ]]'
 setup; run test.sh FAST=1 SIM_STATE=Shutdown SIM_PID=4242 SHUTDOWN_RC=164 TEST_RC=65
 check "#87 a failed shutdown doesn't mask failing tests (exit 1 → $rc)" '(( rc == 1 )) && [[ $out == *"CLEANUP FAILED"* ]]'
 setup; run test.sh FAST=1 SIM_STATE=Shutdown SIM_PID=4242 EXTERNAL_SHUTDOWN=1
@@ -435,6 +437,54 @@ for script in test.sh ui.sh; do for held in 0 1; do
     check "$script with the lock free → exit $rc" '(( rc == 0 )) && [[ $calls == "simulator.sh|"*xcodebuild* ]]'
   fi
 done; done
+
+# --- several agents at once
+hold() { : > "$T/lock"; zsystem flock -f lockfd "$T/lock"; print "/other/worktree: ui.sh, pid 77" > "$T/lock.holder" }
+for script in "test.sh FAST=1" "ui.sh smoke" "with-simulator.sh true" "with-simulator.sh"; do
+  setup; hold; run ${=script}; zsystem flock -u $lockfd
+  check "$script while another agent holds the simulator → exit $rc (5: busy, no test failure), says who" '(( rc == 5 )) && [[ $calls == "" && $out == *"/other/worktree: ui.sh, pid 77"* ]]'
+done
+setup; hold; run test.sh FAST=1 SIM_WAIT=1; zsystem flock -u $lockfd
+check "SIM_WAIT=1 and still held → exit $rc" '(( rc == 5 )) && [[ $calls == "" ]]'
+setup; zsh -c 'zmodload zsh/system; : > $1; zsystem flock $1; : > $1.held; /bin/sleep 2' - "$T/lock" & BG+=($!)
+until [[ -e $T/lock.held ]]; do /bin/sleep 0.1; done
+run test.sh FAST=1 SIM_WAIT=20
+check "SIM_WAIT=20: waits for the other run to end, then goes" '(( rc == 0 )) && [[ $calls == "simulator.sh|"*test-without-building* ]]'
+setup; run test.sh FAST=1 SIM_WAIT=soon
+check "refused: SIM_WAIT=soon → exit $rc" '(( rc == 2 )) && [[ $calls == "" ]]'
+setup; run test.sh FAST=1
+check "the holder record names the worktree and script" '[[ $(<"$T/lock.holder") == *"${T:A}/proj: test.sh"* ]]'
+setup; print "#!/bin/zsh\nprint $T/" > "$T/bin/getconf"; chmod +x "$T/bin/getconf"; mkdir "$T/other"
+run test.sh FAST=1 SIM_LOCK= TMPDIR=$T/other
+check "another TMPDIR still means the same lock" '(( rc == 0 )) && [[ -e $T/firka-simulator.lock && -z $(ls "$T/other") ]]'
+setup; run test.sh FAST=1 XCODEBUILD_PID=4711 SIM_STATE=Shutdown
+check "an xcodebuild outside the lock (or left by a killed run) uses the simulator → exit $rc, nothing touched" '(( rc == 5 )) && [[ $out == *4711* && $calls == "simulator.sh|" ]]'
+# a run handed on by one worktree is shut down by the next run, in whichever worktree
+setup; run test.sh FAST=1 SIM_STATE=Shutdown KEEP_SIM=1 SIM_PID=4242
+mv "$T/proj" "$T/first"; cp -R "$T/first" "$T/proj"; rm -rf "$T/proj/build"; : > "$T/calls"; run ui.sh smoke SIM_PID=4242
+check "KEEP_SIM=1 in one worktree: another worktree's run takes the simulator over and shuts it down" '(( rc == 0 )) && [[ $calls == *"|simctl shutdown SIMID|" ]]'
+# scripts/with-simulator.sh
+setup; run with-simulator.sh SIM_STATE=Shutdown
+check "with-simulator.sh alone: says it is free, boots nothing" '(( rc == 0 )) && [[ $out == *free* && $calls != *simctl* ]]'
+setup; run with-simulator.sh SIM_STATE=Shutdown zsh -c 'print "in $SIM_ID" >> $STUB_DIR/calls'
+check "with-simulator.sh <command>: boots, runs it, shuts down" '(( rc == 0 )) && [[ $calls == "simulator.sh|simctl boot|in SIMID|simctl shutdown SIMID|" ]]'
+setup; run with-simulator.sh SIM_STATE=Shutdown zsh -c 'exit 7'
+check "with-simulator.sh keeps the command's status ($rc) and still shuts down" '(( rc == 7 )) && [[ $calls == *"simctl shutdown SIMID|" ]]'
+setup; ( cd "$T/proj" && exec env STUB_DIR="$T" SIM=test SIM_LOCK="$T/lock" SIM_STATE=Shutdown PATH="$T/bin:/usr/bin:/bin" scripts/with-simulator.sh zsh -c 'print $$ > $STUB_DIR/child; exec /bin/sleep 30' >/dev/null 2>&1 ) & holder=$!; BG+=($holder)
+for i in {1..100}; do [[ -s $T/child ]] && break; /bin/sleep 0.1; done
+SECONDS=0; kill -TERM $holder; wait $holder; rc=$?; calls=$(tr '\n' '|' < "$T/calls") out="after $SECONDS s"
+check "with-simulator.sh stopped: at once, its command ended, simulator shut down → exit $rc" '(( rc == 130 && SECONDS < 10 )) && ! kill -0 $(<"$T/child") 2>/dev/null && [[ $calls == *"simctl shutdown SIMID|" ]]'
+# a worktree without this Mac's settings gets them from the main checkout; what it has is left alone
+for has in 0 1; do
+  setup; mv "$T/proj" "$T/copy"
+  git init -q "$T/main"; git -C "$T/main" -c user.name=t -c user.email=t@t commit -q --allow-empty -m x
+  mkdir -p "$T/main/Config" "$T/main/scripts"; print "APP_ID = main" > "$T/main/Config/Local.xcconfig"; print 'SIM="Main Phone"' > "$T/main/scripts/simulator.local.sh"
+  git -C "$T/main" worktree add -q "$T/proj" 2>/dev/null; cp -R "$T/copy/" "$T/proj/"; mkdir -p "$T/proj/Config"
+  (( has )) && print "APP_ID = own" > "$T/proj/Config/Local.xcconfig"
+  run test.sh FAST=1 NOSIM=1
+  want=$( (( has )) && print own || print main)
+  check "worktree settings (own Local.xcconfig: $has): the pinned simulator, APP_ID $want" '(( rc == 0 )) && [[ $out == *"Main Phone (SIMID)"* && $(<"$T/proj/Config/Local.xcconfig") == "APP_ID = $want" ]]'
+done
 
 # --- #82, #88-#90: the script test suites leave no temporary folders (passed, failed or stopped), stop their own
 # background processes, touch nothing outside their folder, and stop at once when no temporary folder can be made

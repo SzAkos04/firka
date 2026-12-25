@@ -272,6 +272,9 @@ egy futás mehet.
 - **Szimulátor:** a `SIM` és a `SIM_UDID` a gitben nem lévő `scripts/simulator.local.sh`-ban; más eszközön a futás
   megáll. A leállított szimulátort a futás maga indítja és leállítja; több egymás utáni futásnál az utolsó kivételével
   `KEEP_SIM=1`.
+- **Több ügynök vagy ablak egyszerre:** a szimulátort egy közös zár védi. Ha foglalt, a futás 5-ös kóddal megáll, és
+  kiírja, melyik munkafa használja; `SIM_WAIT=1800` legfeljebb ennyi másodpercig vár rá. A `scripts/with-simulator.sh`
+  megmondja, szabad-e, a `scripts/with-simulator.sh <parancs>` pedig bármi mást (demó, `simctl`) a zár alatt futtat.
 - **Párhuzamosság:** `JOBS=2` az alap, `JOBS=1` a leghűvösebb. A beállítások a parancs elé kerülnek; a `scripts/test.sh`
   nem kap argumentumot (`--help`).
 - **Fejlesztői futás** (`ONLY`, `FAST`, `ui.sh`) nem helyettesíti a teljes `scripts/test.sh`-t, és a végén ki is írja.

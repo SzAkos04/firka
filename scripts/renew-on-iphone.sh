@@ -7,6 +7,8 @@
 set -uo pipefail
 
 PROJECT_DIR=${0:A:h:h}
+# a git worktree (its .git is a file) holds one agent's unmerged work: the phone gets the main checkout's ios only
+[[ -f $PROJECT_DIR/.git ]] && { print -u2 "Not from a git worktree: install from the main checkout."; exit 1; }
 DEVICE=""                                # the iPhone's id, from `xcrun devicectl list devices`
 OTHER_NAME="" OTHER_APP_ID="" OTHER_INSTALL=""
 [[ -f ${0:A:h}/renew.local.sh ]] && source ${0:A:h}/renew.local.sh
@@ -35,7 +37,11 @@ log() { print -r -- "$(date '+%F %T') [$APP] $*" >> "$LOG" }
 # One run at a time (launchd and a manual run, or the two apps): they share the profiles folder.
 lock="$WORK/lock"
 if ! ( set -o noclobber; print $$ > "$lock" ) 2>/dev/null; then
-  if kill -0 "$(<"$lock")" 2>/dev/null; then log "already running, skipped"; exit 0; fi
+  if kill -0 "$(<"$lock")" 2>/dev/null; then
+    log "already running, skipped"
+    [[ ${1:-} == --force ]] && { print -u2 "Another renewal is running: nothing was installed by this one."; exit 1; }
+    exit 0
+  fi
   print $$ > "$lock"                     # left by a run that died
 fi
 trap 'rm -f "$lock"' EXIT
