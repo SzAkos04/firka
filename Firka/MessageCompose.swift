@@ -144,7 +144,8 @@ enum MessageError: LocalizedError {
             // a reply begun before the sender could be found
             for (id, e) in box.entries where e.draft.recipients.isEmpty && !e.sending && !id.isEmpty {
                 if let r = Recipient.named(store.data.messageList.first(where: { $0.id == id })?.author, in: all) {
-                    (box.entries[id]?.draft.recipients, box.entries[id]?.start.recipients) = ([r], [r])
+                    box.entries[id]?.draft.recipients = [r]
+                    box.entries[id]?.start.recipients = [r]
                 }
             }
         } catch {
