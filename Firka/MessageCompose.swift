@@ -59,8 +59,8 @@ enum MessageError: LocalizedError {
     }
 }
 
-/// The unsent messages. In memory only, and only for the login they were written under (`AppStore.account`): any login or
-/// logout since, and they are gone.
+/// The unsent messages. In memory only, and only for the student they were written by (`AppStore.account`): another login or
+/// a logout since, and they are gone.
 @MainActor @Observable final class Outbox {
     static let shared = Outbox()
 
@@ -85,6 +85,16 @@ enum MessageError: LocalizedError {
     }
 
     func reset() { saved = Box() }
+
+    /// The same student logged in again (an expired login): the drafts stay. One on its way under the old login gets no
+    /// answer here any more, so nobody knows whether it went.
+    func relogged(from old: String?) {
+        guard saved.account == old else { return }
+        saved.account = AppStore.account
+        for (id, e) in saved.entries where e.sending {
+            (saved.entries[id]!.sending, saved.entries[id]!.note) = (false, MessageError.maybeSent.errorDescription)
+        }
+    }
 
     /// Where messages go from this account; nil: nothing of writing shows. The demo's contacts nothing.
     static func school(_ store: AppStore) -> SchoolProvider? {

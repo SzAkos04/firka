@@ -252,7 +252,9 @@ final class AppStore {
         if !same {
             clearAccountData()  // another account (or none before): don't mix data or "seen" grades
         } else {
+            let old = Self.account
             Self.newAccount()  // the same account: the previous login's work is still dropped
+            Outbox.shared.relogged(from: old)  // ...but not what the student was writing
         }
         await enter(KretaProvider(token: token), owner: token.loginID)
         return true
