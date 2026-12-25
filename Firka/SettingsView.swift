@@ -9,6 +9,8 @@ struct SettingsView: View {
     @Environment(\.scenePhase) private var phase
     @AppStorage(Pref.liveActivity) private var liveActivity = true
     @AppStorage(Pref.serverPush) private var serverPush = false
+    @AppStorage(Pref.startTab) private var startTab = AppTab.home.rawValue
+    @State private var showTutorial = false
     @State private var reader = ServerPush.StatusReader()
     private var serverStatus: Result<ServerPush.Status, Error>? { reader.status }
     @State private var testSent: Bool?  // the test button's outcome
@@ -56,8 +58,12 @@ struct SettingsView: View {
                     Label("Személyre szabás", systemImage: "paintbrush.pointed")
                 }
                 .accessibilityIdentifier("personalizationLink")
+                Picker("Kezdő fül", selection: Binding(get: { AppTab.opening(startTab) }, set: { startTab = $0.rawValue })) {
+                    ForEach(AppTab.allCases, id: \.self) { Text($0.title(university: store.data.university)).tag($0) }
+                }
+                .accessibilityIdentifier("startTab")
             } footer: {
-                Text("Kezdőlap és megjelenés.")
+                Text("Kezdőlap és megjelenés. A kezdő fül a Firka következő indításakor érvényes.")
             }
 
             Section {
@@ -184,6 +190,9 @@ struct SettingsView: View {
             }
 
             Section("Névjegy") {
+                Button("Bemutató megtekintése") { showTutorial = true }
+                    .accentAction()
+                    .accessibilityIdentifier("tutorialAgain")
                 // the build number is the install time (scripts/renew-on-iphone.sh), so it shows which build is on the phone
                 LabeledContent("Verzió", value: "\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))")
                 Link("Az eredeti Firka (QwIT Development)", destination: URL(string: "https://github.com/QwIT-Development/firka")!).accentAction()
@@ -202,6 +211,9 @@ struct SettingsView: View {
             await reader.reload(from: base, after: ServerPush.saving)
         }
         .onDisappear { Task { await ServerPush.sync() } }  // renames, toggles: the server should know before the next poll
+        .fullScreenCover(isPresented: $showTutorial) {
+            TutorialView(university: store.data.university) { showTutorial = false }
+        }
         .confirmsLogout($confirmLogout) { logoutFailed = !store.logout() }
         .alert(store.error ?? "", isPresented: $logoutFailed) { Button("OK", role: .cancel) {} }
     }
