@@ -50,7 +50,11 @@ struct FirkaApp: App {
             Group {
                 #if DEBUG
                 // the gallery exists in debug builds only: Release never names it
-                if !Self.underUnitTests, let gallery = Self.widgetGallery { WidgetGallery(state: gallery) } else { root }
+                if !Self.underUnitTests, let gallery = Self.widgetGallery { WidgetGallery(state: gallery) }
+                // FIRKA_RECAP=<page>: the year recap opened there, with made-up numbers
+                else if !Self.underUnitTests, let page = ProcessInfo.processInfo.environment["FIRKA_RECAP"].flatMap(RecapPage.init(rawValue:)) {
+                    RecapPlayer(recap: .sample, start: page) {}
+                } else { root }
                 #else
                 root
                 #endif

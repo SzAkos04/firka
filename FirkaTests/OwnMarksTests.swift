@@ -1,0 +1,73 @@
+import Foundation
+import Testing
+@testable import Firka
+
+extension Global {
+    /// What the student marks on this phone: kept over a restart, never handed to another account.
+    @MainActor @Suite("Own marks: goals, ticked homework, the opened recap", .serialized)
+    final class OwnMarksTests {
+        private let state = SavedAppState()
+        init() { OwnMarks.shared.clear() }
+        deinit { OwnMarks.shared.clear() }
+
+        private func mark() {
+            OwnMarks.shared.goals = ["mat": .grade(5), "tor": .average(4.25)]
+            OwnMarks.shared.doneHomework = ["h1", "h2"]
+            OwnMarks.shared.recapOpened = "2026/27"
+        }
+
+        @Test("a restart reads back what was marked")
+        func restart() {
+            mark()
+            let later = OwnMarks()
+            #expect(later.goals == ["mat": .grade(5), "tor": .average(4.25)])
+            #expect(later.doneHomework == ["h1", "h2"] && later.recapOpened == "2026/27")
+        }
+
+        @Test("nothing marked, or a save that can't be read: empty, not a crash")
+        func unreadable() {
+            for key in [Pref.goals, Pref.doneHomework, Pref.recapOpened] { UserDefaults.standard.set(Data("nem json".utf8), forKey: key) }
+            let marks = OwnMarks()
+            #expect(marks.goals.isEmpty && marks.doneHomework.isEmpty && marks.recapOpened == nil)
+        }
+
+        @Test("another student's login starts without them; the same student's login again keeps them; logout clears them")
+        func accounts() async {
+            let s = store()
+            await s.signedIn(testToken(user: "elso"))
+            mark()
+            await s.signedIn(testToken(user: "elso"))
+            #expect(OwnMarks.shared.goals.count == 2 && OwnMarks.shared.doneHomework.count == 2, "an expired login renewed")
+            await s.signedIn(testToken(user: "masik"))
+            #expect(OwnMarks.shared.goals.isEmpty && OwnMarks.shared.doneHomework.isEmpty && OwnMarks.shared.recapOpened == nil)
+            mark()
+            #expect(s.logout())
+            #expect(OwnMarks.shared.goals.isEmpty && OwnMarks.shared.doneHomework.isEmpty && OwnMarks.shared.recapOpened == nil)
+            #expect(OwnMarks().goals.isEmpty, "on the disk too")
+        }
+    }
+}
+
+/// What the recap's packages build on.
+@Suite("Recap contracts")
+struct RecapContractTests {
+    @Test("the sample has data for every page, so each can be drawn before the numbers are counted")
+    func sample() {
+        let r = YearRecap.sample
+        #expect(r.streak != nil && r.comeback != nil && r.rhythm != nil && r.pressure != nil && r.duel != nil && r.nemesis != nil)
+        #expect(r.top.count == 5 && r.counts.count == 5 && r.counts.reduce(0, +) == r.gradeCount)
+        #expect(r.top.map(\.average) == r.top.map(\.average).sorted(by: >) && !r.reportCard.isEmpty)
+    }
+
+    @Test("FIRKA_DEMO=yearEnd: every subject has its final grade, the half-year ones stay, and no grade comes after them")
+    func yearEndDemo() throws {
+        let s = Snapshot.yearEndDemo
+        let marked = Set(s.grades.filter { $0.isMidYear && $0.isWeighted }.map(\.subject.id))
+        let finals = s.grades.filter { $0.kind == .yearEnd }
+        #expect(Set(finals.map(\.subject.id)) == marked && finals.count == marked.count)
+        #expect(s.grades.contains { $0.kind == .halfYear })
+        let last = try #require(finals.map(\.date).min())
+        #expect(s.grades.allSatisfy { $0.kind == .yearEnd || $0.date < last })
+        #expect(Set(s.grades.map(\.id)).count == s.grades.count)
+    }
+}

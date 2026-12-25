@@ -205,6 +205,7 @@ final class AppStore {
             Personalization.shared.resetAll()
             Renames.shared.subjects = [:]
             Renames.shared.teachers = [:]
+            OwnMarks.shared.clear()
             UserDefaults.standard.removeObject(forKey: Pref.surpriseGrades)
             UserDefaults.standard.removeObject(forKey: Pref.timetableMonth)
             UserDefaults.standard.removeObject(forKey: Pref.calendarSync)
@@ -372,6 +373,7 @@ final class AppStore {
         HiddenLessons.shared.rules = []
         Renames.shared.subjects = [:]
         Renames.shared.teachers = [:]
+        OwnMarks.shared.clear()
         UserDefaults.standard.set(false, forKey: Pref.serverPush)  // the server polls the previous account
         UserDefaults.standard.set(false, forKey: Pref.calendarSync)  // its calendar stays until removed in Settings
         UserDefaults.standard.removeObject(forKey: Pref.serverAccount)
