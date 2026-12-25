@@ -28,6 +28,16 @@ struct RecapClockTests {
         #expect(c.page == .numbers && c.elapsed == 0)
     }
 
+    @Test("the report card, with the most to read, stays longer")
+    func reportCard() {
+        var c = clock([.intro, .reportCard, .summary], start: .reportCard)
+        #expect(c.left > six)
+        c.pass(six)
+        #expect(c.page == .reportCard && c.running)
+        c.pass(c.left)
+        #expect(c.page == .summary)
+    }
+
     @Test("one large step goes on by one page only")
     func largeStep() {
         var c = clock()

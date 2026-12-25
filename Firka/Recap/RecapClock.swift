@@ -5,6 +5,8 @@ import Foundation
 struct RecapClock: Equatable {
     /// A page's time; for one that asks, the time left after the answer (its comment lands some 2 s after the tap).
     static let pageTime: TimeInterval = 6, answeredTime: TimeInterval = 6
+    /// The report card's: a dozen subjects or more to read.
+    static let reportTime: TimeInterval = 9
     /// A finger held down, something over the player, the app left.
     enum Pause { case held, covered, background }
 
@@ -23,7 +25,7 @@ struct RecapClock: Equatable {
 
     var page: RecapPage { pages[index] }
     var waiting: Bool { page.asks && !answered }
-    private var length: TimeInterval { page.asks ? Self.answeredTime : Self.pageTime }
+    private var length: TimeInterval { page.asks ? Self.answeredTime : page == .reportCard ? Self.reportTime : Self.pageTime }
     var left: TimeInterval { length - elapsed }
     var progress: Double { elapsed / length }
     var running: Bool { autoplay && pauses.isEmpty && !waiting && left > 0 }

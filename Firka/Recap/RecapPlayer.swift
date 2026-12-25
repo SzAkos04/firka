@@ -155,7 +155,7 @@ struct RecapPlayer: View {
     private func step(_ title: String, id: String, off: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title).font(.headline).padding(.horizontal, 14).frame(minHeight: 44)
-                .background(.black.opacity(0.3), in: Capsule())
+                .background(.black.opacity(0.65), in: Capsule())  // a page's light shapes scroll under it
         }
         .foregroundStyle(.white)
         .opacity(off ? 0.4 : 1)
