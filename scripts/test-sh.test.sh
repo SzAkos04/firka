@@ -499,7 +499,7 @@ setup; : > "$T/lock.waiting.$$"; run test.sh FAST=1 SIM_STATE=Shutdown SIM_PID=4
 check "an agent is queued, but the run failed: shut down as ever" '(( rc == 1 )) && [[ $calls == *"|simctl shutdown SIMID|" && ! -f $T/lock.simulator-owner ]]'
 setup; /usr/bin/true & dead=$!; wait $dead; : > "$T/lock.waiting.$dead"; run test.sh FAST=1 SIM_STATE=Shutdown SIM_PID=4242
 check "a queued agent that is gone doesn't count: shut down" '(( rc == 0 )) && [[ $calls == *"|simctl shutdown SIMID|" ]]'
-setup; locked "$T/lock" 3; ( cd "$T/proj" && exec env -u KEEP_SIM STUB_DIR="$T" SIM=test SIM_LOCK="$T/lock" SIM_WAIT=20 PATH="$T/bin:/usr/bin:/bin" scripts/test.sh >/dev/null 2>&1 ) & BG+=($!)
+setup; locked "$T/lock" 3; ( cd "$T/proj" && exec env -u SIM_UDID -u KEEP_SIM STUB_DIR="$T" SIM=test SIM_LOCK="$T/lock" SIM_WAIT=20 PATH="$T/bin:/usr/bin:/bin" scripts/test.sh >/dev/null 2>&1 ) & BG+=($!)
 SECONDS=0; until [[ -n $(print "$T"/lock.waiting.*(N)) ]] || (( SECONDS > 5 )); do /bin/sleep 0.05; done
 seen=$(print "$T"/lock.waiting.*(N)); wait $BG[-1]; calls=$(tr '\n' '|' < "$T/calls") out="seen: $seen"
 check "a run that queues says so while it waits, and no longer after" '[[ -n $seen && -z $(print "$T"/lock.waiting.*(N)) ]]'
