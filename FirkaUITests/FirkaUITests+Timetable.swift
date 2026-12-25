@@ -471,16 +471,15 @@ extension FirkaUITests {
     func testLargeTextGrowsTheWeekTitle() {
         launch()
         let normal = weekTitleWidth()
-        app.terminate()
-        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
-        app.launch()
+        textSize = "UICTContentSizeCategoryAccessibilityL"
+        launch()
         XCTAssertGreaterThan(weekTitleWidth(), normal * 1.3)
         XCTAssertTrue(app.buttons["nextWeek"].isHittable && app.buttons["previousWeek"].isHittable, "the arrows stay on screen")
     }
 
     /// #18: at the largest text the week arrows and every day of the strip stay on screen, and the arrows work.
     func testLargestTextKeepsTheWeekNavigable() {
-        app.launchArguments += Self.largestText
+        textSize = Self.largestText
         launch()
         tab("Órarend")
         XCTAssertTrue(shows(weekTitle))
@@ -519,7 +518,7 @@ extension FirkaUITests {
         settle(day(16))
         both("p46-month-lessons")
         XCTAssertTrue(shows(saying("terem: F9")), "spoken as before (the words on screen: ScreenLogicTests.rooms)")
-        app.swipeUp()
+        scrollDown()
         both("p46-month-rows")
         relaunch(Self.december)
         tab("Órarend")
@@ -590,7 +589,7 @@ extension FirkaUITests {
     /// Sideways at the largest accessibility text: "Ma" grows with its label instead of clipping it, and the arrows
     /// and one week's page stay on screen. (Clipped day numbers and the time-now chip show only in a screenshot.)
     func testLargeTextSideways() {
-        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
+        textSize = "UICTContentSizeCategoryAccessibilityXL"
         launch()
         tab("Órarend")
         XCUIDevice.shared.orientation = .landscapeLeft
@@ -837,7 +836,6 @@ extension FirkaUITests {
         overview("Ma after a linked Sunday")
 
         // a weekday in a week with no lessons: the week's state; today tapped shows the day, and Ma the week again
-        app.terminate()
         launch(["FIRKA_DEMO": "schoolBreak", "FIRKA_HOME_NOW": breakNow, "FIRKA_TIMETABLE_ENTRY_NOW": "2026-12-22T10:00:00+01:00"])
         tab("Órarend")
         until(NSPredicate(format: "label == %@", "dec. 21–25."), weekTitle, "opens on today's empty week")

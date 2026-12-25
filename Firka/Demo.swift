@@ -1,5 +1,5 @@
 #if DEBUG
-import Foundation
+import UIKit
 
 extension AppStore {
     // Dev hooks, set via `SIMCTL_CHILD_<name>=… xcrun simctl launch`:
@@ -635,7 +635,8 @@ final class OfflineDemo: SchoolProvider {
 /// ok, old (from before the pause), partial, undelivered, expired, stale, loggedOut, other (another account), installation
 /// (another one's settings), busy (refuses the first pause), down.
 final class DemoServer: @unchecked Sendable {
-    static let shared = ProcessInfo.processInfo.environment["FIRKA_SERVER"].map(DemoServer.init)
+    @MainActor static func restart() { shared = ProcessInfo.processInfo.environment["FIRKA_SERVER"].map(DemoServer.init) }
+    nonisolated(unsafe) private(set) static var shared = ProcessInfo.processInfo.environment["FIRKA_SERVER"].map(DemoServer.init)
     static let account = ServerPush.Prefs.Account(iss: "demo", user: "demo")
     private var state: String, paused = false
     private init(_ state: String) { self.state = state }
@@ -659,5 +660,58 @@ final class DemoServer: @unchecked Sendable {
         default: paused = p.paused == true
         }
     }
+}
+
+/// UI tests: firka://debug/start?FIRKA_DEMO=… starts the demo over in the running app, with that environment, as a launch
+/// would. XCTest's own work makes a launch 5 s, this a fraction of one. What a process keeps (TestFault, launch
+/// arguments) still needs a launch: FirkaUITests.launch decides.
+@MainActor enum DemoStart {
+    static func environment(_ url: URL) -> [String: String]? {
+        guard url.scheme == "firka", url.host() == "debug", url.path() == "/start",
+              let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems else { return nil }
+        let env = Dictionary(items.compactMap { i in i.value.map { (i.name, $0) } }) { $1 }.filter { $0.key.hasPrefix("FIRKA_") }
+        return env["FIRKA_DEMO"] == nil ? nil : env
+    }
+
+    static func prepare(_ env: [String: String]) {
+        for key in ProcessInfo.processInfo.environment.keys where key.hasPrefix("FIRKA_") { unsetenv(key) }
+        for (key, value) in env { setenv(key, value, 1) }
+        AppStore.dropRunningWork()
+        NotificationTaps.shared.link = nil
+        ChartPick.shared = ChartPick()
+        DemoServer.restart()
+        applyTextSize()
+    }
+
+    /// FIRKA_TEXT_SIZE=<UIContentSizeCategory>: the text size, as iOS's own setting reaches a running app; without it the phone's.
+    static func applyTextSize() {
+        let size = ProcessInfo.processInfo.environment["FIRKA_TEXT_SIZE"].map(UIContentSizeCategory.init(rawValue:))
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            if let size { scene.traitOverrides.preferredContentSizeCategory = size } else { scene.traitOverrides.remove(UITraitPreferredContentSizeCategory.self) }
+        }
+    }
+
+    /// Says to the test (another process) that the new demo is on screen.
+    static func finished() {
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("firka.demo.started" as CFString), nil, nil, true)
+    }
+}
+
+extension UIScrollView {
+    /// UI tests: a list stops where the finger lifts; XCTest waits out every fling, 2 s a scroll. Not at its ends (the pull to
+    /// refresh, the bounce) nor when it pages. UIKit's own method for the lift, in debug builds only; gone from an iOS,
+    /// lists fling again and the tests' scrolls go too far.
+    static let withoutFling: Void = {
+        let lifted = NSSelectorFromString("_endPanNormal:")
+        guard instancesRespond(to: lifted), let original = class_getMethodImplementation(UIScrollView.self, lifted) else { return }
+        let stop: @convention(block) (UIScrollView, Bool) -> Void = { list, normal in
+            let y = list.contentOffset.y, inset = list.adjustedContentInset
+            let inside = y > -inset.top && y < list.contentSize.height + inset.bottom - list.bounds.height
+            let stops = inside && !list.isPagingEnabled && list.contentSize.width <= list.bounds.width
+            unsafeBitCast(original, to: (@convention(c) (UIView, Selector, Bool) -> Void).self)(list, lifted, normal && !stops)
+            if stops { list.setContentOffset(list.contentOffset, animated: false) }
+        }
+        class_replaceMethod(UIScrollView.self, lifted, imp_implementationWithBlock(stop), "v@:B")
+    }()
 }
 #endif

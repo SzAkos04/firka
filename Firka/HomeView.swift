@@ -15,7 +15,7 @@ struct HomeView: View {
 
     var body: some View {
         NavigationStack {
-            TimelineView(.periodic(from: .now, by: 30)) { ctx in
+            TimelineView(.periodic(from: .now, by: HomeLogic.redraw)) { ctx in
                 let now = HomeLogic.now(ctx.date)
                 list(now: now)
                     .navigationTitle(HomeLogic.greeting(name: store.data.studentName, hour: Calendar.hu.component(.hour, from: now)))

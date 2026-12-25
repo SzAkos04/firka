@@ -6,6 +6,9 @@ struct FirkaApp: App {
     @UIApplicationDelegateAdaptor(Orientation.self) private var orientation
     @State private var store = AppStore()
     @Environment(\.scenePhase) private var phase
+    #if DEBUG
+    @State private var demoStarts = 0
+    #endif
 
     /// UI tests: the widget's and the Live Activity's views in a debug gallery (WidgetGallery), not the app.
     #if DEBUG
@@ -57,6 +60,18 @@ struct FirkaApp: App {
                 LoginScreen(reauth: true).environment(store)
             }
             .personalized()
+            #if DEBUG
+            .onAppear { if demoStarts > 0 { DemoStart.finished() } else { DemoStart.applyTextSize() } }
+            .id(demoStarts)
+            .onOpenURL { url in
+                // only a process launched as a demo: a link never touches a real login
+                guard ProcessInfo.processInfo.environment["FIRKA_DEMO"] != nil, let env = DemoStart.environment(url) else { return }
+                DemoStart.prepare(env)
+                store = AppStore()
+                demoStarts += 1
+                if store.loggedIn { Task { await store.refreshIfStale() } }  // as becoming active does at a launch
+            }
+            #endif
         }
         .onChange(of: phase, initial: true) { _, p in
             guard !Self.underUnitTests else { return }

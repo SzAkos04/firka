@@ -4,28 +4,54 @@ import XCTest
 /// Catches what unit tests can't: a screen that crashes, a button that does nothing, wrong navigation.
 @MainActor
 final class FirkaUITests: XCTestCase {
-    var app: XCUIApplication!
+    /// One for the whole run: the app stays open between tests (`launch`).
+    let app = shared
+    private static let shared = XCUIApplication()
+    /// What the running process was launched with; nil: its next start must be a launch.
+    private static var process: (arguments: [String], once: [String: String])?
 
     override func setUp() async throws {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait  // a test (or a hand) may have left it sideways
-        app = XCUIApplication()
-        app.launchEnvironment["FIRKA_DEMO"] = "1"  // fresh demo data on every launch
-        app.launchEnvironment["FIRKA_PUSH_SERVER"] = "https://push.invalid"  // never the owner's real server (Config/Local.xcconfig)
-        app.launchEnvironment["FIRKA_TIMETABLE_ENTRY_NOW"] = iso(Self.budapest.startOfDay(for: Date()))
+        app.launchArguments = []
+        app.launchEnvironment = ["FIRKA_DEMO": "1",  // fresh demo data on every launch
+                                 "FIRKA_PUSH_SERVER": "https://push.invalid",  // never the owner's real server (Config/Local.xcconfig)
+                                 "FIRKA_TIMETABLE_ENTRY_NOW": iso(Self.budapest.startOfDay(for: Date()))]
     }
 
     /// The simulator keeps both: leave them as the next test expects, also after a failure.
     override func tearDown() async throws {
+        let failed = testRun?.totalFailureCount != 0
+        if failed, app.state == .runningForeground { keepScreenshot("failed") }  // Xcode's own recording is off (the scheme): a video all along
         XCUIDevice.shared.appearance = .light
         XCUIDevice.shared.orientation = .portrait
+        if failed { Self.process = nil }  // whatever it left: the next one gets a new process
     }
 
-    /// Each test's first launch, with its fixture: setUp doesn't launch, so a test that needs another fixture than the
-    /// default demo doesn't pay for a launch it throws away.
+    /// The demo from its start, with its fixture; setUp doesn't start it, so a test pays only for the one it needs.
+    /// The open app starts over in place (DemoStart) when it can: a launch costs XCTest 5 s. It can't with other launch
+    /// arguments, nor for what a process reads once; `app.terminate()` before asks for a new process.
     func launch(_ env: [String: String] = [:]) {
         app.launchEnvironment.merge(env) { $1 }
+        let once = app.launchEnvironment.filter { !$0.key.hasPrefix("FIRKA_") || $0.key == "FIRKA_FAIL_KEYCHAIN_DELETE" }
+        if let p = Self.process, p.arguments == app.launchArguments, p.once == once, app.launchEnvironment["FIRKA_DEMO"] != nil,
+           app.launchEnvironment["FIRKA_TAPPED_NOTIFICATION"] == nil, app.state == .runningForeground, startOver() { return }
         app.launch()
+        Self.process = (app.launchArguments, once)
+    }
+
+    /// false: the app didn't answer; a launch is the way then.
+    private func startOver() -> Bool {
+        var link = URLComponents(string: "firka://debug/start")!
+        link.queryItems = app.launchEnvironment.map { URLQueryItem(name: $0.key, value: $0.value) }
+        link.percentEncodedQuery = link.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        let started = XCTDarwinNotificationExpectation(notificationName: "firka.demo.started")
+        XCUIDevice.shared.system.open(link.url!)
+        let prompt = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Open"]
+        if XCTWaiter.wait(for: [started], timeout: 2) == .completed { return true }
+        guard prompt.exists else { return false }  // iOS's one-time question
+        prompt.tap()
+        return XCTWaiter.wait(for: [started], timeout: 2) == .completed
     }
 
     /// The school's calendar, wherever the tests run.
@@ -46,22 +72,47 @@ final class FirkaUITests: XCTestCase {
     }
     var weekTitle: XCUIElement { app.staticTexts["weekTitle"] }
 
-    /// Lists animate: wait until the query has `n` matches. Checks right away first, since XCTest's
-    /// predicate waits look only once a second.
+    /// Until `ok`, looked at ten times a second (XCTest's own waits look only once), at most `timeout`; whether it came true.
+    func poll(_ timeout: TimeInterval, _ ok: () -> Bool) -> Bool {
+        let end = Date().addingTimeInterval(timeout)
+        while !ok() {
+            if Date() > end { return false }
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+        return true
+    }
+    func shows(_ e: XCUIElement, timeout: TimeInterval = 3) -> Bool { poll(timeout) { e.exists } }
+    func gone(_ e: XCUIElement, timeout: TimeInterval = 3) -> Bool { poll(timeout) { !e.exists } }
+    /// Lists animate: until the query has `n` matches.
     func wait(_ q: XCUIElementQuery, count op: String, _ n: Int, _ message: String = "") {
         let p = NSPredicate(format: "count \(op) \(n)")
-        if p.evaluate(with: q) { return }
-        let e = expectation(for: p, evaluatedWith: q)
-        e.expectationDescription = message
-        wait(for: [e], timeout: 5)
+        XCTAssertTrue(poll(5) { p.evaluate(with: q) }, message)
+    }
+    func until(_ p: NSPredicate, _ e: XCUIElement, _ message: String) { XCTAssertTrue(poll(5) { p.evaluate(with: e) }, message) }
+
+    /// Every element of a type on screen, its label, value and frame read at once: asked one by one, each is a query of its own.
+    func all(_ type: XCUIElement.ElementType) -> [XCUIElementSnapshot] {
+        func under(_ s: XCUIElementSnapshot) -> [XCUIElementSnapshot] { (s.elementType == type ? [s] : []) + s.children.flatMap(under) }
+        return (try? app.snapshot()).map(under) ?? []
     }
 
-    /// Waits for `p` on `e`; checks right away first (XCTest's predicate waits look only once a second).
-    func until(_ p: NSPredicate, _ e: XCUIElement, _ message: String) {
-        if p.evaluate(with: e) { return }
-        let x = expectation(for: p, evaluatedWith: e)
-        x.expectationDescription = message
-        wait(for: [x], timeout: 5)
+    /// Half a screen on, or back, along the lists' margin, where no chart or row takes the drag. The demo's lists stop where
+    /// the finger lifts (UIScrollView.withoutFling).
+    func scrollDown() { drag(from: 0.8, to: 0.25) }
+    func scrollUp() { drag(from: 0.3, to: 0.85) }
+    /// Until `done`, looked at only as often as it takes (each look asks the app), at most `most` times; whether it moved.
+    @discardableResult func scrollDown(_ most: Int, until done: () -> Bool) -> Bool { scroll(most, scrollDown, done) }
+    @discardableResult func scrollUp(_ most: Int, until done: () -> Bool) -> Bool { scroll(most, scrollUp, done) }
+    private func scroll(_ most: Int, _ step: () -> Void, _ done: () -> Bool) -> Bool {
+        for i in 0..<most {
+            if done() { return i > 0 }
+            step()
+        }
+        return most > 0
+    }
+    private func drag(from: Double, to: Double) {
+        let at = { self.app.coordinate(withNormalizedOffset: CGVector(dx: 0.985, dy: $0)) }
+        at(from).press(forDuration: 0, thenDragTo: at(to), withVelocity: 2000, thenHoldForDuration: 0)
     }
 
     /// Until `e` stops moving (a scroll coming to rest), at most a second.
@@ -73,9 +124,6 @@ final class FirkaUITests: XCTestCase {
             last = e.frame
         }
     }
-
-    /// `waitForExistence`, but without its first second of waiting when the element is already there.
-    func shows(_ e: XCUIElement, timeout: TimeInterval = 3) -> Bool { e.exists || e.waitForExistence(timeout: timeout) }
 
     /// A link as a tapped notification brings it: through the system, to the app as it is (XCUIApplication.open starts
     /// a new process). Taps iOS's one-time "Open" prompt if it comes; true once `shown` exists.
@@ -117,12 +165,8 @@ final class FirkaUITests: XCTestCase {
         XCTAssertTrue(found.isEmpty, "low contrast:\n" + found.joined(separator: "\n"))
     }
 
-    /// Launch again with more of the fixture changed (or the first time, from a helper).
-    func relaunch(_ env: [String: String]) {
-        if app.state != .notRunning { app.terminate() }
-        app.launchEnvironment.merge(env) { $1 }
-        app.launch()
-    }
+    /// Start again with more of the fixture changed (or the first time, from a helper).
+    func relaunch(_ env: [String: String]) { launch(env) }
 
     /// Jegyek › Matematika.
     func openMath() {
@@ -156,7 +200,7 @@ final class FirkaUITests: XCTestCase {
 
     /// A row further down a long form: rows appear only once scrolled onto the screen.
     func reveal(_ e: XCUIElement) -> XCUIElement {
-        for _ in 0..<5 where !e.isHittable { app.swipeUp() }
+        scrollDown(5) { e.exists && e.isHittable }
         return e
     }
 
@@ -168,7 +212,12 @@ final class FirkaUITests: XCTestCase {
         add(shot)
     }
 
-    static let largestText = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+    static let largestText = "UICTContentSizeCategoryAccessibilityXXXL"
+    /// The text size from the next start on (DemoStart.applyTextSize).
+    var textSize: String? {
+        get { app.launchEnvironment["FIRKA_TEXT_SIZE"] }
+        set { app.launchEnvironment["FIRKA_TEXT_SIZE"] = newValue }
+    }
 
     var statsHeader: XCUIElement { app.descendants(matching: .any).matching(identifier: "statsHeader").firstMatch }
     var monthTitle: XCUIElement { any("monthTitle") }
@@ -184,7 +233,7 @@ final class FirkaUITests: XCTestCase {
 
     /// Swipes up until `e` can be tapped.
     func scrollTo(_ e: XCUIElement, _ times: Int = 10) {
-        for _ in 0..<times where !(e.exists && e.isHittable) { app.swipeUp(velocity: .slow) }
+        scrollDown(times) { e.exists && e.isHittable }
     }
 
     func back() { app.navigationBars.buttons.firstMatch.tap() }

@@ -8,7 +8,7 @@ extension FirkaUITests {
         tab("Órarend")
         XCTAssertTrue(shows(weekTitle))
         tab("Jegyek")
-        for _ in 0..<3 where !app.buttons["Tantárgyak"].exists { app.swipeUp(velocity: .slow) }  // the picker is under the summary
+        scrollDown(3) { app.buttons["Tantárgyak"].exists }  // the picker is under the summary
         XCTAssertTrue(shows(app.buttons["Tantárgyak"]))
         tab("Hiányzások")
         XCTAssertTrue(shows(any("absenceSummary")))
@@ -20,7 +20,7 @@ extension FirkaUITests {
     /// is invisible on the other). iOS's own accessibility audit measures it on every main screen.
     func testContrastInLightAndDarkMode() throws {
         launch(["FIRKA_DEMO": "reportCard"])  // with half-year grades, so the report card is there to check
-        let gradesPicker = { for _ in 0..<4 where !self.app.buttons["Legutóbbiak"].exists { self.app.swipeUp(velocity: .slow) } }
+        let gradesPicker = { self.scrollDown(4) { self.app.buttons["Legutóbbiak"].exists } }
         // name, how to get there, how to leave it as the next one expects
         let screens: [(String, () -> Void, () -> Void)] = [
             ("Kezdőlap", { self.tab("Kezdőlap") }, {}),
@@ -66,16 +66,16 @@ extension FirkaUITests {
     /// The same screens at the largest text size.
     func testP46LargestText() {
         continueAfterFailure = true
-        app.launchArguments += Self.largestText
+        textSize = Self.largestText
         launch(Self.december.merging(["FIRKA_HOME_SECTIONS": "messages,grades", "FIRKA_CHART_PLOT": "1"]) { $1 })
         both("p46-large-home")
         scrollTo(app.buttons["allMessages"], 14)
         keepScreenshot("p46-large-home-link")
         tab("Hiányzások")
         both("p46-large-absences")
-        app.swipeUp(velocity: .slow)
+        scrollDown()
         keepScreenshot("p46-large-absences-2")
-        app.swipeUp(velocity: .slow)
+        scrollDown()
         keepScreenshot("p46-large-absences-3")
         tab("Jegyek")
         openStats()
@@ -88,13 +88,13 @@ extension FirkaUITests {
         averages.tap()
         scrollTo(monthTitle, 14)
         both("p46-large-stats-months")
-        app.swipeUp(velocity: .slow)
+        scrollDown()
         keepScreenshot("p46-large-stats-details")
         tab("Órarend")
         app.buttons["Hónap"].tap()
         app.buttons["Előző hónap"].tap()
         both("p46-large-month")
-        app.swipeUp(velocity: .slow)
+        scrollDown()
         both("p46-large-month-2")
         app.buttons["Hét"].tap()
         both("p46-large-week")
@@ -204,12 +204,12 @@ extension FirkaUITests {
         // the grades came, the absences didn't
         tab("Jegyek")
         pull()
-        XCTAssertTrue(note("gradesStale").waitForNonExistence(timeout: 5), "the grades are this sync's")
+        XCTAssertTrue(gone(note("gradesStale"), timeout: 5), "the grades are this sync's")
         tab("Hiányzások")
         XCTAssertTrue(shows(note("listStale")), "the absences still aren't")
         pull()
         XCTAssertTrue(shows(note("listStale")), "failed as a whole again")
         pull()
-        XCTAssertTrue(note("listStale").waitForNonExistence(timeout: 5), "a whole sync")
+        XCTAssertTrue(gone(note("listStale"), timeout: 5), "a whole sync")
     }
 }

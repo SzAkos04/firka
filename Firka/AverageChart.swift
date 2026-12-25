@@ -260,7 +260,7 @@ private struct AxisDate: View {
     }
 
     #if DEBUG
-    private static let tested = ProcessInfo.processInfo.environment["FIRKA_CHART_PLOT"] != nil
+    private static var tested: Bool { ProcessInfo.processInfo.environment["FIRKA_CHART_PLOT"] != nil }
     #else
     private static let tested = false
     #endif
@@ -340,7 +340,7 @@ enum GradeCurve {
 /// UI tests: the chart point to pick, "first", "middle" or "last": FIRKA_CHART_PICK at launch, then buttons in the
 /// chart's navigation bar (only with FIRKA_CHART_PICK set), so a test changes it without relaunching.
 @MainActor @Observable final class ChartPick {
-    static let shared = ChartPick()
+    static var shared = ChartPick()  // a new one for a demo started over (DemoStart)
     var at = ProcessInfo.processInfo.environment["FIRKA_CHART_PICK"]
     let on = ProcessInfo.processInfo.environment["FIRKA_CHART_PICK"] != nil
 }

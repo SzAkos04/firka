@@ -46,6 +46,14 @@ enum HomeLogic {
         return (inLesson, rest)
     }
 
+    /// How often Home redraws, in seconds; in debug builds FIRKA_HOME_REDRAW (UI tests), not to wait out half a minute.
+    static var redraw: Double {
+        #if DEBUG
+        if let s = ProcessInfo.processInfo.environment["FIRKA_HOME_REDRAW"].flatMap(Double.init) { return s }
+        #endif
+        return 30
+    }
+
     /// Home's now: the timeline's; in debug builds FIRKA_HOME_NOW (UI tests), fixed, which the finishedTest demo uses too.
     static func now(_ timeline: Date) -> Date {
         #if DEBUG
