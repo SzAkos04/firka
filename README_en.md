@@ -150,13 +150,23 @@ available in Neptun for now.
 - Surprise grades: new grades wait as a question mark on Home and at the top of the Grades tab until a tap reveals them.
   Until then, notifications don't show their value either. A tap on a revealed grade opens its details.
 
+**Several accounts**
+- The top of Egyebek can hold several accounts (siblings', or a KRÉTA and a Neptun one): one tap switches, showing the
+  other account's last downloaded data at once. Renames, hidden lessons, goals, ticked homework, the calendar export and
+  the server's notifications are each account's own; the appearance, Home and rounding are shared.
+- Only the chosen account syncs, notifies and shows in the widget. When a sign-in has expired, its page says whose it is
+  and can switch to another. Firka fills in an expired KRÉTA account's user name and school on KRÉTA's page, never the
+  password (**not yet checked** with a real account). Neptun doesn't say whose a sign-in is, so the university's name
+  shows there, and renewing an expired one starts clean.
+- Sign out of each on its own: of the chosen one in Beállítások, of the others by swiping left in the list.
+
 **Messages and more**
 - Teacher messages, notices and notes in one list: search, filters (read state, starred, sender), unread marks, stars,
   opening and sharing attachments.
 - Writing to teachers and the school's management, replying to teacher messages, sent messages in a list of their own (KRÉTA
   accounts only, no attachments; **not yet checked** with a real account). A message goes out only by the send button and
   never again by itself; if no answer comes, the app says to look among the sent ones first. A draft stays until it is sent
-  or deleted, but quitting the app, signing out or signing in again drops it.
+  or deleted, over a change of account too, but quitting the app or signing out drops it.
 - Homework can be ticked off (swipe its row, or on its page; kept on this phone only): it leaves Home and folds into
   "Kész" in the list.
 - Homework, tests, absences and lateness (a filter at the top right: unexcused, pending, by subject), renaming subjects
@@ -338,6 +348,7 @@ it deletes the saved logins, hidden lessons, renames, personalization and a few 
 | `FIRKA_WIDGET_GALLERY=<state>` | the widget's and the Live Activity's views on one screen, the latter as the phone shows it, the design below it marked as such (`before`, `lesson`, `break`, `free`, `subst`, `last`, `after`, `stale`, `hidden`, `noMore`, `unknown`) |
 | `FIRKA_GALLERY_CLEAN=1`, `FIRKA_SCREENSHOT_ZONE=<seconds>` | for the README image: the gallery without its state name or the design; the school time zone at a fixed offset so the fictional morning falls on the real clock the system countdowns run on (also as launch arguments: `-FIRKA_SCREENSHOT_ZONE 57780`, whole minutes, positive) |
 | `FIRKA_DEMO=staleLists` | the last refresh missed the tests, homework and messages; the absences never downloaded |
+| `FIRKA_DEMO=accounts`, `accountsExpired` | two accounts to switch between; `accountsExpired`: the other one's login has expired |
 | `FIRKA_HOME_SECTIONS=a,b`, `FIRKA_HIDE_ALL=1`, `FIRKA_LATE_UNKNOWN=1` | only these Home sections; every lesson hidden; a pending lateness without its minutes |
 
 </details>
@@ -354,6 +365,7 @@ it deletes the saved logins, hidden lessons, renames, personalization and a few 
 | `Firka/Neptun.swift`, `NeptunProvider.swift`, `School.swift` | Neptun: session, client, sign-in; the university sync; the `SchoolProvider` protocol and the list of universities |
 | `Firka/Keychain.swift` | Where both logins are stored |
 | `Firka/Store.swift`, `Snapshot.swift` | `AppStore`: sign-in, refresh, week downloads; the data on disk and the widget's file |
+| `Firka/Accounts.swift` | Several accounts: what is where, a switch's steps and what an interruption leaves; the list of accounts |
 | `Firka/ScreenLogic.swift`, `Messages.swift`, `TermLoads.swift`, `Grades.swift` | Screen logic without SwiftUI: Home, absences, messages, university terms, averages and rounding |
 | `Firka/TimetableNav.swift`, `SchoolBreaks.swift` | Timetable navigation: which week and day show, weekends, swiping; the school breaks |
 | `Firka/TimetableView.swift`, `WeekLandscape.swift`, `WeekPortrait.swift`, `DayGrid.swift` | The week and month views; the whole week sideways and upright; where its lessons go |
