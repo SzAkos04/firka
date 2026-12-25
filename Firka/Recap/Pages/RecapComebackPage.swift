@@ -192,7 +192,8 @@ enum RecapB {
         return gap == 0 ? 0.5 : 0.5 + (gap < 0 ? -1 : 1) * (0.05 + 0.08 * min(abs(gap), 1))
     }
 
-    /// `n` round holes (at most 400) scattered over `size` as in a cheese: the large ones first, none meeting another.
+    /// `n` round holes (at most 400) scattered over `size` as in a cheese: the large ones first, none meeting another; fewer
+    /// where no more fit (a size on its way through a layout).
     static func holes(_ n: Int, in size: CGSize) -> [CGRect] {
         let n = min(n, 400), w = size.width, h = size.height
         guard n > 0, w > 0, h > 0 else { return [] }
@@ -205,7 +206,7 @@ enum RecapB {
         var holes: [CGRect] = []
         for i in 0..<n {
             var r = min(mean * (1.5 - Double(i) / Double(n)), w / 2, h / 2), tries = 0
-            while true {
+            while r > 0.5 {
                 let x = r + random() * (w - 2 * r), y = r + random() * (h - 2 * r)
                 if holes.allSatisfy({ hypot($0.midX - x, $0.midY - y) >= $0.width / 2 + r + 1 }) {
                     holes.append(CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r))

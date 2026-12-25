@@ -68,6 +68,7 @@ struct RecapPagesBTests {
     func holesAtTheLimits() {
         #expect(RecapB.holes(0, in: CGSize(width: 330, height: 150)).isEmpty)
         #expect(RecapB.holes(9, in: .zero).isEmpty)
+        #expect(RecapB.holes(400, in: CGSize(width: 10, height: 10)).count < 400, "no room: it gives up instead of trying forever")
         #expect(RecapB.holes(5000, in: CGSize(width: 330, height: 150)).count == 400)
     }
 
