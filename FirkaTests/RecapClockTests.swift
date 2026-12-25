@@ -1,0 +1,195 @@
+import Foundation
+import Testing
+@testable import Firka
+
+/// The recap player's logic: what time, taps, holds, answers and leaving the app do to the story.
+@Suite("Recap clock")
+struct RecapClockTests {
+    private let six = RecapClock.pageTime, four = RecapClock.answeredTime
+
+    private func clock(_ pages: [RecapPage] = [.intro, .numbers, .guess, .summary], start: RecapPage = .intro,
+                       autoplay: Bool = true) -> RecapClock {
+        RecapClock(pages: pages, start: start, autoplay: autoplay)
+    }
+
+    @Test("opens at its start page, at the first one when the recap has no such page")
+    func start() {
+        #expect(clock(start: .guess).page == .guess)
+        #expect(clock(start: .streak).page == .intro)
+    }
+
+    @Test("time fills the bar and goes on to the next page")
+    func time() {
+        var c = clock()
+        #expect(c.running && c.progress == 0)
+        c.pass(six / 2)
+        #expect(c.index == 0 && c.progress == 0.5 && c.left == six / 2)
+        c.pass(c.left)
+        #expect(c.page == .numbers && c.elapsed == 0)
+    }
+
+    @Test("one large step goes on by one page only")
+    func largeStep() {
+        var c = clock()
+        c.pass(100)
+        #expect(c.index == 1 && c.elapsed == 0)
+    }
+
+    @Test("back from the first page starts it over")
+    func first() {
+        var c = clock()
+        c.pass(2)
+        let visit = c.visit
+        c.back()
+        #expect(c.index == 0 && c.elapsed == 0 && c.visit != visit, "a new visit: the page and its bar start again")
+        c.next()
+        c.back()
+        #expect(c.page == .intro)
+    }
+
+    @Test("the last page stays, full, and a tap doesn't leave it")
+    func last() {
+        var c = clock(start: .summary)
+        c.pass(100)
+        #expect(c.page == .summary && c.progress == 1 && !c.running)
+        let visit = c.visit
+        c.next()
+        #expect(c.page == .summary && c.progress == 1 && c.visit == visit)
+        c.back()
+        #expect(c.page == .guess && c.elapsed == 0)
+    }
+
+    @Test("a hold keeps the elapsed time")
+    func hold() {
+        var c = clock()
+        c.pass(2)
+        c.pause(.held)
+        #expect(!c.running)
+        c.pass(100)
+        #expect(c.page == .intro && c.elapsed == 2)
+        c.resume(.held)
+        #expect(c.running && c.elapsed == 2)
+        c.pass(six - 2)
+        #expect(c.page == .numbers)
+    }
+
+    @Test("with two reasons to pause, the end of one isn't enough")
+    func twoPauses() {
+        var c = clock()
+        c.pause(.held)
+        c.pause(.background)
+        c.pause(.background)
+        c.resume(.held)
+        #expect(!c.running)
+        c.resume(.background)
+        #expect(c.running)
+        c.pause(.covered)
+        #expect(!c.running)
+        c.resume(.covered)
+        #expect(c.running)
+    }
+
+    @Test("a page that asks waits, then goes on a while after the answer", arguments: [RecapPage.guess, .persona])
+    func asks(_ page: RecapPage) {
+        var c = clock([.intro, page, .summary], start: page)
+        c.pass(1000)
+        #expect(c.page == page && c.progress == 0 && !c.running && c.waiting)
+        c.answer()
+        #expect(c.running && !c.waiting && c.left == four)
+        c.pass(four)
+        #expect(c.page == .summary)
+    }
+
+    @Test("a second answer, or one on a page that doesn't ask, changes nothing")
+    func twice() {
+        var c = clock(start: .guess)
+        c.answer()
+        c.pass(1)
+        let same = c
+        c.answer()
+        #expect(c == same)
+        var intro = clock()
+        intro.pass(2)
+        intro.answer()
+        #expect(intro.elapsed == 2 && intro.left == six - 2)
+    }
+
+    @Test("a tap goes on without an answer, and the page asks again when it comes back")
+    func unanswered() {
+        var c = clock(start: .guess)
+        c.next()
+        #expect(c.page == .summary)
+        c.back()
+        #expect(c.waiting)
+        c.answer()
+        c.next()
+        c.back()
+        #expect(c.waiting, "the page is drawn anew")
+    }
+
+    @Test("again starts from the first page, a pause that is still on stays")
+    func again() {
+        var c = clock(start: .summary)
+        c.pass(100)
+        c.pause(.covered)
+        c.again()
+        #expect(c.page == .intro && c.elapsed == 0 && !c.running)
+        c.resume(.covered)
+        #expect(c.running)
+    }
+
+    @Test("without autoplay time does nothing, taps still do")
+    func manual() {
+        var c = clock(autoplay: false)
+        c.pass(100)
+        #expect(c.page == .intro && c.elapsed == 0 && !c.running)
+        c.next()
+        #expect(c.page == .numbers)
+        c.autoplay = true
+        c.pass(2)
+        c.autoplay = false
+        c.pass(100)
+        #expect(c.page == .numbers && c.elapsed == 2, "switched off while open: it stays where it was")
+    }
+
+    @Test("VoiceOver, Reduce Motion and FIRKA_RECAP_STILL each switch autoplay off", arguments: [
+        (false, false, false, true), (true, false, false, false), (false, true, false, false), (false, false, true, false),
+    ])
+    func autoplay(_ voiceOver: Bool, _ reduceMotion: Bool, _ still: Bool, _ plays: Bool) {
+        #expect(RecapClock.autoplays(voiceOver: voiceOver, reduceMotion: reduceMotion, still: still) == plays)
+    }
+
+    @Test("the pages that are always there run through to the summary, stopping at the persona")
+    func thinYear() {
+        let pages: [RecapPage] = [.intro, .numbers, .missed, .reportCard, .persona, .summary]
+        var c = clock(pages)
+        for _ in 1...10 { c.pass(six) }
+        #expect(c.page == .persona && c.waiting)
+        c.answer()
+        for _ in 1...10 { c.pass(six) }
+        #expect(c.page == .summary && c.progress == 1)
+    }
+
+    @Test("the left third goes back, the rest goes on")
+    func tap() {
+        var c = clock(start: .numbers)
+        c.tap(x: 99, width: 300)
+        #expect(c.page == .intro)
+        c.tap(x: 101, width: 300)
+        #expect(c.page == .numbers)
+        c.tap(x: 299, width: 300)
+        #expect(c.page == .guess)
+    }
+
+    @Test("only a clear swipe down on a page at its top closes", arguments: [
+        (0.0, 150.0, true, true),
+        (60.0, 150.0, true, true),
+        (0.0, 150.0, false, false),  // the page is scrolled: that scrolls it back
+        (0.0, 60.0, true, false),    // too short
+        (0.0, -150.0, true, false),  // upwards
+        (130.0, 150.0, true, false), // sideways as much as down
+    ])
+    func swipe(_ dx: Double, _ dy: Double, _ atTop: Bool, _ closes: Bool) {
+        #expect(RecapClock.closes(dx: dx, dy: dy, atTop: atTop) == closes)
+    }
+}
