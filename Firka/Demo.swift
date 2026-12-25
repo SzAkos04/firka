@@ -38,94 +38,96 @@ extension AppStore {
     func applyDemo(_ env: [String: String]) {
         // FIRKA_ACCENT=<RRGGBB>: that custom accent, chosen
         if let hex = env["FIRKA_ACCENT"].flatMap({ UInt32($0, radix: 16) }) { (Personalization.shared.customAccent, Personalization.shared.accent) = (hex, .custom) }
-        if let demo = env["FIRKA_DEMO"], demo != "loggedOut" { startDemo(university: demo == "neptun") }
-        if env["FIRKA_DEMO"] == "noClassAverages" { data.classAverages = nil; data.save() }
-        if env["FIRKA_DEMO"] == "noMessages" { data.messageList = []; data.save() }
-        if env["FIRKA_DEMO"] == "partialMessages" {
-            data.messageList.removeAll { $0.source == "n" }
-            data.messageSources.remove("n")
-            data.save()
-        }
-        if env["FIRKA_DEMO"] == "freeDays" {
-            data = .freeDaysDemo(data, monday: Date().startOfWeek)
-            data.save()
-        }
-        if env["FIRKA_DEMO"] == "schoolBreak" {
-            let now = HomeLogic.now(Date())
-            data = .schoolBreakDemo(data, now: now)
-            provider = BreakDemo(breakWeek: data.lessons, monday: now.startOfWeek)
-            data.save()
-        }
-        if env["FIRKA_DEMO"] == "finishedTest" {
-            data = .finishedTestDemo(data, now: HomeLogic.now(Date()))
-            data.save()
-        }
-        if env["FIRKA_DEMO"] == "offline" {
-            provider = OfflineDemo()
-            data.syncedWeeks = [Date().startOfWeek]
-            data.save()
-        }
-        if env["FIRKA_DEMO"] == "slowWeeks" {
-            let monday = Date().startOfWeek
-            data.lessons.removeAll { $0.start >= monday.adding(days: 7) }
-            provider = SlowDemo(thisWeek: data.lessons.filter { $0.start >= monday })
-            data.syncedWeeks = [monday]
-            data.save()
-        }
-        if env["FIRKA_DEMO"] == "offlineFirst" {
-            provider = OfflineDemo()
-            data = Snapshot()
-            data.save()
-        }
-        if env["FIRKA_DEMO"] == "reportCard" {
-            let half = data.grades.prefix(3).map { g in
-                var h = g
-                h.id += "-half"
-                h.kind = .halfYear
-                h.kindText = "Félévi jegy"
-                h.weight = nil
-                return h
-            }
-            data.grades += half
-            seenGrades?.formUnion(half.map(\.id))
-            data.save()
-        }
-        if env["FIRKA_DEMO"] == "stats" || env["FIRKA_DEMO"] == "statsDecember" {
-            let lessons = data.lessons
-            data = env["FIRKA_DEMO"] == "stats" ? .statsDemo : .statsDecemberDemo
-            data.lessons = lessons
-            data.syncedWeeks = [Date().startOfWeek, Date().startOfWeek.adding(days: 7)]
-            data.save()
-            seenGrades = Set(data.grades.map(\.id)).subtracting(["h1", "h2"])  // the newest two still to reveal
-        }
-        if let demo = env["FIRKA_DEMO"], ["december", "manyMonths", "breakGap", "shortSeptember", "gradeSyncs"].contains(demo) {
-            data = .decemberDemo(manyMonths: demo == "manyMonths")
-            if demo == "breakGap" {
-                provider = GapDemo()
-                data.syncedWeeks = GapDemo.weeks.subtracting([GapDemo.failed])
-                data.updated = Date()  // no sync of its own at launch
-            }
-            if demo == "gradeSyncs" {
-                provider = GradeSyncsDemo()
-                data.updated = Date()  // no sync of its own at launch
-            }
-            if demo == "shortSeptember" {  // #251 one grade a day, 10–13 September: four long dates close together
-                data.grades = data.grades.prefix(4).enumerated().map { i, g in
-                    var g = g
-                    g.date = Calendar.hu.date(from: DateComponents(year: 2026, month: 9, day: 10 + i, hour: i == 3 ? 16 : 0))!
-                    g.subject = data.grades[0].subject
-                    return g
+        if let demo = env["FIRKA_DEMO"], demo != "loggedOut" {
+            startDemo(university: demo == "neptun")
+            switch demo {
+            case "noClassAverages":
+                data.classAverages = nil
+                data.save()
+            case "noMessages":
+                data.messageList = []
+                data.save()
+            case "partialMessages":
+                data.messageList.removeAll { $0.source == "n" }
+                data.messageSources.remove("n")
+                data.save()
+            case "freeDays":
+                data = .freeDaysDemo(data, monday: Date().startOfWeek)
+                data.save()
+            case "schoolBreak":
+                let now = HomeLogic.now(Date())
+                data = .schoolBreakDemo(data, now: now)
+                provider = BreakDemo(breakWeek: data.lessons, monday: now.startOfWeek)
+                data.save()
+            case "finishedTest":
+                data = .finishedTestDemo(data, now: HomeLogic.now(Date()))
+                data.save()
+            case "offline":
+                provider = OfflineDemo()
+                data.syncedWeeks = [Date().startOfWeek]
+                data.save()
+            case "slowWeeks":
+                let monday = Date().startOfWeek
+                data.lessons.removeAll { $0.start >= monday.adding(days: 7) }
+                provider = SlowDemo(thisWeek: data.lessons.filter { $0.start >= monday })
+                data.syncedWeeks = [monday]
+                data.save()
+            case "offlineFirst":
+                provider = OfflineDemo()
+                data = Snapshot()
+                data.save()
+            case "reportCard":
+                let half = data.grades.prefix(3).map { g in
+                    var h = g
+                    h.id += "-half"
+                    h.kind = .halfYear
+                    h.kindText = "Félévi jegy"
+                    h.weight = nil
+                    return h
                 }
+                data.grades += half
+                seenGrades?.formUnion(half.map(\.id))
+                data.save()
+            case "stats", "statsDecember":
+                let lessons = data.lessons
+                data = demo == "stats" ? .statsDemo : .statsDecemberDemo
+                data.lessons = lessons
+                data.syncedWeeks = [Date().startOfWeek, Date().startOfWeek.adding(days: 7)]
+                data.save()
+                seenGrades = Set(data.grades.map(\.id)).subtracting(["h1", "h2"])  // the newest two still to reveal
+            case "december", "manyMonths", "breakGap", "shortSeptember", "gradeSyncs":
+                data = .decemberDemo(manyMonths: demo == "manyMonths")
+                if demo == "breakGap" {
+                    provider = GapDemo()
+                    data.syncedWeeks = GapDemo.weeks.subtracting([GapDemo.failed])
+                    data.updated = Date()  // no sync of its own at launch
+                }
+                if demo == "gradeSyncs" {
+                    provider = GradeSyncsDemo()
+                    data.updated = Date()  // no sync of its own at launch
+                }
+                if demo == "shortSeptember" {  // #251 one grade a day, 10–13 September: four long dates close together
+                    data.grades = data.grades.prefix(4).enumerated().map { i, g in
+                        var g = g
+                        g.date = Calendar.hu.date(from: DateComponents(year: 2026, month: 9, day: 10 + i, hour: i == 3 ? 16 : 0))!
+                        g.subject = data.grades[0].subject
+                        return g
+                    }
+                }
+                data.save()
+                seenGrades = Set(data.grades.map(\.id))
+            case "staleLists":
+                // the last sync failed for these: tests, homework and the inbox kept from before, absences never loaded
+                data.failed = ["tests", "homework", "messages.p", "absences"]
+                data.loadedKinds = ["tests", "homework"]
+                data.absences = []
+                data.save()
+            case "reauth":
+                provider = OfflineDemo(failure: KretaError.reauth)
+                data.updated = Date()  // no sync of its own at launch
+                needsReauth = true
+            default: break
             }
-            data.save()
-            seenGrades = Set(data.grades.map(\.id))
-        }
-        if env["FIRKA_DEMO"] == "staleLists" {
-            // the last sync failed for these: tests, homework and the inbox kept from before, absences never loaded
-            data.failed = ["tests", "homework", "messages.p", "absences"]
-            data.loadedKinds = ["tests", "homework"]
-            data.absences = []
-            data.save()
         }
         if let shown = env["FIRKA_HOME_SECTIONS"] {
             let on = Set(shown.split(separator: ",").compactMap { HomeSection(rawValue: String($0)) })
@@ -138,11 +140,6 @@ extension AppStore {
         }
         if env["FIRKA_HIDE_ALL"] != nil {  // every lesson hidden, as by the user
             HiddenLessons.shared.rules = Set(data.lessons.filter { !$0.isEvent }.map { HideRule(.subject, for: $0) }).sorted { $0.subject < $1.subject }
-        }
-        if env["FIRKA_DEMO"] == "reauth" {
-            provider = OfflineDemo(failure: KretaError.reauth)
-            data.updated = Date()  // no sync of its own at launch
-            needsReauth = true
         }
         if env["FIRKA_FAIL_KEYCHAIN_DELETE"] != nil { TestFault.keychainDeletes = true }  // after the demo's own clean-up
         if let n = env["FIRKA_HIDE_NEWEST"].flatMap(Int.init) {
