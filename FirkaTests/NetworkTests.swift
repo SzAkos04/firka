@@ -101,6 +101,33 @@ extension Global {
             #expect(Stub.requests.last?.value(forHTTPHeaderField: "authorization") == "Bearer acc2")
         }
 
+        @Test("a renewal in flight holds a background task, and the token request times out in 20 s")
+        func renewalHoldsBackgroundTask() async throws {
+            let old = testToken(expiresIn: -10)
+            old.save()
+            let gate = Gate()
+            Stub.start { r in
+                r.url?.path == "/connect/token" ? .init(body: grantJSON(access: "acc2"), until: { gate.isOpen }) : .init()
+            }
+            async let renewed = TokenRefresher.shared.fresh(old, force: false)
+            try await Stub.waitForRequest { $0.url?.path == "/connect/token" }
+            #expect(await Renewal.held == 1)
+            #expect(Stub.requests.first { $0.url?.path == "/connect/token" }?.timeoutInterval == 20)
+            gate.release()
+            #expect(try await renewed.accessToken == "acc2")
+            #expect(await Renewal.held == 0)
+            #expect(Token.load()?.accessToken == "acc2")
+        }
+
+        @Test("a refused renewal releases its background task")
+        func refusedRenewalReleases() async {
+            let old = testToken(expiresIn: -10)
+            old.save()
+            Stub.start { r in r.url?.path == "/connect/token" ? .init(status: 400, body: #"{"error":"invalid_grant"}"#) : .init() }
+            await #expect(throws: KretaError.self) { try await TokenRefresher.shared.fresh(old, force: false) }
+            #expect(await Renewal.held == 0)
+        }
+
         @Test("a rejected refresh token (400) means log in again")
         func refreshRejected() async {
             let old = testToken(expiresIn: -10)

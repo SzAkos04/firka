@@ -292,6 +292,20 @@ extension Global {
             #expect(NeptunSession.load()?.accessToken == fresh)
         }
 
+        @Test("a renewal in flight holds a background task")
+        func renewalHoldsBackgroundTask() async throws {
+            defer { NeptunSession.delete() }
+            let old = session(expiresIn: 10), gate = Gate()
+            old.save()
+            renewing(to: neptunJWT("a2", expires: Date().addingTimeInterval(600)), gate: gate)
+            async let x: [NeptunTerm] = NeptunProvider(session: old).client.get("TakenSubjects/Terms")
+            try await Stub.waitForRequest()
+            #expect(await Renewal.held == 1)
+            gate.release()
+            _ = try await x
+            #expect(await Renewal.held == 0)
+        }
+
         @Test("a re-login during an old renewal stays")
         func renewalAfterSameStudentRelogin() async throws {
             defer { NeptunSession.delete() }

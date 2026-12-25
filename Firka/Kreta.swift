@@ -2,6 +2,7 @@ import Foundation
 import CryptoKit
 import Security
 import os
+import UIKit
 
 let log = Logger(subsystem: "firka", category: "app")
 
@@ -174,7 +175,7 @@ enum Kreta {
     }
 
     private static func tokenRequest(_ form: [String: String], old: Token?) async throws -> Token {
-        var req = URLRequest(url: URL(string: "\(idp)/connect/token")!)
+        var req = URLRequest(url: URL(string: "\(idp)/connect/token")!, timeoutInterval: 20)  // a background refresh has ~30 s
         req.httpMethod = "POST"
         req.setValue("application/x-www-form-urlencoded; charset=UTF-8", forHTTPHeaderField: "content-type")
         req.setValue(userAgent, forHTTPHeaderField: "user-agent")
@@ -238,6 +239,29 @@ extension Kreta {
 
 // MARK: - API client
 
+/// Keeps the app running while a login's renewal is out. A refresh token works once: were iOS to suspend the app after the
+/// request left, the answer with the new one would be lost and the next renewal refused, a lost login.
+@MainActor enum Renewal {
+    /// How many are held now (for the tests).
+    private(set) static var held = 0
+
+    private final class Slot { var id = UIBackgroundTaskIdentifier.invalid }
+
+    static func hold<T: Sendable>(_ work: @MainActor () async throws -> T) async rethrows -> T {
+        let slot = Slot()
+        func end() {
+            guard slot.id != .invalid else { return }
+            UIApplication.shared.endBackgroundTask(slot.id)
+            slot.id = .invalid
+        }
+        held += 1
+        // iOS's time ran out first: ended here too, or iOS kills the app
+        slot.id = UIApplication.shared.beginBackgroundTask(withName: "firka.renewal") { MainActor.assumeIsolated { end() } }
+        defer { held -= 1; end() }
+        return try await work()
+    }
+}
+
 /// One token renewal at a time for the whole app, foreground and background task alike.
 /// KRÉTA's refresh tokens are single-use: two parallel renewals with the same one would log the user out.
 actor TokenRefresher {
@@ -255,11 +279,13 @@ actor TokenRefresher {
         if current.accessToken != token.accessToken, current.expiry > Date() { return current }
         if !force, current.expiry > Date() { return current }
         let task = Task { @MainActor in
-            let renewed = try await Kreta.refresh(current)
-            guard let stored = Token.load(), stored.loginID == current.loginID,
-                  stored.iss == current.iss, stored.username == current.username, stored.refreshToken == current.refreshToken else { throw KretaError.reauth }
-            guard renewed.save() else { throw KretaError.storage }
-            return renewed
+            try await Renewal.hold {
+                let renewed = try await Kreta.refresh(current)
+                guard let stored = Token.load(), stored.loginID == current.loginID,
+                      stored.iss == current.iss, stored.username == current.username, stored.refreshToken == current.refreshToken else { throw KretaError.reauth }
+                guard renewed.save() else { throw KretaError.storage }
+                return renewed
+            }
         }
         running[key] = task
         defer { running[key] = nil }
