@@ -32,7 +32,7 @@ case ${1:-} in
      what=$1 ;;
 esac
 
-take_simulator
 build_tests "${TESTS[@]}" || { echo "BUILD FAILED"; exit 1; }
+take_simulator
 run_tests build/ui/$what.xcresult - "${TESTS[@]}" || { echo "UI TESTS FAILED"; exit 1; }
 echo "OK: build/ui/$what.xcresult (development run: not a release verification)"

@@ -123,8 +123,8 @@ else
   TESTS=()
 fi
 
-take_simulator
 build_tests "${TESTS[@]}" || { echo "BUILD FAILED"; exit 1; }
+take_simulator
 if [[ -n $FAST$ONLY ]]; then
   what=${${FAST:+unit}:-only}
   run_tests $OUT/results/$what.xcresult - "${TESTS[@]}" || { echo "TESTS FAILED"; exit 1; }
@@ -151,10 +151,10 @@ if [[ -n $gaps ]]; then
 fi
 # school days are Budapest's whatever the phone's zone: the unit tests again on a phone in Los Angeles
 run_tests $OUT/results/unit-la.xcresult America/Los_Angeles -only-testing:FirkaTests || { echo "TESTS FAILED (time zone America/Los_Angeles)"; exit 1; }
+give_back_simulator
 
 echo "== Release build for iPhone"
-cool_down "the Release build"
-$RUN xcodebuild build -scheme Firka -configuration Release -destination 'generic/platform=iOS' -derivedDataPath $OUT/release \
-  -jobs $JOBS CODE_SIGNING_ALLOWED=NO -quiet || { echo "RELEASE BUILD FAILED"; exit 1; }
+build "the Release build" build -scheme Firka -configuration Release -destination 'generic/platform=iOS' -derivedDataPath $OUT/release \
+  CODE_SIGNING_ALLOWED=NO || { echo "RELEASE BUILD FAILED"; exit 1; }
 
 echo "OK: complete release verification"

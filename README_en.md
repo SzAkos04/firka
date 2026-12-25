@@ -251,8 +251,8 @@ with an older server that doesn't know the pause, the warning stays. Setup and o
 > script) and runs no tests.
 
 The scripts go easy on the Mac: `nice -n 15`, one build per run, and when macOS reports the Mac as overheated they
-wait before each step (`THERMAL_WAIT`, 600 seconds by default), then stop with exit code 3. Only one simulator and one
-run at a time.
+wait before each step (`THERMAL_WAIT`, 600 seconds by default), then stop with exit code 3. One build and one test
+run at a time, side by side.
 
 | Command | What it does |
 |---|---|

@@ -11,7 +11,10 @@
 #                  macOS says the Mac is hot; still hot after that, the run stops (exit 3) and can be retried
 #   KEEP_SIM=1     leave a simulator this run booted running for the batch's next run, which takes it over (and shuts
 #                  it down at its end, unless it has KEEP_SIM=1 too). A simulator already running is never shut down.
-#   SIM_WAIT=0     seconds to wait for another agent's run to end; still busy then: exit 5 (nothing ran, no test failure)
+#   SIM_WAIT=0     seconds to wait for another agent to be done with the simulator; still busy then: exit 5 (no test ran,
+#                  none failed; the build is ready, so the next try goes straight to the tests)
+# Only the test passes hold the simulator. Builds don't: they go one at a time over every worktree (heat), next to
+# another agent's tests, and always wait for their turn.
 # Builds and tests run under nice -n 15, so the rest of the Mac stays responsive (it doesn't promise a temperature).
 OUT=build
 
@@ -44,6 +47,9 @@ SIM_WAIT=${SIM_WAIT-0}
 [[ $SIM_WAIT == <0-> ]] || { echo "SIM_WAIT is a whole number of seconds from 0 (got '$SIM_WAIT')"; exit 2; }
 [[ -z ${KEEP_SIM+x} || $KEEP_SIM == 1 ]] || { echo "KEEP_SIM is 1 or unset (got '$KEEP_SIM')"; exit 2; }
 RUN=(nice -n 15)
+zmodload zsh/system
+LOCK=${SIM_LOCK:-$(getconf DARWIN_USER_TEMP_DIR)firka-simulator.lock}   # see take_lock
+OWNER=$LOCK.simulator-owner
 # whatever the calling shell exported for the test runner (a time zone, demo settings) stays out: a pass says its own
 unset -m 'TEST_RUNNER_*' || true   # nothing to clear is fine
 
@@ -79,12 +85,18 @@ cool_down() {  # <the step about to start>
 SIM_OWNED=0 OWNED_PID=""
 sim_booted() { xcrun simctl list devices 2>/dev/null | grep -F "($SIM_ID)" | grep -q '(Booted)' }
 sim_pid() { pgrep -f "launchd_sim.*$SIM_ID" 2>/dev/null | head -1 }
+# Is another agent queued for the lock (take_lock)? Shutting down and booting again would cost it 15 s.
+queued() {
+  local f
+  for f in "$LOCK".waiting.*(N); do kill -0 ${f##*.} 2>/dev/null && return 0; done
+  return 1
+}
 release_simulator() {  # <the run's exit status>
   local run_status=$1 now
   (( SIM_OWNED )) || return 0
-  if (( run_status == 0 )) && [[ -n ${KEEP_SIM:-} ]]; then
+  if (( run_status == 0 )) && { [[ -n ${KEEP_SIM:-} ]] || queued }; then
     print -r -- "$SIM_ID $(sim_pid)" > "$OWNER"
-    echo "== left the simulator running for the batch's next run (KEEP_SIM=1); a run without it shuts it down"
+    echo "== left the simulator running for the next run (${${KEEP_SIM:+KEEP_SIM=1}:-another agent is queued}); a run without it shuts it down"
     return 0
   fi
   [[ -n ${KEEP_SIM:-} ]] && echo "== the run failed (exit $run_status): the simulator isn't handed on"
@@ -109,9 +121,18 @@ release_simulator() {  # <the run's exit status>
   echo "($OWNER is kept, so the next run takes it over and tries again)"
   return 1
 }
+CLEANUP_FAILED=0
 on_exit() {
   local run_status=$?
-  release_simulator $run_status || { (( run_status == 0 )) && exit 4 }
+  rm -f "$LOCK.waiting.$$"
+  release_simulator $run_status || CLEANUP_FAILED=1
+  (( run_status == 0 && CLEANUP_FAILED )) && exit 4
+}
+# The tests passed and what's left needs no simulator: the next agent gets it now, not when this run ends.
+give_back_simulator() {
+  release_simulator 0 || CLEANUP_FAILED=1
+  SIM_OWNED=0
+  zsystem flock -u $SIM_FD
 }
 trap on_exit EXIT
 trap 'exit 130' INT TERM
@@ -120,33 +141,36 @@ trap 'exit 130' INT TERM
 # this Mac user's own temporary folder whatever TMPDIR says, or two agents would hold two locks. $LOCK.holder says who has
 # it; a file of its own, as writing to the lock file from this process would release the lock.
 take_lock() {
-  zmodload zsh/system
-  LOCK=${SIM_LOCK:-$(getconf DARWIN_USER_TEMP_DIR)firka-simulator.lock}
-  OWNER=$LOCK.simulator-owner
   : >> "$LOCK"
-  if ! zsystem flock -t 0 "$LOCK" 2>/dev/null; then
+  if ! zsystem flock -t 0 -f SIM_FD "$LOCK" 2>/dev/null; then
     echo "The simulator is in use by $(cat "$LOCK.holder" 2>/dev/null || echo "another run")."
-    (( SIM_WAIT )) && echo "== waiting up to $SIM_WAIT s for it (SIM_WAIT)"
-    (( SIM_WAIT )) && zsystem flock -t $SIM_WAIT "$LOCK" 2>/dev/null || {
-      echo "BUSY: nothing was run, and no test failed. Try again later, or wait for it: SIM_WAIT=1800. Lock: $LOCK"
+    (( SIM_WAIT )) && echo "== waiting up to $SIM_WAIT s for it (SIM_WAIT)" && : > "$LOCK.waiting.$$"
+    (( SIM_WAIT )) && zsystem flock -t $SIM_WAIT -f SIM_FD "$LOCK" 2>/dev/null || {
+      echo "BUSY: no test was run, and none failed. Try again later, or queue for it: SIM_WAIT=3600. Lock: $LOCK"
       exit 5
     }
+    rm -f "$LOCK.waiting.$$"
   fi
   print -r -- "$PWD: ${ZSH_ARGZERO:t}, pid $$, since $(date '+%F %T')" > "$LOCK.holder"
 }
 
-# The lock, then the device: the simulator must be named (never a silent pick), with SIM_UDID be that device, unused by
-# an xcodebuild outside the lock, and boot (or already run) before anything is built.
-take_simulator() {
-  local id pid
-  take_lock
+# The device, as SIM_ID: the simulator must be named (never a silent pick), and with SIM_UDID be that device.
+pick_simulator() {
   [[ -n ${SIM:-} ]] || { echo "Name the simulator: SIM=\"<name>\" (or in scripts/simulator.local.sh)"; exit 1; }
   SIM_ID=$(scripts/simulator.sh) || exit 1
   if [[ -n ${SIM_UDID:-} && $SIM_ID != "$SIM_UDID" ]]; then
     echo "\"$SIM\" is $SIM_ID, not the pinned test simulator $SIM_UDID (SIM_UDID): stopped, nothing booted."
     exit 1
   fi
-  pid=$(pgrep -f "^[^ ]*xcodebuild .*$SIM_ID" 2>/dev/null) || pid=""
+}
+
+# The lock, then the device: unused by an xcodebuild outside the lock (another worktree's build only names it), and booted
+# (or already running) before any test.
+take_simulator() {
+  local id pid
+  take_lock
+  pick_simulator
+  pid=$(pgrep -lf "^[^ ]*xcodebuild .*$SIM_ID" 2>/dev/null | grep -v ' build-for-testing ' | cut -d' ' -f1) || pid=""
   if [[ -n $pid ]]; then
     echo "BUSY: xcodebuild (pid ${pid//$'\n'/ }) is using $SIM without the lock: started by hand, or left by a killed run."
     echo "Nothing was run, and no test failed. Wait for it to end; stop it only if it is yours."
@@ -163,16 +187,40 @@ take_simulator() {
     rm -f "$OWNER"
     cool_down "booting the simulator"
     if xcrun simctl boot "$SIM_ID" 2>/dev/null; then SIM_OWNED=1 OWNED_PID=$(sim_pid)
-    elif ! sim_booted; then echo "The simulator $SIM ($SIM_ID) could not boot: stopped before building."; exit 1
+    elif ! sim_booted; then echo "The simulator $SIM ($SIM_ID) could not boot: stopped before any test."; exit 1
     fi
   fi
 }
 
-# Builds the app and the tests once (incremental, in build/test); the test passes after it reuse those products.
+# One xcodebuild build at a time over every worktree: build <what> <xcodebuild arguments…>. A build takes a minute at
+# most, so it always waits its turn.
+build() {
+  local what=$1 fd rc=0
+  shift
+  : >> "$LOCK.build"
+  if ! zsystem flock -t 0 -f fd "$LOCK.build" 2>/dev/null; then
+    echo "== another build is running: $what goes after it"
+    zsystem flock -t 3600 -f fd "$LOCK.build" 2>/dev/null || { echo "BUSY: another build has held $LOCK.build for an hour. Nothing failed."; exit 5; }
+  fi
+  cool_down "$what"
+  $RUN xcodebuild "$@" -jobs $JOBS -quiet || rc=$?
+  zsystem flock -u $fd
+  return $rc
+}
+
+# Builds the app and the tests once (incremental, in build/test); the test passes after it reuse those products. So this
+# worktree is taken until the script exits: a second run in it would swap them while this one waits for the simulator.
 build_tests() {
-  cool_down "the build"
-  $RUN xcodebuild build-for-testing -scheme Firka -destination "platform=iOS Simulator,id=$SIM_ID" -derivedDataPath $OUT/test \
-    -parallel-testing-enabled NO -jobs $JOBS "$@" -quiet
+  mkdir -p $OUT
+  : >> $OUT/run.lock
+  zsystem flock -t $SIM_WAIT $OUT/run.lock 2>/dev/null || {
+    echo "BUSY: another run is going in this worktree ($PWD). Nothing was run, and no test failed."
+    exit 5
+  }
+  pick_simulator
+  build "the build" build-for-testing -scheme Firka -destination "platform=iOS Simulator,id=$SIM_ID" -derivedDataPath $OUT/test \
+    -parallel-testing-enabled NO "$@" || return 1
+  echo "== built: the tests run from this build, whatever changes in the sources now"
 }
 
 # What a result bundle says ran: each <selector> (FirkaTests/Suite, FirkaTests/Global/Suite/test(), FirkaUITests/…)
