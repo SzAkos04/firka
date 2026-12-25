@@ -117,6 +117,21 @@ struct RecapPersonaTests {
         #expect(with { $0.reportCard = [.init(subject: subject("fizika"), shown: "5", level: 5, half: nil)]; $0.reportAverage = 5 }.persona != .machine)
     }
 
+    @Test("only a year that began in the autumn warmed up in September")
+    func finisher() {
+        let may = with { $0.rhythm?.month = budapest(2027, 5, 1); $0.fullYear = false }
+        #expect(may.persona != .finisher)
+    }
+
+    @Test("a text beside the fives: not all fives")
+    func textBesideFives() {
+        let mixed = with { r in
+            r.reportCard = [5, 5, nil].map { .init(subject: subject("fizika"), shown: "", level: $0, half: nil) }
+            r.reportAverage = 5
+        }
+        #expect(!RecapCopy.variants(.reportCard, mixed).contains { $0.contains("Csupa ötös") || $0.contains("számjeggyel") })
+    }
+
     @Test("a year with nothing in it still has a personality and a line for every page")
     func empty() {
         let r = YearRecap(firstName: "", schoolYear: "2026/27", gradeCount: 0, counts: [0, 0, 0, 0, 0], homeworkCount: 0, testCount: 0, top: [],

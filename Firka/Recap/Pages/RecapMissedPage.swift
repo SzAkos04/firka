@@ -8,9 +8,12 @@ struct RecapMissedPage: View {
 
     private var m: YearRecap.Missed { recap.missed }
 
+    /// "74", or "legalább 74" when KRÉTA doesn't say all of them.
+    private var minutes: String { (m.unknownLates > 0 ? "legalább " : "") + "\(m.lateMinutes)" }
+
     var spoken: String {
         (m.lessons > 0 ? "\(m.lessons) óráról hiányoztál. " : "Egyetlen óráról sem hiányoztál. ")
-            + (m.lates == 0 ? "Egyszer sem késtél." : "\(m.lates) alkalommal késtél" + (m.lateMinutes > 0 ? ", összesen \(m.lateMinutes) percet." : "."))
+            + (m.lates == 0 ? "Egyszer sem késtél." : "\(m.lates) alkalommal késtél" + (m.lateMinutes > 0 ? ", összesen \(minutes) percet." : "."))
     }
 
     var body: some View {
@@ -52,7 +55,7 @@ struct RecapMissedPage: View {
         VStack(spacing: 4) {
             RecapCounter(value: Double(m.lateMinutes > 0 ? m.lateMinutes : m.lates), on: on).font(Self.hero).lineLimit(1).minimumScaleFactor(0.5)
                 .frame(height: 116)
-            Text(m.lateMinutes > 0 ? "perc késés" : "késés").font(.recapTitle)
+            Text(m.lateMinutes == 0 ? "késés" : m.unknownLates > 0 ? "perc késés, legalább" : "perc késés").font(.recapTitle)
             if m.lateMinutes > 0 { Text("\(m.lates) alkalommal").font(.recapBody) }
         }
     }
@@ -61,7 +64,7 @@ struct RecapMissedPage: View {
 
     private var late: some View {
         VStack(alignment: typeSize.isAccessibilitySize ? .center : .leading, spacing: 2) {
-            Text(m.lateMinutes > 0 ? "\(m.lateMinutes) perc késés" : "\(m.lates) késés").font(.system(.title2, design: .rounded, weight: .heavy))
+            Text(m.lateMinutes > 0 ? "\(minutes) perc késés" : "\(m.lates) késés").font(.system(.title2, design: .rounded, weight: .heavy))
             if m.lateMinutes > 0 { Text("\(m.lates) alkalommal").font(.recapBody) }
         }
     }

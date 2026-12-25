@@ -102,6 +102,7 @@ struct RecapPagesBTests {
         (YearRecap.Missed(lessons: 43, lates: 9, lateMinutes: 74), "43 óráról hiányoztál. 9 alkalommal késtél, összesen 74 percet."),
         (.init(lessons: 43), "43 óráról hiányoztál. Egyszer sem késtél."),
         (.init(lates: 4, lateMinutes: 31), "Egyetlen óráról sem hiányoztál. 4 alkalommal késtél, összesen 31 percet."),
+        (.init(lessons: 43, lates: 2, lateMinutes: 7, unknownLates: 1), "43 óráról hiányoztál. 2 alkalommal késtél, összesen legalább 7 percet."),
         (.init(lessons: 2, unexcused: 2, lates: 3), "2 óráról hiányoztál. 3 alkalommal késtél."),
         (.init(), "Egyetlen óráról sem hiányoztál. Egyszer sem késtél."),
     ])

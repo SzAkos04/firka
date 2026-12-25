@@ -372,7 +372,7 @@ enum RecapCopy {
             "A papír mindent elbír. Ezt is elbírta.",
         ] }
         var all = switch average.hundredths {
-        case 500...: [
+        case 500... where r.allFives: [
             "Csupa ötös. A fantáziátlanságnak ez a legszebb formája.",
             "Ehhez már csak a meglepett arcot kell begyakorolni.",
             "Egyetlen számjeggyel le lehet írni az egészet.",
