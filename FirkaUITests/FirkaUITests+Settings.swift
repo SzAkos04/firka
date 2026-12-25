@@ -470,8 +470,14 @@ extension FirkaUITests {
         XCTAssertTrue(gone(skip))
         XCTAssertTrue(again.exists, "back where it was asked for")
 
-        textSize = Self.largestText
         launch()  // FIRKA_TUTORIAL still set: a first installation again
+        XCTAssertTrue(shows(skip))
+        XCTAssertFalse(openLink("firka://absences", until: app.tabBars.firstMatch, timeout: 2), "a widget's or an Apple Calendar link waits")
+        skip.tap()
+        XCTAssertTrue(shows(app.tabBars.buttons["Hiányzások"]) && app.tabBars.buttons["Hiányzások"].isSelected, "and opens after it")
+
+        textSize = Self.largestText
+        launch()
         XCTAssertTrue(shows(next))
         keepScreenshot("tutorial-largest-first")
         for _ in 1...4 { next.tap() }

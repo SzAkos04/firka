@@ -577,8 +577,9 @@ final class AppStore {
     /// Week downloads in flight, and who waits for them to end.
     @ObservationIgnored private var weekOut: [WeekRun: Int] = [:]
     @ObservationIgnored private var weekSettled: [WeekRun: [CheckedContinuation<Void, Never>]] = [:]
-    /// The weeks the search is downloading: the timetable shows such a week from that download instead of overtaking it.
-    @ObservationIgnored private var searchOut: Set<WeekRun> = []
+    /// The weeks the search or the calendar's refresh is downloading: the timetable shows such a week from that download
+    /// instead of overtaking it.
+    @ObservationIgnored private var speculativeOut: Set<WeekRun> = []
     private func run(_ week: Date) -> WeekRun { WeekRun(week: week, cleared: weeksCleared) }
     /// Tests wait on it.
     @ObservationIgnored private(set) var aheadTask: Task<Void, Never>?
@@ -607,9 +608,7 @@ final class AppStore {
                 while weeks[next] == nil && !own {
                     if weekOut[run(next)] == nil {
                         own = true
-                        searchOut.insert(run(next))
                         _ = await lessons(week: next, speculative: true)
-                        searchOut.remove(WeekRun(week: next, cleared: cleared))
                     }
                     await settled(next)  // a newer download of the week decides
                     guard Self.account == account, weeksCleared == cleared else { return }  // a sync or another account: theirs
@@ -649,12 +648,13 @@ final class AppStore {
         weeks[week] ?? data.lessons.filter { $0.isIn(week: week) }
     }
 
-    /// - speculative: the search's: a failure isn't said as a failed timetable (the break's message says it).
+    /// - speculative: the search's or the calendar's, not the screen's: a failure isn't said as a failed timetable.
     func lessons(week: Date, speculative: Bool = false) async -> [Lesson] {
         if let w = weeks[week] { return w }
-        // the search is downloading this week: its answer, not a second download overtaking it (which would leave
-        // the search a "failed" week); if that fails, the timetable asks on its own
-        if !speculative, searchOut.contains(run(week)) {
+        // being downloaded in the background: its answer, not a second download overtaking it (which would leave the search a
+        // "failed" week); if that fails, the timetable asks on its own. The other way round too: overtaken, the timetable would
+        // show the week as it was, perhaps empty
+        if speculative ? weekOut[run(week)] != nil : speculativeOut.contains(run(week)) {
             await settled(week)
             if let w = weeks[week] { return w }
         }
@@ -666,7 +666,11 @@ final class AppStore {
         weekAsked[week] = ticket
         let r = run(week)
         weekOut[r, default: 0] += 1
-        defer { finished(r) }
+        if speculative { speculativeOut.insert(r) }
+        defer {
+            if speculative { speculativeOut.remove(r) }
+            finished(r)
+        }
         // a sync since this request went out: what it knows, never this older answer, a failure or expired login
         // included; a newer request for the week answered meanwhile: its answer
         var overtaken: [Lesson]? {

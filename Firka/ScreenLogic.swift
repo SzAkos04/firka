@@ -117,6 +117,11 @@ enum HomeLogic {
         Dictionary(tests.compactMap { t in lesson(of: t, in: lessons).map { ($0, t) } }) { a, _ in a }
     }
 
+    /// The lessons with a test, by KRÉTA's link or by `rowTests`.
+    static func testLessons(_ tests: [AnnouncedTest], lessons: [Lesson]) -> Set<Lesson.Occurrence> {
+        Set(lessons.filter { $0.testID != nil }.map(\.occurrence) + rowTests(tests, lessons: lessons).keys.map(\.occurrence))
+    }
+
     /// "Ma", "Holnap", "Tegnap", a weekday of the coming week ("Csütörtök"), else the date ("Febr. 3."): Budapest's days.
     static func dayText(_ d: Date, now: Date) -> String {
         let days = Calendar.hu.dateComponents([.day], from: now.startOfDay, to: d.startOfDay).day ?? 0
