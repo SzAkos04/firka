@@ -1,4 +1,4 @@
-// Run: node --test scripts/app-size.test.mjs   (needs Xcode; builds nothing)
+// Run: node --test scripts/app-size.test.mjs   (builds nothing; the first test needs Xcode)
 // Keeps the installed app small: `xcodebuild build` (what the phone gets) strips nothing unless told to.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -7,7 +7,8 @@ import { readFileSync } from 'node:fs'
 
 const root = new URL('..', import.meta.url).pathname
 
-test('a Release build strips the symbols of the app and the widget, and keeps them in a dSYM', () => {
+const noXcode = process.platform !== 'darwin' && 'needs Xcode'   // GitHub runs the Node tests on Linux
+test('a Release build strips the symbols of the app and the widget, and keeps them in a dSYM', { skip: noXcode }, () => {
   for (const target of ['Firka', 'FirkaWidgetExtension']) {
     const out = execFileSync('xcodebuild', ['-project', 'Firka.xcodeproj', '-target', target, '-configuration', 'Release',
       '-showBuildSettings'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
