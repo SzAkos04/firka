@@ -142,18 +142,18 @@ struct RecapPlayer: View {
     /// Shown when nothing moves by itself (VoiceOver, Reduce Motion): the way on that can be seen and reached.
     private var steps: some View {
         HStack {
-            step("Előző", "chevron.left", id: "recapBack", off: clock.index == 0) { clock.back() }
+            step("‹ Előző", id: "recapBack", off: clock.index == 0) { clock.back() }.accessibilityLabel("Előző")
             Spacer()
-            step("Következő", "chevron.right", id: "recapNext", off: clock.index == clock.pages.count - 1) { clock.next() }
+            step("Következő ›", id: "recapNext", off: clock.index == clock.pages.count - 1) { clock.next() }.accessibilityLabel("Következő")
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
-    private func step(_ title: String, _ image: String, id: String, off: Bool, action: @escaping () -> Void) -> some View {
+    private func step(_ title: String, id: String, off: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Label(title, systemImage: image).font(.headline).padding(.horizontal, 14).frame(minHeight: 44)
+            Text(title).font(.headline).padding(.horizontal, 14).frame(minHeight: 44)
                 .background(.black.opacity(0.3), in: Capsule())
         }
         .foregroundStyle(.white)
