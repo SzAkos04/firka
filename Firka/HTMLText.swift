@@ -24,7 +24,7 @@ struct HTMLText: View {
             h1{font-size:2em !important} h2{font-size:1.5em !important} h3{font-size:1.17em !important}
             body *:not(h1):not(h2):not(h3):not(sup):not(sub){font-size:inherit !important}
             """
-        let safe = html.replacingOccurrences(of: String.codeBlocks + "|<(img|link|iframe)[^>]*>", with: "", options: [.regularExpression, .caseInsensitive])
+        let safe = html.replacingOccurrences(of: String.notText + "|<(img|link|iframe)[^>]*>", with: "", options: [.regularExpression, .caseInsensitive])
         let styled = "\(policy)<style>\(style)</style>" + safe.listsAsText
         guard let ns = try? NSMutableAttributedString(
             data: Data(styled.utf8),
@@ -43,8 +43,12 @@ struct HTMLText: View {
 }
 
 extension String {
-    /// `<script>`/`<style>` blocks with their content: code, not text.
-    static let codeBlocks = "<(script|style)[^>]*>[\\s\\S]*?</(script|style)\\s*>"
+    /// `<script>`/`<style>` blocks with their content, and soft hyphens (`softHyphen`): not text.
+    static let notText = "<(script|style)[^>]*>[\\s\\S]*?</(script|style)\\s*>|\(softHyphen)|&shy;|&#173;|&#xAD;"
+
+    /// Invisible until a line breaks at it, then a hyphen: what a school's text brings along splits words wrongly
+    /// ("használa-tra"), so texts are shown without it.
+    static let softHyphen = "\u{AD}"
 
     /// Lists as plain blocks with their numbers and bullets written out, between U+E000 and U+E001: iOS 27's importer leaves
     /// them out, so "a 2. és a 4." of a homework said nothing (AUD-010).
@@ -112,7 +116,7 @@ extension String {
 
     var strippingTags: String {
         // comments (Word's hold settings and styles), also one cut off at the end, and code: whichever starts first
-        replacingOccurrences(of: "<!--(-?>|[\\s\\S]*?(-->|\\z))|" + Self.codeBlocks, with: "", options: [.regularExpression, .caseInsensitive])
+        replacingOccurrences(of: "<!--(-?>|[\\s\\S]*?(-->|\\z))|" + Self.notText, with: "", options: [.regularExpression, .caseInsensitive])
             .replacingOccurrences(of: "<br\\s*/?>|</(p|li|div|h\\d)>", with: "\n", options: [.regularExpression, .caseInsensitive])
             .replacingOccurrences(of: "<[a-zA-Z/!?][^>]*(>|$)", with: "", options: .regularExpression)  // also a tag cut off at the end; "3 < 5" is text
             .decodingEntities

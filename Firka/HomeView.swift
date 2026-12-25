@@ -280,8 +280,11 @@ struct HomeView: View {
             let (shown, more) = HomeLogic.preview(messages, limit: limit)
             Section {
                 ForEach(shown) { m in
-                    NavigationLink(value: m) { MessagePreviewRow(message: m, starred: store.data.starredMessageIDs?.contains(m.id) == true) }
-                        .accessibilityIdentifier("homeMessage")
+                    NavigationLink(value: m) {
+                        MessageRow(message: m, sender: store.data.messageList.first { $0.id == m.id }?.author?.renamedTeacher,
+                                   starred: store.data.starredMessageIDs?.contains(m.id) == true, excerpt: false)
+                    }
+                    .accessibilityIdentifier("homeMessage")
                 }
                 if more { NavigationLink("Összes üzenet", value: MoreView.Page.messages).accessibilityIdentifier("allMessages") }
             } header: { header("Legutóbbi üzenetek", cached: store.data.failed.contains { $0.hasPrefix("messages.") }) }
@@ -303,39 +306,6 @@ struct HomeView: View {
                 .accessibilityIdentifier("homeAbsences")
             } header: { header("Hiányzások", cached: store.data.failed.contains("absences")) }
         }
-    }
-}
-
-/// #232 A message on Home: what about, from whom, when; never its text. Two messages with one title are told apart by their
-/// sender (each has its own id, none is left out).
-private struct MessagePreviewRow: View {
-    let message: Message
-    let starred: Bool
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    var body: some View {
-        let m = message, large = typeSize.isAccessibilitySize
-        (large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))) {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    if m.unread {
-                        Circle().fill(Color.accent).frame(width: 8, height: 8).alignmentGuide(.firstTextBaseline) { $0[.bottom] + 1 }
-                            .accessibilityLabel("Olvasatlan")
-                    }
-                    Text(m.title).fontWeight(m.unread ? .semibold : .regular).lineLimit(large ? nil : 2)
-                }
-                if let sender = m.author?.meaningful { Text(sender).font(.subheadline).foregroundStyle(.secondary).lineLimit(large ? nil : 1) }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: 5) {
-                if starred { Image(systemName: "star.fill").foregroundStyle(Color.accent).accessibilityLabel("Csillagozva") }
-                if !m.attachments.isEmpty { Image(systemName: "paperclip").foregroundStyle(.secondary).accessibilityLabel("Csatolmány") }
-                Text(m.shortDate(now: HomeLogic.now(Date()))).foregroundStyle(.secondary)
-            }
-            .font(.subheadline)
-            .fixedSize()
-        }
-        .accessibilityElement(children: .combine)
     }
 }
 

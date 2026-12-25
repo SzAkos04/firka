@@ -204,8 +204,11 @@ extension FirkaUITests {
         XCTAssertEqual(same.count, 2, "two messages with one title and day: both there")
         XCTAssertTrue(same.element(boundBy: 0).label.contains("Varga Béla") && same.element(boundBy: 1).label.contains("Igazgatóság"), "told apart by the sender: \(same.element(boundBy: 0).label)")
         XCTAssertFalse(saying("Kedves Szülők").exists, "no text of the message")
+        let onHome = rows("homeMessage").firstMatch.label
         messages.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)).tap()
         XCTAssertTrue(shows(app.navigationBars["Üzenetek"]), "the whole row opens the list")
+        let inList = rows("messageRow").firstMatch
+        XCTAssertTrue(shows(inList) && inList.label.hasPrefix(onHome), "the list's row, only without the text: \(onHome) / \(inList.label)")
         back()
         grades.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)).tap()
         XCTAssertTrue(shows(app.navigationBars["Összes jegy"]) && app.tabBars.buttons["Kezdőlap"].isSelected, "#256 like the others, over Home")

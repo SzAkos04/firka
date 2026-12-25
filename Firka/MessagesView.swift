@@ -151,10 +151,12 @@ struct MessagesList: View {
 }
 
 /// Like Mail: who sent it (named as in the sender filter, the role after it), the title, the start of the text.
+/// Home's row is this one without the text (#232).
 struct MessageRow: View {
     let message: Message
     let sender: String?
     let starred: Bool
+    var excerpt = true
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .subheadline) private var dot = 8.0
 
@@ -167,7 +169,7 @@ struct MessageRow: View {
             if !m.attachments.isEmpty {
                 Image(systemName: "paperclip").font(.caption).foregroundStyle(.secondary).accessibilityLabel("Csatolmány")
             }
-            Text(m.shortDate(now: Date()))
+            Text(m.shortDate(now: HomeLogic.now(Date())))
                 .font(.caption).foregroundStyle(.secondary)
         }
         VStack(alignment: .leading, spacing: large ? 4 : 1) {
@@ -188,7 +190,7 @@ struct MessageRow: View {
                 if !large { Spacer(minLength: 4); marks }
             }
             if sender != nil { Text(m.title).font(.subheadline).lineLimit(large ? nil : 1) }
-            Text(m.html.strippingTags).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+            if excerpt { Text(m.html.strippingTags).font(.footnote).foregroundStyle(.secondary).lineLimit(1) }
             // at the largest text on a line of their own: beside the sender they left it a few letters (AUD-008)
             if large { HStack(spacing: 8) { marks } }
         }
