@@ -158,6 +158,8 @@ extension AppStore {
 
     func startDemo(university: Bool = false) {
         UserDefaults.standard.set(true, forKey: Pref.demo)
+        Outbox.shared.reset()
+        DemoMail.shared = DemoMail()
         data = university ? .universityDemo : .demo
         let monday = Date().startOfWeek
         data.syncedWeeks = [monday, monday.adding(days: 7)]
@@ -648,6 +650,26 @@ final class GradeSyncsDemo: SchoolProvider, @unchecked Sendable {
         return s
     }
     func week(_ start: Date) async throws -> [Lesson] { throw URLError(.notConnectedToInternet) }
+    func fullMessage(_ id: String) async throws -> String? { nil }
+    func download(_ a: Attachment) async throws -> Data { Data() }
+}
+
+/// The demo's side of writing messages: sending contacts nothing, the message only shows under Elküldött until the demo
+/// starts over.
+final class DemoMail: SchoolProvider, @unchecked Sendable {
+    nonisolated(unsafe) static var shared = DemoMail()
+    private var sent: [Message] = []
+    func recipients() async throws -> [Recipient] {
+        let teacher = CimzettTipus(azonosito: 1, kod: "TANAR"), head = CimzettTipus(azonosito: 2, kod: "IGAZGATOSAG")
+        return ["Horváth Zsuzsa", "Kovács Anna", "Nagy Péter", "Szabó Éva"].enumerated().map { Recipient(id: $0 + 1, name: $1, kind: teacher) }
+            + [Recipient(id: 9, name: "Varga Béla", kind: head)]
+    }
+    func sentMessages() async throws -> [Message] { sent }
+    func send(_ draft: MessageDraft, from student: String, account: String?) async throws {
+        sent.insert(Message(id: "p-sent\(sent.count)", title: draft.subject, author: student, date: Date(), html: draft.text), at: 0)
+    }
+    func fetch(old: Snapshot?) async throws -> Snapshot { old ?? Snapshot() }
+    func week(_ start: Date) async throws -> [Lesson] { [] }
     func fullMessage(_ id: String) async throws -> String? { nil }
     func download(_ a: Attachment) async throws -> Data { Data() }
 }

@@ -26,6 +26,7 @@ struct MessagesList: View {
         let staleNote = all.isEmpty ? nil : MessageFilter.staleNote(stale, syncFailed: store.syncFailed)
         // cached and not refreshed isn't a confirmed empty mailbox
         let loaded = !store.data.messageSources.isEmpty && (stale.isEmpty && !store.syncFailed || !all.isEmpty)
+        let writes = Outbox.school(store) != nil
         let firstSync = store.data.updated == nil && store.loading
         let active = MessageFilter.summary(read: readFilter, starred: starredOnly, sender: selectedSender?.renamedTeacher)
         List {
@@ -62,6 +63,20 @@ struct MessagesList: View {
                     .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 10, trailing: 0))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
+                }
+            }
+            // under a search only what it finds
+            if writes, search.isEmpty {
+                Section {
+                    NavigationLink(value: MessagePage.sent) { Label("Elküldött", systemImage: "paperplane") }
+                        .accessibilityIdentifier("sentMessages")
+                    ForEach(Outbox.shared.drafts, id: \.id) { id, e in
+                        NavigationLink(value: MessagePage.compose(id)) {
+                            Label("Piszkozat: \(e.draft.subject.nilIfEmpty ?? "Új üzenet")",
+                                  systemImage: e.note == nil ? "pencil" : "exclamationmark.triangle")
+                        }
+                        .accessibilityIdentifier("messageDraft")
+                    }
                 }
             }
             // a source that never loaded: what's shown isn't all there is (none loaded: the empty state says it)
@@ -141,7 +156,14 @@ struct MessagesList: View {
                     .accessibilityIdentifier("messageFilterMenu")
                 }
             }
+            if writes {
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink(value: MessagePage.compose("")) { Label("Új üzenet", systemImage: "square.and.pencil") }
+                        .accessibilityIdentifier("composeMessage")
+                }
+            }
         }
+        .navigationDestination(for: MessagePage.self) { $0.screen }
         .refreshable { await store.refresh() }
     }
 
@@ -209,6 +231,8 @@ private struct TrailingIcon: LabelStyle {
 
 struct MessageDetail: View {
     let message: Message
+    /// The student's own: nothing to star or answer.
+    var sent = false
     @Environment(AppStore.self) private var store
     @State private var html: String?
     @State private var failed = false
@@ -219,7 +243,7 @@ struct MessageDetail: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 Text(message.title).font(.title2.bold())
-                Text([message.author, message.date.hu("yMMMMd")].compactMap { $0 }.joined(separator: " · "))
+                Text([sent ? "Elküldve" : message.author, message.date.hu("yMMMMd")].compactMap { $0 }.joined(separator: " · "))
                     .font(.subheadline).foregroundStyle(.secondary)
                 Divider()
                 if failed {
@@ -227,7 +251,7 @@ struct MessageDetail: View {
                         .font(.footnote).foregroundStyle(Color.pending)
                     Button("Újrapróbálás") { Task { await load() } }.font(.footnote).accentAction()
                 }
-                HTMLText(html: html ?? message.shownHTML)
+                HTMLText(html: sent ? (html ?? message.html).lineBreaksAsHTML : html ?? message.shownHTML)
                 if !message.attachments.isEmpty {
                     AttachmentList(attachments: message.attachments).padding(.top, 8)
                 }
@@ -237,12 +261,19 @@ struct MessageDetail: View {
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            Button { store.toggleMessageStar(message.id) } label: {
-                Image(systemName: starred ? "star.fill" : "star")
+            if !sent {
+                if message.source == "p", Outbox.school(store) != nil {
+                    NavigationLink(value: MessagePage.compose(message.id)) { Label("Válasz", systemImage: "arrowshape.turn.up.left") }
+                        .accessibilityIdentifier("messageReply")
+                }
+                Button { store.toggleMessageStar(message.id) } label: {
+                    Image(systemName: starred ? "star.fill" : "star")
+                }
+                .accessibilityLabel(starred ? "Csillag eltávolítása" : "Csillag hozzáadása")
+                .accessibilityIdentifier("messageStar")
             }
-            .accessibilityLabel(starred ? "Csillag eltávolítása" : "Csillag hozzáadása")
-            .accessibilityIdentifier("messageStar")
         }
+        .navigationDestination(for: MessagePage.self) { $0.screen }
         // teacher messages arrive shortened in the list; fetch the whole text
         .task(id: message.id) {
             store.markMessageRead(message.id)

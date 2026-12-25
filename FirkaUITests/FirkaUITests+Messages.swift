@@ -274,4 +274,78 @@ extension FirkaUITests {
         XCTAssertLessThanOrEqual(edited.frame.maxY, keyboard.frame.minY, "the field being edited isn't under the keyboard")
         keepScreenshot("rename-keyboard-field")
     }
+
+    /// A message written, left, found again and sent to two teachers, then a reply; a university has none of it.
+    func testWriteAndSendMessage() {
+        launch()
+        openMessages()
+        app.buttons["composeMessage"].tap()
+        let send = app.buttons["composeSend"], subject = app.textFields["composeSubject"], text = any("composeText")
+        XCTAssertTrue(shows(send))
+        XCTAssertFalse(send.isEnabled, "nothing written yet")
+        app.buttons["composeRecipients"].tap()
+        let teacher = { (name: String) in self.app.buttons.matching(NSPredicate(format: "identifier == 'recipientRow' AND label CONTAINS %@", name)).firstMatch }
+        XCTAssertTrue(shows(teacher("Kovács Anna")))
+        teacher("Kovács Anna").tap()
+        let search = app.searchFields.firstMatch
+        search.tap()
+        search.typeText("péter")
+        XCTAssertTrue(gone(teacher("Kovács Anna")) && shows(teacher("Nagy Péter")))
+        teacher("Nagy Péter").tap()
+        XCTAssertTrue(teacher("Nagy Péter").isSelected)
+        keepScreenshot("compose-recipients")
+        app.navigationBars.buttons["Bezárás"].tap()  // the search, which hides the way back
+        XCTAssertTrue(shows(teacher("Kovács Anna")))
+        XCTAssertTrue(teacher("Kovács Anna").isSelected, "picked before the search")
+        back()
+        XCTAssertTrue(shows(subject))
+        subject.tap()
+        subject.typeText("Hiányzás")
+        back()
+        let draft = app.buttons["messageDraft"]
+        XCTAssertTrue(shows(draft), "left, not lost")
+        XCTAssertEqual(draft.label, "Piszkozat: Hiányzás")
+        draft.tap()
+        XCTAssertTrue(shows(subject))
+        XCTAssertEqual(subject.value as? String, "Hiányzás")
+        XCTAssertFalse(send.isEnabled, "no text yet")
+        text.tap()
+        text.typeText("Holnap nem leszek.")
+        both("compose")
+        send.tap()
+        let ask = app.alerts["Elküldöd 2 címzettnek?"]
+        XCTAssertTrue(shows(ask))
+        XCTAssertTrue(ask.staticTexts["Kovács Anna, Nagy Péter"].exists, "who gets it, before it goes")
+        ask.buttons["Küldés"].tap()
+        XCTAssertTrue(shows(app.alerts["Az üzenet elment"]))
+        app.alerts.buttons["OK"].tap()
+        XCTAssertTrue(shows(app.buttons["sentMessages"]))
+        XCTAssertFalse(draft.exists)
+        keepScreenshot("messages-with-sent")
+        app.buttons["sentMessages"].tap()
+        let row = app.buttons["sentRow"].firstMatch
+        XCTAssertTrue(shows(row))
+        row.tap()
+        XCTAssertTrue(shows(app.staticTexts["Holnap nem leszek."]))
+        XCTAssertFalse(app.buttons["messageReply"].exists || app.buttons["messageStar"].exists)
+        tab("Egyebek")
+
+        openMessages()
+        app.staticTexts["Szülői értekezlet"].tap()
+        app.buttons["messageReply"].tap()
+        XCTAssertTrue(shows(subject))
+        XCTAssertEqual(subject.value as? String, "Re: Szülői értekezlet")
+        XCTAssertTrue(poll(3) { self.app.buttons["composeRecipients"].label.contains("Kovács Anna") }, "its sender")
+        text.tap()
+        text.typeText("Ott leszünk.")
+        app.buttons["composeDiscard"].tap()
+        app.buttons["Törlés"].firstMatch.tap()
+        XCTAssertTrue(shows(app.buttons["messageReply"]), "thrown away: back on the message")
+
+        launch(["FIRKA_DEMO": "neptun"])
+        tab("Egyebek")
+        app.buttons["Üzenetek"].tap()
+        XCTAssertTrue(shows(app.staticTexts["Megnyílt a vizsgajelentkezés"]))
+        XCTAssertFalse(app.buttons["composeMessage"].exists || app.buttons["sentMessages"].exists)
+    }
 }

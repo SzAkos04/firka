@@ -125,3 +125,10 @@ extension Message {
         }.map(\.0)
     }
 }
+
+extension String {
+    /// A message typed here comes back as plain text: its lines as HTML shows them. A text with tags stays as it is.
+    var lineBreaksAsHTML: String {
+        range(of: "<[a-zA-Z/!]", options: .regularExpression) == nil ? replacingOccurrences(of: "\n", with: "<br>") : self
+    }
+}

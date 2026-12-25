@@ -378,17 +378,21 @@ actor KretaClient {
     /// Any KRÉTA URL with the user's token (also the messaging service and file downloads).
     func raw(_ url: URL, timeout: TimeInterval = 20) async throws -> Data { try await response(url, timeout: timeout).data }
 
+    private static func request(_ url: URL, _ t: Token, timeout: TimeInterval) -> URLRequest {
+        var req = URLRequest(url: url, timeoutInterval: timeout)
+        req.setValue("*/*", forHTTPHeaderField: "accept")
+        req.setValue(Kreta.userAgent, forHTTPHeaderField: "user-agent")
+        req.setValue("Bearer \(t.accessToken)", forHTTPHeaderField: "authorization")
+        req.setValue(Kreta.apiKey, forHTTPHeaderField: "apiKey")
+        return req
+    }
+
     /// `raw` with the answer's MIME type (a file download checks it).
     func response(_ url: URL, timeout: TimeInterval = 20) async throws -> (data: Data, type: String?) {
         var turnedAway: Token?
         for attempt in 0..<2 {
             let t = try await freshToken(turnedAway: turnedAway)
-            var req = URLRequest(url: url, timeoutInterval: timeout)
-            req.setValue("*/*", forHTTPHeaderField: "accept")
-            req.setValue(Kreta.userAgent, forHTTPHeaderField: "user-agent")
-            req.setValue("Bearer \(t.accessToken)", forHTTPHeaderField: "authorization")
-            req.setValue(Kreta.apiKey, forHTTPHeaderField: "apiKey")
-            let (data, resp) = try await URLSession.shared.data(for: req)
+            let (data, resp) = try await URLSession.shared.data(for: Self.request(url, t, timeout: timeout))
             let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
             if status == 401 {
                 if attempt == 0 { turnedAway = t; continue }  // token revoked early: refresh once and retry
@@ -399,6 +403,47 @@ actor KretaClient {
                 throw KretaError.http(status)
             }
             return (data, resp.mimeType)
+        }
+        throw KretaError.reauth
+    }
+
+    /// What fails before anything leaves the phone: the message surely didn't go. Any other failure may have come after.
+    private static let notLeft: Set<URLError.Code> = [.notConnectedToInternet, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed,
+                                                      .dataNotAllowed, .internationalRoamingOff]
+
+    /// Sends a message, once: KRÉTA may have it from the moment it leaves, so only a 401, which turned it away unread, is
+    /// tried again. `MessageError.maybeSent` when no answer says whether it was taken.
+    /// - allowed: asked right before each try; false (another account is logged in by now) and it doesn't leave.
+    func post(_ url: URL, json: Data, while allowed: @Sendable () -> Bool) async throws {
+        var turnedAway: Token?
+        for _ in 0..<2 {
+            let t = try await freshToken(turnedAway: turnedAway)
+            guard allowed() else { throw CancellationError() }
+            var req = Self.request(url, t, timeout: 30)
+            req.httpMethod = "POST"
+            req.setValue("application/json", forHTTPHeaderField: "content-type")
+            req.setValue("hu-HU", forHTTPHeaderField: "X-Uzenet-Lokalizacio")
+            req.httpBody = json
+            let data: Data, resp: URLResponse
+            do {
+                (data, resp) = try await URLSession.shared.data(for: req)
+            } catch let e as URLError where Self.notLeft.contains(e.code) {
+                throw e
+            } catch {
+                log.error("message: no answer: \(logSummary(error), privacy: .public)")
+                throw MessageError.maybeSent
+            }
+            let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            if status == 401 { turnedAway = t; continue }
+            // KRÉTA's own error code, whatever status it comes with
+            if let code = (try? Kreta.apiDecoder.decode(UzenetValasz.self, from: data))?.hibakod?.nilIfEmpty {
+                log.error("message refused: HTTP \(status, privacy: .public)")
+                throw code == "UzenetKuldesEngedelyRule" ? MessageError.notAllowed : .refused
+            }
+            if (200..<300).contains(status), data.isEmpty || (try? JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed)) != nil { return }
+            log.error("message: HTTP \(status, privacy: .public) without a known answer")
+            // a page instead of an answer, a redirect, a server that broke down or gave up on it: it may have been taken
+            throw (400..<500).contains(status) && status != 408 ? KretaError.http(status) : MessageError.maybeSent
         }
         throw KretaError.reauth
     }
