@@ -6,6 +6,7 @@ struct HomeView: View {
     /// The finished lessons' row opened by hand: kept across the timeline's redraws.
     @State private var finishedOpen = false
     /// The data's state, on demand.
+    @State private var recap: YearRecap?
     @State private var statusOpen = false
     /// A revealed grade tapped: its page.
     @State private var openedGrade: Grade?
@@ -48,6 +49,7 @@ struct HomeView: View {
             .navigationDestination(for: Subject.self) { SubjectView(subject: $0) }  // a search result
             .navigationDestination(for: Absence.self) { AbsenceDetail(absence: $0) }
             .navigationDestination(for: StatsRoute.self) { StatsDestination(route: $0) }
+            .recapCover($recap)
             .sheet(isPresented: $statusOpen) { StatusDetails().presentationDetents([.medium, .large]) }
             .navigationDestination(for: MoreView.Page.self) { $0.screen }
         }
@@ -113,7 +115,7 @@ struct HomeView: View {
                 }
             }
             // the finished year's recap, until it is opened; then it stays in Jegyek › Bizonyítvány
-            RecapCard(onHome: true, now: now)
+            RecapCard(onHome: true, now: now, recap: $recap)
             // the timetable's state and the retry are never hidden along with the lesson card
             if !sections.contains(.now) { Section { FreshnessNotes(freshness: freshness) } }
 
