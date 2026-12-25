@@ -265,9 +265,9 @@ struct RecapFactsTests {
 
     // MARK: Name, year, homework
 
-    @Test("the first name is a Hungarian name's last part")
+    @Test("the first name as Home greets with it: the first given name")
     func firstName() throws {
-        for (name, first) in [("Nagy László", "László"), ("Nagy Anna  Mária", "Mária"), ("László", "László"), ("", "")] {
+        for (name, first) in [("Nagy László", "László"), ("Nagy Anna  Mária", "Anna"), ("László", "László"), ("", "")] {
             #expect(try recap([end()]) { $0.studentName = name }.firstName == first)
         }
     }

@@ -63,9 +63,13 @@ enum HomeLogic {
     }
 
     /// Hungarian order: family name first, so the first given name is the 2nd word.
-    static func greeting(name: String, hour: Int) -> String {
+    static func firstName(_ name: String) -> String {
         let parts = name.split(separator: " ").map(String.init)
-        let first = parts.count >= 2 ? parts[1] : parts.first ?? ""
+        return parts.count >= 2 ? parts[1] : parts.first ?? ""
+    }
+
+    static func greeting(name: String, hour: Int) -> String {
+        let first = firstName(name)
         let hello = (4..<9).contains(hour) ? "Jó reggelt" : (9..<18).contains(hour) ? "Szia" : "Jó estét"
         return first.isEmpty ? "Firka" : "\(hello), \(first)!"
     }
