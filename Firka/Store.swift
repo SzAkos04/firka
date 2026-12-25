@@ -189,14 +189,15 @@ final class AppStore {
     /// - afterLocked: in place of a store that started locked, in the same process.
     init(afterLocked: Bool = false) {
         (startedLocked, self.afterLocked, loggedIn) = (Login.isLocked, afterLocked, false)
-        let clean = Self.forgetLoginsAfterReinstall(startedLocked: afterLocked)
+        let before = Self.account
+        // nor is anyone signed in while a change of account cut short can't be finished: the settings are the previous one's
+        let clean = Self.forgetLoginsAfterReinstall(startedLocked: afterLocked) && Accounts.settle()
         if clean {
-            let before = Self.account
-            Accounts.settle()
             Accounts.reload()  // read while the phone was locked, they are empty
-            if Self.account != before { readAccount() }  // a change of account was finished just now
+            // a change of account was finished just now, or its data could only now be moved back
+            if Self.account != before || data.updated == nil { readAccount() }
         } else {
-            data = Snapshot()  // the previous install's student isn't shown either
+            data = Snapshot()  // the previous install's or account's student isn't shown either
         }
         var login = clean ? Login.active : nil
         #if DEBUG
@@ -223,7 +224,7 @@ final class AppStore {
         #endif
         loggedIn = login != nil || UserDefaults.standard.bool(forKey: Pref.demo)
         use(login)
-        parked = clean ? Accounts.all() ?? [] : []
+        parked = clean ? Accounts.others() ?? [] : []
         seedSeenGrades()
         if loginPostponed, clean { if login == nil { loginPostponed = false } else { sayLoginExpired() } }
         #if DEBUG
@@ -323,7 +324,7 @@ final class AppStore {
         loggedIn = next != nil
         seedSeenGrades()
         if loginPostponed { sayLoginExpired() }
-        parked = Accounts.all() ?? []
+        parked = Accounts.others() ?? []
         ServerPush.accountChanged()
         Outbox.shared.switched(from: old, parked: left.flatMap { l in parked.first { $0.login.isAccount(of: l) }?.id }, to: next?.id)
         if next == nil { BGTaskScheduler.shared.cancelAllTaskRequests() }
@@ -433,7 +434,7 @@ final class AppStore {
     /// The active account's logout: the next parked one comes forward, or the login page.
     /// false: the login couldn't be removed from the Keychain (the next launch would restore it), so nothing changes.
     @discardableResult func logout() -> Bool {
-        let next = Accounts.all()?.first?.login
+        let next = Accounts.others()?.first?.login
         guard change(to: next, keep: false) else { error = Self.logoutFailed; return false }
         if next != nil { followUp() }
         return true

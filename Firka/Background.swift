@@ -39,8 +39,10 @@ enum Background {
     /// One background refresh (internal for the tests): download, alert, save for the app and the widget.
     /// - serverSends: whether the owner's server announces the news (its health); the tests hold its answer.
     @MainActor static func run(serverSends: @Sendable () async -> Bool = { await ServerPush.servesNow() }) async -> Bool {
+        // settings that can't be read (a process begun before the phone's first unlock) aren't written to: they would look read.
+        // A change of account cut short is finished first, in a process no one has opened yet
+        guard UserDefaults.standard.object(forKey: Pref.installed) != nil, Accounts.settle() else { return false }
         UserDefaults.standard.set(Date(), forKey: Pref.lastBackgroundRun)
-        guard Accounts.settle() else { return false }  // a change of account cut short, in a process no one has opened yet
         let account = AppStore.account, order = SyncOrder.begin()
         guard let provider = AppStore.savedProvider(), let old = Snapshot.load() else { return false }
         do {
