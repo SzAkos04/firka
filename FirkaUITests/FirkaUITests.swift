@@ -3648,6 +3648,10 @@ final class FirkaUITests: XCTestCase {
             }
             if ["lesson", "free"].contains(state) {
                 XCUIDevice.shared.appearance = .dark
+                // the app follows a moment later: until the page's margin, its background, is dark on screen
+                let dark = { self.luminance(self.pixel(XCUIScreen.main.screenshot(), CGPoint(x: 6, y: self.app.frame.midY))) < 0.1 }
+                for _ in 0..<30 where !dark() { Thread.sleep(forTimeInterval: 0.1) }
+                XCTAssertTrue(dark(), "\(state): the gallery in dark mode")
                 keepScreenshot("p4-gallery-\(state)-dark")
                 XCUIDevice.shared.appearance = .light
             }
