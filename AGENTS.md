@@ -107,7 +107,10 @@ Several agents work on this Mac at once: assume another one is working right now
   `--force-with-lease`, own branch only. Rerun the selected tests only if the rebase had a conflict, or brought in changes
   to a file this branch changes or its tests cover; otherwise the complete run on `ios` checks the combination. The other
   open PRs rebase once, when their own turn to merge comes, not after every merge. In a conflict keep both sides'
-  intent; if you can't tell it, ask. A merged branch's worktree is removed by its agent (`git worktree remove`, no `--force`).
+  intent; if you can't tell it, ask. After the
+  merge its agent cleans up, once `gh pr view <number> -R SzAkos04/firka --json state` says MERGED: the worktree (`git worktree
+  remove`, no `--force`), then its own branch, on GitHub (`git push origin --delete <topic>`, unless already gone) and here
+  (`git branch -D <topic>`: PRs are rebased on merging, so `-d` refuses).
 - **Never wait for CI.** GitHub's macOS runners can take 5 to 15 minutes or more to come free, and "not acquired by Runner"
   or a cancelled `build` job is no defect. A PR is ready with its selected tests passed here; the Linux `node` job answers
   within a minute. Look at the macOS build once, before the merge: if it hasn't finished, say so and go on; if it failed
