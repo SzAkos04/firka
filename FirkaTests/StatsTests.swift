@@ -366,6 +366,16 @@ struct StatsTests {
         #expect(w(.noData) == [nil, "Még nincs jegy."] && w(.noNewGrades) == [nil, "Nincs új súlyozott évközi jegy."] && w(.insufficientHistory) == [nil, "Kevés adat az összevetéshez."])
     }
 
+    @Test("a subject's change: the rolling three months by name, a date only for a later start")
+    func subjectChangeNote() {
+        let r = StatsLogic.range(.months3, lastDay: budapest(2026, 12, 25)), early = StatsLogic.range(.months3, lastDay: budapest(2026, 11, 20))
+        let note = StatsLogic.subjectChangeNote
+        #expect(note(.changed(from: r.start, before: 5, after: 4.93), r) == "az elmúlt 3 hónapban")
+        #expect(note(.unchanged(from: r.start, before: 5, after: 4.98), r) == "az elmúlt 3 hónapban")
+        #expect(note(.changed(from: budapest(2026, 10, 1), before: 5, after: 4.93), early) == "okt. 1. óta")
+        #expect(note(.noNewGrades, r) == "az elmúlt 3 hónapban · Nincs új súlyozott évközi jegy.")
+    }
+
     @Test("#237 every bar carries its number only where none touches the next one's")
     func barNumbers() {
         let fits = { (width: Double, count: Int, size: DynamicTypeSize) in StatsLogic.everyValueFits(width: width, count: count, value: "4,40".width(.caption2, size)) }
