@@ -570,13 +570,13 @@ struct Distribution: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let counted = grades.filter { $0.countsInAverage && $0.weight! > 0 }  // #160 the grades "N jegy alapján" counts
+        let counted = grades.filter(\.isWeighted)  // #160 the grades "N jegy alapján" counts
         let large = typeSize.isAccessibilitySize  // #207 five columns would break "13" and "5-ös" in two: a line each
         (large ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 8))) {
             ForEach(1...5, id: \.self) { n in
                 let count = counted.filter { $0.number == n }.count
                 let number = Text("\(count)").font(.system(.headline, design: .rounded).monospacedDigit())
-                let name = Text(["1-es", "2-es", "3-as", "4-es", "5-ös"][n - 1]).font(.caption2)
+                let name = Text(gradeNames[n]).font(.caption2)
                 Group {
                     if large {
                         HStack { name; Spacer(); number }.padding(.horizontal, 14)

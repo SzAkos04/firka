@@ -121,8 +121,6 @@ private struct HiddenNote: View {
     }
 }
 
-private let gradeNames = ["", "1-es", "2-es", "3-as", "4-es", "5-ös"]
-
 /// #141 A title (wrapping as it needs) with a subtitle, and a value that keeps its place on the right; stacked at the
 /// largest text sizes.
 struct ValueRow: View {

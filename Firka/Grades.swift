@@ -1,5 +1,7 @@
 import Foundation
 
+/// By the grade itself, 1…5.
+let gradeNames = ["", "1-es", "2-es", "3-as", "4-es", "5-ös"]
 
 extension Grade {
     var isClassic: Bool { value == .grade }
@@ -10,6 +12,8 @@ extension Grade {
     /// The value a subject falls back on without counted grades (a weightless half-year grade, a 0% one), unless its
     /// weight is negative (malformed).
     var fallbackNumber: Int? { (weight ?? 0) >= 0 ? classicNumber : nil }
+    /// Weighs something in an average: a 1–5 grade with a positive weight (a 0% one counts for nothing, #160).
+    var isWeighted: Bool { classicNumber != nil && (weight ?? 0) > 0 }
     var isMidYear: Bool { kind == .midYear }
     /// 1–5 for coloring; nil for text grades.
     var level: Int? {
@@ -40,23 +44,33 @@ struct WeightedMean {
     }
 }
 
+/// One subject's average, a grade added at a time in time order: the weighted mean, or its latest grade as the fallback.
+private struct SubjectAverage {
+    private var mean = WeightedMean()
+    private var fallback: Int?
+    mutating func add(_ g: Grade) {
+        if let n = g.fallbackNumber { fallback = n }
+        if g.countsInAverage { mean.add(g) }
+    }
+    /// As the fraction it is, a fallback over 1.
+    var fraction: (sum: Double, weights: Double)? {
+        mean.weights > 0 ? (mean.sum, mean.weights) : fallback.map { (Double($0), 1) }
+    }
+}
+
 extension Array where Element == Grade {
     /// Weighted average; falls back to the latest classic (e.g. half-year) grade, as firka does.
     var average: Double? { averageFraction.map { $0.sum / $0.weights } }
 
     /// The average as the fraction it is (a fallback over 1), for a mean of several (`WeightedMean.meanOfAverages`).
     var averageFraction: (sum: Double, weights: Double)? {
-        var mean = WeightedMean()
-        var fallback: Int?
-        for g in self.sorted(by: { $0.date < $1.date }) {
-            if let n = g.fallbackNumber { fallback = n }
-            if g.countsInAverage { mean.add(g) }
-        }
-        return mean.weights > 0 ? (mean.sum, mean.weights) : fallback.map { (Double($0), 1) }
+        var average = SubjectAverage()
+        for g in self.sorted(by: { $0.date < $1.date }) { average.add(g) }
+        return average.fraction
     }
 
     /// How many grades the weighted average is made of ("N jegy alapján"): a 0% one weighs nothing in it (#160).
-    var countedInAverage: Int { filter { $0.countsInAverage && $0.weight! > 0 }.count }
+    var countedInAverage: Int { filter(\.isWeighted).count }
 
     /// The weighted average with some made-up grades added ("mi lenne, ha…").
     func average(adding extra: [WhatIf]) -> Double? {
@@ -76,17 +90,11 @@ extension Array where Element == Grade {
     /// One pass in time order, each subject's `average` kept up to date (weighted sum, or its latest grade as the
     /// fallback): the same as recounting every subject at each moment, without the O(n²) recount.
     var overallRunning: [(date: Date, value: Double)] {
-        var subjects: [String: (mean: WeightedMean, fallback: Int?)] = [:]
+        var subjects: [String: SubjectAverage] = [:]
         var out: [(date: Date, value: Double)] = []
         for g in filter(\.isClassic).sorted(by: { $0.date < $1.date }) {
-            var s = subjects[g.subject.id] ?? (WeightedMean(), nil)
-            if let n = g.fallbackNumber { s.fallback = n }
-            if g.countsInAverage { s.mean.add(g) }
-            subjects[g.subject.id] = s
-            let fractions = subjects.values.compactMap { s in
-                s.mean.weights > 0 ? (sum: s.mean.sum, weights: s.mean.weights) : s.fallback.map { (sum: Double($0), weights: 1.0) }
-            }
-            guard let value = WeightedMean.meanOfAverages(fractions) else { continue }
+            subjects[g.subject.id, default: SubjectAverage()].add(g)
+            guard let value = WeightedMean.meanOfAverages(subjects.values.compactMap(\.fraction)) else { continue }
             if out.last?.date == g.date { out.removeLast() }  // one point per moment: after all of its grades
             out.append((g.date, value))
         }
@@ -241,14 +249,14 @@ extension Array where Element == Grade {
     /// then the year's. Once the first year-end grade is there, no half-year one is still to come.
     func reportCard(_ r: Rounding) -> [ReportRow] {
         let yearEnds = contains { $0.term == .end }
-        return Dictionary(grouping: self, by: \.subject.id).values.map { g in
+        return GradesLogic.subjects(self).map { s in
+            let g = s.grades
             let latest = { (t: Term) in g.filter { $0.term == t }.max { $0.date < $1.date } }
             let (half, end) = (latest(.half), latest(.end))
             let next: Term? = half == nil && !yearEnds ? .half : end == nil ? .end : nil
-            return ReportRow(subject: g[0].subject, half: half, end: end, next: next,
+            return ReportRow(subject: s.subject, half: half, end: end, next: next,
                              expected: next == nil ? nil : g.filter(\.isMidYear).average.map(r.grade))
         }
-        .sorted { ($0.subject.order ?? 0, $0.subject.raw) < ($1.subject.order ?? 0, $1.subject.raw) }
     }
 }
 

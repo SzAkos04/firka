@@ -111,7 +111,7 @@ enum StatsLogic {
 
     /// The grades the statistics count: mid-year 1–5 grades with a positive weight. Every count, distribution, monthly
     /// figure and own average, and the grade lists behind them, use this one rule.
-    static func eligible(_ g: Grade) -> Bool { g.isMidYear && g.classicNumber != nil && (g.weight ?? 0) > 0 }
+    static func eligible(_ g: Grade) -> Bool { g.isMidYear && g.isWeighted }
     static func eligible(_ grades: [Grade], in r: DayRange) -> [Grade] { grades.filter { eligible($0) && r.contains($0.date) } }
     /// Mid-year evaluations in `r` that no average counts (text, percentage, 0% or no weight).
     static func notCounted(_ grades: [Grade], in r: DayRange) -> [Grade] { grades.filter { $0.isMidYear && !eligible($0) && r.contains($0.date) } }
@@ -413,18 +413,20 @@ enum StatsLogic {
 
     // MARK: Subject extras
 
+    private static let gradeWords = ["", "egyes", "kettes", "hármas", "négyes", "ötös"]
+
     struct NextGrade: Equatable {
         var grade: Int
         var threshold: Double
         /// #168 The average shows as the boundary (4,4975 as 4,50) but is below it: said, so the two don't seem to clash.
         var justBelow = false
         /// "A négyes határa", "Az ötös határa"
-        var title: String { "\(grade == 5 ? "Az" : "A") \(["", "egyes", "kettes", "hármas", "négyes", "ötös"][grade]) határa" }
+        var title: String { "\(grade == 5 ? "Az" : "A") \(gradeWords[grade]) határa" }
     }
 
     /// The next grade up at the student's own rounding, from the subject's weighted average (none on a fallback).
     static func nextGrade(_ subject: [Grade], rounding r: Rounding) -> NextGrade? {
-        guard subject.contains(where: { $0.countsInAverage && ($0.weight ?? 0) > 0 }), let a = subject.average else { return nil }
+        guard subject.countedInAverage > 0, let a = subject.average else { return nil }
         let g = r.grade(a)
         guard g < 5 else { return nil }
         let t = r.threshold(g)
@@ -434,7 +436,7 @@ enum StatsLogic {
     /// #164 A month's grades in words, the best first, only the ones there: "3 ötös · 2 négyes · 1 egyes".
     static func breakdown(_ distribution: [Int]) -> String {
         [5, 4, 3, 2, 1].filter { distribution[$0] > 0 }
-            .map { "\(distribution[$0]) \(["", "egyes", "kettes", "hármas", "négyes", "ötös"][$0])" }.joined(separator: " · ")
+            .map { "\(distribution[$0]) \(gradeWords[$0])" }.joined(separator: " · ")
     }
 
     struct ClassComparison {
