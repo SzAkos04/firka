@@ -267,6 +267,10 @@ run at a time, side by side.
 - **Simulator:** `SIM` and `SIM_UDID` in `scripts/simulator.local.sh` (not in git); any other device stops the run. A
   run boots a shut-down simulator itself and shuts it down; for several runs in a row, set `KEEP_SIM=1` on all but the
   last.
+- **Several agents or windows at once:** one shared lock guards the simulator, only while the tests run; the build goes
+  before it, without it. If it's taken, the run stops after the build with exit code 5 and says which worktree has it;
+  `SIM_WAIT=3600` queues for at most that many seconds. `scripts/with-simulator.sh` says whether it's free, and
+  `scripts/with-simulator.sh <command>` runs anything else (a demo, `simctl`) under the lock.
 - **Parallelism:** `JOBS=2` by default, `JOBS=1` is the coolest. Settings go before the command; `scripts/test.sh`
   takes no arguments (`--help`).
 - **Development runs** (`ONLY`, `FAST`, `ui.sh`) never stand in for the complete `scripts/test.sh`, and say so at the
@@ -297,7 +301,7 @@ it deletes the saved logins, hidden lessons, renames, personalization and a few 
 | `FIRKA_DEMO=schoolBreak` | a break at the end of `FIRKA_HOME_NOW`'s week: lessons that week, the next week empty; later weeks download in 1 s: one more empty, then lessons again |
 | `FIRKA_CUSTOM_ACCENT=<RRGGBB>` | the custom accent colour, as if picked before (Eredeti stays chosen); `FIRKA_ACCENT=<RRGGBB>`: chosen too |
 | `FIRKA_DEMO=freeDays`, `finishedTest`, `reportCard`, `noClassAverages` | free days and a working Saturday; a finished test; half-year grades; no class averages |
-| `FIRKA_DEMO=offline`, `offlineFirst`, `slowWeeks`, `noMessages`, `partialMessages`, `reauth`, `loggedOut` | network and loading states, an expired login, signed out |
+| `FIRKA_DEMO=offline`, `offlineFirst`, `slowWeeks`, `noMessages`, `manyMessages`, `partialMessages`, `reauth`, `loggedOut` | network and loading states, an expired login, signed out |
 | `FIRKA_HOME_NOW`, `FIRKA_TIMETABLE_ENTRY_NOW`, `FIRKA_TIMETABLE_RETURN_NOW` | the clock of Home and the timetable (ISO 8601) |
 | `FIRKA_TAPPED_NOTIFICATION` | launch through a tapped notification's link |
 | `FIRKA_PUSH_SERVER=<address>`, `FIRKA_SERVER=<state>` | the push server as Settings sees it, without a network (`ok`, `old`, `partial`, `undelivered`, `expired`, `stale`, `loggedOut`, `other`, `installation`, `busy`, `down`) |

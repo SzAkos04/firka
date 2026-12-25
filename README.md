@@ -307,7 +307,7 @@ néhány beállítást.
 | `FIRKA_DEMO=schoolBreak` | szünet a `FIRKA_HOME_NOW` hetének végén: az a hét órákkal, a következő üres; a többi hét letöltése 1 mp: még egy üres, utána újra órák |
 | `FIRKA_CUSTOM_ACCENT=<RRGGBB>` | az egyéni kiemelőszín, mintha már kiválasztották volna (az Eredeti marad kiválasztva); `FIRKA_ACCENT=<RRGGBB>`: ki is választva |
 | `FIRKA_DEMO=freeDays`, `finishedTest`, `reportCard`, `noClassAverages` | szabad napok és munkanapos szombat; lezajlott számonkérés; félévi jegyek; osztályátlag nélkül |
-| `FIRKA_DEMO=offline`, `offlineFirst`, `slowWeeks`, `noMessages`, `partialMessages`, `reauth`, `loggedOut` | hálózati és betöltési állapotok, lejárt bejelentkezés, kijelentkezett állapot |
+| `FIRKA_DEMO=offline`, `offlineFirst`, `slowWeeks`, `noMessages`, `manyMessages`, `partialMessages`, `reauth`, `loggedOut` | hálózati és betöltési állapotok, lejárt bejelentkezés, kijelentkezett állapot |
 | `FIRKA_HOME_NOW`, `FIRKA_TIMETABLE_ENTRY_NOW`, `FIRKA_TIMETABLE_RETURN_NOW` | a kezdőlap és az órarend órája (ISO 8601) |
 | `FIRKA_TAPPED_NOTIFICATION` | indítás egy koppintott értesítés hivatkozásával |
 | `FIRKA_PUSH_SERVER=<cím>`, `FIRKA_SERVER=<állapot>` | a push szerver a Beállításokban, hálózat nélkül (`ok`, `old`, `partial`, `undelivered`, `expired`, `stale`, `loggedOut`, `other`, `installation`, `busy`, `down`) |

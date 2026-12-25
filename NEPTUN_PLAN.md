@@ -274,31 +274,13 @@ Two ways, the first needs no app code:
    the token's expiry and retries `GetNewTokens` every 10 minutes to **measure the session's absolute lifetime**.
    Its output goes through the same redaction script.
 
-## 5. What must be answered with a real BME login (before Phase 2 step B)
+## 5. What must be answered with a real BME login
 
 1. Does BME ask for a second factor every time, sometimes, or never? Captcha?
 2. Where the refresh token lives (cookie name, HttpOnly?) and the real `sessionTimeoutInMinutes`.
 3. How long `GetNewTokens` keeps working: after 1 h, 8 h, 24 h idle? (decides background refresh and push)
 4. The response shapes of every endpoint in section 3 (fixtures).
 5. Whether BME's calendar holds class times for the whole term, and how a cancelled class looks.
-
-## 6. Plan for Phase 2 (after review)
-
-- **Step A** (no Neptun code): `Domain.swift`, `KretaMapping.swift`, `SchoolProvider`, `KretaProvider`;
-  `Snapshot` v2; screens, widget, Live Activity, `Notifier.changes`, hidden lessons and renames on the neutral types.
-  Tests first for the mapping (KRÉTA fixtures → domain) and the cache migration; every existing unit and UI test
-  stays green; no visible change. Committed in small steps (models + mapping; store; screens; widget/activity).
-- **Step B**: capture (section 4) → fixtures → `NeptunClient` against `Stub.swift` (login capture, renewal,
-  reauth), `Institution.discover` (redirects, BOM, extra keys, wrong address) and the institution list script,
-  decoders from the fixtures, credit math, login picker, semester switcher, Vizsgák tab,
-  `FIRKA_DEMO=neptun` with UI tests and the contrast audit in light and dark.
-
-## Open questions for you
-
-1. ~~One account at a time or side by side?~~ Decided: one app, one account at a time, log out to switch.
-2. Neptun notifications phone-only (no password/TOTP on the server): agreed?
-3. Capture by HAR from Safari first: is that fine for you to do once you can log in?
-4. Which averages do you want to see: tanulmányi átlag, kreditindex, korrigált kreditindex, all three?
 
 ## Sources
 
