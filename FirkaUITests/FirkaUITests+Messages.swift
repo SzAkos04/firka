@@ -241,4 +241,37 @@ extension FirkaUITests {
         XCTAssertTrue(openLink("firka://more/tests/x", until: app.navigationBars["Számonkérések"]))
         XCTAssertFalse(app.staticTexts["Bejelentve"].exists)
     }
+
+    /// The keyboard covers a searched list's end (keyboardOverList): it still scrolls above it, and so does a field in a row.
+    func testRowsReachableAboveTheKeyboard() {
+        continueAfterFailure = true
+        let search = app.searchFields.firstMatch, list = app.collectionViews.firstMatch, keyboard = app.keyboards.firstMatch
+        launch(["FIRKA_DEMO": "manyMessages"])
+        openMessages()
+        search.tap()
+        search.typeText("Értesítés 3")  // 3 and 30…39
+        XCTAssertTrue(shows(keyboard))
+        let at = { list.coordinate(withNormalizedOffset: CGVector(dx: 0.985, dy: $0)) }
+        for _ in 0..<4 { at(0.5).press(forDuration: 0, thenDragTo: at(0.15), withVelocity: 2000, thenHoldForDuration: 0) }
+        let last = app.staticTexts["Értesítés 39"]
+        XCTAssertTrue(shows(last))
+        settle(last)
+        XCTAssertLessThan(last.frame.maxY, keyboard.frame.minY, "the last message, above the keyboard")
+        XCTAssertGreaterThan(last.frame.maxY, keyboard.frame.minY - 150, "right above it, no empty band between")
+        keepScreenshot("messages-keyboard-end")
+
+        launch(["FIRKA_DEMO": "manyMessages"])
+        tab("Egyebek")
+        app.buttons["Tantárgyak, tanárok átnevezése"].tap()
+        XCTAssertTrue(shows(search))
+        let bar = app.tabBars.firstMatch.frame.minY
+        let field = list.textFields.allElementsBoundByIndex.filter { $0.frame.maxY < bar }.max { $0.frame.minY < $1.frame.minY }!
+        let name = field.placeholderValue!
+        field.tap()
+        XCTAssertTrue(shows(keyboard))
+        let edited = list.textFields.matching(NSPredicate(format: "placeholderValue == %@", name)).firstMatch
+        settle(edited)
+        XCTAssertLessThanOrEqual(edited.frame.maxY, keyboard.frame.minY, "the field being edited isn't under the keyboard")
+        keepScreenshot("rename-keyboard-field")
+    }
 }

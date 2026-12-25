@@ -111,6 +111,7 @@ struct MessagesList: View {
             }
         }
         .listSectionSpacing(.compact)
+        .keyboardOverList()
         .searchable(text: $search, prompt: "Keresés")
         .navigationTitle("Üzenetek")
         .toolbar {

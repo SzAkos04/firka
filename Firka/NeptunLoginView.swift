@@ -28,6 +28,7 @@ struct UniversityPicker: View {
                     Text("A Neptun webes címe, ahol be szoktál lépni, pl. https://neptun.egyetem.hu/hallgato/")
                 }
             }
+            .keyboardOverList()
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Egyetem keresése")
             .overlay { if checking { ProgressView() } }
             .disabled(checking)

@@ -77,6 +77,7 @@ struct SearchView: View {
         .scrollDismissesKeyboard(.immediately)  // the keyboard covers half of the results; the default leaves it there
         .navigationTitle("Keresés")
         .navigationBarTitleDisplayMode(.inline)
+        .keyboardOverList()
         .searchable(text: $query, isPresented: $active, placement: .navigationBarDrawer(displayMode: .always), prompt: "Keresés a Firkában")
         .task(id: signature) {
             let now = Date(), lessons = store.knownLessons

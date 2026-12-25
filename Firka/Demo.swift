@@ -15,6 +15,7 @@ extension AppStore {
     //   FIRKA_DEMO=freeDays         the demo with this week's Monday all cancelled, its Friday free and a working
     //                               Saturday whose only lesson (09:00–10:00) is cancelled
     //   FIRKA_DEMO=noMessages       the demo with every message source loaded and empty
+    //   FIRKA_DEMO=manyMessages     the demo with 40 more notices ("Értesítés 1"…): a mailbox longer than the screen
     //   FIRKA_DEMO=partialMessages  the demo whose notices (Faliújság) never loaded
     //   FIRKA_DEMO=slowWeeks        only this week synced; every other week answers after 3 s (see SlowDemo), last week
     //                               with a working Saturday
@@ -46,6 +47,11 @@ extension AppStore {
                 data.save()
             case "noMessages":
                 data.messageList = []
+                data.save()
+            case "manyMessages":
+                data.messageList += (1...40).map { i in
+                    Message(id: "n9\(i)", title: "Értesítés \(i)", author: "Igazgatóság", date: Date().adding(days: -10 - i), html: "<p>Kedves Tanulók!</p>", unread: false)
+                }
                 data.save()
             case "partialMessages":
                 data.messageList.removeAll { $0.source == "n" }
