@@ -87,3 +87,26 @@ extension View {
             }
     }
 }
+
+extension View {
+    /// For a list under a search field: the keyboard covers its end, which scrolls above it. By itself iOS cuts the list at
+    /// the keyboard as the search closes, and animates that twice, by UIKit and by SwiftUI: the rows and the large title
+    /// sink half a keyboard, over the search field, then snap back (iOS 26, 27).
+    /// `editing`: a field in a row has the keyboard; iOS brings it above the keyboard only its own way.
+    func keyboardOverList(editing: Bool = false) -> some View { modifier(KeyboardOverList(editing: editing)) }
+}
+
+private struct KeyboardOverList: ViewModifier {
+    let editing: Bool
+    @State private var whole: CGFloat = 0
+    @State private var free: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .contentMargins(.bottom, editing ? 0 : max(0, whole - free), for: .scrollContent)
+            .ignoresSafeArea(.keyboard, edges: editing ? [] : .bottom)
+            // the room without and with the keyboard: what it covers beyond the tab bar
+            .background { Color.clear.onGeometryChange(for: CGFloat.self, of: \.size.height) { whole = $0 }.ignoresSafeArea(.keyboard) }
+            .background { Color.clear.onGeometryChange(for: CGFloat.self, of: \.size.height) { free = $0 } }
+    }
+}

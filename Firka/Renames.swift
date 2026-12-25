@@ -36,13 +36,14 @@ extension String {
 struct RenameView: View {
     @Environment(AppStore.self) private var store
     @State private var search = ""
+    @FocusState private var editing: Bool
 
     var body: some View {
         @Bindable var r = Renames.shared
         let (subjects, teachers) = Renames.names(in: store.data)
         Form {
             Section {
-                ForEach(filtered(subjects), id: \.self) { s in RenameRow(original: s, custom: $r.subjects[s]) }
+                ForEach(filtered(subjects), id: \.self) { s in RenameRow(original: s, custom: $r.subjects[s], editing: $editing) }
             } header: {
                 Text("Tantárgyak")
             } footer: {
@@ -50,10 +51,11 @@ struct RenameView: View {
             }
             if !teachers.isEmpty {
                 Section("Tanárok") {
-                    ForEach(filtered(teachers), id: \.self) { t in RenameRow(original: t, custom: $r.teachers[t]) }
+                    ForEach(filtered(teachers), id: \.self) { t in RenameRow(original: t, custom: $r.teachers[t], editing: $editing) }
                 }
             }
         }
+        .keyboardOverList(editing: editing)
         .searchable(text: $search, prompt: "Keresés")
         .navigationTitle("Átnevezés")
         // the widget and the Live Activity get their lesson names from the saved data
@@ -68,6 +70,7 @@ struct RenameView: View {
 private struct RenameRow: View {
     let original: String
     @Binding var custom: String?
+    let editing: FocusState<Bool>.Binding
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -75,6 +78,7 @@ private struct RenameRow: View {
             HStack {
                 TextField(original, text: Binding(get: { custom ?? "" }, set: { custom = $0.isEmpty ? nil : $0 }))
                     .autocorrectionDisabled()
+                    .focused(editing)
                 if custom != nil {
                     Button { custom = nil } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
                         .buttonStyle(.plain)
