@@ -137,21 +137,13 @@ struct HomeView: View {
 
             if sections.isEmpty {
                 Section {
-                    Button { openURL(AppTab.personalization) } label: {
-                        Label("Minden szakasz el van rejtve. Kezdőlap testreszabása", systemImage: "slider.horizontal.3")
-                    }
-                    .accentAction()
-                    .accessibilityIdentifier("customizeHome")
+                    customizeButton("Minden szakasz el van rejtve. Kezdőlap testreszabása")
                 }
             } else if nothing {
                 Section {
                     Text("A kiválasztott szakaszokban most nincs mit mutatni.").foregroundStyle(.secondary)
                         .accessibilityIdentifier("homeNothing")
-                    Button { openURL(AppTab.personalization) } label: {
-                        Label("Kezdőlap testreszabása", systemImage: "slider.horizontal.3")
-                    }
-                    .accentAction()
-                    .accessibilityIdentifier("customizeHome")
+                    customizeButton("Kezdőlap testreszabása")
                 }
             }
 
@@ -161,6 +153,12 @@ struct HomeView: View {
             }
         }
         .overlay { if store.loading && data.updated == nil { ProgressView("Betöltés…") } }
+    }
+
+    private func customizeButton(_ title: String) -> some View {
+        Button { openURL(AppTab.personalization) } label: { Label(title, systemImage: "slider.horizontal.3") }
+            .accentAction()
+            .accessibilityIdentifier("customizeHome")
     }
 
     /// A section's title; one shown from an earlier download says so, quietly (the line on top has the details).
@@ -266,13 +264,11 @@ struct HomeView: View {
 
     @ViewBuilder
     private func gradesSection(limit: Int) -> some View {
-        let recent = GradesLogic.newestFirst(store.visibleGrades).prefix(limit)
-        if !recent.isEmpty {
+        let (shown, more) = HomeLogic.preview(GradesLogic.newestFirst(store.visibleGrades), limit: limit)
+        if !shown.isEmpty {
             Section {
-                ForEach(Array(recent)) { g in NavigationLink(value: g) { GradeRow(grade: g) } }
-                if store.visibleGrades.count > recent.count {
-                    NavigationLink("Összes jegy", value: Route.grades).accessibilityIdentifier("allGrades")
-                }
+                ForEach(shown) { g in NavigationLink(value: g) { GradeRow(grade: g) } }
+                if more { NavigationLink("Összes jegy", value: Route.grades).accessibilityIdentifier("allGrades") }
             } header: { header("Legutóbbi jegyek", cached: store.data.failed.contains("grades")) }
         }
     }
@@ -341,7 +337,7 @@ private struct MessagePreviewRow: View {
             HStack(spacing: 5) {
                 if starred { Image(systemName: "star.fill").foregroundStyle(Color.accent).accessibilityLabel("Csillagozva") }
                 if !m.attachments.isEmpty { Image(systemName: "paperclip").foregroundStyle(.secondary).accessibilityLabel("Csatolmány") }
-                Text(m.date.hu(Calendar.hu.isDate(m.date, equalTo: HomeLogic.now(Date()), toGranularity: .year) ? "MMMd" : "yMMMd")).foregroundStyle(.secondary)
+                Text(m.shortDate(now: HomeLogic.now(Date()))).foregroundStyle(.secondary)
             }
             .font(.subheadline)
             .fixedSize()
@@ -379,7 +375,7 @@ private struct FreeRow: View {
         case .failed(let end): ("Nincs több ismert órád", "Az órarended \(TimetableNav.untilText(end)) érhető el, a további heteket nem sikerült letölteni.")
         case .onlyHidden: ("Nincs több látható órád", "A hátralévő óráidat elrejtetted.")
         }
-        Button { openURL(URL(string: "firka://timetable")!) } label: {
+        Button { openURL(Shared.timetableLink) } label: {
             LabeledContent {
                 Disclosure()
             } label: {
@@ -446,7 +442,7 @@ struct NowCard: View {
     }
 
     private var timeLine: String {
-        let lesson = card.lesson, span = "\(lesson.start.time)–\(lesson.end.time)"
+        let lesson = card.lesson, span = lesson.span
         switch card.kind {
         case .lesson, .last: return "Még \(HomeLogic.minutesLeft(until: lesson.end, now: now)) perc · \(lesson.end.time)-kor vége"
         case .before: return "\(span) · \(HomeLogic.duration(until: lesson.start, now: now)) múlva"

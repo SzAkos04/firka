@@ -18,6 +18,9 @@ extension Message {
         }
         return (out.sorted { $0.date > $1.date }, sources)
     }
+
+    /// Its day for a list: this year's without the year.
+    func shortDate(now: Date) -> String { date.hu(Calendar.hu.isDate(date, equalTo: now, toGranularity: .year) ? "MMMd" : "yMMMd") }
 }
 
 extension Snapshot {

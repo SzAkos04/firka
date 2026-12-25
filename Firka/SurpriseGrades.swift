@@ -120,7 +120,7 @@ struct NewGradeRow: View {
                         .transition(.scale.combined(with: .opacity))
                 }
             }
-            if !details.isEmpty { Text(details).font(.caption).foregroundStyle(.secondary).lineLimit(large ? nil : 1) }
+            if !grade.details.isEmpty { Text(grade.details).font(.caption).foregroundStyle(.secondary).lineLimit(large ? nil : 1) }
             if !hidden, let note {
                 Text(note.text)
                     .font(.caption)
@@ -153,8 +153,6 @@ struct NewGradeRow: View {
         .accessibilityAction { if hidden { onReveal() } else { onOpen?() } }
         .accessibilityIdentifier("newGradeRow")
     }
-
-    private var details: String { grade.details }
 
     /// hidden: no value, but what the row shows of it (AUD-024).
     static func spoken(_ g: Grade, hidden: Bool) -> String {

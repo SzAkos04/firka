@@ -167,7 +167,7 @@ struct MessageRow: View {
             if !m.attachments.isEmpty {
                 Image(systemName: "paperclip").font(.caption).foregroundStyle(.secondary).accessibilityLabel("Csatolmány")
             }
-            Text(m.date.hu(Calendar.hu.isDate(m.date, equalTo: Date(), toGranularity: .year) ? "MMMd" : "yMMMd"))
+            Text(m.shortDate(now: Date()))
                 .font(.caption).foregroundStyle(.secondary)
         }
         VStack(alignment: .leading, spacing: large ? 4 : 1) {

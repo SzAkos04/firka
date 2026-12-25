@@ -92,7 +92,7 @@ struct SearchView: View {
 
     @ViewBuilder private func row(_ item: SearchItem) -> some View {
         // at the largest sizes the badge goes above, so a long name keeps its whole words
-        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 12))
+        let layout = AnyLayout.beside(typeSize)
         let label = layout {
             switch item.target {
             case .subject: AverageBadge(value: item.average, size: 34)

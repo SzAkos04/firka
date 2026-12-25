@@ -129,7 +129,7 @@ enum SearchLogic {
         }
         for g in visibleGrades {
             out.append(SearchItem(kind: .grade, id: "g:" + g.id, title: g.subject.name,
-                                  subtitle: [g.details.isEmpty ? nil : g.details, g.date.hu("MMMd")].compactMap { $0 }.joined(separator: " · "),
+                                  subtitle: [g.details.nilIfEmpty, g.date.hu("MMMd")].compactMap { $0 }.joined(separator: " · "),
                                   keys: ([g.subject.name, g.subject.raw, g.topic, g.mode, g.teacher, g.teacher?.renamedTeacher] as [String?]).compactMap { $0 }.map(fold),
                                   date: g.date, target: .grade(g)))
         }

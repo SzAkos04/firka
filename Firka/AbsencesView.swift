@@ -105,7 +105,7 @@ struct AbsenceRow: View {
     var body: some View {
         let a = absence
         // the state beside the subject; under it at the largest text, so a long name keeps its width
-        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 12))
+        let layout = AnyLayout.beside(typeSize)
         layout {
             VStack(alignment: .leading, spacing: 2) {
                 Text(a.subject.name)
