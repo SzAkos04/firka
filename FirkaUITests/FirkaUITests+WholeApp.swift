@@ -150,9 +150,8 @@ extension FirkaUITests {
     func testStaleListsAreMarked() {
         continueAfterFailure = true
         launch(["FIRKA_DEMO": "staleLists"])
-        _ = shows(app.staticTexts["Közelgő számonkérések"])
-        keepScreenshot("qa-home-stale")
         XCTAssertTrue(shows(any("homeStale")), "Home: the tests and homework shown are from before")
+        keepScreenshot("qa-home-stale")
         tab("Hiányzások")
         _ = shows(app.buttons["listRetry"])
         keepScreenshot("qa-absences-never-loaded")

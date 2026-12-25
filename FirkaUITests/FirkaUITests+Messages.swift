@@ -229,6 +229,7 @@ extension FirkaUITests {
     /// since, another account's) opens just the list.
     func testNotificationOpensItsItem() {
         continueAfterFailure = true
+        app.terminate()  // the tap starts the app
         launch(["FIRKA_TAPPED_NOTIFICATION": "firka://more/messages/p1"])
         XCTAssertTrue(shows(app.staticTexts["Szülői értekezlet"]) && app.navigationBars.buttons["Üzenetek"].exists, "the message, over its list")
         keepScreenshot("p4-link-message")

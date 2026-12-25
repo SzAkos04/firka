@@ -663,8 +663,7 @@ final class DemoServer: @unchecked Sendable {
 }
 
 /// UI tests: firka://debug/start?FIRKA_DEMO=… starts the demo over in the running app, with that environment, as a launch
-/// would. XCTest's own work makes a launch 5 s, this a fraction of one. What a process keeps (TestFault, launch
-/// arguments) still needs a launch: FirkaUITests.launch decides.
+/// would. XCTest's own work makes a launch 5 s, this a fraction of one.
 @MainActor enum DemoStart {
     static func environment(_ url: URL) -> [String: String]? {
         guard url.scheme == "firka", url.host() == "debug", url.path() == "/start",
@@ -673,10 +672,21 @@ final class DemoServer: @unchecked Sendable {
         return env["FIRKA_DEMO"] == nil ? nil : env
     }
 
+    /// Launch arguments ("-key", "value", …) as UserDefaults reads them: a value is a property list, "<real>0.5</real>" or plain text.
+    static func arguments(_ list: [String]) -> [String: Any] {
+        Dictionary(stride(from: 0, to: list.count - 1, by: 2).map { i in
+            (String(list[i].dropFirst()), (try? PropertyListSerialization.propertyList(from: Data(list[i + 1].utf8), format: nil)) ?? list[i + 1])
+        }) { $1 }
+    }
+
+    /// FIRKA_ARGUMENTS=<one per line>: the launch arguments, in their own defaults domain.
     static func prepare(_ env: [String: String]) {
         for key in ProcessInfo.processInfo.environment.keys where key.hasPrefix("FIRKA_") { unsetenv(key) }
         for (key, value) in env { setenv(key, value, 1) }
         AppStore.dropRunningWork()
+        UserDefaults.standard.removeVolatileDomain(forName: UserDefaults.argumentDomain)
+        UserDefaults.standard.setVolatileDomain(arguments(env["FIRKA_ARGUMENTS"]?.components(separatedBy: "\n") ?? []), forName: UserDefaults.argumentDomain)
+        TestFault.keychainDeletes = false
         NotificationTaps.shared.link = nil
         ChartPick.shared = ChartPick()
         DemoServer.restart()
@@ -691,8 +701,10 @@ final class DemoServer: @unchecked Sendable {
         }
     }
 
-    /// Says to the test (another process) that the new demo is on screen.
+    /// The new demo is on screen: a tapped notification reaches it (sooner, the old one's tabs would take it), and the test
+    /// (another process) hears of it.
     static func finished() {
+        NotificationTaps.shared.link = ProcessInfo.processInfo.environment["FIRKA_TAPPED_NOTIFICATION"].flatMap(URL.init(string:))
         CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("firka.demo.started" as CFString), nil, nil, true)
     }
 }

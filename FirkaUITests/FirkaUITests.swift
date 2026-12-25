@@ -7,8 +7,8 @@ final class FirkaUITests: XCTestCase {
     /// One for the whole run: the app stays open between tests (`launch`).
     let app = shared
     private static let shared = XCUIApplication()
-    /// What the running process was launched with; nil: its next start must be a launch.
-    private static var process: (arguments: [String], once: [String: String])?
+    /// A demo this run launched is open and well: the next one can start over in it.
+    private static var open = false
 
     override func setUp() async throws {
         continueAfterFailure = false
@@ -25,25 +25,24 @@ final class FirkaUITests: XCTestCase {
         if failed, app.state == .runningForeground { keepScreenshot("failed") }  // Xcode's own recording is off (the scheme): a video all along
         XCUIDevice.shared.appearance = .light
         XCUIDevice.shared.orientation = .portrait
-        if failed { Self.process = nil }  // whatever it left: the next one gets a new process
+        if failed { Self.open = false }  // whatever it left: the next one gets a new process
     }
 
     /// The demo from its start, with its fixture; setUp doesn't start it, so a test pays only for the one it needs.
-    /// The open app starts over in place (DemoStart) when it can: a launch costs XCTest 5 s. It can't with other launch
-    /// arguments, nor for what a process reads once; `app.terminate()` before asks for a new process.
+    /// The open app starts over in place (DemoStart): a launch costs XCTest 5 s. `app.terminate()` before asks for a real one,
+    /// for what only a new process shows.
     func launch(_ env: [String: String] = [:]) {
         app.launchEnvironment.merge(env) { $1 }
-        let once = app.launchEnvironment.filter { !$0.key.hasPrefix("FIRKA_") || $0.key == "FIRKA_FAIL_KEYCHAIN_DELETE" }
-        if let p = Self.process, p.arguments == app.launchArguments, p.once == once, app.launchEnvironment["FIRKA_DEMO"] != nil,
-           app.launchEnvironment["FIRKA_TAPPED_NOTIFICATION"] == nil, app.state == .runningForeground, startOver() { return }
+        if Self.open, app.launchEnvironment["FIRKA_DEMO"] != nil, app.state == .runningForeground, startOver() { return }
         app.launch()
-        Self.process = (app.launchArguments, once)
+        Self.open = true
     }
 
     /// false: the app didn't answer; a launch is the way then.
     private func startOver() -> Bool {
         var link = URLComponents(string: "firka://debug/start")!
-        link.queryItems = app.launchEnvironment.map { URLQueryItem(name: $0.key, value: $0.value) }
+        let env = app.launchEnvironment.merging(["FIRKA_ARGUMENTS": app.launchArguments.joined(separator: "\n")]) { $1 }
+        link.queryItems = env.map { URLQueryItem(name: $0.key, value: $0.value) }
         link.percentEncodedQuery = link.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         let started = XCTDarwinNotificationExpectation(notificationName: "firka.demo.started")
         XCUIDevice.shared.system.open(link.url!)

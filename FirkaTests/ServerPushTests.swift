@@ -950,6 +950,8 @@ struct AppLinkTests {
         let env = { (s: String) in URL(string: s).flatMap(DemoStart.environment) }
         #expect(env("firka://debug/start?FIRKA_DEMO=stats&FIRKA_HOME_NOW=2026-12-22T10:00:00%2B01:00&PATH=/x") == ["FIRKA_DEMO": "stats", "FIRKA_HOME_NOW": "2026-12-22T10:00:00+01:00"])
         #expect(env("firka://debug/start?FIRKA_HOME_NOW=x") == nil && env("firka://debug/switch-account?FIRKA_DEMO=1") == nil && env("firka://more/start?FIRKA_DEMO=1") == nil)
+        let typed = DemoStart.arguments(["-rounding1", "<real>0.75</real>", "-timetableRoom", "<false/>", "-timetableMonth", "YES"])
+        #expect(typed["rounding1"] as? Double == 0.75 && typed["timetableRoom"] as? Bool == false && typed["timetableMonth"] as? String == "YES", "typed as at a launch")
     }
     #endif
 

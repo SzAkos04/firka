@@ -278,6 +278,9 @@ could be affected). Not the other ~660 unit tests, the other UI journeys, Node o
   Nothing is installed on the phone without the owner's explicit go-ahead.
 - Reuse the booted simulator across a batch (`KEEP_SIM=1` on all runs but the last); the scripts shut down only a
   simulator they booted. Leave no test runners going.
+- `scripts/quiet-simulator.sh` has switched off there what no test uses (wallpapers, Siri, Spotlight, iCloud…) and
+  XCTest's own log: most of a small run's heat. Run it once on a new simulator or iOS version. A feature that needs one
+  of those services, or a UI test hanging in iOS itself: `scripts/quiet-simulator.sh enable`, then take that one off its list.
 
 ### Reporting
 
