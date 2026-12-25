@@ -31,9 +31,41 @@ extension Global {
             #expect(marks.goals.isEmpty && marks.doneHomework.isEmpty && marks.recapOpened == nil)
         }
 
+        @Test("homework is done when KRÉTA says so or the student ticked it; KRÉTA's word comes first")
+        func homeworkState() {
+            let hw = { (uid: String, solved: Bool?) in
+                Homework(id: uid, subject: Subject(id: "s", raw: "matematika"), given: .now, due: .now, done: solved)
+            }
+            OwnMarks.shared.doneHomework = ["ticked"]
+            for (solved, plain) in [(nil, nil), (false, nil), (true, "Megoldva")] as [(Bool?, String?)] {
+                #expect(OwnMarks.shared.homeworkState(hw("other", solved)) == plain)
+                #expect(OwnMarks.shared.isDone(hw("other", solved)) == (plain != nil))
+                #expect(OwnMarks.shared.homeworkState(hw("ticked", solved)) == (plain ?? "Kész"))
+                #expect(OwnMarks.shared.isDone(hw("ticked", solved)))
+            }
+            OwnMarks.shared.toggleHomework("ticked")
+            OwnMarks.shared.toggleHomework("new")
+            #expect(OwnMarks.shared.doneHomework == ["new"] && OwnMarks().doneHomework == ["new"])
+        }
+
+        @Test("a tick goes with its homework after a sync that downloaded the list; a failed download drops nothing")
+        func oldTicks() async {
+            var fake = FakeKreta()
+            fake.fail = ["HaziFeladatok"]
+            let s = store(cache: nil, fake)
+            OwnMarks.shared.doneHomework = ["h1", "gone"]
+            await s.refresh()
+            #expect(s.data.failed.contains("homework") && OwnMarks.shared.doneHomework == ["h1", "gone"])
+            Stub.start { r in FakeKreta.name(r) == "HaziFeladatok" ? .init(body: "[\(homeworkRow)]") : FakeKreta().reply(r) }
+            await s.refresh()
+            #expect(OwnMarks.shared.doneHomework == ["h1"] && OwnMarks().doneHomework == ["h1"])
+        }
+
         @Test("another student's login starts without them; the same student's login again keeps them; logout clears them")
         func accounts() async {
-            let s = store()
+            var fake = FakeKreta()
+            fake.fail = ["HaziFeladatok"]  // no list: the sync itself drops no tick
+            let s = store(cache: nil, fake)
             await s.signedIn(testToken(user: "elso"))
             mark()
             await s.signedIn(testToken(user: "elso"))

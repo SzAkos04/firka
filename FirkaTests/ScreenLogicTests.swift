@@ -329,14 +329,28 @@ struct ScreenLogicTests {
         #expect(AbsenceFilter.subjects.emptyText == "Nincs hiányzásod")
     }
 
-    @Test("home: upcoming homework without the ones marked solved in KRÉTA")
+    @Test("home: upcoming homework without the done ones, KRÉTA's and the ticked")
     func openHomework() {
         let s = Subject(id: "s", raw: "matematika")
         let hw = { (uid: String, days: Int, solved: Bool?) in
             Homework(id: uid, subject: s, given: monday, due: monday.adding(days: days), done: solved)
         }
-        let all = [hw("done", 1, true), hw("open", 2, false), hw("unknown", 3, nil), hw("past", -1, false)]
-        #expect(HomeLogic.openHomework(all, today: monday).map(\.id) == ["open", "unknown"])
+        let all = [hw("done", 1, true), hw("open", 2, false), hw("unknown", 3, nil), hw("past", -1, false), hw("ticked", 1, nil)]
+        let isDone = { (h: Homework) in h.done == true || h.id == "ticked" }
+        #expect(HomeLogic.openHomework(all, today: monday, isDone: isDone).map(\.id) == ["open", "unknown"])
+    }
+
+    @Test("the homework list: upcoming open ones, then the done ones folded; past ones stay past, done or not")
+    func homeworkSections() {
+        let s = Subject(id: "s", raw: "matematika")
+        let hw = { (uid: String, days: Int, solved: Bool?) in
+            Homework(id: uid, subject: s, given: monday, due: monday.adding(days: days), done: solved)
+        }
+        let all = [hw("done", 2, true), hw("late", 3, nil), hw("soon", 0, false), hw("ticked", 1, nil), hw("past", -2, true), hw("older", -5, nil)]
+        let sections = HomeLogic.homeworkSections(all, today: monday) { $0.done == true || $0.id == "ticked" }
+        #expect(sections.open.map(\.id) == ["soon", "late"])
+        #expect(sections.done.map(\.id) == ["ticked", "done"])
+        #expect(sections.past.map(\.id) == ["past", "older"])
     }
 
     @Test("homework and tests: upcoming and past order")

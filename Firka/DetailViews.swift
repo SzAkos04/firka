@@ -32,7 +32,7 @@ struct LessonDetail: View {
             if let uid = lesson.homeworkID, let hw = store.data.homework.first(where: { $0.id == uid }) {
                 Section("Házi feladat") {
                     NavigationLink(value: hw) { LabeledContent("Határidő", value: hw.due.hu("MMMMd EEEE")) }.accessibilityIdentifier("lessonHomework")
-                    if hw.done == true { LabeledContent("Állapot", value: "Megoldva") }
+                    if let state = OwnMarks.shared.homeworkState(hw) { LabeledContent("Állapot", value: state) }
                     HTMLText(html: hw.html ?? "")
                 }
             }
@@ -83,10 +83,15 @@ struct HomeworkDetail: View {
             Section {
                 LabeledContent("Feladva", value: hw.given.hu("MMMMd EEEE"))
                 LabeledContent("Határidő", value: hw.due.hu("MMMMd EEEE"))
-                if hw.done == true { LabeledContent("Állapot", value: "Megoldva") }
+                if let state = OwnMarks.shared.homeworkState(hw) { LabeledContent("Állapot", value: state) }
                 if let t = hw.teacher { LabeledContent("Tanár", value: t.renamedTeacher) }
             }
             Section("Feladat") { HTMLText(html: hw.html ?? "") }
+            if hw.done != true {
+                Section {
+                    HomeworkTickButton(hw: hw).accessibilityIdentifier("homeworkTick")
+                } footer: { Text("Csak ezen a telefonon jelölöd késznek, a tanárod nem látja.") }
+            }
         }
         .fullTitle(hw.subject.name)
     }

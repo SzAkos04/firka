@@ -718,4 +718,40 @@ extension FirkaUITests {
         relaunch(["FIRKA_WIDGET_GALLERY": "subst"])
         keepScreenshot("p4-gallery-subst-largest")
     }
+
+    /// Homework ticked off on its page leaves Home and folds into the list's "Kész"; taken back, it returns;
+    /// a swipe on its row ticks it too.
+    func testHomeworkTick() {
+        // Monday: the demo's maths homework is due that week's Friday, past on a weekend
+        let monday = Calendar(identifier: .iso8601).dateInterval(of: .weekOfYear, for: Date())!.start
+        launch(["FIRKA_HOME_NOW": ISO8601DateFormatter().string(from: monday.addingTimeInterval(8 * 3600))])
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Tankönyv 42'")).firstMatch
+        XCTAssertTrue(reveal(row).exists, "the open homework on Home")
+        row.tap()
+        let tick = app.buttons["homeworkTick"]
+        XCTAssertTrue(shows(tick) && tick.label == "Kész vagyok vele", tick.label)
+        tick.tap()
+        XCTAssertEqual(tick.label, "Mégsincs kész")
+        both("homework-page")
+        back()
+        XCTAssertTrue(gone(row), "gone from Home")
+
+        tab("Egyebek")
+        app.buttons["Házi feladatok"].tap()
+        let done = app.staticTexts["doneHomework"]
+        XCTAssertTrue(shows(done))
+        XCTAssertFalse(row.exists, "Kész starts closed")
+        done.tap()
+        XCTAssertTrue(shows(row) && row.label.contains("Kész"), row.label)
+        both("homework-list")
+        row.tap()
+        tick.tap()
+        XCTAssertEqual(tick.label, "Kész vagyok vele")
+        back()
+        XCTAssertTrue(shows(row) && !row.label.contains("Kész"), "back among the upcoming ones")
+        row.swipeLeft()
+        app.buttons["Kész vagyok vele"].tap()
+        tab("Kezdőlap")
+        XCTAssertTrue(gone(row), "ticked by the swipe")
+    }
 }
