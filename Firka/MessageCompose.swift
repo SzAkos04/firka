@@ -66,6 +66,8 @@ enum MessageError: LocalizedError {
 
     struct Entry {
         var draft = MessageDraft()
+        /// The draft as it opened: until it differs, nobody wrote anything.
+        var start = MessageDraft()
         var sending = false
         /// Why the last try failed.
         var note: String?
@@ -112,14 +114,13 @@ enum MessageError: LocalizedError {
         if let e = box.entries[id] { return e }
         guard let title = data.messages.first(where: { $0.id == id })?.title else { return Entry() }
         let sender = Recipient.named(data.messageList.first { $0.id == id }?.author, in: recipients ?? [])
-        return Entry(draft: MessageDraft(recipients: sender.map { [$0] } ?? [], subject: MessageDraft.replySubject(title)))
+        let start = MessageDraft(recipients: sender.map { [$0] } ?? [], subject: MessageDraft.replySubject(title))
+        return Entry(draft: start, start: start)
     }
 
-    /// Drafts somebody wrote something in, for the messages list.
+    /// Drafts somebody changed anything in, for the messages list.
     var drafts: [(id: String, entry: Entry)] {
-        box.entries.filter { id, e in
-            !e.draft.text.trimmed.isEmpty || e.note != nil || id.isEmpty && e.draft != MessageDraft()
-        }.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }
+        box.entries.filter { $0.value.draft != $0.value.start || $0.value.note != nil }.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }
     }
 
     func edit(_ id: String, _ draft: MessageDraft, _ data: Snapshot) {
@@ -142,7 +143,9 @@ enum MessageError: LocalizedError {
             box.recipients = all
             // a reply begun before the sender could be found
             for (id, e) in box.entries where e.draft.recipients.isEmpty && !e.sending && !id.isEmpty {
-                if let r = Recipient.named(store.data.messageList.first(where: { $0.id == id })?.author, in: all) { box.entries[id]?.draft.recipients = [r] }
+                if let r = Recipient.named(store.data.messageList.first(where: { $0.id == id })?.author, in: all) {
+                    (box.entries[id]?.draft.recipients, box.entries[id]?.start.recipients) = ([r], [r])
+                }
             }
         } catch {
             if !isCancellation(error) { log.error("recipients failed: \(logSummary(error), privacy: .public)") }

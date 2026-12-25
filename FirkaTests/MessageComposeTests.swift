@@ -286,6 +286,19 @@ extension Global {
             #expect(outbox.entry("p1", s.data).draft.recipients.map(\.id) == [102] && outbox.entry("p1", s.data).draft.text == "Igen")
             #expect(outbox.entry("p2", s.data).draft == MessageDraft(subject: "RE: Dolgozat"))
             #expect(outbox.drafts.map(\.id) == ["", "p1"], "the new message's draft is another one")
+            // only the subject or the recipient changed: kept, so it's listed too; put back, it's no draft
+            let start = outbox.entry("p2", s.data).draft
+            var changed = start
+            changed.subject = "Re: Bocsánat"
+            outbox.edit("p2", changed, s.data)
+            #expect(outbox.drafts.map(\.id) == ["", "p1", "p2"])
+            outbox.edit("p2", start, s.data)
+            changed = start
+            changed.toggle(anna)
+            #expect(outbox.drafts.map(\.id) == ["", "p1"])
+            outbox.edit("p2", changed, s.data)
+            #expect(outbox.drafts.map(\.id) == ["", "p1", "p2"])
+            outbox.discard("p2")
             outbox.discard("p1")
             #expect(outbox.drafts.map(\.id) == [""])
             let twins = [anna, Recipient(id: 200, name: "Kovács Anna", kind: anna.kind)]
