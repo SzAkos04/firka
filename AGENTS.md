@@ -99,7 +99,7 @@ Several agents work on this Mac at once: assume another one is working right now
 
 **Pull request, merge, release**
 - Standing permission: when the task is done, commit, push your own branch and open its PR, no need to ask. No forks:
-  always name the repo and the base, as the defaults are wrong (default branch `dev`, parent QwIT):
+  always name the repo and the base:
   `gh pr create -R SzAkos04/firka --base ios --head <topic>`. The PR text follows the commit rules (Working here): English,
   no AI attribution. Review fixes go on the same branch.
 - **Merging** needs the owner's word, one PR at a time, by one agent. Right before it: `git fetch origin`, and the branch
