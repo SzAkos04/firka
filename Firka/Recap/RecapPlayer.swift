@@ -1,15 +1,27 @@
 import SwiftUI
 
-// STUB, package 3: the story's player.
-
+/// The year recap as a story: bars on top, pages that move on by themselves. `RecapClock` decides; this draws it and
+/// forwards touches, the app's state and what covers it.
 struct RecapPlayer: View {
     let recap: YearRecap
-    @State private var page: RecapPage
     let close: () -> Void
+    @State private var clock: RecapClock
+    /// Since when the visit `visit` has been running; nil while it stands.
+    @State private var since: (visit: Int, at: ContinuousClock.Instant)?
+    /// The last touch down: a lift long after it was a hold, not a tap.
+    @State private var pressed: ContinuousClock.Instant?
+    @State private var width: CGFloat = 0
+    @State private var topInset: CGFloat = 0
+    /// The page's scroll view, if it has one, is at its top; `fromTop`: it was when the drag began.
+    @State private var atTop = true
+    @State private var fromTop: Bool?
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(recap: YearRecap, start: RecapPage = .intro, close: @escaping () -> Void) {
         (self.recap, self.close) = (recap, close)
-        _page = State(initialValue: start)
+        _clock = State(initialValue: RecapClock(pages: recap.pages, start: start, autoplay: false))  // decided on appearing
     }
 
     /// FIRKA_RECAP_STILL=1: no autoplay and no animation (screenshots, UI tests).
@@ -21,13 +33,169 @@ struct RecapPlayer: View {
         #endif
     }
 
+    private var autoplays: Bool { RecapClock.autoplays(voiceOver: voiceOver, reduceMotion: reduceMotion, still: Self.still) }
+
     var body: some View {
-        let pages = recap.pages
-        RecapPageView(page: page, recap: recap, motion: Self.still ? .still : .playing, answered: {}, again: { page = pages[0] })
-            .id(page)
-            .contentShape(Rectangle())
-            .onTapGesture {
-                if let i = pages.firstIndex(of: page), i + 1 < pages.count { page = pages[i + 1] } else { close() }
+        let page = clock.page, still = reduceMotion || Self.still
+        ZStack {
+            RecapPageView(page: page, recap: recap, motion: still ? .still : .playing,
+                          answered: { clock.answer() }, again: { clock.again() })
+                .id(clock.visit)
+                .transition(.opacity)
+        }
+        .animation(still ? .easeInOut(duration: 0.3) : nil, value: clock.visit)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("recapPage")
+        .accessibilityValue(page.rawValue)
+        .onGeometryChange(for: CGSize.self) { CGSize(width: $0.size.width, height: $0.safeAreaInsets.top) }
+            action: { (width, topInset) = ($0.width, $0.height) }
+        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top < 1 } action: { atTop = $1 }
+        // a page's own buttons win over these; VoiceOver has its own buttons instead
+        .gesture(SpatialTapGesture().onEnded { tapped(x: $0.location.x) }, including: voiceOver ? .subviews : .all)
+        .onLongPressGesture(minimumDuration: .infinity) {} onPressingChanged: { down in
+            guard down else { return clock.resume(.held) }
+            (pressed, fromTop) = (.now, nil)
+            pause(.held)
+        }
+        .simultaneousGesture(DragGesture(minimumDistance: 20)
+            .onChanged { _ in if fromTop == nil { fromTop = atTop } }
+            .onEnded { drag in
+                if RecapClock.closes(dx: drag.translation.width, dy: drag.translation.height, atTop: fromTop ?? atTop) { close() }
+                fromTop = nil
+            })
+        // the page's own gradient again over the bars' strip: what scrolls up goes under it, and the bars stay readable
+        .overlay {
+            page.gradient.fill
+                .mask(alignment: .top) { Rectangle().frame(height: topInset) }
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+        }
+        .safeAreaInset(edge: .top, spacing: 0) { header }
+        .safeAreaInset(edge: .bottom, spacing: 0) { if !autoplays { steps } }
+        .background { page.gradient.fill.ignoresSafeArea() }
+        .background { CoverWatch { $0 ? pause(.covered) : clock.resume(.covered) } }
+        .statusBarHidden()
+        .accessibilityAction(.escape, close)
+        .task(id: [clock.visit, clock.running ? 1 : 0]) { await run() }
+        .onChange(of: autoplays, initial: true) { _, on in
+            bank()
+            clock.autoplay = on
+        }
+        .onChange(of: phase, initial: true) { _, phase in
+            if phase == .active { return clock.resume(.background) }
+            clock.resume(.held)  // a finger lifted outside the app is never reported
+            pause(.background)
+        }
+        .onChange(of: clock.visit) {
+            atTop = true
+            AccessibilityNotification.Announcement("\(clock.index + 1). oldal, összesen \(clock.pages.count)").post()
+        }
+    }
+
+    /// Sleeps the rest of the page's time, once; a pause, an answer or another page cancels it.
+    private func run() async {
+        guard clock.running else { return since = nil }
+        let left = clock.left
+        since = (clock.visit, .now)
+        try? await Task.sleep(for: .seconds(left))
+        guard !Task.isCancelled else { return }
+        since = nil
+        clock.pass(left)
+    }
+
+    /// Counts the time run so far, before something stops it.
+    private func bank() {
+        if let since, since.visit == clock.visit { clock.pass(since.at.duration(to: .now) / .seconds(1)) }
+        since = nil
+    }
+
+    private func pause(_ why: RecapClock.Pause) {
+        bank()
+        clock.pause(why)
+    }
+
+    private func tapped(x: CGFloat) {
+        if let pressed, pressed.duration(to: .now) > .milliseconds(300) { return }
+        clock.tap(x: x, width: width)
+    }
+
+    private var header: some View {
+        VStack(alignment: .trailing, spacing: 2) {
+            // without autoplay the bars only say where the story is
+            RecapBars(count: clock.pages.count, index: clock.index, progress: clock.autoplay ? clock.progress : 1,
+                      seconds: clock.running ? clock.left : nil)
+                .id([clock.visit, clock.running ? 1 : 0])
+                .accessibilityElement()
+                .accessibilityLabel("\(clock.index + 1). oldal, összesen \(clock.pages.count)")
+            Button(action: close) {
+                Image(systemName: "xmark").font(.system(size: 17, weight: .bold)).frame(width: 44, height: 44).contentShape(Rectangle())
             }
+            .accessibilityLabel("Bezárás")
+            .accessibilityIdentifier("recapClose")
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 8)
+        .foregroundStyle(.white)
+    }
+
+    /// Shown when nothing moves by itself (VoiceOver, Reduce Motion): the way on that can be seen and reached.
+    private var steps: some View {
+        HStack {
+            step("Előző", "chevron.left", id: "recapBack", off: clock.index == 0) { clock.back() }
+            Spacer()
+            step("Következő", "chevron.right", id: "recapNext", off: clock.index == clock.pages.count - 1) { clock.next() }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+    }
+
+    private func step(_ title: String, _ image: String, id: String, off: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: image).font(.headline).padding(.horizontal, 14).frame(minHeight: 44)
+                .background(.black.opacity(0.3), in: Capsule())
+        }
+        .foregroundStyle(.white)
+        .opacity(off ? 0.4 : 1)
+        .disabled(off)
+        .accessibilityIdentifier(id)
+    }
+}
+
+/// One bar per page: the passed ones full, the current one filling in one linear animation over `seconds`.
+private struct RecapBars: View {
+    let count: Int, index: Int
+    let progress: Double
+    let seconds: TimeInterval?
+    @State private var full = false
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(0..<count, id: \.self) { i in
+                Capsule().fill(.white.opacity(0.35))
+                    .overlay { Capsule().scaleEffect(x: i < index ? 1 : i > index ? 0 : full ? 1 : progress, anchor: .leading) }
+            }
+        }
+        .frame(height: 4)
+        .onAppear { if let seconds { withAnimation(.linear(duration: seconds)) { full = true } } }
+    }
+}
+
+/// Tells when something lies over the player (a share sheet, an alert), which leaves the app active: UIKit dims the
+/// tint of what is underneath.
+private struct CoverWatch: UIViewRepresentable {
+    let changed: (Bool) -> Void
+
+    func makeUIView(context: Context) -> Watcher { Watcher() }
+    func updateUIView(_ view: Watcher, context: Context) { view.changed = changed }
+
+    final class Watcher: UIView {
+        var changed: (Bool) -> Void = { _ in }
+        override func tintColorDidChange() {
+            super.tintColorDidChange()
+            let covered = tintAdjustmentMode == .dimmed
+            Task { @MainActor in changed(covered) }  // not from inside a view update
+        }
     }
 }
