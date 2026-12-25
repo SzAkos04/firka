@@ -84,7 +84,7 @@ struct LoginScreen: View {
         }
         .sheet(isPresented: $showUniversity) { UniversityPicker(renewing: reauth) { showUniversity = false } }
         .sheet(isPresented: $showWeb) {
-            LoginSheet { result in
+            LoginSheet(prefill: reauth ? LoginPrefill(store.signedInAs, school: store.data.schoolName) : nil) { result in
                 showWeb = false
                 switch result {
                 case .success(let signedIn): if signedIn, adding { dismiss() }  // it was the active account: nothing else closes this
@@ -98,12 +98,47 @@ struct LoginScreen: View {
     private var several: Bool { reauth && !store.parked.isEmpty }
 }
 
+/// What Firka knows of an expired login, for KRÉTA's own login page: its user name and school. Never the password: Firka
+/// doesn't have it. The page's fields were read off it in December 2026, not tried with a real account; should they have
+/// changed, the page stays as it came.
+struct LoginPrefill: Equatable {
+    var user: String
+    var code: String
+    /// The school's name as the page shows it.
+    var school: String
+
+    init?(_ login: Login?, school: String?) {
+        guard case .kreta(let t)? = login, let school = school?.nilIfEmpty else { return nil }
+        (user, code, self.school) = (t.username, t.iss, school)
+    }
+
+    static func canFill(_ url: URL?) -> Bool { url?.scheme == "https" && url?.host == "idp.e-kreta.hu" && (url?.port ?? 443) == 443 }
+
+    /// All of it or nothing, and nothing over what is there already. The address is checked in the page too: it may have moved
+    /// on since `canFill`.
+    static let script = """
+        if (location.origin !== 'https://idp.e-kreta.hu') return false;
+        const fields = [['UserName', user], ['instituteSelector', school], ['InstituteCode', code]]
+            .map(([id, value]) => [document.getElementById(id), value]);
+        if (!fields.every(([field]) => field && 'value' in field && field.type !== 'password' && !field.value)) return false;
+        for (const [field, value] of fields) field.value = value;
+        return true;
+        """
+
+    /// The values go as arguments, never as the script's text; in a world of its own, which the page's scripts don't see.
+    @MainActor func fill(_ web: WKWebView) {
+        guard Self.canFill(web.url) else { return }
+        web.callAsyncJavaScript(Self.script, arguments: ["user": user, "code": code, "school": school], in: nil, in: .defaultClient)
+    }
+}
+
 struct LoginPageError: LocalizedError {
     var errorDescription: String? { "Nem sikerült betölteni a KRÉTA bejelentkezési oldalát. Próbáld újra." }
 }
 
 /// KRÉTA's own login page in a web view; we catch the OAuth redirect and swap the code for tokens.
 struct LoginSheet: View {
+    var prefill: LoginPrefill?
     /// Whether it ended with a login (not "Mégse"), or what went wrong.
     let done: (Result<Bool, Error>) -> Void
     @Environment(AppStore.self) private var store
@@ -114,7 +149,7 @@ struct LoginSheet: View {
 
     var body: some View {
         NavigationStack {
-            LoginWebView(url: pkce.loginURL, state: pkce.state, onLoaded: { pageLoaded = true },
+            LoginWebView(url: pkce.loginURL, state: pkce.state, prefill: prefill, onLoaded: { pageLoaded = true },
                          onFailed: { e in done(.failure(e is LoginRefused ? e : LoginPageError())) }) { code in
                 exchanging = true
                 loginTask = Task {
@@ -140,6 +175,7 @@ struct LoginSheet: View {
 struct LoginWebView: UIViewRepresentable {
     let url: URL
     let state: String  // the login's own: a redirect carrying another one isn't ours
+    let prefill: LoginPrefill?
     let onLoaded: () -> Void
     let onFailed: (Error) -> Void
     let onCode: (String) -> Void
@@ -151,7 +187,7 @@ struct LoginWebView: UIViewRepresentable {
         return !(e.domain == "WebKitErrorDomain" && e.code == 102)
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator(state: state, onLoaded: onLoaded, onFailed: onFailed, onCode: onCode) }
+    func makeCoordinator() -> Coordinator { Coordinator(state: state, prefill: prefill, onLoaded: onLoaded, onFailed: onFailed, onCode: onCode) }
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
@@ -166,15 +202,19 @@ struct LoginWebView: UIViewRepresentable {
 
     final class Coordinator: NSObject, WKNavigationDelegate {
         let state: String
+        let prefill: LoginPrefill?
         let onLoaded: () -> Void
         let onFailed: (Error) -> Void
         let onCode: (String) -> Void
         private var handled = false
-        init(state: String, onLoaded: @escaping () -> Void, onFailed: @escaping (Error) -> Void, onCode: @escaping (String) -> Void) {
-            self.state = state; self.onLoaded = onLoaded; self.onFailed = onFailed; self.onCode = onCode
+        init(state: String, prefill: LoginPrefill? = nil, onLoaded: @escaping () -> Void, onFailed: @escaping (Error) -> Void, onCode: @escaping (String) -> Void) {
+            self.state = state; self.prefill = prefill; self.onLoaded = onLoaded; self.onFailed = onFailed; self.onCode = onCode
         }
 
-        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { onLoaded() }
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            prefill?.fill(webView)
+            onLoaded()
+        }
 
         // offline, DNS, TLS: without these the spinner would turn forever
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { failed(error) }

@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import WebKit
 @testable import Firka
 
 extension Global {
@@ -748,6 +749,39 @@ extension Global {
             Token.delete()
             let s = launch()
             #expect(!s.loggedIn && s.data.grades.isEmpty)
+        }
+
+        // MARK: KRÉTA's login page
+
+        @Test("the known user and school go into KRÉTA's login page, whatever is in them, and nowhere else; never a password, never half of it")
+        func loginPage() async throws {
+            let user = #"o'k"</script>\u0022${1}"#, school = "Szent \"László\" Gimnázium\n\u{2028}é"
+            var token = testToken(user: user)
+            token.iss = "klik1"
+            let fill = try #require(LoginPrefill(.kreta(token), school: school))
+            let ids = ["UserName", "InstituteCode", "instituteSelector"]
+            let fields = ids.map { "<input id='\($0)'>" }.joined() + "<input id='Password' type='password'>"
+            var loaded = 0
+            // the login sheet's own: it fills the page in as it finishes loading
+            let page = LoginWebView.Coordinator(state: "s", prefill: fill, onLoaded: { loaded += 1 }, onFailed: { _ in }, onCode: { _ in })
+            let web = WKWebView()
+            web.navigationDelegate = page
+            func filled(_ fields: String, at address: String = "https://idp.e-kreta.hu/Account/Login") async throws -> [String] {
+                let before = loaded
+                web.loadHTMLString("<html><body><form>\(fields)</form></body></html>", baseURL: URL(string: address))
+                await until(10) { loaded > before }
+                #expect(loaded == before + 1)
+                return try await web.callAsyncJavaScript("return Array.from(document.querySelectorAll('input')).map(e => e.value)",
+                                                         contentWorld: .page) as? [String] ?? []  // asked after it: answered after it
+            }
+            #expect(try await filled(fields) == [user, "klik1", school.replacingOccurrences(of: "\n", with: ""), ""])
+            for other in ["https://idp.e-kreta.hu.evil.test/", "http://idp.e-kreta.hu/", "https://klik1.e-kreta.hu/", "https://idp.e-kreta.hu:8443/"] {
+                #expect(try await filled(fields, at: other) == ["", "", "", ""], "\(other)")
+            }
+            #expect(try await filled("<input id='UserName'><input id='InstituteCode'>") == ["", ""], "the page has changed")
+            #expect(try await filled(fields.replacingOccurrences(of: "id='UserName'", with: "id='UserName' type='password'")) == ["", "", "", ""])
+            #expect(try await filled(fields.replacingOccurrences(of: "id='UserName'", with: "id='UserName' value='más'")) == ["más", "", "", ""], "typed already")
+            #expect(LoginPrefill(login("N"), school: "x") == nil && LoginPrefill(nil, school: "x") == nil && LoginPrefill(.kreta(token), school: nil) == nil)
         }
     }
 }
