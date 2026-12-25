@@ -9,7 +9,7 @@ set -euo pipefail
 cd ${0:A:h:h}
 source scripts/common.sh
 
-(( $# )) || { take_lock; echo "The simulator is free."; exit 0; }
+(( $# )) || { SIM_WAIT=0; take_lock; echo "The simulator is free."; exit 0; }
 take_simulator
 export SIM_ID
 "$@" &   # in the background, so that stopping this script ends the command at once
