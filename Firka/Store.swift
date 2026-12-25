@@ -420,6 +420,7 @@ final class AppStore {
             error = saved ? nil : Self.cacheNotSaved
             syncFailure = nil
             loginPostponed = false
+            CalendarExport.synced(self)
             await LessonLive.sync(data.widgetLessons, canStart: true)
         } catch KretaError.reauth {
             if self.provider === provider { loginRefused(asked: asked) }

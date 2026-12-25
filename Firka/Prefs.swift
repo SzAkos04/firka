@@ -22,6 +22,8 @@ enum Pref {
     /// writes nothing (see CalendarExport.refresh).
     static let calendarPeriod = "calendarPeriod"
     static let calendarRun = "calendarRun"
+    /// The refresh after a sync: when, what failed, and what was last exported (CalendarExport.State).
+    static let calendarAuto = "calendarAuto"
     static let lastBackgroundRun = "lastBackgroundRun"
     static let serverPush = "serverPush"
     /// The KRÉTA account the push server last confirmed it polls (a settings save it took): see ServerPush.active.

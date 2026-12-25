@@ -122,8 +122,10 @@ available in Neptun for now.
 - Lessons that don't take place can be hidden (swipe left): just that one, every week, or the whole subject. Restore
   them under Egyebek › Elrejtett órák, or at the bottom of the day.
 - Export to Apple Calendar (Beállítások › Órarend az Apple Naptárban): the current week and the three after it go into
-  a calendar named "Firka – Órarend". It refreshes on demand, needs full calendar access, and stays after you sign out
-  until you remove it in the app. The calendar itself is deleted in the Calendar app.
+  a calendar named "Firka – Órarend". You start the first refresh with the button; after that Firka refreshes it itself
+  when it finds the timetable changed while you use the app (at most hourly, not in the background). It needs full
+  calendar access and stays after you sign out until you remove it in the app. The calendar itself is deleted in the
+  Calendar app.
 
 **Grades**
 - Overall and per-subject averages, class averages, grade distribution, an average chart, a what-if calculator.

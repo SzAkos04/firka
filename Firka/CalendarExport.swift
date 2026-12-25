@@ -100,7 +100,8 @@ struct CalendarSource: Hashable, Identifiable { let id: String; let title: Strin
     @discardableResult func apply(_ plan: CalendarPlan.Plan, to calendar: String) throws -> CalendarPlan.Applied
 }
 
-/// Beállítások › Naptár: the manual "Naptár frissítése" into the "Firka – Órarend" calendar, and its removal.
+/// Beállítások › Naptár: the manual "Naptár frissítése" into the "Firka – Órarend" calendar, the refresh after a sync,
+/// and the removal.
 @MainActor final class CalendarExport {
     static let title = "Firka – Órarend"
     struct Week { var start: Date; var lessons: [Lesson]; var loaded: Bool }
@@ -127,6 +128,24 @@ struct CalendarSource: Hashable, Identifiable { let id: String; let title: Strin
         }
     }
 
+    /// What the refresh after a sync remembers, and Settings shows.
+    struct State: Codable, Equatable {
+        /// The last automatic write, tried or done: the next one is an hour later at the earliest.
+        var tried: Date?
+        /// The last successful refresh, by hand too.
+        var refreshed: Date?
+        /// What the last automatic one couldn't do.
+        var notice: String?
+        /// Each week's lessons as last exported (`marks`).
+        var weeks: [String: String] = [:]
+    }
+    var state: State {
+        get { defaults.data(forKey: Pref.calendarAuto).flatMap { try? JSONDecoder().decode(State.self, from: $0) } ?? State() }
+        set { defaults.set(try? JSONEncoder().encode(newValue), forKey: Pref.calendarAuto) }
+    }
+    /// The button's refreshes now running, by their defaults (Settings' instances share them; a test has its own).
+    private static var byHand: [ObjectIdentifier: Int] = [:]
+
     let backend: CalendarBackend
     let defaults: UserDefaults
     init(backend: CalendarBackend, defaults: UserDefaults = .standard) { self.backend = backend; self.defaults = defaults }
@@ -148,6 +167,12 @@ struct CalendarSource: Hashable, Identifiable { let id: String; let title: Strin
     /// No calendar of Firka's, but one with its name: perhaps Firka's after a resync lost its identifier, perhaps the
     /// user's. Firka neither writes nor removes it; the user decides in the Calendar app.
     var unverified: Bool { calendar == nil && !backend.calendars(titled: Self.title).isEmpty }
+    /// Firka made a calendar and it isn't there now: only the button may make another.
+    var gone: String? {
+        guard defaults.string(forKey: Pref.calendarID) != nil, calendar == nil else { return nil }
+        return unverified ? Self.unverifiedText : Self.goneText
+    }
+    static let goneText = "A „\(title)” naptár nincs meg, ezért nem frissül magától. Ha újra szeretnéd, koppints a „Naptár frissítése” gombra."
     static let unverifiedText = "Már van „\(title)” nevű naptárad, de a Firka nem tudja biztosan, hogy ő hozta létre, ezért nem módosítja. "
         + "Ha a Firkáé, töröld vagy nevezd át a Naptár appban, majd próbáld újra."
 
@@ -157,6 +182,7 @@ struct CalendarSource: Hashable, Identifiable { let id: String; let title: Strin
         get { defaults.bool(forKey: Pref.calendarSync) }
         set {
             defaults.set(newValue, forKey: Pref.calendarSync)
+            defaults.removeObject(forKey: Pref.calendarAuto)  // what was exported before may be removed since
             bump(Pref.calendarPeriod)
         }
     }
@@ -187,6 +213,44 @@ struct CalendarSource: Hashable, Identifiable { let id: String; let title: Strin
     func refresh(starts: [Date], account: @MainActor () -> String?, prepare: @MainActor () async -> Void = {},
                  load: @MainActor (Date) async -> Void, current: @MainActor (Date) -> Week,
                  hidden: (Lesson) -> Bool = { _ in false }) async -> Outcome? {
+        let key = ObjectIdentifier(defaults)
+        Self.byHand[key, default: 0] += 1
+        defer { Self.byHand[key, default: 1] -= 1 }
+        return await bound(starts: starts, account: account, prepare: prepare, load: load, current: current, hidden: hidden)
+    }
+
+    /// After a successful foreground sync: the same refresh, only with the export on, full access, Firka's calendar
+    /// there (it never makes one: the account is picked before the first tap, and a deleted one stays deleted), no tap
+    /// running, a week's lessons differing from what was last exported, and at most once an hour.
+    func refreshAfterSync(starts: [Date], account: @MainActor () -> String?, load: @MainActor (Date) async -> Void,
+                          current: @MainActor (Date) -> Week, hidden: (Lesson) -> Bool = { _ in false }, now: Date = Date()) async {
+        func due() -> Bool { state.tried.map { abs(now.timeIntervalSince($0)) >= 3600 } ?? true }  // a clock set back too
+        guard enabled, backend.access == .full, calendar != nil, Self.byHand[ObjectIdentifier(defaults), default: 0] == 0, due()
+        else { return }
+        let out = await bound(starts: starts, account: account, load: load, current: current, hidden: hidden, now: now) { weeks in
+            let seen = state.weeks
+            guard calendar != nil, due(), Self.marks(weeks, hidden: hidden).contains(where: { seen[$0.key] != $0.value })
+            else { return false }
+            state.tried = now
+            return true
+        }
+        guard let out else { return }
+        state.notice = out.error ?? (out.skipped.isEmpty && out.ambiguous == 0 ? nil : out.text)
+    }
+
+    /// A loaded week's lessons as they would be written, hashed, by the week.
+    private static func marks(_ weeks: [Week], hidden: (Lesson) -> Bool) -> [String: String] {
+        Dictionary(weeks.filter(\.loaded).map { w in
+            let text = String(describing: CalendarPlan.wanted(w.lessons, hidden: hidden))
+            return (mark(w.start), SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined())
+        }) { $1 }
+    }
+    private static func mark(_ week: Date) -> String { String(Int(week.timeIntervalSince1970)) }
+
+    /// A refresh bound to the moment it started. `write` says, of the weeks as they are then, whether to go on.
+    private func bound(starts: [Date], account: @MainActor () -> String?, prepare: @MainActor () async -> Void = {},
+                       load: @MainActor (Date) async -> Void, current: @MainActor (Date) -> Week,
+                       hidden: (Lesson) -> Bool, now: Date = Date(), write: ([Week]) -> Bool = { _ in true }) async -> Outcome? {
         guard let owner = account() else { return nil }
         let run = bump(Pref.calendarRun), period = defaults.integer(forKey: Pref.calendarPeriod)
         var stands: Bool {
@@ -197,11 +261,13 @@ struct CalendarSource: Hashable, Identifiable { let id: String; let title: Strin
         guard stands else { return nil }
         for s in starts { await load(s) }
         guard stands else { return nil }
-        return refresh(starts.map(current), hidden: hidden)  // synchronous: nothing changes between the read and the write
+        let weeks = starts.map(current)
+        guard write(weeks) else { return nil }
+        return refresh(weeks, hidden: hidden, now: now)  // synchronous: nothing changes between the read and the write
     }
 
     /// The weeks' lessons into the calendar; only the weeks that loaded are reconciled.
-    func refresh(_ weeks: [Week], hidden: (Lesson) -> Bool = { _ in false }) -> Outcome {
+    func refresh(_ weeks: [Week], hidden: (Lesson) -> Bool = { _ in false }, now: Date = Date()) -> Outcome {
         guard backend.access == .full else { return Outcome(error: Self.noAccess) }
         guard let first = weeks.map(\.start).min(), let last = weeks.map(\.start).max() else { return Outcome() }
         var out = Outcome(range: DateInterval(start: first, end: last.adding(days: 7)), skipped: weeks.filter { !$0.loaded }.map(\.start))
@@ -232,6 +298,11 @@ struct CalendarSource: Hashable, Identifiable { let id: String; let title: Strin
         do {
             let done = try backend.apply(plan, to: id)
             (out.added, out.updated, out.removed, out.ambiguous) = (done.added, done.updated, done.removed, plan.ambiguous)
+            let exported = Set(weeks.map { Self.mark($0.start) })
+            var s = state
+            (s.refreshed, s.notice) = (now, nil)
+            s.weeks = s.weeks.filter { exported.contains($0.key) }.merging(Self.marks(loaded, hidden: hidden)) { $1 }
+            state = s
         } catch {
             out.error = backend.access == .full ? "Nem sikerült frissíteni a naptárat, semmi sem változott. Próbáld újra." : Self.noAccess
         }
@@ -275,6 +346,27 @@ struct CalendarSource: Hashable, Identifiable { let id: String; let title: Strin
 }
 
 extension CalendarExport {
+    /// This week and the next three: the sync has two of them, the other two are downloaded.
+    static var starts: [Date] { (0..<4).map { Date().startOfWeek.adding(days: 7 * $0) } }
+
+    /// The refresh after a sync's defaults and calendars; tests plug in their own.
+    static var automaticSetup: (defaults: UserDefaults, backend: @MainActor () -> CalendarBackend) = (.standard, { EventKitCalendars() })
+    /// The last one started (tests wait for it).
+    private(set) static var automatic: Task<Void, Never>?
+
+    /// The store's sync succeeded: the calendar follows, on its own time. Not in the demo, nor with the export off.
+    static func synced(_ store: AppStore) {
+        let (defaults, backend) = automaticSetup
+        guard !store.isDemo, defaults.bool(forKey: Pref.calendarSync) else { return }
+        automatic = Task {
+            await CalendarExport(backend: backend(), defaults: defaults).refreshAfterSync(
+                starts: starts, account: { store.loggedIn ? AppStore.account : nil },
+                load: { _ = await store.lessons(week: $0, speculative: true) },  // quietly: no failed timetable said
+                current: { store.week($0, since: Date().addingTimeInterval(-300)) },
+                hidden: HiddenLessons.shared.isHidden)
+        }
+    }
+
     /// Settings' "Naptár frissítése" against the app's store: its sync first, then the weeks it doesn't have.
     /// Only weeks downloaded for this tap count as loaded: a sync that fails leaves the last one's weeks, which may be
     /// older than what the calendar has now (`isVerified`; a sync up to 5 minutes old is the one `refreshIfStale` keeps).
@@ -283,7 +375,13 @@ extension CalendarExport {
         return await refresh(starts: starts, account: { store.loggedIn ? AppStore.account : nil },
                       prepare: { await store.refreshIfStale() },
                       load: { _ = await store.lessons(week: $0) },
-                      current: { .init(start: $0, lessons: store.cachedLessons(week: $0), loaded: store.isVerified(week: $0, since: since)) },
+                      current: { store.week($0, since: since) },
                       hidden: hidden)
+    }
+}
+
+private extension AppStore {
+    func week(_ start: Date, since: Date) -> CalendarExport.Week {
+        .init(start: start, lessons: cachedLessons(week: start), loaded: isVerified(week: start, since: since))
     }
 }
