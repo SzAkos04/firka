@@ -78,41 +78,40 @@ struct TutorialView: View {
     var body: some View {
         let page = TutorialPage.allCases[index], last = index == TutorialPage.allCases.count - 1
         NavigationStack {
-            // scrolls at accessibility sizes; otherwise centred
-            GeometryReader { screen in
-                ScrollView {
-                    VStack(spacing: 20) {
-                        Image(systemName: page.symbol)
-                            .font(.system(size: 72))
-                            .foregroundStyle(Color.accent)
-                            .accessibilityHidden(true)
-                        Text(page.title)
-                            .font(.title.bold())
-                            .accessibilityAddTraits(.isHeader)
-                            .accessibilityFocused($titleFocused)
-                        Text(page.text(university: university))
-                            .foregroundStyle(.secondary)
-                            .accessibilityIdentifier("tutorialText")
-                        Text("\(index + 1) / \(TutorialPage.allCases.count)")
-                            .font(.footnote).foregroundStyle(.secondary)
+            VStack(spacing: 0) {
+                // scrolls at accessibility sizes, above the button; otherwise centred
+                GeometryReader { screen in
+                    ScrollView {
+                        VStack(spacing: 20) {
+                            Image(systemName: page.symbol)
+                                .font(.system(size: 72))
+                                .foregroundStyle(Color.accent)
+                                .accessibilityHidden(true)
+                            Text(page.title)
+                                .font(.title.bold())
+                                .accessibilityAddTraits(.isHeader)
+                                .accessibilityFocused($titleFocused)
+                            Text(page.text(university: university))
+                                .foregroundStyle(.secondary)
+                            Text("\(index + 1) / \(TutorialPage.allCases.count)")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)  // wraps whole, never "…"
+                        .padding(24)
+                        .frame(maxWidth: .infinity, minHeight: screen.size.height)
                     }
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)  // wraps whole, never "…"
-                    .padding(24)
-                    .frame(maxWidth: .infinity, minHeight: screen.size.height)
+                    .scrollBounceBehavior(.basedOnSize)
+                    .id(index)  // every page starts at its top
                 }
-                .scrollBounceBehavior(.basedOnSize)
-                .id(index)  // every page starts at its top
-            }
-            .safeAreaInset(edge: .bottom) {
                 Button {
                     if last { done() } else { index += 1 }
                 } label: {
                     Text(last ? "Kezdjük" : "Tovább").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Color(.systemBackground))  // the accent is made to read against it, in both modes
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(.firkaLogo)  // as the login's button
+                .tint(Color.accent)
                 .accessibilityIdentifier("tutorialNext")
                 .padding()
             }

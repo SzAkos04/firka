@@ -355,4 +355,57 @@ extension FirkaUITests {
         tab("Egyebek")
         XCTAssertTrue(shows(app.buttons["messagesMenu"]), "Egyebek starts at its list, not on the old page")
     }
+
+    /// The first-use tutorial (FIRKA_TUTORIAL=1: as after a first login): through its pages to Home, again from
+    /// Beállítások, and every button still in reach at the largest text.
+    func testTutorialAfterLoginAndAgain() throws {
+        let next = app.buttons["tutorialNext"], skip = app.buttons["tutorialSkip"]
+        let through = {
+            for page in 1...5 {
+                XCTAssertTrue(skip.isHittable && next.isHittable, "page \(page)")
+                XCTAssertEqual(next.label, page == 5 ? "Kezdjük" : "Tovább")
+                next.tap()
+            }
+            XCTAssertTrue(self.shows(self.app.tabBars.buttons["Kezdőlap"]))
+            XCTAssertTrue(self.gone(skip))
+        }
+        launch(["FIRKA_TUTORIAL": "1"])
+        XCTAssertTrue(shows(next))
+        for mode in [XCUIDevice.Appearance.light, .dark] {  // not `audit`: there is no tab bar here
+            XCUIDevice.shared.appearance = mode
+            Thread.sleep(forTimeInterval: 1)  // drawn again
+            keepScreenshot("tutorial-\(mode == .dark ? "dark" : "light")")
+            let barBottom = app.navigationBars.firstMatch.frame.maxY
+            // as `audit`: not iOS's own greys, nor its glass bar's buttons
+            try app.performAccessibilityAudit(for: .contrast) {
+                $0.compactDescription.contains("nearly") || $0.element.map { $0.frame.minY < barBottom } == true
+            }
+        }
+        XCUIDevice.shared.appearance = .light
+        through()
+        XCTAssertTrue(app.tabBars.buttons["Kezdőlap"].isSelected)
+        openSettings()
+        let start = app.buttons["startTab"]
+        scrollTo(start)
+        XCTAssertTrue(start.exists, "Kezdő fül")
+        keepScreenshot("settings-start-tab")
+        let again = app.buttons["tutorialAgain"]
+        scrollTo(again)
+        again.tap()
+        XCTAssertTrue(shows(skip))
+        skip.tap()
+        XCTAssertTrue(gone(skip))
+        XCTAssertTrue(again.exists, "back where it was asked for")
+
+        textSize = Self.largestText
+        launch()  // FIRKA_TUTORIAL still set: a first installation again
+        XCTAssertTrue(shows(next))
+        keepScreenshot("tutorial-largest-first")
+        for _ in 1...4 { next.tap() }
+        keepScreenshot("tutorial-largest-last")
+        app.scrollViews.firstMatch.swipeUp()
+        keepScreenshot("tutorial-largest-scrolled")
+        next.tap()
+        XCTAssertTrue(shows(app.tabBars.buttons["Kezdőlap"]))
+    }
 }

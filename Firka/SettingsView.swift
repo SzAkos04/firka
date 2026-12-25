@@ -58,12 +58,8 @@ struct SettingsView: View {
                     Label("Személyre szabás", systemImage: "paintbrush.pointed")
                 }
                 .accessibilityIdentifier("personalizationLink")
-                Picker("Kezdő fül", selection: Binding(get: { AppTab.opening(startTab) }, set: { startTab = $0.rawValue })) {
-                    ForEach(AppTab.allCases, id: \.self) { Text($0.title(university: store.data.university)).tag($0) }
-                }
-                .accessibilityIdentifier("startTab")
             } footer: {
-                Text("Kezdőlap és megjelenés. A kezdő fül a Firka következő indításakor érvényes.")
+                Text("Kezdőlap és megjelenés.")
             }
 
             Section {
@@ -183,6 +179,15 @@ struct SettingsView: View {
                 } footer: {
                     Text("Ettől az átlagtól jár a következő jegy. Ez alapján számolja a Firka a várható jegyeket.")
                 }
+            }
+
+            Section {
+                Picker("Kezdő fül", selection: Binding(get: { AppTab.opening(startTab) }, set: { startTab = $0.rawValue })) {
+                    ForEach(AppTab.allCases, id: \.self) { Text($0.title(university: store.data.university)).tag($0) }
+                }
+                .accessibilityIdentifier("startTab")
+            } footer: {
+                Text("A Firka a következő indításakor ezen a fülön nyílik meg.")
             }
 
             Section {
