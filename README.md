@@ -149,6 +149,8 @@ Neptunban érhetők el.
   melléklet nélkül; valódi fiókkal **még nem ellenőrzött**). Egy üzenet csak a Küldés gombra megy el, és magától soha nem
   megy el újra; ha nem jön rá válasz, az app szól, hogy előbb nézd meg az elküldöttek között. A piszkozat az elküldésig vagy a
   törlésig megmarad, de az app bezárása, a kijelentkezés és az újbóli bejelentkezés törli.
+- A házi feladatot késznek jelölheted (a soron elhúzva vagy a részleteinél; csak ezen a telefonon látszik): lekerül a
+  Kezdőlapról, a listában a „Kész” alá kerül.
 - Házi feladatok, számonkérések, hiányzások és késések (szűrő a jobb felső sarokban: igazolatlan, igazolandó,
   tantárgyanként), tantárgyak és tanárok átnevezése.
 - A hiányzások statisztikája (a Hiányzások jobb felső gombja): mulasztott órák havonta és tantárgyanként, igazolt,

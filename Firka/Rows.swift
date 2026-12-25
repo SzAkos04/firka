@@ -148,8 +148,8 @@ struct HomeworkRow: View {
                 Text((hw.html ?? "").strippingTags).font(.caption).foregroundStyle(.secondary).lineLimit(2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if hw.done == true {
-                Label("Megoldva", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(.secondary)
+            if let state = OwnMarks.shared.homeworkState(hw) {
+                Label(state, systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(.secondary)
             } else {
                 // relative, by Budapest's days ("Holnap"); the date stays on its page
                 let due = HomeLogic.dayText(hw.due, now: HomeLogic.now(Date()))
@@ -159,6 +159,21 @@ struct HomeworkRow: View {
             }
         }
         .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }  // a Label ("Megoldva") would move it to its own text
+        .swipeActions { HomeworkTickButton(hw: hw).tint(Color.accent) }  // VoiceOver's action too
+    }
+}
+
+/// The student's own tick, on a row's swipe and on the homework's page; none where KRÉTA says "Megoldva".
+struct HomeworkTickButton: View {
+    let hw: Homework
+
+    var body: some View {
+        if hw.done != true {
+            let ticked = OwnMarks.shared.isDone(hw)
+            Button(ticked ? "Mégsincs kész" : "Kész vagyok vele", systemImage: ticked ? "arrow.uturn.backward" : "checkmark") {
+                OwnMarks.shared.toggleHomework(hw.id)
+            }
+        }
     }
 }
 

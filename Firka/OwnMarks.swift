@@ -26,4 +26,16 @@ final class OwnMarks {
     }
 
     func clear() { (goals, doneHomework, recapOpened) = ([:], [], nil) }
+
+    /// What a done homework says: KRÉTA's own "Megoldva", which can't be taken back, else the student's tick; nil: open.
+    func homeworkState(_ hw: Homework) -> String? { hw.done == true ? "Megoldva" : doneHomework.contains(hw.id) ? "Kész" : nil }
+    func isDone(_ hw: Homework) -> Bool { homeworkState(hw) != nil }
+    func toggleHomework(_ id: String) { doneHomework.formSymmetricDifference([id]) }
+
+    /// After a sync: a tick goes with its homework, unless the list didn't download.
+    func dropOldTicks(after data: Snapshot) {
+        guard !data.failed.contains("homework") else { return }
+        let kept = doneHomework.intersection(data.homework.map(\.id))
+        if kept != doneHomework { doneHomework = kept }
+    }
 }

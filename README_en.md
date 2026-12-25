@@ -149,6 +149,8 @@ available in Neptun for now.
   accounts only, no attachments; **not yet checked** with a real account). A message goes out only by the send button and
   never again by itself; if no answer comes, the app says to look among the sent ones first. A draft stays until it is sent
   or deleted, but quitting the app, signing out or signing in again drops it.
+- Homework can be ticked off (swipe its row, or on its page; kept on this phone only): it leaves Home and folds into
+  "Kész" in the list.
 - Homework, tests, absences and lateness (a filter at the top right: unexcused, pending, by subject), renaming subjects
   and teachers.
 - Absence statistics (the button at the top right of Absences): missed lessons by month and by subject, excused,

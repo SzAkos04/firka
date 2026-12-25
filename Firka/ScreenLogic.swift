@@ -329,8 +329,16 @@ enum HomeLogic {
         return h == 0 ? "\(m) perc" : r == 0 ? "\(h) óra" : "\(h) óra \(r) perc"
     }
 
-    /// The home screen's homework: upcoming, without the ones marked solved.
-    static func openHomework(_ items: [Homework], today: Date) -> [Homework] { split(items, today: today, date: \.due).upcoming.filter { $0.done != true } }
+    /// The home screen's homework: upcoming, without the done ones (`OwnMarks.isDone`).
+    static func openHomework(_ items: [Homework], today: Date, isDone: (Homework) -> Bool) -> [Homework] {
+        homeworkSections(items, today: today, isDone: isDone).open
+    }
+
+    /// The homework list: the upcoming ones still open, the upcoming done ones, and the past ones.
+    static func homeworkSections(_ items: [Homework], today: Date, isDone: (Homework) -> Bool) -> (open: [Homework], done: [Homework], past: [Homework]) {
+        let (upcoming, past) = split(items, today: today, date: \.due)
+        return (upcoming.filter { !isDone($0) }, upcoming.filter(isDone), past)
+    }
 
     /// Homework/tests: from today on soonest first, before today latest first.
     static func split<T>(_ items: [T], today: Date, date: (T) -> Date) -> (upcoming: [T], past: [T]) {

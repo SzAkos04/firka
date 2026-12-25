@@ -78,7 +78,7 @@ struct HomeView: View {
             case .surprise: !store.newGradeRows.isEmpty
             case .today: !dayLessons.isEmpty || free != nil
             case .tests: !tests.isEmpty
-            case .homework: !HomeLogic.openHomework(data.homework, today: now.startOfDay).isEmpty
+            case .homework: !HomeLogic.openHomework(data.homework, today: now.startOfDay, isDone: OwnMarks.shared.isDone).isEmpty
             case .grades: !store.visibleGrades.isEmpty
             case .messages: !data.messages.isEmpty
             case .absences: !data.absences.isEmpty
@@ -246,7 +246,7 @@ struct HomeView: View {
 
     @ViewBuilder
     private func homeworkSection(now: Date, limit: Int) -> some View {
-        let homework = HomeLogic.openHomework(store.data.homework, today: now.startOfDay)
+        let homework = HomeLogic.openHomework(store.data.homework, today: now.startOfDay, isDone: OwnMarks.shared.isDone)
         if !homework.isEmpty {
             let (shown, more) = HomeLogic.preview(homework, limit: limit)
             Section {

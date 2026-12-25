@@ -66,11 +66,13 @@ struct HomeworkList: View {
 
     var body: some View {
         let today = HomeLogic.now(Date()).startOfDay
-        let (upcoming, past) = HomeLogic.split(store.data.homework, today: today, date: \.due)
+        let (open, done, past) = HomeLogic.homeworkSections(store.data.homework, today: today, isDone: OwnMarks.shared.isDone)
+        let rows = { (items: [Homework]) in ForEach(items) { h in NavigationLink(value: h) { HomeworkRow(hw: h) } } }
         List {
             StaleRow(note: store.staleNote("homework", isEmpty: store.data.homework.isEmpty))
-            if !upcoming.isEmpty { Section("Közelgő") { ForEach(upcoming) { h in NavigationLink(value: h) { HomeworkRow(hw: h) } } } }
-            if !past.isEmpty { Section("Korábbi") { ForEach(past) { h in NavigationLink(value: h) { HomeworkRow(hw: h) } } } }
+            if !open.isEmpty { Section("Közelgő") { rows(open) } }
+            if !done.isEmpty { Section { DisclosureGroup { rows(done) } label: { Text("Kész").accessibilityIdentifier("doneHomework") } } }
+            if !past.isEmpty { Section("Korábbi") { rows(past) } }
         }
         .listState("homework", isEmpty: store.data.homework.isEmpty, empty: "Nincs házi feladat", image: "party.popper")
         .navigationTitle("Házi feladatok")

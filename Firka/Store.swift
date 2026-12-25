@@ -413,6 +413,7 @@ final class AppStore {
             new.keepBodies(from: data)  // a message opened while it downloaded
             data = new
             let saved = data.save()
+            OwnMarks.shared.dropOldTicks(after: new)
             seedSeenGrades()
             weeks = [:]
             error = saved ? nil : Self.cacheNotSaved
