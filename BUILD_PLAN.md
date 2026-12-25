@@ -1,11 +1,15 @@
-# Year recap, goals and homework ticks: the plan
+# What is being built, and by whom
 
-Written 2026-12-25 against `6823ef6`. Nothing here is built yet. AGENTS.md stays the authority on worktrees, tests, the
-simulator, pull requests and reviews; this file only says what to build, who owns which file, and in what order.
+Written 2026-12-25 against `6823ef6`; the owner asked for all of it to be built by several agents. AGENTS.md stays the
+authority on tests, the simulator and reviews; this file says what to build, who owns which file, and in what order.
 
 - **Year recap**: a full-screen story of the student's year in the style of Spotify Wrapped, once the report card is in.
-- **Goal planner**: which grades are needed for a target, per subject.
-- **Homework ticks**: homework marked done on this phone.
+- **Goal planner** and **homework ticks**.
+- **Writing messages** to teachers.
+- **Timetable**: the running break, and the whole week upright.
+- **First use**: a short tutorial, and the tab the app opens on.
+- **Several accounts**, with the login page filled in for a known one.
+- **Calendar export** that refreshes itself.
 
 ## 1. Decisions
 
@@ -13,13 +17,14 @@ simulator, pull requests and reviews; this file only says what to build, who own
 |---|---|
 | Half-year version | none (owner) |
 | Jokes | welcome wherever they are funny, absences and bad grades included (owner) |
-| Accounts | KRÉTA only. Neptun has credits and no report card: nothing of this shows there |
-| Source of ideas | our own code, texts and look. Radír is AGPL-3.0, Firka CC BY-NC-SA 4.0: nobody opens its source for this. No Spotify name, logo, font or "Wrapped" in the app |
-| Data | only what is already downloaded, counted on the phone. No new request, no server |
-| Name in the app | working title "Az éved" (open question 1) |
-| Home | a card above the sections until the recap is first opened, then it is gone (open question 2) |
+| School systems | KRÉTA only for the recap, goals, homework and messages. Neptun has credits and no report card: nothing of this shows there |
+| Source of ideas | our own code, texts and look. Radír is AGPL-3.0, Firka CC BY-NC-SA 4.0: nobody opens its source for this. How KRÉTA's own server wants a message is a fact, written down in package 10. No Spotify name, logo, font or "Wrapped" in the app |
+| Data | the recap counts only what is already downloaded, on the phone |
+| Real accounts | no agent signs in with one, sends a message with one, or touches the owner's iPhone |
+| Name in the app | working title "Az éved" until the owner names it |
+| Home | a card above the sections until the recap is first opened, then it is gone |
 
-There is no hurry: year-end grades come in June 2027. Until then it is seen only with demo data.
+The recap has time: year-end grades come in June 2027. Until then it is seen only with demo data.
 
 ## 2. The recap
 
@@ -66,7 +71,7 @@ shown empty.
 - Leaving the app pauses. It opens again from the first page.
 - VoiceOver: no autoplay, buttons for next and back, each page read as one sentence.
 - Reduce Motion: no autoplay, no flying or confetti; pages cross-fade with their final values.
-- Large text: a page scrolls instead of cutting anything. Sideways: the same column, centred and scrolling.
+- Large text: a page scrolls instead of cutting anything. The app is upright outside Órarend, so is this.
 - Cool: the background moves slowly or not at all, nothing redraws per frame except confetti (3 s) and running counters.
 
 ### Look
@@ -86,7 +91,7 @@ A 1080 × 1920 picture of the persona, the top five or the summary, through the 
 ## 3. Contracts
 
 Package 0 puts these in place with stubs; afterwards each package fills only its own files. A contract that turns out
-wrong is changed by the lead in a small pull request, never quietly in a package.
+wrong is changed by the lead, never quietly in a package.
 
 ```swift
 // Firka/Recap/Recap.swift
@@ -158,38 +163,37 @@ Debug hooks, package 0: `FIRKA_DEMO=yearEnd` (the `stats` demo carried on to 18 
 
 ## 4. Packages
 
-Each is one agent, one worktree, one branch, one pull request. "Owns" is the full list of files it may change; new files
+Each is one agent, one worktree, one branch. "Owns" is the full list of files it may change; new files
 under `Firka/`, `FirkaTests/` and `FirkaUITests/` join the project by themselves, so nobody edits `project.pbxproj` but 6.
 
-| # | Branch | Package | Needs | Size |
-|---|---|---|---|---|
-| 0 | `recap-0-base` | Contracts, stubs, own marks, demo | – | M |
-| 1 | `recap-1-facts` | The numbers | 0 | M |
-| 2 | `recap-2-persona` | Persona and jokes | 0 | M |
-| 3 | `recap-3-player` | The story player | 0 | M |
-| 4 | `recap-4-pages-a` | Pages 1–5 and 7 | 0 | L |
-| 5 | `recap-5-pages-b` | Pages 6 and 8–11 | 0 | L |
-| 6 | `recap-6-finale` | Pages 12–14, sharing | 0 | L |
-| 7 | `homework-ticks` | Homework ticks | 0 | S |
-| 8 | `goal-planner` | Goal planner | 0 | M |
-| 9 | `recap-9-join` | Entry points, UI tests, docs | 1–8 | M |
+| # | Package | Needs | Size |
+|---|---|---|---|
+| 0 | Recap contracts, stubs, own marks, demo (the lead) | – | M |
+| 1 | Recap: the numbers | 0 | M |
+| 2 | Recap: persona and jokes | 0 | M |
+| 3 | Recap: the story player | 0 | M |
+| 4 | Recap: pages 1–5 and 7 | 0 | L |
+| 5 | Recap: pages 6 and 8–11 | 0 | L |
+| 6 | Recap: pages 12–14, sharing | 0 | L |
+| 7 | Homework ticks | 0 | S |
+| 8 | Goal planner | 0 | M |
+| 9 | Recap: entry points, UI tests, docs (the lead) | 1–8 | M |
+| 10 | Writing messages | – | L |
+| 11 | Timetable: the running break, the week upright | – | L |
+| 12 | First use: tutorial, opening tab | – | M |
+| 13 | Calendar export refreshing itself | – | S |
+| 14 | Several accounts | 0, 7, 10, 12, 13 | L |
 
-```
-            ┌─ 1 facts ───────┐
-            ├─ 2 persona ─────┤
-            ├─ 3 player ──────┤
- 0 base ────┼─ 4 pages a ─────┼──── 9 join ──── review ──── complete test run
-            ├─ 5 pages b ─────┤
-            ├─ 6 finale ──────┤
-            ├─ 7 homework ────┤
-            └─ 8 goals ───────┘
-```
+| Wave | At the same time |
+|---|---|
+| A | 0 (the lead), 10, 11, 12 |
+| B | 1, 2, 3, 7, and 13 when one is done |
+| C | 4, 5, 6, 8 |
+| D | 9 (the lead), 14 |
+| E | reviews, fixes, the complete test run |
 
-After 0, any of 1–8 can run at the same time: no two own the same file, and the page packages draw `YearRecap.sample`
-instead of waiting for 1 and 2. **At most four at once on this Mac**: builds and the simulator go one at a time anyway, and
-more would only queue and heat it. Suggested waves: **1, 2, 3, 7**, then **4, 5, 6, 8**; start the next as soon as one is done.
-
-Until 9 nothing in the app leads to the recap, so half of it on `ios` harms nothing.
+**At most four at once on this Mac**: builds and the simulator go one at a time anyway, more would only queue and heat it.
+The page packages draw `YearRecap.sample` instead of waiting for 1 and 2. Nothing in the app leads to the recap until 9.
 
 ### 0. Base
 
@@ -226,7 +230,7 @@ Until 9 nothing in the app leads to the recap, so half of it on `ios` harms noth
 - The pick must stay the same each time it is opened: choose by the numbers, never by `hashValue` or a random number.
 - **Tests:** every persona reachable, always exactly one; every page × range has text, no unfilled placeholder, no
   "0 perc késés összesen" said as an achievement; the same recap gives the same lines.
-- The pull request lists every joke in a table, so the owner can strike the ones that aren't funny.
+- The report comes with every joke in a table (`JOKES.md` in the scratchpad, not in git), for the owner to strike any.
 
 ### 3. Player
 
@@ -235,7 +239,7 @@ Until 9 nothing in the app leads to the recap, so half of it on `ios` harms noth
   to the background do. The view only draws it. Everything under "How it behaves" is this package's.
 - **Tests:** first and last page edges, hold and release keep the elapsed time, an unanswered page never moves on, the
   background pauses, no autoplay with VoiceOver or Reduce Motion.
-- **Look at it** in the simulator with the stub pages, sideways and at the largest text too.
+- **Look at it** in the simulator with the stub pages, at the largest text too.
 
 ### 4. Pages A: `intro`, `numbers`, `guess`, `top`, `streak`, `rhythm`
 ### 5. Pages B: `comeback`, `pressure`, `duel`, `missed`, `nemesis`
@@ -244,7 +248,7 @@ Until 9 nothing in the app leads to the recap, so half of it on `ios` harms noth
 - Each page: one hero number or word, one line from `RecapCopy`, one animation that means something (a count, a race, a
   line, a landing), its final state right in `still`. No page looks like the one before it.
 - **Tests:** logic only where there is some (the guess's answer, the line's scaling). Pictures: `still` screenshots of
-  every page at normal and largest text, in the pull request.
+  every page at normal and largest text, looked at before reporting.
 
 ### 6. Finale: `reportCard`, `persona`, `summary` and sharing
 
@@ -286,42 +290,103 @@ Until 9 nothing in the app leads to the recap, so half of it on `ios` harms noth
   `testRecapWaitsForReveals`.
 - Looks at the whole story once with `FIRKA_DEMO=yearEnd`, and gives the owner a screen recording.
 
+### 10. Writing messages
+
+- **Owns:** `MessagesView.swift`, `Messages.swift`, new `Firka/MessageCompose.swift`; the sending parts of `School.swift`
+  (`SchoolProvider`), `KretaProvider.swift`, `Kreta.swift` (a POST beside `response`) and `KretaModels.swift`;
+  `FirkaTests/MessageComposeTests.swift`, the UI test in `FirkaUITests+Messages.swift`. Not the inbox's own behaviour.
+- **What:** "Új üzenet" on the messages list and "Válasz" on a teacher's message; recipients with search; subject, text;
+  sent ones under "Elküldött". A draft survives leaving the page, until it is sent or thrown away. No attachments.
+- **KRÉTA's side** (host and headers as `Kreta.messaging` has them; checked by nobody on Firka's side yet):
+  - `GET /adatszotarak/cimzetttipusok`: `azonosito`, `kod`, `leiras`, `nev`, `rovidNev`; a student may write to `TANAR` and
+    `IGAZGATOSAG`. `GET /kreta/alkalmazottak/tanar` and `…/igazgatosag`: `kretaAzonosito`, `nev`.
+  - `POST /kommunikacio/uzenetek`, `Content-Type: application/json`, `X-Uzenet-Lokalizacio: hu-HU`. Body: `cimzettLista`
+    (`azonosito` and `kretaAzonosito` both the recipient's id, `nev`, `tipus` as above), `csatolmanyok: []`, `azonosito` (any
+    number), `feladoNev`, `feladoTitulus` (`Diák`, a parent `Szülő`), `kuldesDatum` (ISO 8601), `targy`, `szoveg`.
+  - An answer with `hibakod` = `UzenetKuldesEngedelyRule`: the school doesn't let students write.
+  - `GET /kommunikacio/postaladaelemek/elkuldott`: the sent ones, shaped as the inbox's.
+- **A message can't be taken back**, so: it is sent only by the button, once (disabled while sending), after a page that names
+  the recipients when there is more than one. **Never sent again by itself**: a timeout or a lost connection says "Lehet, hogy
+  elment. Nézd meg az elküldöttek között, mielőtt újra elküldöd.", and the draft stays. Only a 401 turned away before is retried.
+- Logging out or changing account meanwhile drops drafts and never sends under the other account.
+- **Tests:** only against `Stub.swift`: the exact body, the refusal, a timeout, a double tap, a 401 then success (sent once), an
+  unreadable answer, parent and student. UI: writing and sending in the demo, which sends nothing.
+- The first real message is the owner's to send, to a teacher who knows about it. Until then the README says "még nem ellenőrzött".
+
+### 11. Timetable
+
+- **Owns:** `TimetableView.swift`, `DayGrid.swift`, new `Firka/WeekPortrait.swift`, `FirkaTests/DayGridTests.swift`, the UI tests in
+  `FirkaUITests+Timetable.swift`. `WeekLandscape.swift` only to share a piece of it.
+- **The running break:** between the two lessons around now, a quiet row "Szünet · még 6 perc" in today's list. Only then; a free
+  period only on the evidence Home uses (`FreePeriod`). No other break is listed and no lesson row changes.
+- **The week upright:** a third choice beside Hét and Hónap, or a button, whichever keeps the bar uncrowded at every text size:
+  Monday to Friday on one screen (a working Saturday too), short subject and room, cancelled, substituted and test marks as the
+  landscape week has them, a tap opens the lesson. At accessibility text sizes it isn't offered. Swiping changes the week.
+- The owner likes the day list as it is: nothing else in it moves.
+- **Tests:** the row at a break's first and last minute, a cancelled lesson beside it, hidden lessons, a holiday; the grid with
+  overlaps and seven lessons; the UI tests of the week, the month and the landscape still pass. `LA=1`.
+
+### 12. First use
+
+- **Owns:** new `Firka/Tutorial.swift`, `FirkaApp.swift` (`MainTabs`), `SettingsView.swift`, `AppTab.swift`, their tests, one UI test in
+  `FirkaUITests+Settings.swift`; its two keys in `Prefs.swift`.
+- **Tutorial:** after the very first login, five pages at most, each one thing worth knowing: what Home shows, surprise grades (tap to
+  reveal), hiding a lesson that isn't held (swipe), widgets and the lock screen, notifications. "Kihagyás" on every page. Shown once
+  per installation, never to someone already logged in when the update comes, and again from Beállítások.
+- It comes before the notification permission is asked, so the question makes sense. University accounts get only the pages
+  that are true for them.
+- **Opening tab:** Beállítások, "Kezdő fül", Kezdőlap by default. A tapped notification or widget still wins.
+- **Tests:** who sees it and when, the pages per account kind, the opening tab against a link; in demo mode it stays away unless
+  asked (`FIRKA_TUTORIAL=1`), or every other UI test would meet it.
+
+### 13. Calendar export refreshing itself
+
+- **Owns:** `CalendarExport.swift`, `CalendarSection.swift`, `CalendarExportTests.swift`; one line in `Store.swift` after a good sync.
+- Only while the export is on and has access: after a successful foreground sync whose lessons changed, at most once an hour,
+  quietly. It uses the refresh that is there, with all its guards; failures show in its section, never as an alert.
+- The section's text and the README stop saying that it is refreshed by hand.
+
+### 14. Several accounts
+
+- **Owns:** new `Firka/Accounts.swift`, `Store.swift`, `Snapshot.swift`, `Kreta.swift`'s `Token`, `Neptun.swift`'s session storage,
+  `Keychain.swift`, `Background.swift`, `LoginView.swift`, `MoreView.swift`, new `FirkaTests/AccountsTests.swift`, the account tests.
+- **One account is active; the others are parked.** Everything that is there today goes on knowing a single account. Switching
+  parks the active one whole (login, snapshot, and its own settings: seen grades, hidden lessons, renames, own marks, server
+  push, calendar) and brings the other one back. Only the active one syncs, notifies and feeds the widget and Live Activity.
+- **The danger is one student's data under another's name.** The switch is written down before it starts and finished or undone
+  at the next launch; a write that fails leaves the active account as it was; work begun under one account ends with it
+  (`AppStore.account`); a renewed token always lands with its own account.
+- Accounts are listed at the top of Egyebek: name and school, a tap switches, "Fiók hozzáadása", and logging out one of them.
+  KRÉTA and Neptun may be mixed. Logging out the active one brings the next parked one forward.
+- A parked login may have expired: its cached data opens, with the usual expired-login page.
+- **The login page filled in:** for a known KRÉTA account, user name and school are put into KRÉTA's own page, by a script that runs
+  on `idp.e-kreta.hu` only; the password never. If the page has changed, it simply stays empty.
+- **An update keeps** the login and everything on the phone of someone who has one account.
+- **Tests:** a switch interrupted at each step, every setting staying with its own account, failed Keychain and disk writes, a sync
+  and a background refresh crossing a switch, an expired parked login, updating from today's storage, logging out each way.
+
 ## 5. Running it
 
-**The lead** is one agent. It does 0 itself, starts the others, answers contract questions, and is the only one that merges
-(on the owner's word, one at a time); each agent cleans up its own worktree and branch afterwards, as AGENTS.md says. The other agents never message each other: what they need is here or comes from the lead.
+**One branch, one pull request.** Every package branches from `build-all` and is brought back onto it by the lead, one at a time;
+the lead alone pushes and keeps the draft pull request to `ios`. Nothing reaches `ios` before the owner says so, once, at the end.
 
-**A package prompt** stands alone and is written for the model that runs it. Into it go: the goal in a sentence, sections 2 and
-3, that package's part of section 4, the worktree and branch, "change only the files you own; anything else you need, stop and
-ask", the test command, and a report of at most ten lines: what changed, counts passed / failed / skipped, what was not checked.
+**An agent** commits on its own branch in small steps and reports in at most ten lines: what changed, tests passed / failed /
+skipped, what it could not check. It changes only what it owns; one line elsewhere, if unavoidable, is named in the report. What it
+needs from another package it asks the lead. It starts no agents, pushes nothing and opens no pull request.
 
-**The simulator** is the bottleneck: write and build in parallel, then queue once with every selected test
-(`SIM_WAIT=3600 ONLY="RecapFactsTests" LA=1 scripts/test.sh`, in the background). 1 and 2 need it once each. 4, 5 and 6 take
-their screenshots in one turn under `scripts/with-simulator.sh`. BUSY (exit 5) is no failure.
+**The simulator** is the bottleneck: write and build in parallel, then queue once with every selected test, in the background
+(`SIM_WAIT=3600 ONLY="RecapFactsTests" LA=1 scripts/test.sh`). Screenshots in one turn under `scripts/with-simulator.sh`. BUSY
+(exit 5) is no failure.
 
-**Review:** Codex once on the whole recap after 9, once each on 7 and 8; then one verification of the fixes. Worth its time:
-an unrevealed grade leaking (card, story, picture), one account's marks shown to another, wrong numbers against Jegyek and
-Statisztikák, what a shared picture gives away, crashes on thin data.
+**Review:** Codex once per group, on the merged branch: accounts; messages; the recap; the rest. Then one verification of the fixes.
+Worth its time: one account's data shown to another, a message sent twice or by the wrong account, an unrevealed grade leaking,
+wrong numbers against Jegyek and Statisztikák, what a shared picture gives away, crashes on thin data.
 
-**Finished** when the reviews are closed, the complete `scripts/test.sh` passed on the merged `ios`, and the owner has watched the
-recap. What stays open until June 2027: real year-end data. The mapping of KRÉTA's `evvegi` grades is only tested with fixtures.
+**Finished** when the reviews are closed and the complete `scripts/test.sh` has passed on the branch after its last rebase onto `ios`.
 
-## 6. If more agents are free
+**Only the owner can check:** the first real message, two real accounts, year-end grades in June 2027.
 
-Each stands alone, needs nothing above, and starts only when the owner picks it:
+## 6. Left out
 
-| Branch | What | Owns | Not with |
-|---|---|---|---|
-| `current-break` | the running break in the day list, with its countdown | `dayList` in `TimetableView.swift` | `week-portrait` |
-| `week-portrait` | the whole week upright | `TimetableView.swift`, `DayGrid.swift`, a new view | `current-break` |
-| `calendar-auto` | the calendar export refreshing itself when it is on | `CalendarExport.swift`, `CalendarSection.swift` | – |
-| `login-prefill` | user name and school filled in when a login expires | `LoginView.swift` | – |
-
-Not planned: writing to teachers (would be the first thing Firka sends to KRÉTA), several accounts, Live Activity through
-breaks (needs a paid developer account), notes and to-dos, shared themes.
-
-## 7. Open questions for the owner
-
-1. **Its name in the app:** "Az éved" (default), "Évzáró", or another?
-2. **The card on Home** until first opened (default), or only in Jegyek › Bizonyítvány?
-3. **Merging:** one go-ahead for packages 0–8 as they pass their tests, or each asked separately (default)?
+Live Activity through breaks (needs a paid developer account), a demo button for everyone (App Store work, `APP_STORE_PLAN.md`
+B6), notes and to-dos (the phone's own apps do it better), shared themes and news (need a public server), own grade colours.
