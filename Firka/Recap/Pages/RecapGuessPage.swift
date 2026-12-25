@@ -9,40 +9,45 @@ struct RecapGuessPage: View {
     @State var guess: Int?
 
     var body: some View {
-        let done = guess != nil, modes = recap.modes, question = "Melyik jegyből kaptad a legtöbbet?"
+        let modes = recap.modes, question = "Melyik jegyből kaptad a legtöbbet?"
         RecapStage(motion: motion) { on in
-            RecapSheet {
-                VStack(spacing: 12) {
-                    // both texts keep their room, so nothing jumps at the tap
-                    ZStack {
-                        Text(question).font(.recapTitle).fixedSize(horizontal: false, vertical: true)
-                            .opacity(done ? 0 : 1).enters(done, after: 0, .easeOut(duration: 0.2))
-                        Text(Self.verdict(modes)).font(.system(size: 76, weight: .black, design: .rounded)).lineLimit(1).minimumScaleFactor(0.3)
-                            .opacity(done ? 1 : 0).scaleEffect(done ? 1 : 0.4).enters(done, after: 1.5)
-                            .accessibilityHidden(true)
+            // its own stage: the answer's texts are put in place first, then move
+            RecapStage(motion: guess == nil ? .waiting : motion) { done in
+                RecapSheet {
+                    VStack(spacing: 12) {
+                        // both texts keep their room, so nothing jumps at the tap
+                        ZStack {
+                            Text(question).font(.recapTitle).fixedSize(horizontal: false, vertical: true)
+                                .opacity(done ? 0 : 1).enters(done, after: 0, .easeOut(duration: 0.2))
+                            // the answer isn't on the page at all before the tap, not even unseen
+                            Text(guess != nil ? Self.verdict(modes) : " ").font(.system(size: 76, weight: .black, design: .rounded))
+                                .lineLimit(1).minimumScaleFactor(0.3)
+                                .opacity(done ? 1 : 0).scaleEffect(done ? 1 : 0.4).enters(done, after: 1.5)
+                                .accessibilityHidden(true)
+                        }
+                        ZStack {
+                            Text("?").font(.system(size: 210, weight: .black, design: .rounded))
+                                .rotationEffect(.degrees(on ? 8 : -60)).scaleEffect(on && !done ? 1 : 0.2)
+                                .enters(on, after: 0.1).opacity(done ? 0 : 1).enters(done, after: 0, .easeIn(duration: 0.2))
+                                .accessibilityHidden(true)
+                            RecapRace(counts: recap.counts, reached: done ? Double(recap.counts.max() ?? 0) : 0)
+                                .animation(done ? .easeInOut(duration: 1.4).delay(0.2) : nil, value: done)
+                                .opacity(done ? 1 : 0)
+                                .accessibilityHidden(true)
+                        }
+                        .frame(minHeight: 180, idealHeight: 200, maxHeight: 380)
+                        HStack(alignment: .top, spacing: RecapRace.gap) {
+                            ForEach(1...5, id: \.self) { n in button(n, on) }
+                        }
+                        ZStack(alignment: .top) {
+                            RecapPunchline(text: RecapCopy.line(.guess, recap), on: on, after: 0.9)
+                                .opacity(done ? 0 : 1).enters(done, after: 0, .easeOut(duration: 0.2))
+                            RecapPunchline(text: guess.map { RecapCopy.guessed($0, recap) } ?? " ", on: done, after: 1.9).accessibilityHidden(true)
+                        }
                     }
-                    ZStack {
-                        Text("?").font(.system(size: 210, weight: .black, design: .rounded))
-                            .rotationEffect(.degrees(on ? 8 : -60)).scaleEffect(on && !done ? 1 : 0.2)
-                            .enters(on, after: 0.1).opacity(done ? 0 : 1).enters(done, after: 0, .easeIn(duration: 0.2))
-                            .accessibilityHidden(true)
-                        RecapRace(counts: recap.counts, reached: done ? Double(recap.counts.max() ?? 0) : 0)
-                            .animation(done ? .easeInOut(duration: 1.4).delay(0.2) : nil, value: done)
-                            .opacity(done ? 1 : 0)
-                            .accessibilityHidden(true)
-                    }
-                    .frame(minHeight: 180, idealHeight: 200, maxHeight: 380)
-                    HStack(alignment: .top, spacing: RecapRace.gap) {
-                        ForEach(1...5, id: \.self) { n in button(n, on) }
-                    }
-                    ZStack(alignment: .top) {
-                        RecapPunchline(text: RecapCopy.line(.guess, recap), on: on, after: 0.9)
-                            .opacity(done ? 0 : 1).enters(done, after: 0, .easeOut(duration: 0.2))
-                        RecapPunchline(text: RecapCopy.guessed(guess ?? 0, recap), on: done, after: 1.9).accessibilityHidden(true)
-                    }
+                    .accessibilityElement(children: guess != nil ? .ignore : .contain)
+                    .accessibilityLabel(guess.map(result) ?? "")
                 }
-                .accessibilityElement(children: done ? .ignore : .contain)
-                .accessibilityLabel(guess.map(result) ?? "")
             }
         }
         .sensoryFeedback(.impact, trigger: guess)
@@ -53,7 +58,7 @@ struct RecapGuessPage: View {
             VStack(spacing: 4) {
                 RecapGradeTile(grade: n, size: 44).frame(height: 88)
                     .overlay { if guess == n { RoundedRectangle(cornerRadius: 44 / 3).strokeBorder(.white, lineWidth: 4) } }
-                Text("tipped").font(.system(size: 15, weight: .heavy, design: .rounded)).opacity(guess == n ? 1 : 0)
+                Text(guess == n ? "tipped" : " ").font(.system(size: 15, weight: .heavy, design: .rounded))
             }
             .contentShape(Rectangle())
         }

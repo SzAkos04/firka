@@ -22,6 +22,7 @@ struct RecapRhythmPage: View {
                             Text(Self.name(day).uppercased()).font(.system(days.count > 5 ? .title2 : .title, design: .rounded, weight: .black))
                                 .lineLimit(1).minimumScaleFactor(0.5)
                                 .opacity(on ? 1 : 0).enters(on, after: 0.1 * Double(i), .easeOut(duration: 0.25))
+                                .geometryGroup()
                                 .offset(y: on ? 0 : i < best ? 55 : -55).enters(on, after: 0.8)  // closed up until the band breaks in
                         }
                     }

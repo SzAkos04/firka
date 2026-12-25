@@ -19,9 +19,10 @@ struct RecapTopPage: View {
                     VStack(alignment: .leading, spacing: 6) {
                         ForEach(others, id: \.rank) { other in
                             row(other.rank, other.score)
-                                .opacity(on ? 1 : 0).scaleEffect(on ? 1 : 1.8).enters(on, after: Self.delay(rank: other.rank, of: count))
+                                .opacity(on ? 1 : 0).scaleEffect(on ? 1 : 0.3).enters(on, after: Self.delay(rank: other.rank, of: count))
                         }
                     }
+                    .geometryGroup()  // or the rows would move with their own animations
                     .offset(y: on ? 0 : -210).enters(on, after: winning)
                     RecapPunchline(text: line, on: on, after: winning + 0.8).padding(.top, 8)
                 }
@@ -38,6 +39,7 @@ struct RecapTopPage: View {
                 .overlay {
                     VStack(spacing: -4) {
                         RecapCounter(value: s.average, decimals: 2, on: on).font(.system(size: 66, weight: .black, design: .rounded))
+                            .lineLimit(1).minimumScaleFactor(0.5).padding(.horizontal, 24)
                         if s.fives > 0 { Text("\(s.fives) ötös").font(.system(size: 24, weight: .heavy, design: .rounded)) }
                     }
                     .foregroundStyle(Color(hex: 0x4C0519))
