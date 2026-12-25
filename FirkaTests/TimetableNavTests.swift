@@ -394,4 +394,75 @@ struct TimetableNavTests {
     func dayLetter(_ day: Int, _ letter: String) {
         #expect(budapest(2026, 12, day).dayLetter == letter)
     }
+
+    @Test("#35 back into an unloaded week lands on its last school day once it loads, a working Saturday too")
+    func backOntoWorkingSaturday() {
+        let monday = budapest(2026, 12, 7)
+        let (week, day) = TimetableNav.step(day: monday, week: monday, lessonDays: [], by: -1)
+        #expect(day == monday.adding(days: -3), "Friday while unknown")
+        let saturday = monday.adding(days: -2)
+        #expect(TimetableNav.landing(asked: (week, day), week: week, day: day, lessonDays: [saturday]) == saturday)
+        #expect(TimetableNav.landing(asked: (week, day), week: week, day: monday.adding(days: -5), lessonDays: [saturday]) == monday.adding(days: -5),
+                "a day picked meanwhile stays")
+        #expect(TimetableNav.landing(asked: nil, week: week, day: day, lessonDays: [saturday]) == day)
+    }
+
+    @Test("#36 a linked free weekend day is in the strip")
+    func linkedWeekendDay() {
+        let saturday = budapest(2026, 12, 19)
+        #expect(TimetableNav.days(week: saturday.startOfWeek, lessonDays: [], keep: saturday).contains(saturday))
+        #expect(!TimetableNav.days(week: saturday.startOfWeek, lessonDays: [], keep: nil).contains(saturday))
+    }
+
+    @Test("#37 with every week known and empty, it stays on today with no 'next school day' note")
+    func emptyHolidayWeeks() {
+        let monday = budapest(2026, 12, 7)
+        let now = monday.addingTimeInterval(9 * 3600)
+        let day = TimetableNav.entryDay(now: now, lessons: [], synced: [monday, monday.adding(days: 7)])
+        #expect(day == monday)
+        #expect(TimetableNav.entryNote(now: now, shown: day, lessons: []) == nil)
+        // the next week unknown: Friday evening still moves on to Monday
+        let friday = monday.adding(days: 4)
+        let l = lesson("x", day: friday, from: 480)
+        #expect(TimetableNav.entryDay(now: friday.addingTimeInterval(20 * 3600), lessons: [l], synced: [monday]) == monday.adding(days: 7))
+    }
+
+    @Test("#52 a known-empty weekend stays on its day with no 'next teaching day'; an unknown next week still moves on")
+    func emptyWeekend() {
+        let monday = budapest(2026, 12, 7)
+        let saturday = budapest(2026, 12, 12), sunday = budapest(2026, 12, 13), next = budapest(2026, 12, 14)
+        for day in [saturday, sunday] {
+            let now = day.addingTimeInterval(10 * 3600)
+            for synced in [Set([monday, next]), Set([monday, next, next.adding(days: 7)])] {  // one break week, two
+                let shown = TimetableNav.entryDay(now: now, lessons: [], synced: synced)
+                #expect(shown == day, "\(day) \(synced.count)")
+                #expect(TimetableNav.openingDay(today: day, lessonDays: [], synced: synced) == day)
+                #expect(TimetableNav.weekendNote(today: day, shown: shown, lessonDays: [], synced: synced) == nil)
+                #expect(TimetableNav.entryNote(now: now, shown: shown, lessons: []) == nil)
+            }
+            #expect(TimetableNav.entryDay(now: now, lessons: [], synced: [monday]) == next, "next week unknown: Monday, as before")
+            #expect(TimetableNav.openingDay(today: day, lessonDays: [], synced: [monday]) == next)
+            #expect(TimetableNav.weekendNote(today: day, shown: next, lessonDays: [], synced: [monday]) != nil)
+        }
+    }
+
+    @Test("#175 a Saturday opening on a working Sunday says why, not \"the next week\"")
+    func workingSundayNote() {
+        let sat = budapest(2026, 12, 19), sun = budapest(2026, 12, 20)
+        let lessons = [lesson("s", day: sun, from: 480)]
+        #expect(TimetableNav.entryNote(now: sat.addingTimeInterval(9 * 3600), shown: sun, lessons: lessons)?.contains("jövő hetet") != true)
+    }
+
+    @Test("AUD-023 the week's title: one month named once, and every school week's on one line at the default text")
+    func weekTitles() {
+        #expect(TimetableNav.weekTitle(budapest(2026, 12, 21), budapest(2026, 12, 25)) == "dec. 21–25.")
+        #expect(TimetableNav.weekTitle(budapest(2026, 12, 28), budapest(2027, 1, 1)) == "dec. 28. – jan. 1.")
+        for i in 0..<42 {
+            let week = budapest(2026, 8, 31).adding(days: 7 * i)
+            for last in 4...6 {  // a working Saturday or Sunday too
+                let title = TimetableNav.weekTitle(week, week.adding(days: last))
+                #expect(title.width(.headline, .large) <= TimetableNav.titleWidth, "\(title): \(title.width(.headline, .large))")
+            }
+        }
+    }
 }

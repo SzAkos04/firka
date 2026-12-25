@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 @testable import Firka
 
@@ -310,6 +311,81 @@ struct StatsTests {
         #expect(StatsLogic.directionNote([few], .average) == nil)
     }
 
+    @Test("#162a a 100% half-year grade moved the average: not put down to a weightless one")
+    func termGradeMoved() {
+        let r = StatsLogic.range(.days30, lastDay: budapest(2027, 1, 20))
+        let grades = (0..<5).map { pg($0, 5, 100, on: budapest(2026, 10, 1)) } + [pg(0, 1, 100, kind: .halfYear, on: budapest(2027, 1, 15))]
+        let change = StatsLogic.overallChange(grades, running: grades.overallRunning, in: r)
+        #expect(change.delta.map(\.signedHu2) == "−0,67", "\(change)")
+        #expect(change.note != "súly nélküli jegy miatt", "\(String(describing: change.note))")
+        #expect(change.note == "félévi jegy miatt")
+        let moved = { (new: [Grade]) in StatsLogic.overallChange((0..<5).map { pg($0, 5, 100, on: budapest(2026, 10, 1)) } + new,
+                                                                running: ((0..<5).map { pg($0, 5, 100, on: budapest(2026, 10, 1)) } + new).overallRunning, in: r) }
+        let jan = budapest(2027, 1, 15)
+        #expect(moved([pg(0, 1, 100, kind: .yearEnd, on: jan)]).note == "év végi jegy miatt")
+        #expect(moved([pg(0, 2, 0, subject: "fiz", on: jan)]).note == "súly nélküli jegy miatt", "a 0% grade, its subject's fallback")
+        #expect(moved([pg(0, 2, nil, subject: "fiz", on: jan)]).note == "súly nélküli jegy miatt", "no weight at all")
+        let mixed = moved([pg(0, 1, 100, kind: .halfYear, on: jan), pg(1, 2, 0, subject: "fiz", on: jan)])
+        #expect(mixed.delta != nil && mixed.note == nil, "a mix: the change, no single cause")
+        #expect(moved([pg(0, 5, 100, kind: .halfYear, on: jan)]) == .noNewGrades, "no change")
+        #expect(moved([]) == .noNewGrades && moved([]).reason == "Nincs új súlyozott évközi jegy.")
+    }
+
+    @Test("#161 the class's overall and the comparison use the same subjects")
+    func classSubjects() {
+        let grades = [pg(0, 5, 100), pg(1, 80, 100, subject: "fiz", value: .percent)]
+        let classes = ["mat": 3.62, "fiz": 4.05]
+        #expect(StatsLogic.classComparison(grades, classAverages: classes)?.theirs == 3.62)
+    }
+
+    @Test("#163 only half-year or year-end grades in the period: no mid-year evaluation, not none at all")
+    func termOnlyPeriod() {
+        let r = DayRange(start: budapest(2027, 1, 1), last: budapest(2027, 1, 31))
+        let half = [pg(0, 4, nil, kind: .halfYear, on: budapest(2027, 1, 20))]
+        #expect(StatsLogic.emptyNote(half, in: r) == "Ebben az időszakban nincs évközi értékelés.")
+        #expect(StatsLogic.emptyNote([], in: r) == "Ebben az időszakban nincs értékelés.")
+    }
+
+    @Test("#238 a month by its name; the dates only when it's part of one")
+    func months() {
+        let r = { (a: Date, b: Date) in DayRange(start: a, last: b) }
+        let dec = r(budapest(2026, 12, 1), budapest(2026, 12, 22)), nov = r(budapest(2026, 11, 1), budapest(2026, 11, 30)), one = r(budapest(2026, 11, 30), budapest(2026, 11, 30))
+        #expect(StatsLogic.monthName(dec) == "December" && StatsLogic.monthPart(dec) == "dec. 1–22.")
+        #expect(StatsLogic.monthName(nov) == "November" && StatsLogic.monthPart(nov) == nil)
+        #expect(StatsLogic.monthName(one) == "November" && StatsLogic.monthPart(one) == "nov. 30.")
+    }
+
+    @Test("#241 the change in words: a number and one date only for a real one; every other state says itself")
+    func changeWords() {
+        let from = budapest(2026, 10, 1)
+        func w(_ c: StatsLogic.Change) -> [String?] { let x = StatsLogic.changeWords(c); return [x.value, x.note] }
+        #expect(w(.changed(from: from, before: 4.8, after: 4.28)) == ["−0,52", "Október 1. óta"])
+        #expect(w(.unchanged(from: from, before: 4.5, after: 4.52)) == [nil, "Október 1. óta nincs érdemi változás."], "no \"0,00\" or \"+0,02\"")
+        #expect(w(.notMidYear(from: from, before: 4, after: 4.2, cause: "félévi jegy miatt")) == ["+0,20", "Október 1. óta · félévi jegy miatt"])
+        #expect(w(.notMidYear(from: from, before: 4, after: 4.2, cause: nil)) == ["+0,20", "Október 1. óta"])
+        #expect(w(.noData) == [nil, "Még nincs jegy."] && w(.noNewGrades) == [nil, "Nincs új súlyozott évközi jegy."] && w(.insufficientHistory) == [nil, "Kevés adat az összevetéshez."])
+    }
+
+    @Test("#237 every bar carries its number only where none touches the next one's")
+    func barNumbers() {
+        let fits = { (width: Double, count: Int, size: DynamicTypeSize) in StatsLogic.everyValueFits(width: width, count: count, value: "4,40".width(.caption2, size)) }
+        #expect(fits(300, 4, .large) && fits(300, 8, .large) && !fits(300, 10, .large))
+        #expect(fits(300, 4, .accessibility1) && !fits(300, 6, .accessibility1) && !fits(0, 4, .large) && !fits(300, 0, .large))
+        // #251 nine months at the largest ordinary size: a number is wider than its month's room
+        #expect("4,40".width(.caption2, .xxxLarge) > 308.0 / 9 && !fits(308, 9, .xxxLarge) && fits(308, 4, .xxxLarge))
+    }
+
+    @Test("#237 the months' own averages, exactly; an empty month has none; the colours follow the student's own rounding")
+    func monthAverages() {
+        let s = Snapshot.decemberDemo(), r = StatsLogic.range(.year, lastDay: budapest(2026, 12, 22))
+        let own = StatsLogic.months(s.grades, in: r, average: { _ in nil }, minBefore: 5).map(\.own)
+        #expect(own.map { $0?.hu2 } == ["4,90", "4,40", "4,42", "4,00"])
+        var strict = Rounding()
+        strict.t[3] = 0.3
+        #expect(Rounding().grade(own[1]!) == 4 && strict.grade(own[1]!) == 5, "4,40 is a 5 from 4,30")
+        let many = StatsLogic.months(Snapshot.decemberDemo(manyMonths: true).grades, in: StatsLogic.range(.year, lastDay: budapest(2027, 6, 20)), average: { _ in nil }, minBefore: 5)
+        #expect(many.count == 10 && many[0].own == 5 && many[1].own == 1 && many[5].own == nil)
+    }
     #if DEBUG
     @Test("the statistics demo is the prototype's Nagy László year, value for value")
     func demo() {
@@ -341,6 +417,14 @@ struct StatsTests {
         #expect(dec.stats.missed == 2 && dec.stats.pending == 2 && dec.stats.lates == 1 && dec.stats.lateMinutes == 5)
         let nov = StatsLogic.absenceMonths(s.absences, in: r)[2]
         #expect(nov.stats.missed == 0 && nov.stats.lates == 1, "late only")
+    }
+
+    @Test("#162 December's 30 days: no weighted grade, but the cumulative average moved, and the change says so")
+    func cumulativeMoved() {
+        let s = Snapshot.statsDecemberDemo, r = StatsLogic.range(.days30, lastDay: s.updated!)
+        let change = StatsLogic.overallChange(s.grades, running: s.grades.overallRunning, in: r)
+        #expect(change.delta.map(\.signedHu2) == "−0,35", "\(change)")
+        #expect(change.note == "súly nélküli jegy miatt", "#162a the December case: its 0% physics 2, said so")
     }
     #endif
 }

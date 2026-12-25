@@ -670,4 +670,353 @@ struct ScreenLogicTests {
         let home = HomeLogic.today(s.lessons, now: at, isHidden: { _ in false })
         #expect(home.current?.id == "running" && home.day == Self.examDay && Set(home.lessons.map(\.id)) == ["finished", "running"])
     }
+
+    @Test("#16 a list that has never loaded isn't an empty one")
+    func neverLoadedLists() {
+        var s = Snapshot()
+        #expect(ListState.status("absences", data: s, loading: false, syncFailed: false) == .failed)
+        #expect(ListState.status("absences", data: s, loading: true, syncFailed: false) == .loading)
+        s.updated = Date()
+        #expect(ListState.status("absences", data: s, loading: false, syncFailed: false) == .loaded)
+        s.failed = ["absences"]
+        #expect(ListState.status("absences", data: s, loading: false, syncFailed: false) == .failed)
+    }
+
+    @Test("#11 huge lateness minutes don't trap the absences screen")
+    func hugeLateness() throws {
+        let late = #"{"Uid":"%@","Tantargy":\#(subjectJSON),"Datum":"2025-11-09T23:00:00Z","IgazolasAllapota":"Igazolt","KesesPercben":5000000000000000000,"Tipus":{"Nev":"keses"}}"#
+        let all = try absences("[\(late.replacingOccurrences(of: "%@", with: "1")),\(late.replacingOccurrences(of: "%@", with: "2"))]")
+        #expect(AbsenceStats(all).lateMinutes >= 0)
+        #expect(AbsenceFilter.bySubject(all).first?.lateMinutes ?? 0 >= 0)
+        #expect(all.allSatisfy { $0.late }, "still lateness")
+    }
+
+    @Test("AUD-001 a sync that fails as a whole is every list's failure: said over what is cached, never as an empty list")
+    func wholeSyncFailed() {
+        let monday = budapest(2026, 12, 14)
+        var s = Snapshot()
+        #expect(ListState.status("grades", data: s, loading: true, syncFailed: false) == .loading, "the first sync")
+        s.updated = monday
+        s.loadedKinds = ["absences", "homework", "tests"]
+        for kind in ["grades", "absences", "homework", "tests"] {
+            #expect(ListState.status(kind, data: s, loading: false, syncFailed: false) == .loaded)
+            #expect(ListState.status(kind, data: s, loading: false, syncFailed: true) == .failed, "\(kind)")
+            #expect(ListState.status(kind, data: s, loading: true, syncFailed: true) == .failed, "\(kind): until a sync succeeds")
+        }
+        // #210 no zeros above "Nem sikerült betölteni"; cached records keep their counts, with the note
+        #expect(HomeLogic.absenceCounters(s, syncFailed: false) && !HomeLogic.absenceCounters(s, syncFailed: true))
+        #expect(absencesNote(s, syncFailed: true) == nil, "nothing cached to say it over")
+        s.absences = [Absence(id: "a", subject: Subject(id: "m", raw: "matematika"), date: monday, lessonNumber: 1, late: false, lateMinutes: nil, state: .pending)]
+        #expect(HomeLogic.absenceCounters(s, syncFailed: true))
+        #expect(absencesNote(s, syncFailed: true) == "Nem sikerült frissíteni. A korábban letöltött adatok láthatók.")
+        #expect(absencesNote(s, syncFailed: false) == nil)
+
+        #expect(MessageFilter.staleNote([], syncFailed: true) == "Nem sikerült frissíteni. A korábban letöltött üzenetek láthatók.")
+        #expect(MessageFilter.staleNote(["Faliújság"], syncFailed: true) == "Nem sikerült frissíteni. A korábban letöltött üzenetek láthatók.")
+        #expect(MessageFilter.staleNote(["Üzenetek", "Faliújság"], syncFailed: false)
+            == "Nem sikerült frissíteni: Üzenetek, Faliújság. A korábban letöltött üzenetek láthatók.", "#157 by name when only some failed")
+        #expect(MessageFilter.staleNote([], syncFailed: false) == nil)
+    }
+
+    @Test("AUD-012 grades that failed on their own: said on Home and in its details, never as current; an older file's always loaded")
+    func gradesFailedAlone() {
+        let monday = budapest(2026, 12, 14)
+        var s = Snapshot()
+        s.updated = monday
+        s.loadedKinds = ["tests"]  // a file from before grades could fail alone
+        #expect(s.loadedHistory.contains("grades"))
+        func state() -> HomeLogic.Source.State? { HomeLogic.sources(s, syncFailed: false, freshness: .fresh, now: monday).first { $0.name == "Jegyek" }?.state }
+        #expect(state() == .fresh)
+        s.failed = ["grades"]
+        #expect(!s.loadedHistory.contains("grades") && state() == .missing, "never loaded")
+        s.loadedKinds = ["tests", "grades"]
+        #expect(s.loadedHistory.contains("grades") && state() == .cached)
+        #expect(ListState.status("grades", data: s, loading: false, syncFailed: false) == .failed)
+        #expect(HomeLogic.staleNote([.grades], failed: s.failed) == "Nem sikerült frissíteni: jegyek." && HomeLogic.staleNote([.surprise], failed: s.failed) != nil)
+        #expect(HomeLogic.staleNote([.today], failed: s.failed) == nil, "no grades shown")
+    }
+
+    @MainActor @Test("AUD-024 said, not only drawn: a hidden lesson shown again, a surprise's type and weight, a lesson's marks")
+    func spokenRows() {
+        let monday = budapest(2026, 12, 14)
+        var l = lesson("l", day: monday, from: 480)
+        #expect(l.spokenRow(hidden: false, test: nil) == l.spoken)
+        #expect(l.spokenRow(hidden: true, test: nil) == "\(l.spoken), elrejtve")
+        #expect(l.spokenMarks(test: false) == "")
+        l.homeworkID = "h"
+        #expect(l.spokenMarks(test: true) == "számonkérés, házi feladat")
+
+        var g = Grade(id: "g", date: monday, recorded: monday, subject: Subject(id: "m", raw: "matematika"), kind: .midYear, value: .grade, number: 5,
+                      weight: 200, mode: "Írásbeli témazáró dolgozat")
+        #expect(NewGradeRow.spoken(g, hidden: true) == "Új Matematika jegy, rejtve, Írásbeli témazáró dolgozat · 200%")
+        #expect(NewGradeRow.spoken(g, hidden: false) == "Matematika: 5, Írásbeli témazáró dolgozat · 200%")
+        (g.mode, g.weight) = (nil, 100)
+        #expect(NewGradeRow.spoken(g, hidden: true) == "Új Matematika jegy, rejtve" && NewGradeRow.spoken(g, hidden: false) == "Matematika: 5", "nothing more to say")
+    }
+
+    @Test("a free period needs evidence: a cancelled lesson or a missing number, never a lesson the student hid")
+    func freePeriodEvidence() {
+        let monday = budapest(2027, 1, 18)
+        let second = lesson("2", day: monday, from: 535, number: 2), third = lesson("3", day: monday, from: 590, number: 3, subject: "történelem")
+        let fourth = lesson("4", day: monday, from: 645, number: 4)
+        let now = monday.addingTimeInterval(600 * 60)  // 10:00, between 2. and 4.
+        let shown = HomeLogic.today([second, third, fourth], now: now, isHidden: { $0.id == "3" }).lessons
+        // red with Home's earlier call (no hidden lessons given); Home now hands them over
+        #expect(HomeLogic.card(shown, now: now, hidden: [third])?.kind != .free, "the 3rd only hidden here: no evidence it isn't held")
+        #expect(HomeLogic.card([second, fourth], now: now)?.kind == .free, "a number missing outright is evidence")
+        var cancelled = third
+        cancelled.cancelled = true
+        #expect(HomeLogic.card([second, cancelled, fourth], now: now)?.kind == .free, "a cancelled lesson is evidence")
+    }
+
+    @Test("assessment times only when the lesson is certain; the day alone otherwise (#184); a cancelled lesson said")
+    func assessmentTimes() {
+        let monday = budapest(2027, 1, 18)
+        let tuesday = monday.adding(days: 1), math = Subject(id: "s-matematika", raw: "matematika")
+        let t = { (n: Int?, day: Date) in AnnouncedTest(id: "t", date: day, announced: monday, subject: math, lessonNumber: n) }
+        let second = lesson("2", day: tuesday, from: 535, number: 2), fifth = lesson("5", day: tuesday, from: 700, number: 5)
+        let at = monday.addingTimeInterval(9 * 3600), week: Set<Date> = [monday.startOfWeek]
+        #expect(HomeLogic.testWhen(t(2, tuesday), lessons: [second, fifth], verified: week, now: at) == "Holnap, 2. óra · 8:55–9:40")
+        #expect(HomeLogic.testWhen(t(nil, tuesday), lessons: [second, fifth], verified: week, now: at) == "Holnap", "two maths lessons: no guess")
+        var cancelled = second
+        cancelled.cancelled = true
+        #expect(HomeLogic.testWhen(t(2, tuesday), lessons: [cancelled], verified: week, now: at) == "Holnap, 2. óra · az óra elmarad")
+        #expect(HomeLogic.testWhen(t(2, budapest(2027, 2, 3)), lessons: [], verified: week, now: at) == "Febr. 3., 2. óra",
+                "the timetable not known yet: KRÉTA's own number (#189), no time")
+        #expect(HomeLogic.testWhen(t(nil, budapest(2027, 2, 3)), lessons: [], verified: week, now: at) == "Febr. 3.")
+        #expect(HomeLogic.testWhen(t(3, monday.adding(days: 4)), lessons: [lesson("3", day: monday.adding(days: 4), from: 590, number: 3)], verified: week, now: at)
+                == "Péntek, 3. óra · 9:50–10:35")
+    }
+
+    @Test("#189 an assessment's lesson and time only from a week downloaded since the last sync; KRÉTA's own number stays")
+    func assessmentVerified() {
+        let monday = budapest(2027, 1, 18)
+        let tuesday = monday.adding(days: 1), at = monday.addingTimeInterval(9 * 3600), ok: Set<Date> = [monday.startOfWeek]
+        let math = Subject(id: "s-matematika", raw: "matematika")
+        let t = { (n: Int?) in AnnouncedTest(id: "t", date: tuesday, announced: monday, subject: math, lessonNumber: n) }
+        var second = lesson("2", day: tuesday, from: 535, number: 2)
+        second.room = "112"
+        #expect(HomeLogic.testWhen(t(2), lessons: [second], verified: ok, now: at) == "Holnap, 2. óra · 8:55–9:40")
+        #expect(HomeLogic.testWhen(t(2), lessons: [second], verified: [], now: at) == "Holnap, 2. óra", "a cached week: KRÉTA's number, no time")
+        #expect(HomeLogic.testWhen(t(nil), lessons: [second], verified: [], now: at) == "Holnap")
+        var off = second
+        off.cancelled = true
+        #expect(HomeLogic.testWhen(t(2), lessons: [off], verified: [], now: at) == "Holnap, 2. óra", "nor a cancellation from a cached week")
+        #expect(HomeLogic.confirmedLesson(of: t(2), in: [second], verified: []) == nil)
+        #expect(HomeLogic.confirmedLesson(of: t(2), in: [second], verified: ok) == second, "recovery: the week downloaded")
+        #expect(Notifier.testWhen(t(2), lessons: [second], verified: []) == "Kedd, jan. 19., 2. óra", "the notification's rule")
+        var s = Snapshot()
+        s.tests = [t(2)]
+        let item = SearchLogic.index(s, visibleGrades: [], lessons: [second], verified: [], isHidden: { _ in false }, now: at).first { $0.kind == .test }
+        #expect(item?.subtitle.hasSuffix("Holnap, 2. óra") == true, "the search's: \(item?.subtitle ?? "")")
+        #expect(HomeLogic.testWhen(t(nil), lessons: [second, lesson("5", day: tuesday, from: 700, number: 5)], verified: ok, now: at) == "Holnap",
+                "#155 two of its subject: still no guess")
+    }
+
+    @Test("#189a a test's lesson ending only expires it when that lesson's week is trusted; otherwise it stays its whole day")
+    func expiryNeedsATrustedWeek() {
+        let monday = budapest(2027, 1, 18)
+        let tuesday = monday.adding(days: 1), math = Subject(id: "s-matematika", raw: "matematika")
+        let t = AnnouncedTest(id: "t", date: tuesday, announced: monday, subject: math, lessonNumber: nil)
+        let cached = lesson("m", day: tuesday, from: 535, number: 2)  // 8:55–9:40, its week failed today
+        let at = { (min: Int) in tuesday.addingTimeInterval(Double(min * 60)) }
+        #expect(HomeLogic.upcomingTests([t], lessons: [cached], verified: [], now: at(579)).count == 1)
+        #expect(HomeLogic.upcomingTests([t], lessons: [cached], verified: [], now: at(580)).count == 1, "an unverified end proves nothing")
+        #expect(HomeLogic.testSections([t], lessons: [cached], verified: [], now: at(1439)).past.isEmpty, "upcoming through its Budapest day")
+        #expect(HomeLogic.testSections([t], lessons: [cached], verified: [], now: tuesday.adding(days: 1)).past.map(\.id) == ["t"])
+        let ok = weeks([cached])
+        #expect(HomeLogic.upcomingTests([t], lessons: [cached], verified: ok, now: at(579)).count == 1)
+        #expect(HomeLogic.upcomingTests([t], lessons: [cached], verified: ok, now: at(580)).isEmpty, "verified: at its end exactly (#71)")
+    }
+
+    @Test("homework deadlines in Budapest's days, whatever the phone's zone")
+    func dayWords() {
+        let monday = budapest(2027, 1, 18)
+        let late = monday.addingTimeInterval(23 * 3600 + 59 * 60)
+        #expect(HomeLogic.dayText(monday, now: late) == "Ma")
+        #expect(HomeLogic.dayText(monday.adding(days: 1), now: late) == "Holnap")
+        #expect(HomeLogic.dayText(monday.adding(days: 1), now: monday.adding(days: 1)) == "Ma", "midnight: a new day")
+        #expect(HomeLogic.dayText(monday.adding(days: 3), now: monday) == "Csütörtök")
+        #expect(HomeLogic.dayText(monday.adding(days: -1), now: monday) == "Tegnap")
+        #expect(HomeLogic.dayText(monday.adding(days: 7), now: monday) == "Jan. 25.")
+    }
+
+    @Test("status: fresh, from before, never downloaded; a failed sync makes everything \"from before\"")
+    func statusSources() {
+        let monday = budapest(2027, 1, 18)
+        var s = Snapshot()
+        #expect(HomeLogic.sources(s, syncFailed: false, freshness: .neverLoaded, now: monday).allSatisfy { $0.state == .missing }, "first launch: nothing cached")
+        s.updated = monday
+        s.messageSources = ["p"]
+        s.loadedKinds = ["tests"]
+        s.failed = ["tests", "homework"]
+        let src = Dictionary(uniqueKeysWithValues: HomeLogic.sources(s, syncFailed: false, freshness: .fresh, now: monday).map { ($0.name, $0.state) })
+        #expect(src["Számonkérések"] == .cached && src["Házi feladatok"] == .missing && src["Jegyek"] == .fresh && src["Órarend"] == .fresh)
+        #expect(HomeLogic.sources(s, syncFailed: true, freshness: .stale(monday), now: monday).first { $0.name == "Jegyek" }?.state == .cached)
+    }
+
+    @Test("#195 status: a timetable never downloaded isn't \"from before\"; one message source failing is \"partly\"; an extra failing is nothing")
+    func statusParts() {
+        let monday = budapest(2027, 1, 18)
+        let now = monday.addingTimeInterval(9 * 3600), week = monday.startOfWeek
+        var s = Snapshot()
+        s.updated = now
+        s.messageSources = ["n", "f", "p"]
+        s.loadedKinds = ["absences", "homework", "tests"]
+        let all = { (s: Snapshot) in
+            Dictionary(uniqueKeysWithValues: HomeLogic.sources(s, syncFailed: false, freshness: HomeLogic.freshness(updated: s.updated, syncedWeeks: s.syncedWeeks, now: now), now: now).map { ($0.name, $0.state) })
+        }
+        #expect(all(s)["Órarend"] == .missing && all(s)["Jegyek"] == .fresh, "first sync: grades came, both weeks failed, nothing cached")
+        s.syncedWeeks = [week.adding(days: 7)]
+        s.lessons = [lesson("1", day: monday, from: 480)]
+        #expect(all(s)["Órarend"] == .cached, "a failed week whose earlier copy is kept")
+        s.syncedWeeks = [week, week.adding(days: 7)]
+        #expect(all(s)["Órarend"] == .fresh)
+        s.failed = ["messages.n"]
+        #expect(all(s)["Üzenetek"] == .partial)
+        s.failed = ["messages.n", "messages.f", "messages.p"]
+        #expect(all(s)["Üzenetek"] == .cached)
+        s.failed = ["classAverages"]
+        #expect(all(s).values.allSatisfy { $0 == .fresh })
+    }
+
+    @Test("#210 absence counters: never for a list that isn't there; a loaded empty list's zeros; cached records' counts kept")
+    func absenceCounters() {
+        let monday = budapest(2027, 1, 18)
+        var s = Snapshot()
+        s.updated = monday
+        s.failed = ["absences"]
+        s.loadedKinds = []
+        #expect(!HomeLogic.absenceCounters(s, syncFailed: false), "never downloaded, failed")
+        s.loadedKinds = ["absences"]
+        #expect(!HomeLogic.absenceCounters(s, syncFailed: false), "empty before, failed now: no zeros")
+        s.absences = [Absence(id: "a", subject: Subject(id: "s", raw: "matematika"), date: monday, lessonNumber: 1, late: false, lateMinutes: nil, state: .pending)]
+        #expect(HomeLogic.absenceCounters(s, syncFailed: false), "cached records: their counts (with the stale note)")
+        s.absences = []
+        s.failed = []
+        #expect(HomeLogic.absenceCounters(s, syncFailed: false), "loaded and empty: real zeros; recovery")
+    }
+
+    @Test("#155 one test, one place: KRÉTA's link wins over its lesson number; an unsure one is listed apart once")
+    func oneTestOnePlace() {
+        let day = budapest(2026, 11, 26), math = Subject(id: "s-matematika", raw: "matematika")
+        let t = { (id: String, n: Int?) in AnnouncedTest(id: id, date: day, announced: day, subject: math, lessonNumber: n) }
+        let second = lesson("2", day: day, from: 480, number: 2)
+        var fourth = lesson("4", day: day, from: 600, number: 4)
+        fourth.testID = "t"
+        #expect(HomeLogic.rowTests([t("t", 2)], lessons: [second, fourth]).mapValues(\.id) == [fourth: "t"])
+        let linked = HomeLogic.dayTests([t("t", 2)], lessons: [second, fourth], day: day)
+        #expect(linked.inLesson.mapValues(\.id) == ["4": "t"] && linked.rest.isEmpty, "\(linked.inLesson.mapValues(\.id))")
+        // no number, two maths lessons: neither row, listed apart
+        let plain = lesson("4", day: day, from: 600, number: 4)
+        let unsure = HomeLogic.dayTests([t("u", nil)], lessons: [second, plain], day: day)
+        #expect(unsure.inLesson.isEmpty && unsure.rest.map(\.id) == ["u"], "\(unsure.inLesson.mapValues(\.id))")
+        // two tests for one lesson: one in its row, the other apart, none lost
+        let two = HomeLogic.dayTests([t("a", 2), t("b", 2)], lessons: [second], day: day)
+        #expect(two.inLesson.count == 1 && two.rest.count == 1)
+        // a test of a hidden lesson: not in another row, listed apart; the lesson page decides by the whole day too
+        let hidden = lesson("h", day: day, from: 700, number: 4)
+        let apart = HomeLogic.dayTests([t("h", 4)], lessons: [second, hidden], shown: [second], day: day)
+        #expect(apart.inLesson.isEmpty && apart.rest.map(\.id) == ["h"])
+        #expect(second.announcedTest(in: [t("t", 2)], lessons: [second, fourth]) == nil && fourth.announcedTest(in: [t("t", 2)], lessons: [second, fourth])?.id == "t")
+        // another day's test is no row's
+        let other = HomeLogic.dayTests([AnnouncedTest(id: "x", date: day.adding(days: 1), announced: day, subject: math, lessonNumber: 2)],
+                                       lessons: [second], day: day)
+        #expect(other.inLesson.isEmpty && other.rest.isEmpty)
+    }
+
+    @Test("#156 the tests list's Közelgő agrees with Home: a test whose lesson is over isn't upcoming")
+    func testsListExpiry() {
+        let day = budapest(2026, 11, 26), math = Subject(id: "s-matematika", raw: "matematika")
+        let lessons = [lesson("4", day: day, from: 645, number: 4)]
+        let tests = [AnnouncedTest(id: "t", date: day, announced: day, subject: math, lessonNumber: 4)]
+        let now = day.addingTimeInterval(700 * 60)
+        // red with the list's old rule (date only: still "upcoming"); now Home's, and the test stays reachable under Korábbi
+        let s = HomeLogic.testSections(tests, lessons: lessons, verified: weeks(lessons), now: now)
+        #expect(s.upcoming.map(\.id) == HomeLogic.upcomingTests(tests, lessons: lessons, verified: weeks(lessons), now: now).map(\.id))
+        #expect(s.upcoming.isEmpty && s.past.map(\.id) == ["t"])
+        #expect(HomeLogic.testSections(tests, lessons: lessons, verified: weeks(lessons), now: lessons[0].end.addingTimeInterval(-60)).upcoming.map(\.id) == ["t"])
+        #expect(HomeLogic.testSections(tests, lessons: lessons, verified: weeks(lessons), now: lessons[0].end).past.map(\.id) == ["t"], "at its end exactly")
+        var cancelled = lessons[0]
+        cancelled.cancelled = true
+        #expect(HomeLogic.testSections(tests, lessons: [cancelled], verified: weeks([cancelled]), now: now).past.map(\.id) == ["t"], "a cancelled lesson's end, as Home")
+        // no timetable for it: its whole day, to Budapest's midnight
+        #expect(HomeLogic.testSections(tests, lessons: [], verified: weeks([]), now: day.addingTimeInterval(24 * 3600 - 60)).upcoming.map(\.id) == ["t"])
+        #expect(HomeLogic.testSections(tests, lessons: [], verified: weeks([]), now: day.adding(days: 1)).past.map(\.id) == ["t"])
+    }
+
+    @Test("#157a cached tests shown in Mai órák are said to be from before, with the tests section hidden too")
+    func staleTestsInToday() {
+        #expect(HomeLogic.staleNote([.today], failed: ["tests"]) == "Nem sikerült frissíteni: számonkérések.")
+        #expect(HomeLogic.staleNote([.today, .tests], failed: ["tests"]) == "Nem sikerült frissíteni: számonkérések.", "named once")
+        #expect(HomeLogic.staleNote([.today], failed: ["tests"], testsInToday: false) == nil, "no row shows a test")
+        #expect(HomeLogic.staleNote([.tests], failed: ["tests"], testsInToday: false) != nil, "the section itself still does")
+        #expect(HomeLogic.staleNote([.grades, .now], failed: ["tests"]) == nil, "neither shows tests")
+        #expect(HomeLogic.staleNote([.today, .tests], failed: []) == nil, "recovered")
+    }
+
+    @Test("#169 #170 a lateness is told apart from missed lessons, an unknown duration as unknown")
+    func lateness() {
+        let day = budapest(2026, 12, 1), s = Subject(id: "kem", raw: "kémia")
+        let late = Absence(id: "l", subject: s, date: day, late: true, lateMinutes: nil, state: .pending)
+        #expect(AbsenceStats.summary(AbsenceStats([late])) != "Nincs hiányzásod", "an unknown lateness is still one")
+        #expect(!late.stateLabel.contains("0 perc"), "\(late.stateLabel)")
+        var known = late
+        known.lateMinutes = 5
+        #expect(AbsenceStats.summary(AbsenceStats([known])).contains("igazolandó késés"), "\(AbsenceStats.summary(AbsenceStats([known])))")
+    }
+
+    @Test("#235 an absence's day and second line: only what is known, no \"Hiányzás\"")
+    func absenceRows() {
+        let now = budapest(2026, 12, 22, 10)
+        #expect(Absence.dayHeader(budapest(2026, 12, 11), now: now) == "December 11., péntek")
+        #expect(Absence.dayHeader(budapest(2025, 12, 11), now: now) == "2025. december 11., csütörtök")
+        #expect(Absence.dayHeader(budapest(2026, 12, 31), now: budapest(2027, 1, 1)) == "2026. december 31., csütörtök", "Budapest's year")
+        let a = { (n: Int?, late: Bool, m: Int?, state: Absence.State, excuse: String?) in
+            Absence(id: "a", subject: Subject(id: "s", raw: "x"), date: budapest(2026, 12, 11), lessonNumber: n, late: late, lateMinutes: m, state: state, excuse: excuse)
+        }
+        #expect(a(3, true, 5, .pending, nil).rowDetail() == "3. óra · 5 perc késés" && a(4, false, nil, .pending, nil).rowDetail() == "4. óra")
+        #expect(a(3, true, nil, .pending, nil).rowDetail() == "3. óra · késés, ismeretlen időtartam" && a(nil, true, 0, .excused, nil).rowDetail() == "0 perc késés")
+        #expect(a(nil, true, nil, .pending, nil).rowDetail() == "Késés, ismeretlen időtartam" && a(nil, false, nil, .unexcused, nil).rowDetail() == nil)
+        #expect(a(0, false, nil, .excused, "Orvosi igazolás").rowDetail(day: true) == "Dec. 11. · 0. óra · Orvosi igazolás")
+    }
+
+    @Test("#233 the lateness once: its length, and how many to excuse; nothing without any")
+    func lateSummary() {
+        let late = { (m: Int?, state: Absence.State) in Absence(id: UUID().uuidString, subject: Subject(id: "s", raw: "x"), date: budapest(2026, 12, 1), late: true, lateMinutes: m, state: state) }
+        func said(_ all: [Absence]) -> [String?] { AbsenceStats(all).lateSummary.map { [$0.length, $0.pending] } ?? [] }
+        #expect(said([]) == [] && said([late(5, .pending)]) == ["5 perc", "1 igazolandó"] && said([late(5, .excused), late(7, .unexcused)]) == ["12 perc", nil])
+        #expect(said([late(0, .excused)]) == ["0 perc", nil], "a real zero")
+        #expect(said([late(nil, .pending)]) == ["ismeretlen időtartam", "1 igazolandó"] && said([late(nil, .pending), late(5, .pending)]) == ["legalább 5 perc", "2 igazolandó"])
+        let s = AbsenceStats([late(5, .pending)])
+        #expect(s.pending == 0 && s.justified == 0 && s.unjustified == 0, "never a missed lesson")
+    }
+
+    @Test("#232 messages with one title and day are each their own; the names as renamed")
+    func distinctMessages() {
+        let m = Snapshot.decemberDemo().messages.filter { $0.title == "Téli sportnap" }
+        #expect(Set(m.map(\.id)).count == 2 && Set(m.map { $0.date.startOfDay }).count == 1 && m.compactMap(\.author).sorted() == ["Igazgatóság", "Varga Béla"])
+    }
+
+    @Test("#246 #252 a room said as one, once", arguments: [
+        ("0", "0-s terem"), ("100", "100-as terem"), ("1000", "1000-es terem"),
+        ("7", "7-es terem"), ("21", "21-es terem"), ("204", "204-es terem"), ("3", "3-as terem"), ("105", "105-ös terem"), ("110", "110-es terem"), ("6", "6-os terem"),
+        (" 21 ", "21-es terem"), ("F9", "F9-es terem"), ("B 12", "B 12-es terem"), ("IB.025", "IB.025 terem"), ("QBF13", "QBF13 terem"), ("K.287", "K.287 terem"), ("204/A", "204/A terem"), ("12.", "12. terem"), ("A", "A terem"),
+        ("Tornaterem", "Tornaterem"), ("Tornaterem 2.", "Tornaterem 2."), ("Fizika labor", "Fizika labor"), ("12-es terem", "12-es terem"), ("terem 5", "terem 5"),
+        ("Könyvtár", "Könyvtár"), ("Aula", "Aula"), ("II. emelet 14", "II. emelet 14"),
+    ])
+    func rooms(_ raw: String, _ shown: String) { #expect(raw.roomLabel == shown) }
+
+    @Test("#252 a room KRÉTA fills with dashes is none on screen; the lesson keeps what came", arguments: ["-", "–", "--", " - ", "— —"])
+    func dashRooms(_ raw: String) {
+        let before = budapest(2026, 12, 14)
+        var l = lesson("r", day: before, from: 480)
+        l.room = raw
+        var s = Snapshot()
+        s.lessons = [l]
+        #expect(!l.spoken.contains("terem"), "\(l.spoken)")
+        #expect(s.widgetLessons.allSatisfy { $0.room == nil } && s.lessons[0].room == raw)
+        l.room = "A-12"
+        #expect(l.spoken.hasSuffix("terem: A-12"))
+    }
 }

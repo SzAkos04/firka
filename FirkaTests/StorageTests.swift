@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UIKit
 @testable import Firka
 
 extension Global {
@@ -103,6 +104,16 @@ extension Global {
             #expect(widget.syncedWeeks == s.syncedWeeks && widget.updated == s.updated, "with how far it's known")
             try Data("nem json".utf8).write(to: Snapshot.file)
             #expect(Snapshot.load() == nil, "a broken cache is ignored, not a crash")
+        }
+
+        @Test("#208 senders in the order they're shown: renamed, Hungarian collation, a tie by the original name")
+        func senderOrder() {
+            let saved = Renames.shared.teachers
+            defer { Renames.shared.teachers = saved }
+            Renames.shared.teachers = ["Kovács Anna": "Anna néni", "Zöld Zoltán": "Tanár úr", "Ács Ádám": "Tanár úr"]
+            let names: Set = ["Kovács Anna", "Bíró Béla", "Csizmadia Csaba", "Cukor Cecília", "Ábel Ádám", "Zöld Zoltán", "Ács Ádám"]
+            #expect(Message.senderOrder(names) == ["Ábel Ádám", "Kovács Anna", "Bíró Béla", "Cukor Cecília", "Csizmadia Csaba", "Ács Ádám", "Zöld Zoltán"],
+                    "\(Message.senderOrder(names))")
         }
     }
 }
@@ -229,60 +240,48 @@ struct TextTests {
         #expect(budapest(2026, 3, 28).adding(days: 1) == budapest(2026, 3, 29), "across the clock change")
         #expect(d.hu("MMMd") == "nov. 25.")
     }
-}
 
-@Suite("Notifications: the other kinds")
-struct NotifierKindsTests {
-    let now = budapest(2026, 11, 23, 7)
-
-    func base() -> Snapshot {
-        var s = Snapshot()
-        s.studentName = "Nagy László"
-        s.messageSources = ["n", "f", "p"]
-        s.updated = now
-        return s
-    }
-
-    @Test("homework, tests, absences, messages: one alert each, only when switched on")
-    func kinds() throws {
-        let old = base()
-        var new = base()
-        new.homework = try homework(#"[{"Uid":"h1","Tantargy":\#(subjectJSON),"FeladasDatuma":"2026-11-20T08:00:00Z","HataridoDatuma":"2026-11-25T08:00:00Z"}]"#)
-        new.tests = try announcedTests(#"[{"Uid":"t1","Datum":"2026-11-26T08:00:00Z","BejelentesDatuma":"2026-11-20T08:00:00Z","Tantargy":\#(subjectJSON),"Temaja":"Törtek"}]"#)
-        new.absences = try absences(#"[{"Uid":"a1","Tantargy":\#(subjectJSON),"Datum":"2026-11-20T08:00:00Z","IgazolasAllapota":"Igazolando"}]"#)
-        new.messageList = try inbox("[\(inboxJSON(9, subject: "Fogadóóra"))]")
-        let all = news(old, new, at: now, surprise: false)
-        #expect(all == [
-            // Package 4: one change in its own words: the subject in the title, the day (and lesson) in the text
-            .init(id: "homework", title: "Új házi feladat: Matematika", lines: ["Határidő: szerda, nov. 25."], target: "h1"),
-            .init(id: "tests", title: "Új számonkérés: Matematika", lines: ["Törtek", "Csütörtök, nov. 26."], target: "t1"),
-            .init(id: "absences", title: "Új hiányzás: Matematika", lines: ["Nov. 20. · igazolandó"]),
-            .init(id: "messages", title: "Új üzenet: Varga Szabolcs", lines: ["Fogadóóra"], target: "p9"),
-        ])
-        for (key, id) in [("notifyHomework", "homework"), ("notifyAbsences", "absences"), ("notifyMessages", "messages")] {
-            let some = news(old, new, at: now, surprise: false, off: [key])
-            #expect(!some.map(\.id).contains(id))
+    @MainActor @Test("AUD-010 text whose size the HTML sets follows the text size setting too; headings stay larger, superscripts smaller", arguments: [17.0, 53.0])
+    func htmlSizes(size: Double) throws {
+        let t = try #require(HTMLText.render("""
+            <h3>cím</h3><table><tr><td>cella</td></tr></table>\
+            <p><span style="font-size:11.0pt;font-family:'Times New Roman'">word <b>vastag</b></span></p><p><font size="2">betű</font></p>\
+            <p>x<sup>2</sup> és <sup style="font-size:8pt">3</sup></p>\
+            <h1 style="font-size:16.0pt"><span style="font-size:16.0pt">főcím</span></h1><h2 style="font-size:14pt">alcím</h2>
+            """, size: size))
+        func font(_ word: String) throws -> UIFont {
+            try #require(t.runs.first { String(t[$0.range].characters).contains(word) }?.uiKit.font, "\(word)")
         }
-        #expect(news(new, new, at: now, surprise: false).isEmpty, "nothing new, nothing sent")
+        for word in ["cella", "word", "vastag", "betű", "x"] {
+            let f = try font(word)
+            #expect(abs(f.pointSize - size) < 0.01, "\(word): \(f.pointSize) pt, not \(size)")
+            #expect(f.familyName == UIFont.systemFont(ofSize: 17).familyName, "\(word): \(f.familyName)")
+        }
+        #expect(try font("vastag").fontDescriptor.symbolicTraits.contains(.traitBold), "bold stays")
+        #expect(try font("cím").pointSize > size)
+        #expect(try font("főcím").pointSize > font("alcím").pointSize && font("alcím").pointSize > size, "a heading with a size of its own too")
+        for power in ["2", "3"] {
+            let points = try font(power).pointSize
+            #expect(points < size && points > size / 2, "x\(power): \(points)")
+        }
     }
 
-    @Test("no duplicate or past timetable notifications")
-    func substitutionRules() {
-        let day = budapest(2026, 11, 23)
-        var old = base()
-        old.lessons = [lesson("a", day: day, from: 480), lesson("p", day: budapest(2026, 11, 20), from: 480)]
-        var new = base()
-        new.lessons = [lesson("a", day: day, from: 480, cancelled: true, substitute: "X Y"),
-                       lesson("p", day: budapest(2026, 11, 20), from: 480, substitute: "X Y")]
-        let a = news(old, new, at: now, surprise: false)
-        #expect(a.map(\.id) == ["cancelled"])
-    }
-
-    @Test("no timetable before (first sync with lessons): no lesson alerts")
-    func noLessonBaseline() {
-        var new = base()
-        new.lessons = [lesson("a", day: budapest(2026, 11, 23), from: 480, cancelled: true)]
-        #expect(news(base(), new, at: now, surprise: false).isEmpty)
+    @MainActor @Test("AUD-010 a list keeps its numbers and bullets, as KRÉTA's editor and Word write them", arguments: [
+        ("<ol><li>első</li><li>második <b>rész</b></li></ol><p>utána</p>", "1. első\n2. második rész\nutána"),
+        ("<ul>\n<li>egy</li>\n<li>kettő</li>\n</ul>", "• egy\n• kettő"),
+        ("<ol start=\"3\"><li>c</li><li value='7'>g</li><li>h</li></ol>", "3. c\n7. g\n8. h"),
+        ("<ol type=\"a\"><li>x</li><li>y</li></ol>", "a. x\nb. y"),
+        ("<ol style=\"margin:0;list-style-type: upper-roman\"><li>x</li><li>y</li></ol>", "I. x\nII. y"),
+        ("<ol><li>x<ul><li>belső</li></ul></li><li>y</li></ol>", "1. x\n\u{2003}• belső\n2. y"),
+        ("<ol><li>\n<p>egy</p><p>folytatás</p></li><li><p>kettő</p></li></ol>", "1. egy\nfolytatás\n2. kettő"),  // one number for an item of two paragraphs
+        ("<ul><li>egy<li>kettő</ul>", "• egy\n• kettő"),
+        ("<ol><li></li><li>kettő</li></ol>", "1. \n2. kettő"),
+        ("<p>nincs lista</p><LINK rel=x><p>itt</p>", "nincs lista\nitt"),
+    ])
+    func htmlLists(html: String, text: String) throws {
+        let t = try #require(HTMLText.render(html, size: 28))
+        #expect(String(t.characters) == text, "\(String(t.characters).debugDescription)")
+        for r in t.runs { #expect(abs((r.uiKit.font?.pointSize ?? 0) - 28) < 0.01) }
     }
 }
 
@@ -323,6 +322,18 @@ extension Global {
             AppStore.forgetLoginsAfterReinstall(defaults)
             #expect(Token.load() != nil)
             #expect(NeptunSession.load() != nil)
+        }
+
+        @Test("#44 the reinstall clean-up counts as done only once the old logins are gone")
+        func reinstallCleanup() {
+            let d = UserDefaults(suiteName: "audit2-reinstall-\(UUID())")!
+            testToken().save()
+            TestFault.keychainDeletes = true
+            AppStore.forgetLoginsAfterReinstall(d)
+            #expect(d.object(forKey: Pref.installed) == nil, "not done: tried again next launch")
+            TestFault.keychainDeletes = false
+            AppStore.forgetLoginsAfterReinstall(d)
+            #expect(Token.load() == nil && d.bool(forKey: Pref.installed))
         }
     }
 }

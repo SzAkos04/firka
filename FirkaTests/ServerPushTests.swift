@@ -1038,4 +1038,16 @@ struct AppLinkTests {
         #expect(AppTab(url: URL(string: "https://grades")!) == nil)
         #expect(AppTab(url: Shared.timetableLink) == .timetable, "a tap on the widget or the Live Activity")
     }
+
+    @Test("a link to one message, test or homework opens at least its list")
+    func itemLinks() {
+        #expect(AppTab.page(URL(string: "firka://more/messages/p7")!) == .messages)
+        #expect(AppTab.page(URL(string: "firka://more/tests/t3")!) == .tests)
+    }
+
+    @Test("a link to one message, test or homework names it; a list link doesn't")
+    func itemIDs() {
+        #expect(AppTab.item(URL(string: "firka://more/messages/p7")!) == "p7")
+        #expect(AppTab.item(URL(string: "firka://more/tests")!) == nil && AppTab.item(URL(string: "firka://more/personalization/x")!) == nil)
+    }
 }

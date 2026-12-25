@@ -1,12 +1,10 @@
-import CoreGraphics
 import Foundation
-import SwiftUI
 import Testing
 @testable import Firka
 
-/// Package 4.6: the rules behind the refined screens (Budapest's days whatever the phone's zone).
-@Suite("Package 4.6: UI rules")
-struct Package46Tests {
+/// SchoolBreak: which of KRÉTA's days make a break, and how far it is known (Budapest's days, whatever the phone's zone).
+@Suite("School breaks")
+struct SchoolBreakTests {
     func event(_ day: Date, _ name: String, days: Int = 0) -> Lesson {
         Lesson(id: "\(name)|\(day.timeIntervalSince1970)", kind: .event, start: day, end: days == 0 ? day : day.adding(days: days), name: name)
     }
@@ -114,97 +112,6 @@ struct Package46Tests {
         #expect(SchoolBreak.find(around + autumn + [event(wednesday, "Szalagavató")]) { _ in true }.count == 2, "an unrelated event explains nothing")
     }
 
-    @Test("#252 a room KRÉTA fills with dashes is none on screen; the lesson keeps what came", arguments: ["-", "–", "--", " - ", "— —"])
-    func dashRooms(_ raw: String) {
-        var l = lesson("r", day: before, from: 480)
-        l.room = raw
-        var s = Snapshot()
-        s.lessons = [l]
-        #expect(!l.spoken.contains("terem"), "\(l.spoken)")
-        #expect(s.widgetLessons.allSatisfy { $0.room == nil } && s.lessons[0].room == raw)
-        l.room = "A-12"
-        #expect(l.spoken.hasSuffix("terem: A-12"))
-    }
-
-    @Test("#246 #252 a room said as one, once", arguments: [
-        ("0", "0-s terem"), ("100", "100-as terem"), ("1000", "1000-es terem"),
-        ("7", "7-es terem"), ("21", "21-es terem"), ("204", "204-es terem"), ("3", "3-as terem"), ("105", "105-ös terem"), ("110", "110-es terem"), ("6", "6-os terem"),
-        (" 21 ", "21-es terem"), ("F9", "F9-es terem"), ("B 12", "B 12-es terem"), ("IB.025", "IB.025 terem"), ("QBF13", "QBF13 terem"), ("K.287", "K.287 terem"), ("204/A", "204/A terem"), ("12.", "12. terem"), ("A", "A terem"),
-        ("Tornaterem", "Tornaterem"), ("Tornaterem 2.", "Tornaterem 2."), ("Fizika labor", "Fizika labor"), ("12-es terem", "12-es terem"), ("terem 5", "terem 5"),
-        ("Könyvtár", "Könyvtár"), ("Aula", "Aula"), ("II. emelet 14", "II. emelet 14"),
-    ])
-    func rooms(_ raw: String, _ shown: String) { #expect(raw.roomLabel == shown) }
-
-    @Test("#235 an absence's day and second line: only what is known, no \"Hiányzás\"")
-    func absenceRows() {
-        let now = budapest(2026, 12, 22, 10)
-        #expect(Absence.dayHeader(budapest(2026, 12, 11), now: now) == "December 11., péntek")
-        #expect(Absence.dayHeader(budapest(2025, 12, 11), now: now) == "2025. december 11., csütörtök")
-        #expect(Absence.dayHeader(budapest(2026, 12, 31), now: budapest(2027, 1, 1)) == "2026. december 31., csütörtök", "Budapest's year")
-        let a = { (n: Int?, late: Bool, m: Int?, state: Absence.State, excuse: String?) in
-            Absence(id: "a", subject: Subject(id: "s", raw: "x"), date: budapest(2026, 12, 11), lessonNumber: n, late: late, lateMinutes: m, state: state, excuse: excuse)
-        }
-        #expect(a(3, true, 5, .pending, nil).rowDetail() == "3. óra · 5 perc késés" && a(4, false, nil, .pending, nil).rowDetail() == "4. óra")
-        #expect(a(3, true, nil, .pending, nil).rowDetail() == "3. óra · késés, ismeretlen időtartam" && a(nil, true, 0, .excused, nil).rowDetail() == "0 perc késés")
-        #expect(a(nil, true, nil, .pending, nil).rowDetail() == "Késés, ismeretlen időtartam" && a(nil, false, nil, .unexcused, nil).rowDetail() == nil)
-        #expect(a(0, false, nil, .excused, "Orvosi igazolás").rowDetail(day: true) == "Dec. 11. · 0. óra · Orvosi igazolás")
-    }
-
-    @Test("#233 the lateness once: its length, and how many to excuse; nothing without any")
-    func lateSummary() {
-        let late = { (m: Int?, state: Absence.State) in Absence(id: UUID().uuidString, subject: Subject(id: "s", raw: "x"), date: budapest(2026, 12, 1), late: true, lateMinutes: m, state: state) }
-        func said(_ all: [Absence]) -> [String?] { AbsenceStats(all).lateSummary.map { [$0.length, $0.pending] } ?? [] }
-        #expect(said([]) == [] && said([late(5, .pending)]) == ["5 perc", "1 igazolandó"] && said([late(5, .excused), late(7, .unexcused)]) == ["12 perc", nil])
-        #expect(said([late(0, .excused)]) == ["0 perc", nil], "a real zero")
-        #expect(said([late(nil, .pending)]) == ["ismeretlen időtartam", "1 igazolandó"] && said([late(nil, .pending), late(5, .pending)]) == ["legalább 5 perc", "2 igazolandó"])
-        let s = AbsenceStats([late(5, .pending)])
-        #expect(s.pending == 0 && s.justified == 0 && s.unjustified == 0, "never a missed lesson")
-    }
-
-    @Test("#238 a month by its name; the dates only when it's part of one")
-    func months() {
-        let r = { (a: Date, b: Date) in DayRange(start: a, last: b) }
-        let dec = r(budapest(2026, 12, 1), budapest(2026, 12, 22)), nov = r(budapest(2026, 11, 1), budapest(2026, 11, 30)), one = r(budapest(2026, 11, 30), budapest(2026, 11, 30))
-        #expect(StatsLogic.monthName(dec) == "December" && StatsLogic.monthPart(dec) == "dec. 1–22.")
-        #expect(StatsLogic.monthName(nov) == "November" && StatsLogic.monthPart(nov) == nil)
-        #expect(StatsLogic.monthName(one) == "November" && StatsLogic.monthPart(one) == "nov. 30.")
-    }
-
-    @Test("#241 the change in words: a number and one date only for a real one; every other state says itself")
-    func changeWords() {
-        let from = budapest(2026, 10, 1)
-        func w(_ c: StatsLogic.Change) -> [String?] { let x = StatsLogic.changeWords(c); return [x.value, x.note] }
-        #expect(w(.changed(from: from, before: 4.8, after: 4.28)) == ["−0,52", "Október 1. óta"])
-        #expect(w(.unchanged(from: from, before: 4.5, after: 4.52)) == [nil, "Október 1. óta nincs érdemi változás."], "no \"0,00\" or \"+0,02\"")
-        #expect(w(.notMidYear(from: from, before: 4, after: 4.2, cause: "félévi jegy miatt")) == ["+0,20", "Október 1. óta · félévi jegy miatt"])
-        #expect(w(.notMidYear(from: from, before: 4, after: 4.2, cause: nil)) == ["+0,20", "Október 1. óta"])
-        #expect(w(.noData) == [nil, "Még nincs jegy."] && w(.noNewGrades) == [nil, "Nincs új súlyozott évközi jegy."] && w(.insufficientHistory) == [nil, "Kevés adat az összevetéshez."])
-    }
-
-    @Test("#237 every bar carries its number only where none touches the next one's")
-    func barNumbers() {
-        let fits = { (width: Double, count: Int, size: DynamicTypeSize) in StatsLogic.everyValueFits(width: width, count: count, value: "4,40".width(.caption2, size)) }
-        #expect(fits(300, 4, .large) && fits(300, 8, .large) && !fits(300, 10, .large))
-        #expect(fits(300, 4, .accessibility1) && !fits(300, 6, .accessibility1) && !fits(0, 4, .large) && !fits(300, 0, .large))
-        // #251 nine months at the largest ordinary size: a number is wider than its month's room
-        #expect("4,40".width(.caption2, .xxxLarge) > 308.0 / 9 && !fits(308, 9, .xxxLarge) && fits(308, 4, .xxxLarge))
-    }
-
-    @Test("#251 the dates under a chart: as many as keep apart, evenly, each still at its own day; one always")
-    func dateLabels() {
-        // four days in September on narrow and wide charts, at ordinary and the largest text
-        for (width, size) in [(CGFloat(240), DynamicTypeSize.large), (290, .xLarge), (290, .xxxLarge), (334, .xxxLarge), (334, .accessibility1), (300, .accessibility5)] {
-            let xs = (0..<4).map { CGFloat($0) * (width - 20) / 3.67 }, widths = (10...13).map { "szept. \($0).".width(.caption2, size) }
-            let shown = AverageChart.labelled(at: xs, widths: widths, in: width)
-            let spans = shown.map { i in (min(max(0, xs[i] - widths[i] / 2), max(0, width - widths[i])), widths[i]) }
-            #expect(!shown.isEmpty && zip(spans, spans.dropFirst()).allSatisfy { $0.0 + $0.1 + 6 <= $1.0 }, "\(width) \(size): \(shown)")
-            #expect(Set(zip(shown, shown.dropFirst()).map { $1 - $0 }).count <= 1, "evenly")
-        }
-        #expect(AverageChart.labelled(at: [50, 150, 250], widths: [40, 40, 40], in: 300) == [0, 1, 2], "all where they fit")
-        #expect(AverageChart.labelled(at: [0, 60], widths: [50, 50], in: 300) == [0], "the first moved in from the edge")
-        #expect(AverageChart.labelled(at: [], widths: [], in: 300) == [] && AverageChart.labelled(at: [10], widths: [500], in: 300) == [0])
-    }
-
     @Test("#249 a day's cards: its break once, listed that day or not, and the day's other events")
     func dayCards() {
         let monday = budapest(2026, 12, 21), long = event(monday, "Téli szünet (Nem órarendi nap)", days: 14)
@@ -220,32 +127,5 @@ struct Package46Tests {
         // a break's own event on a day with a lesson is no part of the break: an event of the day
         let held = SchoolBreak.find([event(monday, "Téli szünet"), lesson("x", day: monday, from: 480)]) { _ in true }
         #expect(SchoolBreak.day(monday, events: [event(monday, "Téli szünet")], breaks: held).others.count == 1)
-    }
-
-    @Test("#237 the months' own averages, exactly; an empty month has none; the colours follow the student's own rounding")
-    func monthAverages() {
-        let s = Snapshot.decemberDemo(), r = StatsLogic.range(.year, lastDay: budapest(2026, 12, 22))
-        let own = StatsLogic.months(s.grades, in: r, average: { _ in nil }, minBefore: 5).map(\.own)
-        #expect(own.map { $0?.hu2 } == ["4,90", "4,40", "4,42", "4,00"])
-        var strict = Rounding()
-        strict.t[3] = 0.3
-        #expect(Rounding().grade(own[1]!) == 4 && strict.grade(own[1]!) == 5, "4,40 is a 5 from 4,30")
-        let many = StatsLogic.months(Snapshot.decemberDemo(manyMonths: true).grades, in: StatsLogic.range(.year, lastDay: budapest(2027, 6, 20)), average: { _ in nil }, minBefore: 5)
-        #expect(many.count == 10 && many[0].own == 5 && many[1].own == 1 && many[5].own == nil)
-    }
-
-    @Test("#239 the chart's readout stays inside the plot, away from the line")
-    func readoutPlace() {
-        let plot = CGRect(x: 0, y: 10, width: 300, height: 100)
-        for v in stride(from: 1.0, through: 5.0, by: 0.25) {
-            let y = AverageChart.readoutY(value: v, height: 22, plot: plot), line = plot.maxY - (v - 1) / 4 * plot.height
-            #expect(y >= plot.minY && y + 22 <= plot.maxY && !(y...(y + 22)).contains(line), "\(v)")
-        }
-    }
-
-    @Test("#232 messages with one title and day are each their own; the names as renamed")
-    func distinctMessages() {
-        let m = Snapshot.decemberDemo().messages.filter { $0.title == "Téli sportnap" }
-        #expect(Set(m.map(\.id)).count == 2 && Set(m.map { $0.date.startOfDay }).count == 1 && m.compactMap(\.author).sorted() == ["Igazgatóság", "Varga Béla"])
     }
 }

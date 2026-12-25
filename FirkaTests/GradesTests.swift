@@ -1,7 +1,12 @@
 import Foundation
+import SwiftUI
 import Testing
 import UIKit
 @testable import Firka
+
+private func g(_ id: String, _ n: Int?, _ weight: Int?, day: Int = 1, value: Grade.Value = .grade) -> Grade {
+    grade(id, n, weight, on: budapest(2026, 10, day), value: value)
+}
 
 @Suite("Averages, rounding, report card")
 struct GradesTests {
@@ -172,6 +177,139 @@ struct GradesTests {
         let text = try grades(gradeJSON("t", nil, nil, valueType: "Szoveges", text: "Nem írt", short: "-"))[0]
         #expect(text.display == "-" && text.level == nil)
     }
+
+    @Test("#27 only 1–5 grades with a weight of 0 or more count in averages")
+    func invalidGradesStayOut() {
+        #expect([g("a", 6, 100)].average == nil)
+        #expect([g("a", 5, 100), g("b", 1, -50, day: 2)].average == 5)
+        #expect([g("a", 5, 100), g("b", 0, 100, day: 2)].average == 5)
+        #expect([g("a", 5, 100), g("b", 7, 100, day: 2)].runningAverage.map(\.value) == [5])
+        #expect([g("a", 4, 100), g("b", 9, 100, day: 2)].overallRunning.map(\.value) == [4, 4])
+        #expect([g("a", 4, 100), g("b", 9, -1, day: 2)].average(adding: [WhatIf(2)]) == 3)
+        #expect([g("a", 6, nil, day: 1)].average == nil, "not even as the fallback")
+        #expect(g("a", 6, 100).level == nil)
+    }
+
+    @Test("#51 an explicitly negative weight isn't a fallback average; weightless and 0% grades still are")
+    func negativeWeightFallback() {
+        func g(_ id: String, _ n: Int, _ w: Int?, day: Int) -> Grade { grade(id, n, w, on: budapest(2026, 10, day)) }
+        #expect([g("a", 2, -50, day: 1)].average == nil)
+        #expect([g("a", 2, -50, day: 1)].overallRunning.isEmpty)
+        #expect([g("a", 4, nil, day: 1), g("b", 2, -50, day: 2)].average == 4, "the latest valid one")
+        #expect([g("a", 3, nil, day: 1)].average == 3, "a weightless (half-year) grade is the fallback, as before")
+        #expect([g("a", 3, 0, day: 1)].average == 3, "a 0% grade alone too")
+        #expect([g("a", 4, nil, day: 1), g("b", 2, -50, day: 2)].overallRunning.map(\.value) == [4, 4])
+    }
+
+    @Test("#153 an average exactly on a boundary is on it, whatever the order or the weights")
+    func boundaryAverages() {
+        let r = Rounding()
+        for w in [50, 80, 100, 150, 200, 300] {
+            for o in [[5, 5, 4, 4], [4, 4, 5, 5], [5, 4, 5, 4], [4, 5, 5, 4]] {
+                let gs = o.enumerated().map { pg($0, $1, w) }, label = Comment(rawValue: "\(o) @\(w)%")
+                #expect(gs.average == 4.5, label)
+                #expect(r.grade(gs.average ?? 0) == 5, label)
+                #expect(gs.runningAverage.last?.value == 4.5, label)
+                #expect(gs.overallRunning.last?.value == 4.5, label)
+                #expect(gs.overallAverage == 4.5, label)
+                #expect(gs.reportCard(r).first?.expected == 5, label)
+                #expect(gs.reportCardAverage(r) == 5, label)
+                #expect(StatsLogic.nextGrade(gs, rounding: r) == nil, label)
+                #expect(StatsLogic.ownAverage(gs) == 4.5, label)
+            }
+        }
+        // mixed weights, and a 0% grade, which counts nothing
+        let mixed = [pg(0, 5, 80), pg(1, 4, 80), pg(2, 5, 150), pg(3, 4, 150), pg(4, 1, 0)]
+        #expect(mixed.average == 4.5 && r.grade(mixed.average ?? 0) == 5)
+        #expect([pg(0, 4, 80), pg(1, 4, 80)].average(adding: [WhatIf(5, weight: 80), WhatIf(5, weight: 80)]) == 4.5, "what if")
+        // a custom boundary of 3,60: 4,4,4,3,3 at 80% is exactly on it
+        #expect(Rounding(t: [0.5, 0.5, 0.6, 0.5]).grade([4, 4, 4, 3, 3].enumerated().map { pg($0, $1, 80) }.average ?? 0) == 4)
+        // below and above; below, though shown as the boundary
+        let below = [pg(0, 5, 199), pg(1, 4, 201)].average ?? 0
+        #expect(r.grade(below) == 4 && below.hu2 == "4,50", "4,4975: shown 4,50, still a four")
+        #expect(r.grade([pg(0, 5, 201), pg(1, 4, 199)].average ?? 0) == 5)
+        // a reveal after an exact five: how many fives bring the five back
+        let before = [5, 5, 4, 4].enumerated().map { pg($0, $1, 80) }
+        #expect(pg(9, 1, 80).revealNote(previous: before, rounding: r)?.text.hasSuffix("6 ötössel újra 5-ös") == true,
+                "\(String(describing: pg(9, 1, 80).revealNote(previous: before, rounding: r)?.text))")
+    }
+
+    @Test("#153a the overall on a boundary is on it, the badge's and the chart's last point alike, whatever the subjects' order")
+    func overallBoundary() {
+        let r = Rounding()
+        for set in 0..<48 {
+            var i = 0
+            let subject = { (k: Int, ns: [Int]) in ns.map { n -> Grade in i += 1; return pg(i, n, 100, subject: "s\(set):\(k)") } }
+            let all = subject(0, [5]) + subject(1, [5, 5, 5, 5, 5, 4]) + subject(2, [4, 4, 3])  // 5, 29/6, 11/3: exactly 4,5
+            for grades in [all, all.reversed()] {
+                #expect(grades.overallAverage == 4.5, "set \(set)")
+                #expect(grades.overallRunning.last?.value == 4.5, "set \(set)")
+                #expect(r.grade(grades.overallAverage ?? 0) == 5 && r.grade(grades.overallRunning.last?.value ?? 0) == 5)
+            }
+        }
+        // just below: two subjects at 4,4975 stay a four on both paths
+        let below = [pg(0, 5, 199), pg(1, 4, 201), pg(2, 5, 199, subject: "b"), pg(3, 4, 201, subject: "b")]
+        #expect(r.grade(below.overallAverage ?? 0) == 4 && below.overallAverage == below.overallRunning.last?.value)
+    }
+
+    @Test("#160 a 0% grade isn't one the weighted average is made of")
+    func countedInAverage() {
+        #expect([pg(0, 5, 100), pg(1, 2, 0)].countedInAverage == 1)
+    }
+
+    @Test("#160a what an average rests on: a fallback is said as such, never \"0 jegy\"")
+    func averageBasis() {
+        let day = budapest(2026, 10, 1)
+        #expect(GradesLogic.basis([pg(0, 4, 0)]) == "súly nélküli jegy alapján", "only a 0% grade")
+        #expect(GradesLogic.basis([pg(0, 4, nil, kind: .halfYear)]) == "súly nélküli jegy alapján", "only a weightless half-year grade")
+        let normal = (0..<5).map { pg($0, 5, 100) }
+        #expect(GradesLogic.basis(normal) == "5 jegy alapján")
+        #expect(GradesLogic.basis(normal + [pg(9, 4, 100, kind: .halfYear), pg(9, 4, 100, kind: .yearEnd)]) == "7 jegy alapján",
+                "weighted term grades are in its average")
+        #expect(GradesLogic.basis(normal + [pg(0, 2, 0, subject: "fiz"), pg(1, 3, nil, subject: "bio", kind: .halfYear)])
+                == "5 súlyozott és 2 súly nélküli jegy alapján", "mixed subjects")
+        #expect(GradesLogic.basis([pg(0, 90, nil, value: .percent, on: day)]) == nil && GradesLogic.basis([]) == nil, "no average")
+        // the statistics keep their own scope: weighted mid-year grades only
+        #expect(StatsLogic.eligible(normal + [pg(9, 4, 100, kind: .halfYear)], in: StatsLogic.range(.year, lastDay: day.adding(days: 30))).count == 5)
+    }
+
+    @Test("AUD-014 averages and differences round one way: exact halves up, as schools do")
+    func roundingHalves() {
+        #expect((33.0 / 8).hu2 == "4,13" && (801.0 / 200).hu2 == "4,01" && 4.25.hu2 == "4,25" && (35.0 / 8).hu2 == "4,38")
+        #expect(4.4975.hu2 == "4,50" && 4.4949.hu2 == "4,49" && 0.0.hu2 == "0,00")
+        #expect(0.125.signedHu2 == "+0,13" && (-0.125).signedHu2 == "−0,13" && (-0.004).signedHu2 == "0,00")
+        #expect(4.386.hu2 == "4,39" && 4.384.hu2 == "4,38" && 5.0.hu2 == "5,00")
+        #expect(0.4.signedHu2 == "+0,40" && (-0.21).signedHu2 == "−0,21" && 0.004.signedHu2 == "0,00" && 0.0.signedHu2 == "0,00")
+        for d in 1...400 {  // every fraction a few weighted grades can give
+            for n in stride(from: d, through: 5 * d, by: 7) {
+                let exact = (200 * n + d) / (2 * d)  // the hundredths, halves up, in whole numbers
+                #expect((Double(n) / Double(d)).hu2 == "\(exact / 100),\(exact % 100 < 10 ? "0" : "")\(exact % 100)", "\(n)/\(d)")
+            }
+        }
+    }
+
+    @Test("AUD-015 the report card's forecast, subject by subject: the half-year's until its grade is there, then the year's")
+    func forecastPerSubject() throws {
+        let monday = budapest(2026, 12, 14)
+        func g(_ subject: String, _ n: Int, _ kind: Grade.Kind = .midYear) -> Grade {
+            grade("\(subject)\(n)\(kind)", n, on: monday, subject: subject, kind: kind)
+        }
+        func row(_ s: String, _ all: [Grade]) throws -> ReportRow { try #require(all.reportCard(Rounding()).first { $0.subject.id == s }) }
+        var all = [g("a", 5), g("b", 3)]
+        #expect(try row("a", all).expected(.half) == 5 && row("b", all).expected(.half) == 3 && row("a", all).expected(.end) == nil, "before any")
+        all.append(g("a", 4, .halfYear))
+        #expect(try row("a", all).expected(.end) == 5 && row("a", all).expected(.half) == nil)
+        #expect(try row("b", all).expected(.half) == 3 && row("b", all).expected(.end) == nil, "still to come")
+        let january = all.reportCard(Rounding())
+        #expect(GradesLogic.termAverage(january, .half) == "3,50", "every subject's, given or expected")
+        #expect(GradesLogic.termAverage(january, .end) == "–", "only some subjects' forecasts: no average to compare it with")
+        all.append(g("b", 2, .halfYear))
+        #expect(GradesLogic.termAverage(all.reportCard(Rounding()), .half) == "3,00" && GradesLogic.termAverage(all.reportCard(Rounding()), .end) == "4,00")
+        // June: the first year-end grade ends the half-year's forecasts, the others keep the year's
+        all += [g("c", 4), g("a", 5, .yearEnd)]
+        #expect(try row("a", all).expected == nil && row("b", all).expected(.end) == 3)
+        #expect(try row("c", all).expected(.half) == nil && row("c", all).expected(.end) == 4, "one without a half-year grade")
+    }
 }
 
 @Suite("Surprise grade reveal notes")
@@ -209,6 +347,14 @@ struct RevealNoteTests {
         #expect(text.revealNote(previous: [], rounding: r)?.text == "Nem írt")
         let half = try grades(gradeJSON("h", 4, nil, kind: "felevi_jegy_ertekeles"))[0]
         #expect(half.revealNote(previous: [], rounding: r) == nil)
+    }
+
+    @Test("#10 a huge weight in a reveal note doesn't trap on Int overflow")
+    func revealHugeWeight() {
+        let note = g("b", 2, 5_000_000_000_000_000_000, day: 2).revealNote(previous: [g("a", 5, 100)], rounding: Rounding())
+        #expect(note != nil)
+        let pct = g("p", 1, nil, day: 2, value: .percent).revealNote(previous: [g("q", .max, nil, value: .percent)], rounding: Rounding())
+        #expect(pct != nil)
     }
 }
 
@@ -251,6 +397,44 @@ struct ChartReadoutTests {
     @Test("readout wider than the plot starts at its leading edge")
     func widerThanPlot() {
         #expect(AverageChart.readoutX(point: 280, width: 320, plot: plot) == plot.minX)
+    }
+
+    @Test("#202 the chart's days are Budapest's: marks at its midnights, Hungarian labels as the readout's")
+    func chartDays() {
+        let d = budapest(2026, 12, 16)
+        #expect(AverageChart.xLabel(d) == "dec. 16.", "\(AverageChart.xLabel(d))")
+        #expect(AverageChart.xTicks(from: budapest(2026, 12, 14), to: budapest(2026, 12, 17, 15), count: 4) == (14...17).map { budapest(2026, 12, $0) })
+        for (a, b) in [(budapest(2026, 3, 1), budapest(2026, 4, 30)), (budapest(2026, 1, 28), budapest(2026, 2, 5)), (budapest(2026, 9, 1), budapest(2027, 6, 15))] {
+            for count in [2, 4] {
+                let ticks = AverageChart.xTicks(from: a, to: b, count: count)
+                #expect((1...count + 1).contains(ticks.count) && ticks.allSatisfy { $0 == $0.startOfDay && $0 >= a.startOfDay && $0 <= b },
+                        "\(a)–\(b), \(count): \(ticks)")
+            }
+        }
+    }
+
+    @Test("#251 the dates under a chart: as many as keep apart, evenly, each still at its own day; one always")
+    func dateLabels() {
+        // four days in September on narrow and wide charts, at ordinary and the largest text
+        for (width, size) in [(CGFloat(240), DynamicTypeSize.large), (290, .xLarge), (290, .xxxLarge), (334, .xxxLarge), (334, .accessibility1), (300, .accessibility5)] {
+            let xs = (0..<4).map { CGFloat($0) * (width - 20) / 3.67 }, widths = (10...13).map { "szept. \($0).".width(.caption2, size) }
+            let shown = AverageChart.labelled(at: xs, widths: widths, in: width)
+            let spans = shown.map { i in (min(max(0, xs[i] - widths[i] / 2), max(0, width - widths[i])), widths[i]) }
+            #expect(!shown.isEmpty && zip(spans, spans.dropFirst()).allSatisfy { $0.0 + $0.1 + 6 <= $1.0 }, "\(width) \(size): \(shown)")
+            #expect(Set(zip(shown, shown.dropFirst()).map { $1 - $0 }).count <= 1, "evenly")
+        }
+        #expect(AverageChart.labelled(at: [50, 150, 250], widths: [40, 40, 40], in: 300) == [0, 1, 2], "all where they fit")
+        #expect(AverageChart.labelled(at: [0, 60], widths: [50, 50], in: 300) == [0], "the first moved in from the edge")
+        #expect(AverageChart.labelled(at: [], widths: [], in: 300) == [] && AverageChart.labelled(at: [10], widths: [500], in: 300) == [0])
+    }
+
+    @Test("#239 the chart's readout stays inside the plot, away from the line")
+    func readoutPlace() {
+        let plot = CGRect(x: 0, y: 10, width: 300, height: 100)
+        for v in stride(from: 1.0, through: 5.0, by: 0.25) {
+            let y = AverageChart.readoutY(value: v, height: 22, plot: plot), line = plot.maxY - (v - 1) / 4 * plot.height
+            #expect(y >= plot.minY && y + 22 <= plot.maxY && !(y...(y + 22)).contains(line), "\(v)")
+        }
     }
 }
 

@@ -29,6 +29,11 @@ func notices(_ json: String) throws -> [Message] { try (decode(json) as [Faliujs
 func notes(_ json: String) throws -> [Message] { try (decode(json) as [Feljegyzes]).map(Message.init(kreta:)) }
 func inbox(_ json: String) throws -> [Message] { try (decode(json) as [PostaladaElem]).map(Message.init(kreta:)) }
 
+/// One row of each list, as KRÉTA sends it.
+let absenceRow = #"{"Uid":"77","Tantargy":\#(subjectJSON),"Datum":"2025-11-09T23:00:00Z","IgazolasAllapota":"Igazolt"}"#
+let homeworkRow = #"{"Uid":"h1","Tantargy":\#(subjectJSON),"FeladasDatuma":"2026-11-20T08:00:00Z","HataridoDatuma":"2026-11-25T08:00:00Z"}"#
+let testRow = #"{"Uid":"t1","Datum":"2026-11-26T08:00:00Z","BejelentesDatuma":"2026-11-20T08:00:00Z","Tantargy":\#(subjectJSON),"Temaja":"Törtek"}"#
+
 /// A grade built directly.
 func grade(_ id: String, _ number: Int?, _ weight: Int? = 100, on day: Date, subject: String = "mat", kind: Grade.Kind = .midYear,
            value: Grade.Value = .grade) -> Grade {

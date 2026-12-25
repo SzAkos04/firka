@@ -56,6 +56,22 @@ struct AttachmentTests {
     func notAFile(_ name: String, _ answer: String) {
         #expect(!Attachment.isFile(Data(answer.utf8), name: name))
     }
+
+    @Test("#49 HTML behind comments, a BOM or other markup isn't the file; real files and HTML/text attachments are")
+    func attachmentContent() {
+        let html = ["<!-- proxy --><html><body>Oops</body></html>", "\u{FEFF}<!DOCTYPE html><html></html>",
+                    "<?xml version=\"1.0\"?><!DOCTYPE html><html></html>", "  <HEAD><title>Error</title></HEAD>",
+                    "<body>Session expired</body>", "{\"error\":\"not found\"}"]
+        for h in html { #expect(!Attachment.isFile(Data(h.utf8), name: "file.pdf"), "\(h)") }
+        #expect(!Attachment.isFile(Data("<!-- x --><html></html>".utf8), name: "notes.txt"))
+        #expect(!Attachment.isFile(Data("hello".utf8), name: "notes.txt", type: "text/html; charset=utf-8"), "an HTML answer for a text file")
+        #expect(Attachment.isFile(Data("%PDF-1.7\n...".utf8), name: "file.pdf"))
+        #expect(Attachment.isFile(Data([0x50, 0x4B, 0x03, 0x04, 0, 0]), name: "beadando.docx"))
+        #expect(Attachment.isFile(Data([0xFF, 0xD8, 0xFF, 0xE0]), name: "kep.JPG"))
+        #expect(Attachment.isFile(Data("<html><body>Feladat</body></html>".utf8), name: "feladat.html", type: "text/html"))
+        #expect(Attachment.isFile(Data("Házi feladat: 12. oldal".utf8), name: "notes.txt", type: "text/plain"))
+        #expect(Attachment.isFile(Data([1, 2, 3]), name: "ismeretlen.xyz"), "an unknown kind is trusted unless it looks like HTML")
+    }
 }
 
 @Suite("Widget and Live Activity")
@@ -207,6 +223,14 @@ struct SurpriseTests {
         #expect(AppStore.surprises(g, seen: ["b"], on: false).isEmpty)
         #expect(AppStore.surprises(g, seen: nil, on: true).isEmpty)
     }
+
+    @MainActor @Test("The new grades' rows: at most three at first, and as many as it takes to keep a hidden one in view")
+    func newGradeRowsInView() {
+        #expect(NewGradesSection.count(hidden: [false, false, false, true]) == 4, "a newer grade after three revealed")
+        #expect(NewGradesSection.count(hidden: Array(repeating: true, count: 8)) == 3)
+        #expect(NewGradesSection.count(hidden: [false, true, true, true]) == 3)
+        #expect(NewGradesSection.count(hidden: [true, true]) == 2)
+    }
 }
 
 @Suite("Refresh fallbacks")
@@ -279,6 +303,13 @@ struct SchoolDayTests {
     func kretaLocalTime() {
         #expect(Kreta.parseDate("2026-12-02T08:00:00") == lessonStart)
         #expect(Kreta.parseDate("2026-12-02") == budapest(2026, 12, 2))
+    }
+
+    @Test("#209 the widget's coverage end in Hungarian: \"aug. 1-jéig\", \"aug. 2-ig\"; the app's long form unchanged")
+    func untilSuffix() {
+        #expect(budapest(2027, 8, 1).until(month: "MMM") == "aug. 1-jéig")
+        #expect([2, 15, 27].map { budapest(2027, 8, $0).until(month: "MMM") } == ["aug. 2-ig", "aug. 15-ig", "aug. 27-ig"])
+        #expect(TimetableNav.untilText(budapest(2027, 8, 1)) == "augusztus 1-jéig" && TimetableNav.untilText(budapest(2026, 12, 27)) == "december 27-ig")
     }
 }
 

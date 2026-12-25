@@ -18,6 +18,15 @@ struct NotifierTests {
         return s
     }
 
+    func snapshot(_ edit: (inout Snapshot) throws -> Void) rethrows -> Snapshot {
+        var s = Snapshot()
+        s.studentName = "Nagy László"
+        s.messageSources = ["n", "f", "p"]
+        s.updated = now
+        try edit(&s)
+        return s
+    }
+
     func changes(_ old: Snapshot, _ new: Snapshot, surprise: Bool = true, off: Set<String> = [], hidden: Set<String> = []) -> [Notifier.Alert] {
         news(old, new, at: now, surprise: surprise, off: off, hidden: { hidden.contains($0.id) })
     }
@@ -191,5 +200,169 @@ struct NotifierTests {
                 == "Az Appfrissítés a háttérben ki van kapcsolva, ezért a Firka csak megnyitva frissül.", "AUD-028 iOS's own name for its switch")
         #expect(Notifier.blocker(auth: .authorized, refresh: .restricted, lowPower: false) != nil)
         #expect(Notifier.blocker(auth: .authorized, refresh: .available, lowPower: true)?.contains("Alacsony fogyasztású") == true)
+    }
+
+    @Test("#22 a list that never loaded is a baseline on its first download, not news")
+    func neverLoadedListIsABaseline() throws {
+        let old = snapshot { $0.failed = ["absences", "homework", "tests"] }
+        let new = try snapshot {
+            $0.absences = try absences("[\(absenceRow)]")
+            $0.homework = try homework("[\(homeworkRow)]")
+            $0.tests = try announcedTests("[\(testRow)]")
+        }
+        #expect(changes(old, new).map(\.id) == [], "\(changes(old, new))")
+        // loaded before (empty, verified): a new one is news
+        #expect(Set(changes(snapshot { _ in }, new).map(\.id)) == ["absences", "homework", "tests"])
+    }
+
+    @Test("#23 a message source that came back empty keeps its ids as the baseline")
+    func oneEmptySourceKeepsItsBaseline() throws {
+        let p1 = try inbox("[\(inboxJSON(1))]"), n1 = try notices(#"[{"Uid":"1","Cim":"Kirándulás","ErvenyessegKezdete":"2026-11-10T08:00:00Z"}]"#)
+        let first = snapshot { $0.messageList = p1 + n1 }
+        var second = snapshot { $0.messageList = n1 }
+        second.keepBaseline(from: first)
+        var third = snapshot { $0.messageList = p1 + n1 }
+        third.keepBaseline(from: second)
+        #expect(changes(second, third).isEmpty, "p1 is back, not new: \(changes(second, third))")
+    }
+
+    @Test("#24 a lesson id used on two days: each day's occurrence is compared on its own")
+    func reusedLessonIDs() {
+        let today = budapest(2026, 11, 23), tomorrow = today.adding(days: 1)
+        let old = snapshot { $0.lessons = [lesson("a", day: today, from: 600, substitute: "T")] }
+        let new = snapshot { $0.lessons = [lesson("a", day: today, from: 600, substitute: "T"), lesson("a", day: tomorrow, from: 480, substitute: "T")] }
+        #expect(changes(old, new).map(\.id) == ["substituted"])
+        let cancelledOld = snapshot { $0.lessons = [lesson("a", day: today, from: 600, cancelled: true)] }
+        let cancelledNew = snapshot { $0.lessons = [lesson("a", day: today, from: 600, cancelled: true), lesson("a", day: tomorrow, from: 480, cancelled: true)] }
+        #expect(changes(cancelledOld, cancelledNew).map(\.id) == ["cancelled"])
+    }
+}
+
+@Suite("Notifications: the other kinds")
+struct NotifierKindsTests {
+    let now = budapest(2026, 11, 23, 7)
+
+    func base() -> Snapshot {
+        var s = Snapshot()
+        s.studentName = "Nagy László"
+        s.messageSources = ["n", "f", "p"]
+        s.updated = now
+        return s
+    }
+
+    @Test("homework, tests, absences, messages: one alert each, only when switched on")
+    func kinds() throws {
+        let old = base()
+        var new = base()
+        new.homework = try homework(#"[{"Uid":"h1","Tantargy":\#(subjectJSON),"FeladasDatuma":"2026-11-20T08:00:00Z","HataridoDatuma":"2026-11-25T08:00:00Z"}]"#)
+        new.tests = try announcedTests(#"[{"Uid":"t1","Datum":"2026-11-26T08:00:00Z","BejelentesDatuma":"2026-11-20T08:00:00Z","Tantargy":\#(subjectJSON),"Temaja":"Törtek"}]"#)
+        new.absences = try absences(#"[{"Uid":"a1","Tantargy":\#(subjectJSON),"Datum":"2026-11-20T08:00:00Z","IgazolasAllapota":"Igazolando"}]"#)
+        new.messageList = try inbox("[\(inboxJSON(9, subject: "Fogadóóra"))]")
+        let all = news(old, new, at: now, surprise: false)
+        #expect(all == [
+            // Package 4: one change in its own words: the subject in the title, the day (and lesson) in the text
+            .init(id: "homework", title: "Új házi feladat: Matematika", lines: ["Határidő: szerda, nov. 25."], target: "h1"),
+            .init(id: "tests", title: "Új számonkérés: Matematika", lines: ["Törtek", "Csütörtök, nov. 26."], target: "t1"),
+            .init(id: "absences", title: "Új hiányzás: Matematika", lines: ["Nov. 20. · igazolandó"]),
+            .init(id: "messages", title: "Új üzenet: Varga Szabolcs", lines: ["Fogadóóra"], target: "p9"),
+        ])
+        for (key, id) in [("notifyHomework", "homework"), ("notifyAbsences", "absences"), ("notifyMessages", "messages")] {
+            let some = news(old, new, at: now, surprise: false, off: [key])
+            #expect(!some.map(\.id).contains(id))
+        }
+        #expect(news(new, new, at: now, surprise: false).isEmpty, "nothing new, nothing sent")
+    }
+
+    @Test("no duplicate or past timetable notifications")
+    func substitutionRules() {
+        let day = budapest(2026, 11, 23)
+        var old = base()
+        old.lessons = [lesson("a", day: day, from: 480), lesson("p", day: budapest(2026, 11, 20), from: 480)]
+        var new = base()
+        new.lessons = [lesson("a", day: day, from: 480, cancelled: true, substitute: "X Y"),
+                       lesson("p", day: budapest(2026, 11, 20), from: 480, substitute: "X Y")]
+        let a = news(old, new, at: now, surprise: false)
+        #expect(a.map(\.id) == ["cancelled"])
+    }
+
+    @Test("no timetable before (first sync with lessons): no lesson alerts")
+    func noLessonBaseline() {
+        var new = base()
+        new.lessons = [lesson("a", day: budapest(2026, 11, 23), from: 480, cancelled: true)]
+        #expect(news(base(), new, at: now, surprise: false).isEmpty)
+    }
+
+    // the texts, on Monday 18 January 2027
+    let monday = budapest(2027, 1, 18)
+    func snapshot(lessons: [Lesson] = [], tests: [AnnouncedTest] = [], homework: [Homework] = [], absences: [Absence] = [],
+                  messages: [Message] = []) -> Snapshot {
+        var s = Snapshot()
+        s.studentName = "Nagy László"
+        s.lessons = lessons
+        s.tests = tests
+        s.homework = homework
+        s.absences = absences
+        s.messageList = messages
+        s.messageSources = ["n", "f", "p"]
+        s.loadedKinds = ["absences", "homework", "tests"]
+        s.syncedWeeks = [monday.startOfWeek, monday.startOfWeek.adding(days: 7)]
+        s.updated = monday
+        return s
+    }
+
+    func changes(_ old: Snapshot, _ new: Snapshot) -> [Notifier.Alert] {
+        news(old, new, at: monday.addingTimeInterval(7 * 3600))
+    }
+
+    @Test("notifications: the subject in the title, the day, lesson and time in the text; grouped by topic; a message's sender and subject only")
+    func notificationWording() throws {
+        let tuesday = monday.adding(days: 1)
+        var hist = lesson("t", day: tuesday, from: 535, number: 2, subject: "történelem")
+        hist.room = "214"
+        let cancelledBefore = lesson("c", day: monday, from: 590, number: 3, subject: "történelem")
+        var cancelled = cancelledBefore
+        cancelled.cancelled = true
+        let lessons = { (c: Lesson) in [c, hist] }
+        // a cancelled lesson
+        let off = try #require(changes(snapshot(lessons: lessons(cancelledBefore)), snapshot(lessons: lessons(cancelled))).first)
+        #expect(off.title == "Elmarad: Történelem" && off.lines == ["Hétfő, 3. óra · 9:50–10:35"], "\(off)")
+        #expect(Notifier.content(off).threadIdentifier == "timetable")
+        // a new test whose lesson is certain
+        let test = AnnouncedTest(id: "t3", date: tuesday, announced: monday, subject: Subject(id: "s-történelem", raw: "történelem"),
+                                 lessonNumber: 2, topic: "Reformkor", mode: "Szóbeli felelet")
+        let t = try #require(changes(snapshot(lessons: [hist]), snapshot(lessons: [hist], tests: [test])).first)
+        #expect(t.title == "Új számonkérés: Történelem" && t.lines == ["Szóbeli felelet · Reformkor", "Kedd, jan. 19., 2. óra · 8:55–9:40"], "\(t)")
+        #expect(NotificationTaps.link(Notifier.content(t).userInfo) == URL(string: "firka://more/tests/t3"), "one test: its own page")
+        #expect(Notifier.content(t).threadIdentifier == "tests")
+        // a message: who and what, not its text
+        let m = Message(id: "p7", title: "Szülői értekezlet", author: "Kovács Anna", date: monday, html: "<p>Titkos részlet a levélből</p>")
+        let msg = try #require(changes(snapshot(), snapshot(messages: [m])).first)
+        #expect(msg.title == "Új üzenet: Kovács Anna" && msg.lines == ["Szülői értekezlet"], "\(msg)")
+        #expect(!Notifier.content(msg).body.contains("Titkos"), "#186 no message text in the notification")
+        #expect(NotificationTaps.link(Notifier.content(msg).userInfo) == URL(string: "firka://more/messages/p7"))
+        // a lateness
+        let late = Absence(id: "a2", subject: Subject(id: "s-történelem", raw: "történelem"), date: monday, lessonNumber: 1, late: true,
+                           lateMinutes: 5, state: .pending)
+        let a = try #require(changes(snapshot(), snapshot(absences: [late])).first)
+        #expect(a.title == "Új késés: Történelem" && a.lines == ["Jan. 18., 1. óra · 5 perc · igazolandó"], "\(a)")
+    }
+
+    @Test("#204 a notification line without a topic or mode has no empty separator; the first meaningful one counts")
+    func notificationPunctuation() throws {
+        let tuesday = monday.adding(days: 1), math = Subject(id: "s-matematika", raw: "matematika")
+        let t = { (id: String, topic: String?, mode: String?) in
+            AnnouncedTest(id: id, date: tuesday, announced: self.monday, subject: math, lessonNumber: nil, topic: topic, mode: mode)
+        }
+        let tests = [t("a", nil, nil), t("b", "", "Felelet"), t("c", "Törtek", "Felelet"), t("d", "  ", " ")]
+        let alert = try #require(changes(snapshot(), snapshot(tests: tests)).first)
+        #expect(alert.lines == ["Matematika · kedd, jan. 19.", "Matematika: Felelet · kedd, jan. 19.", "Matematika: Törtek · kedd, jan. 19.",
+                                "Matematika · kedd, jan. 19."], "\(alert.lines)")
+        #expect(t("x", "", "Felelet").line == "Felelet" && t("y", " ", "  ").line == "Számonkérés" && t("z", "Törtek", "Felelet").line == "Felelet · Törtek")
+        var before = lesson("s", day: tuesday, from: 535, number: 2)
+        before.room = "  "
+        var after = before
+        after.substitute = "Kiss Anna"
+        let sub = try #require(changes(snapshot(lessons: [before]), snapshot(lessons: [after])).first)
+        #expect(sub.lines.first == "Kedd, 2. óra · 8:55–9:40", "a blank room adds nothing: \(sub.lines)")
     }
 }

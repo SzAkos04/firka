@@ -276,5 +276,74 @@ extension Global {
             #expect(await reader.value == 0)
             #expect(Token.load()?.accessToken == "t299")
         }
+
+        @Test("#2 a timetable week with a malformed row isn't a downloaded week")
+        func malformedWeek() async throws {
+            let monday = budapest(2026, 12, 7)
+            let f = ISO8601DateFormatter()
+            let sunday = lessonJSON("sun", start: monday.adding(days: -1).addingTimeInterval(8 * 3600))
+            let broken = #"{"Uid":"a","Datum":null,"KezdetIdopont":"\#(f.string(from: monday.addingTimeInterval(8 * 3600)))","VegIdopont":"\#(f.string(from: monday.addingTimeInterval(9 * 3600)))","Tipus":{"Nev":"TanitasiOra"}}"#
+            var fake = FakeKreta()
+            fake.lessons = [sunday, broken]
+            Stub.start(fake.reply)
+            await #expect(throws: KretaError.badAnswer) { _ = try await KretaClient(token: testToken()).week(monday) }
+        }
+
+        @Test("#40 school-calendar events of no length and the extra day asked for still pass")
+        func legitimateRows() async throws {
+            let week = budapest(2026, 12, 7)
+            let f = ISO8601DateFormatter()
+            let day = week.adding(days: 2)
+            let event = #"{"Uid":"e1","Datum":"\#(f.string(from: day))","KezdetIdopont":"\#(f.string(from: day))","VegIdopont":"\#(f.string(from: day))","Nev":"Tanítás nélküli munkanap","Tipus":{"Nev":"TanevRendjeEsemeny"}}"#
+            var fake = FakeKreta()
+            fake.lessons = [lessonJSON("sun", start: week.adding(days: -1).addingTimeInterval(8 * 3600)), event, lessonJSON("l1", start: week.addingTimeInterval(8 * 3600))]
+            Stub.start(fake.reply)
+            let rows = try await KretaClient(token: testToken()).week(week)
+            #expect(Set(rows.map(\.uid)) == ["e1", "l1"])
+        }
+
+        @Test("#3 two clients holding different generations of one login renew it once")
+        func concurrentRenewal() async throws {
+            testToken(access: "acc2", refresh: "R2", expiresIn: -10).save()
+            let gate = Gate()
+            Stub.start { r in
+                FakeKreta.name(r) == "token" ? .init(body: grantJSON(access: "acc3", refresh: "R3", idToken: jwt()), until: { gate.isOpen })
+                    : .init(body: "[]")
+            }
+            let a = Task { try await TokenRefresher.shared.fresh(testToken(access: "acc1", refresh: "R1", expiresIn: -10), force: false) }
+            let b = Task { try await TokenRefresher.shared.fresh(testToken(access: "acc2", refresh: "R2", expiresIn: -10), force: false) }
+            try await Stub.waitForRequest { FakeKreta.name($0) == "token" }
+            try await Task.sleep(for: .milliseconds(200))
+            gate.release()
+            let (ra, rb) = (try await a.value, try await b.value)
+            #expect(Stub.requests.filter { FakeKreta.name($0) == "token" }.map { $0.form["refresh_token"] } == ["R2"])
+            #expect(ra.refreshToken == "R3" && rb.refreshToken == "R3")
+        }
+
+        @Test("#4 a token answer without identity or refresh token is refused, the saved login stays")
+        func incompleteGrant() async throws {
+            testToken(access: "keep", refresh: "keepR").save()
+            for body in [#"{"access_token":"fake","expires_in":3600}"#,
+                         grantJSON(access: "fake", refresh: nil, idToken: jwt()),
+                         grantJSON(access: "fake", refresh: "r", idToken: "not.a.jwt")] {
+                Stub.start { _ in .init(body: body) }
+                await #expect(throws: KretaError.badAnswer) { _ = try await Kreta.exchange(code: "c", verifier: "v") }
+            }
+            #expect(Token.load()?.accessToken == "keep")
+        }
+
+        @Test("AUD-031 a subject two education tasks average: always the same one's, not whichever a Set gives last")
+        func classAveragesOfSeveralTasks() async {
+            Stub.start { r in
+                if r.url!.path.hasSuffix("OsztalyCsoportok") {
+                    return .init(body: "[" + (11...22).map { #"{"OktatasNevelesiFeladat":{"Uid":"\#($0),F"},"IsAktiv":true}"# }.joined(separator: ",") + "]")
+                }
+                let task = Double(r.query["oktatasiNevelesiFeladatUid"]?.first ?? "") ?? 0
+                return .init(body: #"[{"Tantargy":\#(subjectJSON),"OsztalyCsoportAtlag":\#(task / 10)}]"#)
+            }
+            defer { Stub.stop() }
+            let averages = await Snapshot.classAverages(KretaClient(token: testToken()))
+            #expect(averages.map { Array($0.values) } == [1.1], "\(String(describing: averages))")
+        }
     }
 }

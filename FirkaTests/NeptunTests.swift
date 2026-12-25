@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import WebKit
 @testable import Firka
 
 extension Global {
@@ -361,6 +362,23 @@ extension Global {
             #expect(Stub.paths().filter { !$0.hasSuffix("GetNewTokens") }.count == 4, "each request sent at most twice")
             #expect(await c.session.cookies["rt"] == "new")
         }
+
+        @Test("#15 a renewal sends the newest saved cookies, not the client's older ones")
+        func neptunRenewalCookies() async throws {
+            let old = neptunSession(cookies: ["rt": "old"], expiresIn: 10, loginID: UUID())
+            var newer = old
+            newer.cookies = ["rt": "new"]
+            let persisted = Box(newer)
+            let store = NeptunClient.Store(load: { persisted.value }, save: { persisted.value = $0; return true })
+            let fresh = neptunJWT("b", expires: Date().addingTimeInterval(600))
+            Stub.start { r in
+                r.url!.path.hasSuffix("GetNewTokens") ? .init(body: #"{"accessToken":"\#(fresh)"}"#) : .init(body: #"{"data":[]}"#)
+            }
+            let c = NeptunClient(session: old, store: store)
+            let _: [NeptunTerm] = try await c.get("TakenSubjects/Terms")
+            let renewal = try #require(Stub.requests.first { $0.url!.path.hasSuffix("GetNewTokens") })
+            #expect(renewal.value(forHTTPHeaderField: "cookie") == "rt=new")
+        }
     }
 }
 
@@ -632,6 +650,40 @@ extension Global {
             fake.fail = ["TakenSubjects/Terms"]
             await #expect(throws: (any Error).self) { try await self.provider(fake).fetch(old: old) }
         }
+
+        @Test("#41 a Neptun week with an unreadable, dateless or zero-length class isn't a loaded week",
+              arguments: [#"{"classInstanceId":"a","title":"A","start":"%S","end":null}"#,
+                          #"{"classInstanceId":"a","title":"A","start":123,"end":"%E"}"#,
+                          #"{"classInstanceId":"a","title":"A"}"#,
+                          #"{"classInstanceId":"a","title":"A","start":"%S","end":"%S"}"#,
+                          #"{"title":"A","start":"%E","end":"%S"}"#])
+        func neptunIncompleteWeek(row: String) async throws {
+            let monday = Date().startOfWeek
+            let f = DateFormatter()
+            f.locale = Locale(identifier: "en_US_POSIX")
+            f.timeZone = Calendar.hu.timeZone
+            f.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
+            let s = f.string(from: monday.addingTimeInterval(9 * 3600)), e = f.string(from: monday.addingTimeInterval(10 * 3600))
+            var fake = FakeNeptun()
+            let valid = #"{"classInstanceId":"b","title":"B","start":"\#(s)","end":"\#(e)"}"#
+            fake.calendar = "[\(row.replacingOccurrences(of: "%S", with: s).replacingOccurrences(of: "%E", with: e)),\(valid)]"
+            Stub.start(fake.reply)
+            let p = NeptunProvider(session: neptunSession())
+            await #expect(throws: KretaError.badAnswer) { _ = try await p.week(monday) }
+            fake.calendar = "[\(valid),{\"title\":\"no times\"}]"
+            Stub.start(fake.reply)
+            #expect(try await p.week(monday).map(\.id) == ["b"], "a row that isn't a class (no id, no times) is still left out")
+        }
+
+        @Test("#158 a course whose result didn't download is marked, not shown as one without a result")
+        func neptunUnverifiedResult() async throws {
+            let fake = FakeNeptun()
+            Stub.start { r in r.url!.query?.contains("subjectId=s3") == true ? .init(status: 503, body: "") : fake.reply(r) }
+            let p = NeptunProvider(session: neptunSession())
+            let s = try await p.fetch(old: nil)
+            #expect(s.failed.contains("courseResults"), "\(s.failed)")
+            #expect(s.courses.first { $0.subject.id == "s1" }?.number == 4)
+        }
     }
 }
 
@@ -712,6 +764,18 @@ extension Global {
         g.release()
         await refresh.value
         #expect(loads.screen("t1") == TermScreen(courses: [a]))
+    }
+
+    @Test("#33 a university whose first sync failed shows the failed state, not an empty term")
+    func neptunNeverLoaded() {
+        var s = Snapshot()
+        s.university = true
+        #expect(TermState.current(s, loading: false) == .failed)
+        #expect(TermState.current(s, loading: true) == .loading)
+        s.updated = Date()
+        #expect(TermState.current(s, loading: false) == .courses([]))
+        s.courseListUnavailable = true
+        #expect(TermState.current(s, loading: false) == .failed)
     }
 }
 
@@ -1003,5 +1067,31 @@ struct NeptunLoginTests {
         open.deliver(storage: storage, cookies: [])
         open.deliver(storage: storage, cookies: [])
         #expect(got.count == 1)
+    }
+
+    @Test("#31 only cookies whose path covers the API are taken")
+    func cookiePaths() throws {
+        let uni = Institution(name: "Teszt", web: URL(string: "https://uni.neptun.test/")!, api: URL(string: "https://uni.neptun.test/api/")!)
+        func cookie(_ value: String, path: String) -> HTTPCookie {
+            HTTPCookie(properties: [.name: "rt", .value: value, .domain: "uni.neptun.test", .path: path])!
+        }
+        let s = NeptunLogin.session(storage: ["access_token": "a"], cookies: [cookie("good", path: "/api/"), cookie("other", path: "/unrelated/")],
+                                    institution: uni)
+        #expect(s?.cookies["rt"] == "good")
+        let root = NeptunLogin.session(storage: ["access_token": "a"], cookies: [cookie("root", path: "/"), cookie("near", path: "/ap")],
+                                       institution: uni)
+        #expect(root?.cookies["rt"] == "root", "/ap isn't a path prefix of /api/")
+    }
+
+    @MainActor @Test("#34 the Neptun login page says when it can't load")
+    func neptunPageFails() {
+        var failed: Error?
+        let c = NeptunLoginWebView.Coordinator(institution: testUniversity, onSession: { _ in }, onFailed: { failed = $0 })
+        let web = WKWebView()
+        c.webView(web, didFailProvisionalNavigation: nil, withError: URLError(.notConnectedToInternet))
+        #expect((failed as? URLError)?.code == .notConnectedToInternet)
+        failed = nil
+        c.webView(web, didFail: nil, withError: NSError(domain: NSURLErrorDomain, code: NSURLErrorCancelled))
+        #expect(failed == nil, "a navigation cancelled on purpose isn't a failure")
     }
 }

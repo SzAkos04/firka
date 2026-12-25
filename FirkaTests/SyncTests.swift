@@ -1941,5 +1941,14 @@ extension Global {
             let s = store(cache: c, fake)
             await #expect(throws: (any Error).self) { try await s.fullMessage("p1") }
         }
+
+        @Test("#39 the debug Live Activity log keeps only the newest entries")
+        func liveActivityLogIsBounded() async {
+            let saved = UserDefaults.standard.object(forKey: Pref.liveActivity)
+            UserDefaults.standard.set(false, forKey: Pref.liveActivity)
+            defer { UserDefaults.standard.set(saved, forKey: Pref.liveActivity) }
+            for _ in 0..<(LessonLive.askedLimit + 20) { await LessonLive.sync([], canStart: false) }
+            #expect(LessonLive.asked.count <= LessonLive.askedLimit)
+        }
     }
 }

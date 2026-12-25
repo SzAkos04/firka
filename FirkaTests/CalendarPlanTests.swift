@@ -114,4 +114,14 @@ struct CalendarPlanTests {
     func noEvents() {
         #expect(CalendarPlan.wanted([lesson("e", day: week, from: 0, minutes: 1440, event: true)]).isEmpty)
     }
+
+    @Test("#8 a copy is a copy across weeks: one in a failed week still protects the other")
+    func copiesAcrossWeeks() {
+        let monday = week
+        let key = String(repeating: "a", count: 32)
+        let a = CalendarPlan.Event(id: "1", key: key, title: "Matek", start: monday.adding(days: 1), end: monday.adding(days: 1).addingTimeInterval(2700), room: nil)
+        let b = CalendarPlan.Event(id: "2", key: key, title: "Matek", start: monday.adding(days: 8), end: monday.adding(days: 8).addingTimeInterval(2700), room: nil)
+        let p = CalendarPlan.plan(want: [], have: [a, b], verified: [DateInterval(start: monday.adding(days: 7), end: monday.adding(days: 14))])
+        #expect(p.remove.isEmpty && p.ambiguous == 2, "\(p)")
+    }
 }

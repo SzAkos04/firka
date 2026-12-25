@@ -429,6 +429,37 @@ struct CalendarExportTests {
         cal.defaultSource = nil
         #expect(export.source == "icloud", "no default: the first that takes calendars")
     }
+
+    @Test("#17 granting full access turns the export on with no warning; refusing says why")
+    func askingForAccess() async {
+        cal.access = .notAsked
+        let e = CalendarExport(backend: cal, defaults: defaults)
+        #expect(await e.askAndEnable() == nil && e.enabled)
+        cal.access = .notAsked
+        cal.grant = false
+        #expect(await e.askAndEnable() == CalendarExport.noAccess && !e.enabled)
+    }
+
+    @Test("#38 removal reaches events exported more than two years ago")
+    func removeOldEvents() {
+        let e = CalendarExport(backend: cal, defaults: defaults)
+        _ = e.refresh([.init(start: monday, lessons: [lesson("a", day: monday.adding(days: 1), from: 480)], loaded: true)])
+        let id = defaults.string(forKey: Pref.calendarID)!
+        let old = Date().adding(days: -731)
+        cal.events[id]!.append(.init(id: "old", key: String(repeating: "b", count: 32), title: "Régi", start: old, end: old.addingTimeInterval(2700), room: nil))
+        #expect(e.remove() == nil)
+        #expect(cal.events[id]!.filter { $0.key != nil }.isEmpty, "\(cal.events[id]!)")
+    }
+
+    @Test("#159 no week downloaded: no calendar made or changed, and no \"naprakész\"")
+    func calendarNothingVerified() {
+        let cal = FakeCalendars(), defaults = UserDefaults(suiteName: "audit3-\(UUID())")!
+        let monday = budapest(2026, 12, 7)
+        let out = CalendarExport(backend: cal, defaults: defaults)
+            .refresh((0..<4).map { CalendarExport.Week(start: monday.adding(days: 7 * $0), lessons: [], loaded: false) })
+        #expect(cal.created == 0 && cal.applied == 0)
+        #expect(out.error != nil && !out.text.contains("naprakész"), "\(out.text)")
+    }
 }
 
 import EventKit

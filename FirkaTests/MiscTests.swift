@@ -1,6 +1,8 @@
 import CryptoKit
 import Foundation
+import SwiftUI
 import Testing
+import UIKit
 @testable import Firka
 
 @Suite("Login, text, small helpers")
@@ -65,9 +67,37 @@ struct MiscTests {
         #expect(Renames.pick("   ", "Kovács Anna") == "Kovács Anna")
         #expect(Renames.pick(nil, "Kovács Anna") == "Kovács Anna")
     }
+
+    @Test("#29 a refused or broken OAuth redirect ends the login with an error")
+    func oauthDenied() throws {
+        let base = "https://mobil.e-kreta.hu/ellenorzo-student/prod/oauthredirect"
+        #expect(Kreta.redirectOutcome(URL(string: "https://idp.e-kreta.hu/Account/Login?code=c1&state=s")!, state: "s") == nil, "not the redirect: go on")
+        #expect(try Kreta.redirectOutcome(URL(string: base + "?code=c1&state=s")!, state: "s")?.get() == "c1")
+        for q in ["?error=access_denied&state=s", "?state=s", "?code=c1&state=other", "?code=c1"] {
+            guard case .failure? = Kreta.redirectOutcome(URL(string: base + q)!, state: "s") else { Issue.record("\(q) must fail"); continue }
+        }
+    }
+
+    @Test("#54 an empty, conflicting or ambiguous OAuth callback is refused; a valid one goes through")
+    func strictRedirect() throws {
+        let base = "https://mobil.e-kreta.hu/ellenorzo-student/prod/oauthredirect"
+        for q in ["?state=s&code=", "?state=s&code=%20", "?state=s&code=c&error=access_denied", "?state=s&code=c&code=d",
+                  "?state=s&state=s&code=c", "?state=s&state=x&code=c"] {
+            guard case .failure? = Kreta.redirectOutcome(URL(string: base + q)!, state: "s") else { Issue.record("\(q) must fail"); continue }
+        }
+        #expect(try Kreta.redirectOutcome(URL(string: base + "?code=c1&state=s&session_state=xyz")!, state: "s")?.get() == "c1")
+    }
+
+    @Test("AUD-028 texts: the first of a month, a server error with what to do")
+    func texts() {
+        #expect(budapest(2027, 1, 1).until(month: "MMM") == "jan. 1-jéig" && budapest(2027, 4, 16).until(month: "MMM") == "ápr. 16-ig")
+        #expect(KretaError.http(500).errorDescription == "A szerver hibát jelzett (500). Próbáld újra később.")
+        #expect(KretaError.badAnswer.errorDescription == "A szerver válasza nem értelmezhető. Próbáld újra később.")
+        #expect(KretaError.storage.errorDescription == AppStore.notSaved, "one failure, one text")
+    }
 }
 
-@Suite("Background refresh")
+@Suite("Background refresh, and coming to the front")
 struct BackgroundTests {
     @Test("the background task id follows APP_ID")
     func taskID() throws {
@@ -75,6 +105,41 @@ struct BackgroundTests {
         #expect(Background.id == (Bundle.main.bundleIdentifier ?? "") + ".refresh")
         #expect(permitted == [Background.id])
     }
+
+    @MainActor @Test("#9 the background refresh is scheduled on the main actor, wherever it's asked from")
+    func scheduleOnMain() async {
+        Background.lastScheduleOnMain = nil
+        await Task.detached { await Background.schedule() }.value
+        #expect(Background.lastScheduleOnMain == true)
+    }
+
+    @MainActor @Test("AUD-019 what runs while the app is open learns that it came to the front")
+    func everyHalfMinuteFollowsThePhase() async throws {
+        let phase = PhaseSwitch(), seen = Box<[ScenePhase]>([])
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: PhaseHost(phase: phase, step: { seen.value.append($0) }))
+        window.isHidden = false
+        defer { window.isHidden = true }
+        await until(2) { !seen.value.isEmpty }
+        #expect(seen.value == [.inactive], "launching")
+        phase.now = .active
+        await until { seen.value.count >= 2 }
+        #expect(seen.value == [.inactive, .active])
+        phase.now = .background
+        for _ in 0..<30 where seen.value.count < 3 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(seen.value == [.inactive, .active], "not in the background")
+        phase.now = .active
+        await until { seen.value.count >= 3 }
+        #expect(seen.value == [.inactive, .active, .active], "back in front: at once")
+    }
+}
+
+@MainActor @Observable private final class PhaseSwitch { var now = ScenePhase.inactive }
+private struct PhaseHost: View {
+    let phase: PhaseSwitch
+    let step: @MainActor (ScenePhase) -> Void
+    var body: some View { Color.clear.modifier(EveryHalfMinute { step($0) }).environment(\.scenePhase, phase.now) }
 }
 
 @Suite("Logs")
