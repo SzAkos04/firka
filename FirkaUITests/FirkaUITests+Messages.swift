@@ -1,0 +1,243 @@
+import XCTest
+
+/// Üzenetek, homework and tests.
+extension FirkaUITests {
+    private func openMessages() {
+        tab("Egyebek")
+        app.buttons["Üzenetek, feljegyzések"].tap()
+    }
+
+    /// Opens the messages' filter menu and picks `items` in turn (a submenu's name, then its choice).
+    private func filterMenu(_ items: String...) {
+        let menu = app.buttons["messageFilterMenu"]
+        XCTAssertTrue(shows(menu))
+        menu.tap()
+        for item in items {
+            let b = app.buttons[item].firstMatch
+            XCTAssertTrue(shows(b), item)
+            b.tap()
+        }
+    }
+
+    /// The mailbox before anything loaded, loaded and empty, and with one source never loaded: each says which, and
+    /// the failed ones offer a retry.
+    func testMessagesLoadStates() {
+        func open(_ demo: String) {
+            relaunch(["FIRKA_DEMO": demo])
+            openMessages()
+        }
+        open("offlineFirst")
+        XCTAssertTrue(shows(app.staticTexts["Nem sikerült betölteni az üzeneteket"], timeout: 10), "nothing loaded: not \"no messages\"")
+        XCTAssertFalse(app.staticTexts["Nincs üzenet"].exists)
+        app.buttons["messagesRetry"].tap()
+        XCTAssertTrue(shows(app.staticTexts["Nem sikerült betölteni az üzeneteket"], timeout: 10), "still offline")
+
+        open("noMessages")
+        XCTAssertTrue(shows(app.staticTexts["Nincs üzenet"]), "every source answered, none has a message")
+        XCTAssertFalse(app.buttons["messagesRetry"].exists)
+
+        open("partialMessages")
+        XCTAssertTrue(shows(app.staticTexts["Nem sikerült betölteni: Faliújság"]), "the source that never loaded is named")
+        XCTAssertTrue(app.buttons["messagesRetry"].exists)
+        XCTAssertTrue(shows(app.descendants(matching: .any).matching(identifier: "messageRow").firstMatch), "the loaded ones show")
+        XCTAssertTrue(app.descendants(matching: .any)["unreadMessageCount"].exists, "the unread count stays")
+    }
+
+    func testMessagesUnreadFilterAndSearch() {
+        launch()
+        openMessages()
+        XCTAssertTrue(shows(app.staticTexts["Szülői értekezlet"]))
+        XCTAssertTrue(app.descendants(matching: .any)["Olvasatlan"].exists, "the unread teacher message is marked")
+        app.buttons["Faliújság"].tap()
+        XCTAssertTrue(shows(app.staticTexts["Szalagavatópróba"]))
+        XCTAssertFalse(app.staticTexts["Szülői értekezlet"].exists)
+        app.buttons["Mind"].tap()
+        let search = app.searchFields.firstMatch
+        if !search.exists { app.swipeDown() }
+        search.tap()
+        search.typeText("fizika")
+        XCTAssertTrue(shows(app.staticTexts["Dicséret"]), "found in the note's text")
+        XCTAssertFalse(app.staticTexts["Szalagavatópróba"].exists)
+    }
+
+    func testUnreadMessageCountAndFilter() {
+        launch()
+        openMessages()
+        let count = app.staticTexts["unreadMessageCount"]
+        XCTAssertTrue(shows(count))
+        XCTAssertEqual(count.label, "1 olvasatlan")
+        filterMenu("Olvasatlanok")
+        XCTAssertTrue(shows(app.staticTexts["Szülői értekezlet"]))
+        XCTAssertFalse(app.staticTexts["Szalagavatópróba"].exists)
+        let active = app.buttons["activeMessageFilters"]
+        XCTAssertTrue(shows(active), "the filter on is said above the list")
+        app.buttons["Faliújság"].tap()
+        XCTAssertTrue(shows(app.staticTexts["Nincs találat"]), "the unread one is in another source")
+        XCTAssertEqual(count.label, "1 olvasatlan")
+        // the way out of an empty combination is where the user looks: in the empty list
+        let clear = app.buttons["clearMessageFilters"]
+        XCTAssertTrue(shows(clear), "an empty filter result offers to clear the filters")
+        clear.tap()
+        XCTAssertTrue(shows(app.descendants(matching: .any).matching(identifier: "messageRow").firstMatch), "this source's messages again")
+        XCTAssertFalse(app.staticTexts["Nincs találat"].exists)
+        XCTAssertFalse(active.exists)
+        XCTAssertTrue(app.buttons["Faliújság"].isSelected, "the source stays: only the filters went")
+        filterMenu("Olvasatlanok")
+        app.buttons["Mind"].tap()
+        app.staticTexts["Szülői értekezlet"].tap()
+        back()
+        XCTAssertTrue(shows(count))
+        XCTAssertEqual(count.label, "Mind elolvasva")
+        XCTAssertTrue(shows(app.staticTexts["Nincs olvasatlan üzenet"]))
+        active.tap()
+        XCTAssertTrue(shows(app.staticTexts["Szalagavatópróba"]), "cleared: all messages again")
+        XCTAssertFalse(active.exists)
+        filterMenu("Olvasottak")
+        XCTAssertTrue(shows(app.staticTexts["Szülői értekezlet"]))
+        XCTAssertTrue(shows(app.staticTexts["Szalagavatópróba"]))
+    }
+
+    func testUnreadBadgeInTheMenu() {
+        launch()
+        tab("Egyebek")
+        let row = app.buttons["messagesMenu"]
+        XCTAssertTrue(shows(row))
+        XCTAssertEqual(row.label, "Üzenetek, feljegyzések", "the row still says what it is")
+        XCTAssertEqual(row.value as? String, "1 olvasatlan üzenet", "and how many are unread, before opening it")
+        XCTAssertTrue(app.staticTexts["1"].exists, "the badge's number")
+        row.tap()
+        filterMenu("Csillagozottak")
+        app.buttons["Faliújság"].tap()
+        tab("Egyebek")
+        XCTAssertEqual(row.value as? String, "1 olvasatlan üzenet", "filters don't change the total")
+        row.tap()
+        app.staticTexts["Szülői értekezlet"].tap()
+        tab("Egyebek")
+        XCTAssertTrue(shows(row))
+        XCTAssertEqual(row.value as? String ?? "", "", "read: no badge")
+        XCTAssertFalse(app.staticTexts["1"].exists)
+    }
+
+    func testNeptunUnreadBadgeInTheMenu() {
+        launch(["FIRKA_DEMO": "neptun"])
+        tab("Egyebek")
+        let row = app.buttons["messagesMenu"]
+        XCTAssertTrue(shows(row))
+        XCTAssertEqual(row.label, "Üzenetek")
+        XCTAssertEqual(row.value as? String, "1 olvasatlan üzenet")
+        row.tap()
+        app.staticTexts["Megnyílt a vizsgajelentkezés"].tap()
+        tab("Egyebek")
+        XCTAssertTrue(shows(row))
+        XCTAssertEqual(row.value as? String ?? "", "")
+    }
+
+    func testMessageSenderFilter() {
+        launch()
+        openMessages()
+        filterMenu("Küldő", "Igazgatóság")
+        XCTAssertTrue(shows(app.staticTexts["Szalagavatópróba"]))
+        XCTAssertFalse(app.staticTexts["Szülői értekezlet"].exists)
+        filterMenu("Küldő", "Mindegyik")
+        XCTAssertTrue(shows(app.staticTexts["Szülői értekezlet"]))
+    }
+
+    func testStarMessageAndFilter() {
+        launch()
+        openMessages()
+        app.staticTexts["Szalagavatópróba"].tap()
+        let star = app.buttons["messageStar"]
+        XCTAssertTrue(shows(star))
+        star.tap()
+        XCTAssertEqual(star.label, "Csillag eltávolítása")
+        back()
+        filterMenu("Csillagozottak")
+        XCTAssertTrue(shows(app.staticTexts["Szalagavatópróba"]))
+        XCTAssertFalse(app.staticTexts["Szülői értekezlet"].exists)
+        app.staticTexts["Szalagavatópróba"].tap()
+        star.tap()
+        back()
+        XCTAssertTrue(shows(app.staticTexts["Nincs csillagozott üzenet"]))
+    }
+
+    /// A university's mailbox: no KRÉTA sources to pick, both messages from the menu and by search, and a search
+    /// with no result cleared in one tap.
+    func testUniversityMessages() {
+        launch(["FIRKA_DEMO": "neptun"])
+        tab("Egyebek")
+        app.buttons["Üzenetek"].tap()
+        XCTAssertTrue(shows(app.staticTexts["Megnyílt a vizsgajelentkezés"]))
+        XCTAssertTrue(app.staticTexts["Órarendváltozás"].exists)
+        XCTAssertFalse(app.buttons["Faliújság"].exists, "no KRÉTA sources")
+        let search = app.searchFields.firstMatch
+        search.tap()
+        search.typeText("zzz")
+        XCTAssertTrue(shows(app.staticTexts["Nincs találat"]))
+        app.buttons["clearMessageSearch"].tap()
+        XCTAssertTrue(shows(app.staticTexts["Órarendváltozás"]))
+        search.tap()
+        search.typeText("Vizsga")
+        XCTAssertTrue(shows(app.staticTexts["Megnyílt a vizsgajelentkezés"]))
+        XCTAssertFalse(app.staticTexts["Órarendváltozás"].exists)
+    }
+
+    func testMessagesHomeworkAndTests() {
+        launch()
+        openMessages()
+        app.staticTexts["Szalagavatópróba"].tap()
+        XCTAssertTrue(shows(app.staticTexts["Pénteken 14:00-tól próba a tornateremben."]))
+        tab("Egyebek")  // tapping the open tab goes back to its start
+        app.buttons["Házi feladatok"].tap()
+        XCTAssertTrue(shows(app.staticTexts["Matematika"]), "the demo homework")
+        XCTAssertTrue(shows(app.staticTexts["Megoldva"]), "the solved one says so")
+        tab("Egyebek")
+        app.buttons["Számonkérések"].tap()
+        XCTAssertTrue(shows(app.staticTexts["Írásbeli témazáró · Az Árpád-kor"]))
+    }
+
+    func testLessonHomeworkAndTestDetails() {
+        launch()
+        tab("Órarend")
+        let row = app.buttons.matching(identifier: "lessonRow").firstMatch
+        if !shows(row) { app.buttons["nextWeek"].tap() }
+        row.tap()
+        XCTAssertTrue(shows(app.staticTexts["Időpont"]), "lesson detail")
+        tab("Egyebek")
+        app.buttons["Házi feladatok"].tap()
+        app.staticTexts["Matematika"].firstMatch.tap()
+        XCTAssertTrue(shows(app.staticTexts["Feladva"]), "homework detail")
+        tab("Egyebek")
+        app.buttons["Számonkérések"].tap()
+        app.staticTexts["Írásbeli témazáró · Az Árpád-kor"].tap()
+        XCTAssertTrue(shows(app.staticTexts["Mód"]), "test detail")
+    }
+
+    /// A notification about messages, homework or tests opens that list, also over a page already open.
+    func testNotificationOpensItsList() {
+        launch()
+        XCTAssertTrue(openLink("firka://more/messages", until: app.staticTexts["Szalagavatópróba"]), "the messages")
+        app.staticTexts["Szalagavatópróba"].tap()
+        XCTAssertTrue(shows(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Igazgatóság · '")).firstMatch), "its page open")
+        XCTAssertTrue(openLink("firka://more/homework", until: app.navigationBars["Házi feladatok"]), "from a message's page to the homework list")
+        tab("Kezdőlap")
+        let more = app.tabBars.buttons.matching(NSPredicate(format: "label == 'Egyebek' AND isSelected == true")).firstMatch
+        XCTAssertTrue(openLink("firka://more", until: more), "firka://more still opens the Egyebek tab")
+    }
+
+    /// A notification about one message, test or homework opens it over its list (the real path: a tapped
+    /// notification's link handed over at launch, then links while running); one this account doesn't have (deleted
+    /// since, another account's) opens just the list.
+    func testNotificationOpensItsItem() {
+        continueAfterFailure = true
+        launch(["FIRKA_TAPPED_NOTIFICATION": "firka://more/messages/p1"])
+        XCTAssertTrue(shows(app.staticTexts["Szülői értekezlet"]) && app.navigationBars.buttons["Üzenetek"].exists, "the message, over its list")
+        keepScreenshot("p4-link-message")
+        XCTAssertTrue(openLink("firka://more/tests/t0", until: app.staticTexts["Bejelentve"]), "the test's page")
+        XCTAssertTrue(app.navigationBars.buttons["Számonkérések"].exists, "over its list")
+        XCTAssertTrue(openLink("firka://more/homework/h1", until: app.navigationBars.buttons["Házi feladatok"]), "the homework, over its list")
+        XCTAssertTrue(openLink("firka://more/messages/p404", until: app.navigationBars["Üzenetek"]), "not this account's: the list")
+        XCTAssertFalse(app.navigationBars.buttons["Üzenetek"].exists, "and no page of someone else's")
+        XCTAssertTrue(openLink("firka://more/tests/x", until: app.navigationBars["Számonkérések"]))
+        XCTAssertFalse(app.staticTexts["Bejelentve"].exists)
+    }
+}

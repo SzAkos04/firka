@@ -1,0 +1,735 @@
+import XCTest
+
+/// Kezdőlap: its cards and sections, search, Személyre szabás; the widgets' gallery.
+extension FirkaUITests {
+    /// With eight new grades the lesson card comes first, its room in view; a long university subject keeps its room.
+    func testLessonCardFirstWithManyNewGrades() {
+        launch(["FIRKA_DEMO": "1", "FIRKA_HIDE_NEWEST": "8"])
+        let card = app.buttons["nowCard"]
+        XCTAssertTrue(shows(card))
+        let window = app.windows.firstMatch.frame
+        XCTAssertTrue(window.contains(card.frame), "the card in view at first, not under the new grades")
+        let newGrades = app.buttons.matching(identifier: "newGradeRow").firstMatch
+        if newGrades.exists { XCTAssertLessThan(card.frame.minY, newGrades.frame.minY, "the lesson before the new grades") }
+        XCTAssertLessThanOrEqual(app.buttons.matching(identifier: "newGradeRow").count, 3, "the rest behind one row")
+        card.tap()
+        XCTAssertTrue(shows(app.staticTexts["Időpont"]), "the card opens the lesson")
+
+        relaunch(["FIRKA_DEMO": "neptun"])
+        let uni = app.buttons["nowCard"]
+        XCTAssertTrue(shows(uni))
+        XCTAssertTrue(["K.287", "IB.025", "F29", "QBF13"].contains { uni.label.contains($0) }, "the room whole: \(uni.label)")
+    }
+
+    func testSurpriseGradesReveal() {
+        launch()
+        let hidden = app.buttons.matching(NSPredicate(format: "label CONTAINS 'jegy, rejtve'"))
+        XCTAssertEqual(hidden.count, 3, "demo mode leaves the 3 newest grades as surprises")
+        hidden.firstMatch.tap()
+        XCTAssertEqual(hidden.count, 2)
+        app.buttons["Mind felfedése"].tap()
+        wait(hidden, count: "==", 0, "all revealed")
+        // AUD-034 a revealed one opens its page; the first tap only revealed it
+        let revealed = app.descendants(matching: .any).matching(identifier: "newGradeRow").firstMatch
+        XCTAssertFalse(app.staticTexts["Rögzítve"].exists)
+        revealed.tap()
+        XCTAssertTrue(shows(app.staticTexts["Rögzítve"]), "the grade's own page, on Home")
+        back()
+        XCTAssertTrue(app.tabBars.buttons["Kezdőlap"].isSelected)
+        tab("Jegyek")
+        XCTAssertTrue(shows(revealed))
+        revealed.tap()
+        XCTAssertTrue(shows(app.staticTexts["Rögzítve"]), "and on Jegyek")
+
+        // AUD-016 all at once: the ones behind "További 3 új jegy" too, on screen
+        relaunch(["FIRKA_HIDE_NEWEST": "6"])
+        XCTAssertTrue(shows(app.buttons["moreNewGrades"]))
+        app.buttons["Mind felfedése"].tap()
+        wait(app.descendants(matching: .any).matching(identifier: "newGradeRow"), count: "==", 6, "every revealed grade in the list")
+        XCTAssertFalse(app.buttons["moreNewGrades"].exists)
+    }
+
+    /// On the break week's Wednesday (its 5th lesson cancelled) and Tuesday (its 3rd taught by a substitute):
+    /// the card says what is on and where next; the day's header how many are left and until when; the changes on top;
+    /// the finished lessons folded into one row that stays open across the timeline's redraws; the setting turns it off.
+    func testHomeDayOverview() {
+        func at(_ iso: String) { launch(["FIRKA_DEMO": "schoolBreak", "FIRKA_HOME_NOW": iso, "FIRKA_TIMETABLE_ENTRY_NOW": iso]) }
+        at("2026-12-16T11:50:00+01:00")  // after lesson 4, lesson 5 (11:40–12:25) cancelled, lesson 6 at 12:35
+        let card = app.buttons["nowCard"]
+        XCTAssertTrue(shows(card))
+        XCTAssertTrue(card.label.contains("LYUKASÓRA · MÉG 45 PERC") && card.label.contains("12:35–13:20"), card.label)
+        let summary = app.staticTexts["daySummary"]
+        XCTAssertTrue(shows(summary) && summary.label == "még 1 óra · 13:20-ig", summary.label)
+        let change = app.descendants(matching: .any).matching(identifier: "dayChange").firstMatch
+        XCTAssertTrue(shows(change) && change.label.contains("Elmarad:") && change.label.contains("11:40–12:25"), change.label)
+        let finished = app.buttons["finishedLessons"]
+        XCTAssertTrue(shows(finished) && finished.label == "4 befejezett óra", finished.label)
+        let first = app.buttons.matching(NSPredicate(format: "label CONTAINS '08:00–08:45' OR label CONTAINS '8:00–8:45'")).firstMatch
+        XCTAssertFalse(first.exists, "folded: the first lesson's row isn't there")
+        keepScreenshot("home-d3-free-light")
+        XCUIDevice.shared.appearance = .dark
+        keepScreenshot("home-d3-free-dark")
+        XCUIDevice.shared.appearance = .light
+        finished.tap()
+        XCTAssertTrue(shows(first), "opened: the finished lessons")
+        sleep(32)  // the timeline redraws every 30 s: opened by hand, it stays open
+        XCTAssertTrue(first.exists && (finished.value as? String) == "kinyitva", "still open after a redraw")
+        keepScreenshot("home-d3-open")
+
+        at("2026-12-16T10:00:00+01:00")  // lesson 3 (9:50–10:35), then lesson 4 at 10:45 in 128
+        XCTAssertTrue(shows(card) && card.label.contains("MOST") && card.label.contains("10:35-kor vége"), card.label)
+        let then = app.descendants(matching: .any).matching(identifier: "nowCardThen").firstMatch
+        XCTAssertTrue(shows(then) && then.label.contains("UTÁNA") && then.label.contains("10:45 · 128"), then.label)
+        XCTAssertEqual(summary.label, "még 2 óra · 13:20-ig", "lessons 4 and 6: the cancelled 5 isn't one to go to")
+        keepScreenshot("home-d3-lesson-light")
+        XCUIDevice.shared.appearance = .dark
+        sleep(1)  // the status bar's time is redrawn a moment after the switch (README's screenshot)
+        keepScreenshot("home-d3-lesson-dark")
+        XCUIDevice.shared.appearance = .light
+
+        at("2026-12-15T10:00:00+01:00")  // Tuesday's lesson 3: a substitute
+        XCTAssertTrue(shows(change) && change.label.contains("Fekete Lili helyettesít:") && change.label.contains("9:50"), change.label)
+        XCTAssertTrue(card.label.contains("Helyettesít: Fekete Lili"), card.label)
+
+        // the setting: no folding
+        openPersonalization()
+        let collapse = app.switches["collapseFinished"]
+        XCTAssertTrue(shows(collapse) && collapse.value as? String == "1", "on by default")
+        collapse.switches.firstMatch.tap()
+        keepScreenshot("personalization-simplified")
+        tab("Kezdőlap")
+        XCTAssertTrue(shows(card))
+        XCTAssertFalse(finished.exists, "off: every lesson listed")
+
+        // the largest text: the card and the header wrap, nothing cut
+        app.terminate()
+        app.launchArguments += Self.largestText
+        at("2026-12-16T10:00:00+01:00")
+        XCTAssertTrue(shows(card) && card.label.contains("UTÁNA"), card.label)
+        keepScreenshot("home-d3-largest")
+    }
+
+    /// #71: a test whose lesson is over leaves Home at once (not at midnight); Órarend and the full list keep it.
+    /// #74: on a fixed clock, so it holds at any hour.
+    func testFinishedTestLeavesHome() {
+        // Home's clock fixed at 11:45 Budapest today: the fixture's test lesson (10:45–11:30) is over, the next one on
+        let day = Self.budapest.startOfDay(for: Date())
+        launch(["FIRKA_DEMO": "finishedTest", "FIRKA_HOME_NOW": iso(day.addingTimeInterval(11 * 3600 + 45 * 60)),
+                "FIRKA_TIMETABLE_ENTRY_NOW": iso(day)])
+        XCTAssertTrue(shows(app.buttons["nowCard"]))
+        // its row in "Mai órák" (a lesson is still on today, the finished one folded away: opened) marks no test
+        let opener = app.buttons["finishedLessons"]
+        XCTAssertTrue(shows(opener) || { app.swipeUp(); return shows(opener) }())
+        opener.tap()
+        let lessonRow = app.buttons.matching(NSPredicate(format: "label CONTAINS 'terem: F9'")).firstMatch
+        XCTAssertTrue(shows(lessonRow) || { app.swipeUp(); return shows(lessonRow) }())
+        XCTAssertFalse((lessonRow.value as? String ?? "").contains("számonkérés"), "the finished lesson's row still marks its test")
+        app.swipeDown()
+        let finished = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '5-ös tétel'"))
+        // down to the end of Home's list (its rows appear only on screen)
+        for _ in 0..<6 {
+            XCTAssertEqual(finished.count, 0, "the test whose lesson ended is still on Home")
+            app.swipeUp()
+        }
+        XCTAssertEqual(finished.count, 0, "the test whose lesson ended is still on Home")
+
+        tab("Órarend")
+        XCTAssertTrue(shows(weekTitle))
+        let row = app.buttons.matching(identifier: "lessonRow").matching(NSPredicate(format: "label CONTAINS 'Szóbeli felelet · 5-ös tétel'"))
+        if !shows(row.firstMatch) { app.swipeUp() }
+        XCTAssertTrue(shows(row.firstMatch), "the timetable keeps the test in its lesson's row")
+
+        tab("Egyebek")
+        app.buttons["Számonkérések"].tap()
+        XCTAssertTrue(shows(app.staticTexts["Szóbeli felelet · 5-ös tétel"]), "and the full list keeps it")
+    }
+
+    /// A test's day, and its lesson and time when certain, on Home and in the list alike.
+    func testAssessmentTimes() {
+        continueAfterFailure = true
+        // this week's Monday morning: from Thursday 9:40 on the demo's test is over and Home doesn't list it (#71)
+        launch(["FIRKA_DEMO": "1", "FIRKA_HOME_NOW": iso(Self.monday.addingTimeInterval(10 * 3600))])
+        let when = any("testWhen")
+        scrollTo(when)
+        XCTAssertTrue(shows(when) && !when.label.isEmpty, "the when line")
+        keepScreenshot("p4-home-tests")
+        let all = app.buttons["allTests"]
+        if all.exists { all.tap() } else { tab("Egyebek"); app.buttons["Számonkérések"].firstMatch.tap() }
+        XCTAssertTrue(shows(any("testWhen")))
+        keepScreenshot("p4-tests-list")
+    }
+
+    /// One line when something's wrong, its details and the retry a tap away; the affected section marked.
+    func testHomeStatusDetails() {
+        continueAfterFailure = true
+        launch(["FIRKA_DEMO": "staleLists"])
+        let line = app.buttons["homeStatus"]
+        XCTAssertTrue(shows(line))
+        let tag = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'korábbi adat'")).firstMatch
+        scrollTo(tag)
+        XCTAssertTrue(tag.exists, "a section from before says so, quietly")
+        keepScreenshot("p4-status-tag")
+        for _ in 0..<6 where !line.isHittable { app.swipeDown(velocity: .fast) }
+        keepScreenshot("p4-status-line")
+        line.tap()
+        XCTAssertTrue(shows(app.navigationBars["Adatok állapota"]))
+        let has = { (s: String) in self.app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", s, s)).firstMatch.exists }
+        XCTAssertTrue(has("korábbi adat") && has("nem töltődött le"), "from before vs never downloaded")
+        XCTAssertTrue(app.buttons["statusRetry"].exists)
+        keepScreenshot("p4-status-details")
+    }
+
+    /// #172 every section shown has nothing: one line says so, with the way to change them.
+    func testHomeWithNothingToShow() {
+        continueAfterFailure = true
+        launch(["FIRKA_DEMO": "noMessages", "FIRKA_HOME_SECTIONS": "messages"])
+        _ = shows(any("homeNothing"))
+        keepScreenshot("qa-home-nothing")
+        XCTAssertTrue(any("homeNothing").exists, "not a blank Home")
+        XCTAssertTrue(app.buttons["customizeHome"].exists)
+    }
+
+    /// #231 #232 Home's "Összes …" rows alike, whole and tappable; messages by title, sender and day, never their text.
+    func testP46Home() {
+        continueAfterFailure = true
+        launch(Self.december.merging(["FIRKA_HOME_SECTIONS": "messages,grades"]) { $1 })
+        let grades = app.buttons["allGrades"], messages = app.buttons["allMessages"]
+        XCTAssertTrue(shows(messages) && shows(grades))
+        both("p46-home")
+        XCTAssertEqual(grades.label, "Összes jegy")
+        XCTAssertEqual(messages.label, "Összes üzenet")
+        XCTAssertEqual(grades.frame.width, messages.frame.width, accuracy: 1, "one row like the other")
+        XCTAssertEqual(grades.frame.height, messages.frame.height, accuracy: 2)
+        let same = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Téli sportnap'"))
+        XCTAssertEqual(same.count, 2, "two messages with one title and day: both there")
+        XCTAssertTrue(same.element(boundBy: 0).label.contains("Varga Béla") && same.element(boundBy: 1).label.contains("Igazgatóság"), "told apart by the sender: \(same.element(boundBy: 0).label)")
+        XCTAssertFalse(saying("Kedves Szülők").exists, "no text of the message")
+        messages.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)).tap()
+        XCTAssertTrue(shows(app.navigationBars["Üzenetek"]), "the whole row opens the list")
+        back()
+        grades.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)).tap()
+        XCTAssertTrue(shows(app.navigationBars["Összes jegy"]) && app.tabBars.buttons["Kezdőlap"].isSelected, "#256 like the others, over Home")
+    }
+
+    // MARK: Összes jegy
+
+    /// #256 Home's "Összes jegy" is a page of Home's own: every visible grade, newest first, over a list that waits where it
+    /// was; Jegyek keeps whatever was open there. The newest two grades are still to reveal (FIRKA_HIDE_NEWEST).
+    func testHomeAllGrades() {
+        continueAfterFailure = true
+        launch(Self.december.merging(["FIRKA_HOME_SECTIONS": "surprise,grades,messages", "FIRKA_HIDE_NEWEST": "2"]) { $1 })
+        let all = app.buttons["allGrades"], home = app.tabBars.buttons["Kezdőlap"], page = app.navigationBars["Összes jegy"], row = rows("recentGradeRow")
+        func reach() { for _ in 0..<6 where !(all.exists && all.frame.maxY < app.tabBars.firstMatch.frame.minY) { app.swipeUp(velocity: .slow) } }
+        func atHome(_ y: CGFloat, _ message: String) {
+            XCTAssertTrue(shows(all) && home.isSelected && !page.exists, message)
+            settle(all)
+            XCTAssertEqual(all.frame.minY, y, accuracy: 2, "\(message): where it was")
+        }
+        XCTAssertTrue(shows(home))
+        reach()
+        settle(all)
+        let y = all.frame.minY
+        XCTAssertEqual(all.label, "Összes jegy")
+        both("p46-all-grades-home")
+        all.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)).tap()
+        guard shows(page) else { return XCTFail("the page over Home, not another tab") }
+        XCTAssertTrue(home.isSelected, "still Kezdőlap")
+        XCTAssertFalse(app.segmentedControls.firstMatch.exists || any("averageChart").exists || app.buttons["statsButton"].exists, "a list, nothing else")
+        XCTAssertTrue(row.firstMatch.isHittable)
+        let first = row.allElementsBoundByIndex.prefix(4).map { $0.label.replacingOccurrences(of: "\u{A0}", with: " ") }  // a date never breaks
+        XCTAssertTrue(zip(first, ["dec. 5.", "dec. 4.", "dec. 3.", "dec. 2."]).allSatisfy { $0.contains($1) }, "newest first, without the two to reveal: \(first)")
+        both("p46-all-grades")
+        row.firstMatch.tap()
+        XCTAssertTrue(shows(app.staticTexts["Rögzítve"]) && home.isSelected, "the grade's detail")
+        both("p46-all-grades-detail")
+        back()
+        XCTAssertTrue(shows(page) && row.firstMatch.isHittable, "back to the list")
+        back()
+        atHome(y, "back on Home")
+        // a finger from the edge, and again and again
+        for i in 1...3 {
+            all.tap()
+            XCTAssertTrue(shows(page) && shows(row.firstMatch), "opened \(i)")
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+            atHome(y, "swiped back \(i)")
+        }
+
+        // Jegyek keeps a subject, then the statistics, left open there
+        tab("Jegyek")
+        let subject = app.buttons.matching(NSPredicate(format: "label CONTAINS ', Irodalom,'")).firstMatch
+        scrollTo(subject)
+        subject.tap()
+        XCTAssertTrue(shows(app.navigationBars["Irodalom"]))
+        home.tap()
+        all.tap()
+        XCTAssertTrue(shows(page) && home.isSelected)
+        tab("Jegyek")
+        XCTAssertTrue(shows(app.navigationBars["Irodalom"]), "the subject still open")
+        back()
+        openStats()
+        home.tap()
+        XCTAssertTrue(shows(page), "the page waits on Home too")
+        back()
+        all.tap()
+        XCTAssertTrue(shows(page))
+        tab("Jegyek")
+        XCTAssertTrue(shows(statsHeader), "the statistics still open")
+
+        // revealed on Home: in the list
+        home.tap()
+        back()
+        for _ in 0..<3 { app.swipeDown(velocity: .slow) }
+        app.buttons["Mind felfedése"].tap()
+        reach()
+        all.tap()
+        until(NSPredicate(format: "label CONTAINS 'dec.\u{A0}7.'"), row.firstMatch, "the revealed newest one first")
+
+        // the links keep opening Jegyek, over the page left open on Home
+        XCTAssertTrue(openLink("firka://grades/recent", until: app.segmentedControls.buttons["Legutóbbiak"]))
+        XCTAssertTrue(app.tabBars.buttons["Jegyek"].isSelected && app.segmentedControls.buttons["Legutóbbiak"].isSelected && row.firstMatch.isHittable, "Jegyek on Legutóbbiak")
+        // another account: the page left open on Home goes with the first one
+        home.tap()
+        XCTAssertTrue(shows(page), "still open on Home")
+        let other = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Eszter!'")).firstMatch
+        XCTAssertTrue(openLink("firka://debug/switch-account", until: other, timeout: 10) && !page.exists && home.isSelected, "the other account's Home")
+    }
+
+    /// #256 the same page at the largest text.
+    func testAllGradesLargestText() {
+        continueAfterFailure = true
+        app.launchArguments += Self.largestText
+        launch(Self.december.merging(["FIRKA_HOME_SECTIONS": "grades"]) { $1 })
+        let all = app.buttons["allGrades"], row = rows("recentGradeRow").firstMatch
+        for _ in 0..<14 where !(all.exists && all.frame.maxY < app.tabBars.firstMatch.frame.minY) { app.swipeUp(velocity: .slow) }
+        all.tap()
+        guard shows(app.navigationBars["Összes jegy"]) else { return XCTFail("the page") }
+        XCTAssertTrue(shows(row) && row.isHittable && row.label.contains("dec.\u{A0}7."), "the newest grade at once")
+        both("p46-all-grades-large")
+        app.swipeUp(velocity: .slow)
+        rows("recentGradeRow").allElementsBoundByIndex.first { $0.isHittable }?.tap()
+        XCTAssertTrue(shows(app.navigationBars.buttons["BackButton"].firstMatch))
+        back()
+        XCTAssertTrue(shows(app.navigationBars["Összes jegy"]))
+    }
+
+    /// #257 "Összes jegy" after a failed sync: said over the grades kept, until one succeeds (GradeSyncsDemo); a sync without
+    /// everything but the grades is no failure of theirs; only grades still to reveal: nothing about them.
+    func testAllGradesFailedRefresh() throws {
+        continueAfterFailure = true
+        launch(Self.december.merging(["FIRKA_DEMO": "gradeSyncs", "FIRKA_HOME_SECTIONS": "grades", "FIRKA_HIDE_NEWEST": "2"]) { $1 })
+        let all = app.buttons["allGrades"], page = app.navigationBars["Összes jegy"], row = rows("recentGradeRow").firstMatch
+        let warnings = app.staticTexts.matching(NSPredicate(format: "label == 'Nem sikerült frissíteni. A korábban letöltött jegyek láthatók.'"))
+        func pull() { row.press(forDuration: 0.05, thenDragTo: app.tabBars.firstMatch) }
+        func open() {
+            for _ in 0..<14 where !(all.exists && all.frame.maxY < app.tabBars.firstMatch.frame.minY) { app.swipeUp(velocity: .slow) }
+            all.tap()
+            XCTAssertTrue(shows(page))
+        }
+        func newest(_ message: String) {
+            XCTAssertTrue(row.isHittable && row.label.contains("dec.\u{A0}5."), "\(message): the grades there, not the two to reveal: \(row.label)")
+        }
+        XCTAssertTrue(shows(all))
+        open()
+        newest("at first")
+        XCTAssertEqual(warnings.count, 0, "nothing failed")
+
+        pull()
+        XCTAssertTrue(shows(warnings.firstMatch), "the sync failed: said")
+        guard warnings.count == 1 else { return XCTFail("once: \(warnings.count)") }
+        XCTAssertEqual(app.alerts.count, 0)
+        newest("failed")
+        XCTAssertGreaterThanOrEqual(row.frame.minY, warnings.firstMatch.frame.maxY, "not over the first grade")
+        both("p46-all-grades-failed")
+        try audit([("Összes jegy", {}, {})])
+        XCUIDevice.shared.appearance = .light
+        row.tap()
+        XCTAssertTrue(shows(app.staticTexts["Rögzítve"]), "the kept grades still open")
+        back()
+        XCTAssertTrue(shows(page) && warnings.count == 1)
+
+        pull()
+        wait(warnings, count: "==", 0, "the grades came: gone, whatever else failed")
+        newest("recovered")
+        pull()
+        XCTAssertTrue(shows(warnings.firstMatch), "failed again")
+        back()
+        XCTAssertTrue(shows(all) && app.tabBars.buttons["Kezdőlap"].isSelected && !page.exists && warnings.count == 0, "Home, with its own line")
+        open()
+        XCTAssertTrue(shows(warnings.firstMatch), "still so")
+        pull()
+        wait(warnings, count: "==", 0, "a whole sync")
+        newest("whole")
+
+        pull()
+        wait(rows("recentGradeRow"), count: "==", 0, "only the two to reveal are left")
+        XCTAssertTrue(shows(app.staticTexts["Nincs megjeleníthető jegy"]), "neither blank nor \"no grades\"")
+        XCTAssertEqual(warnings.count, 0)
+        XCTAssertFalse(saying("Röpdolgozat").exists, "nothing about them")
+        both("p46-all-grades-none")
+
+        // the largest text
+        app.launchArguments += Self.largestText
+        relaunch([:])
+        XCTAssertTrue(shows(app.tabBars.firstMatch))
+        open()
+        pull()
+        XCTAssertTrue(shows(warnings.firstMatch))
+        both("p46-all-grades-failed-large")
+        let note = warnings.firstMatch.frame
+        XCTAssertTrue(note.minX >= 0 && note.maxX <= app.frame.maxX && note.minY >= page.frame.maxY - 1, "whole: \(note)")
+        app.swipeUp(velocity: .slow)
+        XCTAssertTrue(rows("recentGradeRow").allElementsBoundByIndex.contains { $0.isHittable }, "the grades reachable under it")
+    }
+
+    // MARK: Search
+
+    /// Search from Home's navigation bar: a subject by a student's word, a room's next lesson, nothing found; back to Home.
+    func testSearchFromHome() {
+        continueAfterFailure = true
+        launch(["FIRKA_DEMO": "1"])
+        let search = app.buttons["homeSearch"]
+        XCTAssertTrue(shows(search), "the search in Home's bar")
+        search.tap()
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(shows(field))
+        field.typeText("matek")
+        let first = app.buttons.matching(identifier: "searchResult").firstMatch
+        XCTAssertTrue(shows(first) && first.label.contains("Matematika"), first.label)
+        keepScreenshot("p4-search-matek")
+        XCUIDevice.shared.appearance = .dark
+        keepScreenshot("p4-search-matek-dark")
+        XCUIDevice.shared.appearance = .light
+        first.tap()
+        XCTAssertTrue(shows(app.staticTexts["Várható jegy"]), "the subject's own page")
+        app.buttons["BackButton"].firstMatch.tap()
+        field.buttons.firstMatch.tap()  // clear
+        field.typeText("xyzq")
+        XCTAssertTrue(shows(any("searchEmpty")), "nothing found, said")
+        keepScreenshot("p4-search-empty")
+        field.buttons.firstMatch.tap()
+        field.typeText("jegy")
+        XCTAssertTrue(shows(app.buttons.matching(identifier: "searchResult").firstMatch) && app.staticTexts["Jegyek"].exists, "AUD-011 what its own intro names")
+        keepScreenshot("p4-search-kind")
+        app.navigationBars.buttons.firstMatch.tap()  // the field's own close: iOS hides Back while it's active
+        let backButton = app.buttons["BackButton"].firstMatch
+        if shows(backButton) { backButton.tap() }
+        XCTAssertTrue(shows(app.buttons["homeSearch"]), "back on Home, as it was")
+    }
+
+    func testSearchLargestText() {
+        app.launchArguments += Self.largestText
+        launch(["FIRKA_DEMO": "1"])
+        app.buttons["homeSearch"].tap()
+        app.searchFields.firstMatch.typeText("matek")
+        XCTAssertTrue(shows(app.buttons.matching(identifier: "searchResult").firstMatch))
+        keepScreenshot("p4-search-large")
+    }
+
+    // MARK: Személyre szabás
+
+    /// Home's sections follow the settings at once. The reset is a native, centred alert with both actions (light and
+    /// dark): Mégse leaves everything as it was, Visszaállítás brings back the defaults.
+    func testPersonalizationHomeSections() {
+        launch()
+        XCTAssertTrue(shows(app.buttons["nowCard"]))
+        keepScreenshot("home-light")
+        tab("Órarend")
+        XCTAssertTrue(shows(weekTitle))
+        keepScreenshot("timetable-light")
+        openPersonalization()
+        let removed = ["subjectColorsLink", "useSubjectColors", "appIconLink", "hideNotificationContent", "serverPrivacyNote"]
+        func noneOfTheRemoved() -> Bool { removed.allSatisfy { !app.descendants(matching: .any)[$0].exists } }
+        XCTAssertTrue(noneOfTheRemoved())
+        app.buttons["homeLayoutLink"].tap()
+        let now = app.switches["homeSection-now"]
+        XCTAssertTrue(shows(now))
+        now.switches.firstMatch.tap()
+        XCTAssertEqual(now.value as? String, "0")
+        tab("Kezdőlap")
+        XCTAssertTrue(app.buttons["nowCard"].waitForNonExistence(timeout: 3), "hidden at once, no relaunch")
+
+        openPersonalization()
+        let alert = app.alerts["Személyre szabás visszaállítása?"]
+        // by its identifier (XCUITest then won't find it by its label); iOS nests a second element with it: the first one
+        let confirm = alert.buttons["confirmResetPersonalization"].firstMatch
+        func openAlert(_ shot: String) {
+            reveal(app.buttons["resetPersonalization"]).tap()
+            XCTAssertTrue(shows(alert), "a native alert, not a popover")
+            XCTAssertTrue(alert.staticTexts["A kezdőlap és a megjelenés beállításai visszaállnak az alapértékükre. Adataid megmaradnak."].exists)
+            // both actions, once the alert has settled (its buttons animate in after it appears)
+            let cancel = alert.buttons["Mégse"]
+            let settled = NSPredicate { _, _ in cancel.isHittable && confirm.isHittable }
+            _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: settled, object: nil)], timeout: 3)
+            XCTAssertTrue(cancel.isHittable && confirm.isHittable && confirm.label == "Visszaállítás", "both actions")
+            keepScreenshot(shot)
+        }
+        openAlert("reset-alert-light")
+        XCTAssertTrue(noneOfTheRemoved(), "not further down either")
+        alert.buttons["Mégse"].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
+
+        // dark: picked here, which Mégse must keep too
+        for _ in 0..<4 { app.swipeDown() }
+        app.buttons["appearancePicker"].tap()
+        app.buttons["Sötét"].tap()
+        openAlert("reset-alert-dark")
+        alert.buttons["Mégse"].tap()
+        tab("Órarend")
+        keepScreenshot("timetable-dark")
+        tab("Kezdőlap")
+        XCTAssertFalse(shows(app.buttons["nowCard"], timeout: 1), "Mégse changed nothing")
+        keepScreenshot("home-dark")
+
+        openPersonalization()
+        reveal(app.buttons["resetPersonalization"]).tap()
+        XCTAssertTrue(shows(alert))
+        confirm.tap()
+        tab("Kezdőlap")
+        XCTAssertTrue(shows(app.buttons["nowCard"]), "the default Home again")
+    }
+
+    /// #128 #129 Személyre szabás without Órarend and Adatvédelem: no weekend, teacher, room or privacy switch; an older
+    /// version's Mindig and hidden room change nothing (the timetable keeps Automatikus, rows show the room).
+    func testSimplifiedPersonalization() {
+        // typed as the old version saved them (a plain "YES" would be a string, which no Bool read accepts)
+        app.launchArguments += ["-timetableWeekends", "<true/>", "-timetableRoom", "<false/>", "-timetableTeacher", "<false/>"]
+        launch(["FIRKA_LEGACY_HIDES": "room,live"])  // the demo's reset clears saved hides: the upgrade's, set after it
+        openPersonalization()
+        for id in ["weekendsPicker", "showRoom", "hideWidgetSubject", "hideWidgetRoom", "hideLiveDetails"] {
+            XCTAssertFalse(app.descendants(matching: .any)[id].exists, id)
+        }
+        XCTAssertFalse(app.staticTexts["Órarend"].exists || app.staticTexts["Adatvédelem"].exists)
+        XCTAssertTrue(app.switches["collapseFinished"].exists && app.buttons["resetPersonalization"].exists)
+        keepScreenshot("personalization")
+
+        // #131 the reset names what the older version's hides (room on the widgets, the Live Activity's details) show again
+        let alert = app.alerts.firstMatch, reset = reveal(app.buttons["resetPersonalization"])
+        let legacy = alert.staticTexts.matching(NSPredicate(format: "label CONTAINS 'A widgeteken újra látszik a terem.' AND "
+                                                            + "label CONTAINS 'Az Élő tevékenységben újra látszanak az óra részletei.'")).firstMatch
+        reset.tap()
+        XCTAssertTrue(shows(alert) && legacy.exists, alert.debugDescription)
+        XCTAssertFalse(alert.staticTexts.matching(NSPredicate(format: "label CONTAINS 'tantárgy'")).firstMatch.exists, "only what was hidden")
+        keepScreenshot("reset-legacy")
+        alert.buttons["Mégse"].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
+        reset.tap()
+        XCTAssertTrue(shows(alert) && legacy.exists, "Mégse kept them hidden")
+        alert.buttons["confirmResetPersonalization"].firstMatch.tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
+        reset.tap()
+        XCTAssertTrue(shows(alert) && !legacy.exists, "shown again: the short text")
+        XCTAssertTrue(alert.staticTexts["A kezdőlap és a megjelenés beállításai visszaállnak az alapértékükre. Adataid megmaradnak."].exists)
+        alert.buttons["Mégse"].tap()
+
+        tab("Órarend")
+        XCTAssertTrue(shows(weekTitle))
+        let row = app.buttons.matching(identifier: "lessonRow").firstMatch
+        if !shows(row) { app.buttons["nextWeek"].tap() }
+        XCTAssertTrue(shows(row) && row.label.contains("terem:"), "the room, whatever was saved: \(row.label)")
+        XCTAssertLessThanOrEqual(app.buttons.matching(identifier: "day").count, 6, "no free weekend columns")
+    }
+
+    /// #119 Kiemelőszín: Eredeti (Firka green) or Egyéni with the system colour picker; applies at once, kept on reopening;
+    /// light and dark.
+    func testPersonalizationAccent() {
+        // #119 Egyéni's colour as if picked before (the system colour picker isn't the app's to drive): málna
+        launch(["FIRKA_CUSTOM_ACCENT": "E0457B"])
+        openPersonalization()
+        let accent = app.buttons["accentPicker"]
+        XCTAssertTrue(shows(accent) && accent.label.contains("Eredeti"), "Firka green by default: \(accent.label)")
+        let well = app.descendants(matching: .any)["customAccent"]
+        XCTAssertFalse(well.exists, "no colour row with Eredeti")
+        XCTAssertFalse(app.descendants(matching: .any)["densityPicker"].exists, "#118 no density setting")
+        XCTAssertFalse(app.descendants(matching: .any)["accent-purple"].exists, "no preset swatches and no sample row")
+        keepScreenshot("personalization-original")
+        accent.tap()
+        app.buttons["Egyéni"].firstMatch.tap()
+        XCTAssertTrue(shows(well), "Egyéni: the colour row")
+        XCTAssertTrue(accent.label.contains("Egyéni"), accent.label)
+        XCTAssertGreaterThanOrEqual(well.frame.height, 44, "a full-size target")
+        keepScreenshot("personalization-custom-light")
+        XCUIDevice.shared.appearance = .dark
+        keepScreenshot("personalization-custom-dark")
+        XCUIDevice.shared.appearance = .light
+        // the row's text, not only its colour, opens the system colour picker; a colour picked there applies at once
+        let before = well.value as? String
+        sleep(1)  // the switch back to light mode redraws the screen: a tap meanwhile is lost
+        app.staticTexts["Egyéni szín"].tap()
+        let close = app.buttons["close"]
+        XCTAssertTrue(shows(close), "the system colour picker")
+        let blue = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'blue' AND NOT label CONTAINS 'gray'")).firstMatch
+        XCTAssertTrue(shows(blue), "a colour of the grid")
+        blue.tap()
+        close.tap()
+        XCTAssertTrue(shows(accent) && accent.label.contains("Egyéni"), "back from the picker")
+        XCTAssertNotEqual(well.value as? String, before, "the picked colour: \(String(describing: well.value))")
+        back()
+        app.buttons["personalizationLink"].tap()
+        XCTAssertTrue(shows(accent) && accent.label.contains("Egyéni") && shows(well), "kept")
+        // the alert with a custom accent: Mégse neutral, Visszaállítás red, whatever the accent
+        reveal(app.buttons["resetPersonalization"]).tap()
+        let alert = app.alerts["Személyre szabás visszaállítása?"]
+        XCTAssertTrue(shows(alert))
+        keepScreenshot("reset-alert-custom")
+        alert.buttons["Mégse"].tap()
+        tab("Kezdőlap")
+        XCTAssertTrue(shows(app.buttons["nowCard"]))
+        keepScreenshot("home-custom")
+        tab("Órarend")
+        XCTAssertTrue(shows(weekTitle))
+        keepScreenshot("timetable-custom")
+        XCUIDevice.shared.appearance = .dark
+        keepScreenshot("timetable-custom-dark")
+    }
+
+    // MARK: Home section order (#105)
+
+    private var homeSectionRows: [XCUIElement] {
+        app.switches.matching(NSPredicate(format: "identifier BEGINSWITH 'homeSection-'")).allElementsBoundByIndex
+    }
+
+    /// Kezdőlap szakaszai, top to bottom.
+    private var homeSectionOrder: [String] {
+        homeSectionRows.sorted { $0.frame.minY < $1.frame.minY }.map { String($0.identifier.dropFirst("homeSection-".count)) }
+    }
+
+    /// Waits for the list to settle into `want` (rows animate into place), then checks it.
+    private func expectHomeSectionOrder(_ want: [String], _ message: String) {
+        let settled = NSPredicate { _, _ in self.homeSectionOrder == want }
+        _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: settled, object: nil)], timeout: 3)
+        XCTAssertEqual(homeSectionOrder, want, message)
+    }
+
+    /// A real drag by the row's handle, as a finger does it: `press` before moving, onto `target`'s place, the finger
+    /// drifting off to the screen's edge on the way, let go after `hold` (0: still moving).
+    private func dragHomeSection(_ id: String, onto target: String, press: TimeInterval, velocity: XCUIGestureVelocity,
+                                 hold: TimeInterval) {
+        let handle = app.descendants(matching: .any)["homeSectionHandle-\(id)"]
+        let row = app.switches["homeSection-\(id)"], dest = app.switches["homeSection-\(target)"]
+        XCTAssertTrue(shows(handle) && shows(dest))
+        let screen = app.windows.firstMatch.frame
+        let end = app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: screen.maxX - 4, dy: handle.frame.midY + dest.frame.midY - row.frame.midY))
+        handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: press, thenDragTo: end, withVelocity: velocity, thenHoldForDuration: hold)
+    }
+
+    /// #105: a section dragged by its handle stays where it's let go: down with a pause, up after a long press and let
+    /// go while still moving, a hidden one at once, one slowly with a long hold; the finger drifting to the screen's edge
+    /// each time. Switches and preview lengths stay; Home follows at once; the order outlives leaving the
+    /// screen and a relaunch.
+    func testHomeSectionReordering() {
+        launch()
+        openPersonalization()
+        app.buttons["homeLayoutLink"].tap()
+        XCTAssertTrue(shows(app.switches["homeSection-tests"]))
+        XCTAssertEqual(homeSectionOrder, ["now", "surprise", "today", "tests", "homework", "grades", "messages", "absences"])
+        // Home down to sections the demo always has, whatever the date (grades, absences, and any homework); one preview at 3
+        for id in ["now", "surprise", "today", "tests", "absences"] { app.switches["homeSection-\(id)"].switches.firstMatch.tap() }
+        let limit = app.buttons["homeLimit-tests"]
+        limit.tap()
+        app.buttons["3"].firstMatch.tap()
+        XCTAssertTrue(limit.label.contains("3") || (limit.value as? String) == "3", "\(limit.label) \(String(describing: limit.value))")
+        func switchedOff() -> [String] { homeSectionRows.filter { $0.value as? String == "0" }.map(\.identifier).sorted() }
+        let off = switchedOff()
+        XCTAssertTrue(Set(["now", "surprise", "today", "tests"].map { "homeSection-\($0)" }).isSubset(of: off))
+        XCTAssertFalse(off.contains("homeSection-grades") || off.contains("homeSection-absences"))
+        func switchesKept(_ message: String) {
+            XCTAssertEqual(switchedOff(), off, message)
+            XCTAssertTrue(limit.label.contains("3") || (limit.value as? String) == "3", message)
+        }
+
+        dragHomeSection("grades", onto: "absences", press: 0.3, velocity: 500, hold: 1)
+        expectHomeSectionOrder(["now", "surprise", "today", "tests", "homework", "messages", "absences", "grades"], "down to the last place")
+        dragHomeSection("grades", onto: "today", press: 1.5, velocity: 1500, hold: 0)
+        expectHomeSectionOrder(["now", "surprise", "grades", "today", "tests", "homework", "messages", "absences"], "up, let go while moving")
+        dragHomeSection("messages", onto: "absences", press: 0.05, velocity: 1500, hold: 0)
+        expectHomeSectionOrder(["now", "surprise", "grades", "today", "tests", "homework", "absences", "messages"], "a hidden one, at once")
+        dragHomeSection("absences", onto: "now", press: 0.2, velocity: 300, hold: 2)
+        let moved = ["absences", "now", "surprise", "grades", "today", "tests", "homework", "messages"]
+        expectHomeSectionOrder(moved, "to the first place, slowly, a long hold before letting go")
+        switchesKept("the moves")
+
+        // the default puts the grades above the absences: now below them
+        func homeFollows(_ message: String) {
+            tab("Kezdőlap")
+            let grades = app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", "Legutóbbi jegyek")).firstMatch
+            let absences = app.descendants(matching: .any)["homeAbsences"].firstMatch
+            XCTAssertTrue(shows(grades) && shows(absences), message)
+            XCTAssertLessThan(absences.frame.minY, grades.frame.minY, message)
+        }
+        homeFollows("Home at once")
+
+        openPersonalization()
+        app.buttons["homeLayoutLink"].tap()
+        XCTAssertTrue(shows(app.switches["homeSection-tests"]))
+        XCTAssertEqual(homeSectionOrder, moved, "reopened")
+        switchesKept("reopened")
+
+        // FIRKA_DEMO starts every launch over (Personalization too): without it, the demo account just opens again
+        app.terminate()
+        app.launchEnvironment["FIRKA_DEMO"] = nil
+        app.launch()
+        homeFollows("after a relaunch")
+        openPersonalization()
+        app.buttons["homeLayoutLink"].tap()
+        XCTAssertTrue(shows(app.switches["homeSection-tests"]))
+        XCTAssertEqual(homeSectionOrder, moved, "after a relaunch")
+        switchesKept("after a relaunch")
+
+        // #110 the Home reset asks first, as a centred alert: Mégse keeps everything, Visszaállítás brings the defaults
+        let alert = app.alerts["Kezdőlap visszaállítása?"]
+        reveal(app.buttons["resetHome"]).tap()
+        XCTAssertTrue(shows(alert))
+        XCTAssertTrue(alert.staticTexts["A szakaszok sorrendje, láthatósága és az előnézetek hossza visszaáll az alapértékekre."].exists)
+        let confirm = alert.buttons["confirmResetHome"].firstMatch
+        let settled = NSPredicate { _, _ in alert.buttons["Mégse"].isHittable && confirm.isHittable }
+        _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: settled, object: nil)], timeout: 3)
+        keepScreenshot("home-reset-alert")
+        alert.buttons["Mégse"].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
+        for _ in 0..<3 { app.swipeDown() }
+        XCTAssertEqual(homeSectionOrder, moved, "Mégse: the order stays")
+        switchesKept("Mégse")
+        reveal(app.buttons["resetHome"]).tap()
+        XCTAssertTrue(shows(alert))
+        confirm.tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
+        for _ in 0..<3 { app.swipeDown() }
+        expectHomeSectionOrder(["now", "surprise", "today", "tests", "homework", "grades", "messages", "absences"], "the default order")
+        XCTAssertEqual(switchedOff(), ["homeSection-absences", "homeSection-messages"], "the default visibility")
+    }
+
+    // MARK: Widgets and the Live Activity
+
+    /// The widget's and the Live Activity's own views (FIRKA_WIDGET_GALLERY), one state each.
+    func testWidgetGallery() {
+        continueAfterFailure = true
+        for state in ["before", "lesson", "break", "free", "subst", "last", "after", "stale", "hidden", "noMore", "unknown"] {
+            relaunch(["FIRKA_WIDGET_GALLERY": state])
+            XCTAssertTrue(shows(any("galleryState")), state)
+            if state == "free" { XCTAssertTrue(any("gallery-systemSmall").label.contains("LYUKASÓRA"), any("gallery-systemSmall").label) }
+            // #188a the phone's view (the day's bars) first, the design only marked as such; the last lesson has no gap
+            if ["free", "break", "lesson"].contains(state) { XCTAssertTrue(any("galleryActivity").exists && any("galleryActivityDesign").exists, state) }
+            if state == "last" { XCTAssertTrue(any("galleryActivity").exists && !any("galleryActivityDesign").exists) }
+            if state == "lesson" { XCTAssertFalse(any("gallery-systemSmall").label.contains("LYUKASÓRA")) }
+            keepScreenshot("p4-gallery-\(state)")
+            if ["lesson", "free", "last"].contains(state) {
+                app.swipeUp(velocity: .slow)
+                keepScreenshot("p4-gallery-\(state)-large")
+            }
+            if ["lesson", "free"].contains(state) {
+                XCUIDevice.shared.appearance = .dark
+                // the app follows a moment later: until the page's margin, its background, is dark on screen
+                let dark = { self.luminance(self.pixel(XCUIScreen.main.screenshot(), CGPoint(x: 6, y: self.app.frame.midY))) < 0.1 }
+                for _ in 0..<30 where !dark() { Thread.sleep(forTimeInterval: 0.1) }
+                XCTAssertTrue(dark(), "\(state): the gallery in dark mode")
+                keepScreenshot("p4-gallery-\(state)-dark")
+                XCUIDevice.shared.appearance = .light
+            }
+        }
+        app.launchArguments += Self.largestText
+        relaunch(["FIRKA_WIDGET_GALLERY": "subst"])
+        keepScreenshot("p4-gallery-subst-largest")
+    }
+}

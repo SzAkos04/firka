@@ -1,0 +1,960 @@
+import XCTest
+
+/// Órarend: the week, the month, sideways, the school breaks.
+extension FirkaUITests {
+    /// The link to `d`'s day in Budapest.
+    private func timetableLink(_ d: Date) -> String {
+        "firka://timetable/\(d.formatted(Date.ISO8601FormatStyle(timeZone: Self.budapest.timeZone).year().month().day()))"
+    }
+
+    /// Sideways: a finger turning a page over the grid (swipeLeft() is too short for one).
+    private func page(_ from: Double, _ to: Double) {
+        app.coordinate(withNormalizedOffset: CGVector(dx: from, dy: 0.6))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: to, dy: 0.6)))
+    }
+
+    /// Sideways, once the page has come to rest: one week's day headers on screen (a weekend with lessons: up to seven), the first
+    /// one the title's first day. Waits for that layout rather than a fixed time.
+    /// `day`: a day of the month that must be among them.
+    private func inStep(_ message: String, day: Int? = nil, file: StaticString = #filePath, line: UInt = #line) {
+        func number(_ s: String) -> Int? { s.firstMatch(of: /\d+/).flatMap { Int($0.output) } }
+        var shown: [String] = []
+        for _ in 0..<40 {
+            shown = weekDaysOnScreen()
+            if (5...7).contains(shown.count), let first = shown.first, number(first) == number(weekTitle.label),
+               day == nil || shown.contains(where: { number($0) == day }) { return }
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+        XCTFail("\(message): title \(weekTitle.label), page \(shown)", file: file, line: line)
+    }
+
+    /// The day headers on screen sideways.
+    private func weekDaysOnScreen() -> [String] {
+        visible("weekDay") { window, frame in window.intersection(frame).width > 1 }.sorted { $0.frame.minX < $1.frame.minX }.map(\.label)
+    }
+
+    /// The elements with `identifier` whose frame passes `inside` the window, read in one snapshot: a lazy page can
+    /// leave or arrive between a query's list and its elements' frames, and resolving 60 elements one by one takes
+    /// seconds.
+    private func visible(_ identifier: String, inside: (CGRect, CGRect) -> Bool = { $0.contains($1) }) -> [XCUIElementSnapshot] {
+        visible({ $0.identifier == identifier }, inside: inside)
+    }
+
+    private func visible(_ match: (XCUIElementSnapshot) -> Bool, inside: (CGRect, CGRect) -> Bool = { $0.contains($1) }) -> [XCUIElementSnapshot] {
+        guard let root = try? app.snapshot() else { return [] }
+        let window = root.children.first { $0.elementType == .window }?.frame ?? root.frame
+        func walk(_ e: XCUIElementSnapshot) -> [XCUIElementSnapshot] { [e] + e.children.flatMap(walk) }
+        return walk(root).filter { match($0) && inside(window, $0.frame) }
+    }
+
+    /// The day picked in the strip, if `label` is in its name.
+    private func selectedDay(_ label: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "identifier == 'day' AND isSelected == true AND label CONTAINS %@", label)).firstMatch
+    }
+
+    private var selectedDays: XCUIElementQuery { app.buttons.matching(NSPredicate(format: "identifier == 'day' AND isSelected == true")) }
+
+    /// Turns the phone and waits until the app has turned with it and come to rest: the window's shape and size class,
+    /// and that layout's control within the window (elements read mid-turn still have the old orientation's frames),
+    /// unmoved between two snapshots. Sideways that is Órarend's "Ma" and the day headers, upright the tab bar.
+    private func turn(_ side: UIDeviceOrientation, file: StaticString = #filePath, line: UInt = #line) {
+        XCUIDevice.shared.orientation = side
+        let wide = side.isLandscape, window = app.windows.firstMatch
+        let control: (XCUIElementSnapshot) -> Bool = wide ? { $0.identifier == "weekToday" } : { $0.elementType == .tabBar }
+        let end = Date().addingTimeInterval(5)
+        var last: [CGRect] = []
+        repeat {
+            let f = window.frame
+            // at rest: the same frames in two snapshots in a row (the pager scrolls to the week after a turn)
+            let now = (f.width > f.height) == wide && window.verticalSizeClass == (wide ? .compact : .regular)
+                ? (visible(control) + (wide ? visible("weekDay") : [])).map(\.frame) : []
+            if !now.isEmpty && now == last { return }
+            last = now
+            Thread.sleep(forTimeInterval: 0.1)
+        } while Date() < end
+        XCTFail("not turned \(wide ? "sideways" : "upright"): window \(window.frame), vertical size class "
+                + "\(window.verticalSizeClass.rawValue), its control on screen \(!visible(control).isEmpty)", file: file, line: line)
+    }
+
+    /// Taps once `e` can take it: after a turn of the phone its frame is briefly off screen, and a tap then fails to
+    /// scroll it into view (kAXScrollToVisibleAction).
+    private func press(_ e: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        until(NSPredicate(format: "isHittable == true"), e, "\(e.identifier) can be tapped")
+        e.tap()
+    }
+
+    /// Whether an element with `identifier` is within the window, waiting up to `timeout`.
+    private func onScreen(_ identifier: String, timeout: TimeInterval) -> Bool {
+        let end = Date().addingTimeInterval(timeout)
+        repeat {
+            if !visible(identifier).isEmpty { return true }
+            Thread.sleep(forTimeInterval: 0.2)
+        } while Date() < end
+        return false
+    }
+
+    private var timetableFree: XCUIElement { app.descendants(matching: .any)["timetableFree"] }
+
+    func testEveningTimetableAndDatedLink() {
+        let calendar = Self.budapest, monday = Self.monday
+        let evening = calendar.date(byAdding: .hour, value: 18, to: monday)!
+        launch(["FIRKA_TIMETABLE_ENTRY_NOW": iso(evening)])
+        tab("Órarend")
+        let selected = selectedDays.firstMatch
+        XCTAssertTrue(shows(selected) && selected.label.contains("kedd"))
+        XCTAssertTrue(openLink(timetableLink(monday), until: selectedDay("hétfő")), "the link's Monday")
+    }
+
+    /// The free-days fixture (FIRKA_DEMO=freeDays) on screen: a cancelled working Saturday, a dated link to the next
+    /// week, and a free Friday morning that moves on, says why, and "Ma" goes back to it. Which day opens at each hour
+    /// of the week is TimetableNavTests.freeDaysDemo (same fixture, no launches).
+    func testEveningAfterCancelledOrFreeDay() {
+        let calendar = Self.budapest, monday = Self.monday
+        let at = { (days: Int, h: Int) in self.iso(calendar.date(byAdding: .hour, value: days * 24 + h, to: monday)!) }
+        launch(["FIRKA_DEMO": "freeDays", "FIRKA_TIMETABLE_ENTRY_NOW": at(5, 9)])
+        tab("Órarend")
+        XCTAssertTrue(shows(selectedDay("szombat")), "Saturday 09:00, its only lesson cancelled: still Saturday")
+        XCTAssertTrue(shows(app.buttons.matching(NSPredicate(format: "identifier == 'lessonRow' AND label CONTAINS[c] 'elmarad'")).firstMatch),
+                      "shown as cancelled")
+        // a dated notification tap opens its own day, in another week
+        let nextMonday = monday.addingTimeInterval(7 * 86400)
+        XCTAssertTrue(openLink(timetableLink(nextMonday), until: selectedDay("hétfő")), "the link's Monday")
+        XCTAssertTrue(weekTitle.label.contains(calendar.component(.day, from: nextMonday).description), "next week's strip: \(weekTitle.label)")
+        // a known free Friday in the morning: moved on, says why, and "Ma" goes back to the Friday
+        relaunch(["FIRKA_TIMETABLE_ENTRY_NOW": at(4, 8)])
+        tab("Órarend")
+        XCTAssertTrue(shows(selectedDay("szombat")), "Friday 08:00, free: the next school day")
+        let note = app.staticTexts["entryNote"]
+        XCTAssertTrue(shows(note) && note.label == "Ma nincs órád, ezért a következő órákat látod.", note.label)
+        app.buttons["Ma"].tap()
+        XCTAssertTrue(shows(selectedDay("péntek")), "\"Ma\": the free Friday itself")
+    }
+
+    /// The note saying why a later day opened goes once that day has come, even if the day was tapped meanwhile.
+    func testEntryNoteGoesOnceItsDayComes() {
+        let calendar = Self.budapest, monday = Self.monday
+        let at = { (days: Int, h: Int) in self.iso(calendar.date(byAdding: .hour, value: days * 24 + h, to: monday)!) }
+        launch(["FIRKA_DEMO": "freeDays", "FIRKA_TIMETABLE_ENTRY_NOW": at(4, 8), "FIRKA_TIMETABLE_RETURN_NOW": at(5, 9)])
+        tab("Órarend")
+        let note = app.staticTexts["entryNote"]
+        XCTAssertTrue(shows(selectedDay("szombat")) && shows(note), "Friday 08:00, free: Saturday, and why")
+        selectedDay("szombat").tap()
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertTrue(shows(selectedDay("szombat")), "picked: kept")
+        until(NSPredicate(format: "exists == false"), note, "on the day itself there is nothing to explain")
+    }
+
+    /// The timetable on screen when the app goes to the background in the morning and comes back in the evening.
+    func testTimetableBackInTheEvening() {
+        let calendar = Self.budapest, monday = Self.monday
+        let at = { (h: Int) in self.iso(calendar.date(byAdding: .hour, value: h, to: monday)!) }
+        launch(["FIRKA_TIMETABLE_ENTRY_NOW": at(9), "FIRKA_TIMETABLE_RETURN_NOW": at(18)])
+        tab("Órarend")
+        XCTAssertTrue(shows(selectedDay("hétfő")), "in the morning: today")
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertTrue(shows(selectedDay("kedd")), "back after the last lesson: the next school day")
+        // a day picked by hand stays
+        app.buttons.matching(NSPredicate(format: "identifier == 'day' AND label CONTAINS 'szerda'")).firstMatch.tap()
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertTrue(shows(selectedDay("szerda")), "picked by hand: kept")
+        // a dated link opened from the background still wins
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(openLink(timetableLink(monday), until: selectedDay("hétfő")), "the link's day")
+    }
+
+    /// Changing weeks selects Monday (today's week: today); "Ma" goes back to where the timetable opened, and is off there.
+    /// A week with no lessons at all shows the week's state with nothing picked (#107). The clock is the demo week's
+    /// Monday, so the next week has lessons and the one before has none, whatever day the test runs.
+    func testWeekChangeSelectsMondayAndMaGoesBack() {
+        launch(["FIRKA_TIMETABLE_ENTRY_NOW": iso(Self.monday)])
+        tab("Órarend")
+        XCTAssertTrue(shows(weekTitle))
+        let opening = weekTitle.label
+        let ma = app.navigationBars.buttons["Ma"]
+        let days = app.buttons.matching(identifier: "day")
+        var selected: String? { days.allElementsBoundByIndex.first { $0.isSelected }?.label }
+        let openingDay = selected
+        XCTAssertFalse(ma.isEnabled, "already where Ma leads")
+        XCTAssertEqual(days.count, 5)
+
+        // not the opening day: on a Wednesday, Wednesday is today and Ma rightly stays off
+        let (other, name) = openingDay?.contains("szerda") == true ? (3, "csütörtök") : (2, "szerda")
+        days.element(boundBy: other).tap()
+        XCTAssertTrue(selected?.contains(name) == true)
+        XCTAssertTrue(ma.isEnabled)
+        app.buttons["nextWeek"].tap()
+        XCTAssertNotEqual(weekTitle.label, opening)
+        XCTAssertTrue(selected?.contains("hétfő") == true, "a new week starts on Monday")
+        app.buttons["previousWeek"].tap()
+        XCTAssertEqual(weekTitle.label, opening)
+        XCTAssertEqual(selected, openingDay, "back on today's week: today")
+        app.buttons["previousWeek"].tap()
+        let free = app.descendants(matching: .any)["timetableFree"]
+        XCTAssertTrue(shows(free) && free.label.contains("Ezen a héten nincs órád"), "an empty week: its state")
+        XCTAssertNil(selected, "and nothing picked")
+
+        ma.tap()
+        XCTAssertEqual(weekTitle.label, opening)
+        XCTAssertEqual(selected, openingDay)
+        XCTAssertFalse(ma.isEnabled)
+    }
+
+    /// The week arrows sit by the title, not above Monday and Friday, so a thumb doesn't hit the wrong one.
+    func testWeekArrowsAreAwayFromTheEdgeDays() {
+        launch()
+        tab("Órarend")
+        XCTAssertTrue(shows(weekTitle))
+        let days = app.buttons.matching(identifier: "day")
+        let first = days.element(boundBy: 0).frame, last = days.element(boundBy: days.count - 1).frame
+        let prev = app.buttons["previousWeek"].frame, next = app.buttons["nextWeek"].frame
+        XCTAssertGreaterThan(prev.midX, first.maxX, "the back arrow isn't above Monday")
+        XCTAssertLessThan(next.midX, last.minX, "the forward arrow isn't above the last day")
+        XCTAssertLessThanOrEqual(max(prev.maxY, next.maxY), first.minY, "the arrows don't reach into the day strip")
+        for f in [prev, next] { XCTAssertGreaterThanOrEqual(min(f.width, f.height), 44, "a full-size tap target") }
+    }
+
+    /// The lessons start right under the day strip, no empty band between them.
+    func testLessonsSitUnderTheDayStrip() {
+        launch()
+        tab("Órarend")
+        let row = app.buttons.matching(identifier: "lessonRow").firstMatch
+        if !shows(row) { app.buttons["nextWeek"].tap() }
+        XCTAssertTrue(shows(row))
+        let gap = row.frame.minY - app.buttons.matching(identifier: "day").firstMatch.frame.maxY
+        XCTAssertLessThanOrEqual(gap, 24, "gap under the strip: \(gap) pt")
+    }
+
+    func testAnnouncedTestInTheDayList() {
+        launch()
+        tab("Órarend")
+        XCTAssertTrue(shows(weekTitle))
+        // the demo's test is on Thursday of this week; on a free weekend the timetable opens on the next one
+        if Calendar.current.isDateInWeekend(Date()) { app.buttons["previousWeek"].tap() }
+        app.buttons.matching(identifier: "day").element(boundBy: 3).tap()
+        // the row reads out as one: subject, time, room, then the test
+        let row = app.buttons.matching(identifier: "lessonRow").matching(NSPredicate(format: "label CONTAINS 'Írásbeli témazáró · Az Árpád-kor'"))
+        XCTAssertTrue(shows(row.firstMatch), "the day's test, not only a dot on the strip")
+        XCTAssertEqual(row.count, 1, "in its lesson's row, not a row of its own above the lessons")
+
+        // AUD-034 the lesson's page opens the test, and says the homework's deadline and opens that too
+        row.firstMatch.tap()
+        let test = app.buttons["lessonTest"]
+        XCTAssertTrue(shows(test))
+        keepScreenshot("lesson-page-test")
+        test.tap()
+        XCTAssertTrue(shows(app.staticTexts["Bejelentve"]), "the test's own page")
+        back()
+        XCTAssertTrue(shows(test))
+        back()
+        app.buttons.matching(identifier: "day").element(boundBy: 4).tap()
+        app.buttons.matching(identifier: "lessonRow").matching(NSPredicate(format: "value CONTAINS 'házi feladat'")).firstMatch.tap()
+        let homework = app.buttons["lessonHomework"]
+        XCTAssertTrue(shows(homework))
+        XCTAssertTrue(homework.label.hasPrefix("Határidő"), homework.label)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '42. oldal'")).firstMatch.exists, "its text stays on the page")
+        keepScreenshot("lesson-page-homework")
+        homework.tap()
+        XCTAssertTrue(shows(app.staticTexts["Feladva"]), "the homework's own page")
+    }
+
+    func testMonthViewAndBack() {
+        launch()
+        tab("Órarend")
+        app.buttons["Hónap"].tap()
+        XCTAssertFalse(weekTitle.exists)
+        let ma = app.navigationBars.buttons["Ma"]
+        XCTAssertFalse(ma.isEnabled, "already on today, like the week view")
+        app.buttons["Következő hónap"].tap()
+        XCTAssertTrue(ma.isEnabled)
+        app.buttons["Előző hónap"].tap()
+        app.buttons["Előző hónap"].tap()
+        ma.tap()
+        XCTAssertFalse(ma.isEnabled)
+        app.buttons["Hét"].tap()
+        XCTAssertTrue(shows(weekTitle))
+    }
+
+    func testTimetableKeepsTheDayAcrossViews() {
+        launch()
+        tab("Órarend")
+        let initialWeek = weekTitle.label
+        app.buttons["Hónap"].tap()
+        app.buttons["Következő hónap"].tap()
+        // a weekday from the 10th on: the week view moves a free weekend day on to Monday
+        let cal = Calendar.current, next = cal.date(byAdding: .month, value: 1, to: Date())!
+        var n = 10
+        while cal.isDateInWeekend(cal.date(from: DateComponents(year: cal.component(.year, from: next), month: cal.component(.month, from: next), day: n))!) { n += 1 }
+        let day = app.buttons.matching(identifier: "monthDay").element(boundBy: n - 1)
+        XCTAssertTrue(shows(day))
+        let picked = day.label
+        day.tap()
+        app.buttons["Hét"].tap()
+        XCTAssertTrue(shows(weekTitle))
+        XCTAssertNotEqual(weekTitle.label, initialWeek, "the picked day's week, not this one")
+        XCTAssertTrue(selectedDays.firstMatch.exists)
+        app.buttons["Hónap"].tap()
+        XCTAssertTrue(app.buttons.matching(identifier: "monthDay").matching(NSPredicate(format: "label == %@ AND isSelected == true", picked)).firstMatch.exists,
+                      "back in the month: the same day still picked")
+    }
+
+    /// Offline: a week that failed to download says so instead of a free day or week, in the week and month views.
+    func testFailedWeekIsNotAFreeDay() {
+        launch(["FIRKA_DEMO": "offline"])
+        tab("Órarend")
+        XCTAssertTrue(shows(weekTitle))
+        XCTAssertTrue(shows(app.descendants(matching: .any).matching(identifier: "lessonRow").firstMatch), "the cached week")
+        app.buttons["nextWeek"].tap()
+        app.buttons["nextWeek"].tap()
+        app.buttons["nextWeek"].tap()
+        let failed = app.staticTexts["Nem sikerült betölteni"]
+        XCTAssertTrue(shows(failed, timeout: 10))
+        XCTAssertFalse(app.descendants(matching: .any)["timetableFree"].exists)
+        app.swipeDown()  // retry: still offline
+        XCTAssertTrue(shows(failed, timeout: 10))
+        let retry = app.buttons["timetableRetry"]
+        XCTAssertTrue(shows(retry), "the way to try again, under the message")
+        retry.tap()
+        XCTAssertTrue(shows(failed, timeout: 10), "still offline: failed again, not a free day")
+        XCTAssertFalse(app.descendants(matching: .any)["timetableFree"].exists)
+        app.buttons["Hónap"].tap()
+        app.buttons["Következő hónap"].tap()
+        app.buttons["Következő hónap"].tap()
+        XCTAssertTrue(shows(failed, timeout: 10), "the month view too")
+        XCTAssertTrue(shows(retry), "the month view's retry")
+        retry.tap()
+        XCTAssertTrue(shows(failed, timeout: 10))
+    }
+
+    /// #21: a week that didn't download shows its cached lessons with a note and a retry, in the week and month views.
+    func testCachedLessonsOfAFailedWeekSaySo() {
+        launch(["FIRKA_DEMO": "offline"])
+        tab("Órarend")
+        XCTAssertTrue(shows(weekTitle))
+        let stale = app.descendants(matching: .any).matching(identifier: "timetableStale").firstMatch
+        // only this week synced: the strip opens on it, or (a weekend) on the next one
+        if !shows(stale, timeout: 2) { app.buttons["nextWeek"].tap() }
+        XCTAssertTrue(shows(stale, timeout: 10), "next week's download failed: said over its cached lessons")
+        XCTAssertTrue(shows(app.descendants(matching: .any).matching(identifier: "lessonRow").firstMatch, timeout: 5), "the cached lessons stay")
+        XCTAssertTrue(app.buttons["timetableStaleRetry"].exists)
+        app.buttons["Hónap"].tap()
+        XCTAssertTrue(shows(stale, timeout: 10), "the month view too")
+    }
+
+    /// A notification about a changed lesson opens the timetable on that day: before the tab was ever shown, and after.
+    func testTimetableNotificationOpensItsDay() {
+        launch()
+        let cal = Self.budapest
+        // Wednesdays two and three weeks ahead: weekdays always have a day button, and neither is this week
+        let wed = cal.nextDate(after: Date(), matching: DateComponents(weekday: 4), matchingPolicy: .nextTime)!
+        let selected = selectedDays.firstMatch
+        var weeks: [String] = []
+        for ahead in [14, 21] {
+            let target = cal.date(byAdding: .day, value: ahead, to: wed)!
+            XCTAssertTrue(openLink(timetableLink(target), until: selectedDay("\(cal.component(.day, from: target))")),
+                          "that day picked: \(selected.label)")
+            XCTAssertTrue(app.tabBars.buttons["Órarend"].isSelected)
+            weeks.append(weekTitle.label)
+        }
+        XCTAssertNotEqual(weeks[0], weeks[1], "the second link moves to its own week")
+    }
+
+    /// A tapped local timetable notification (its content handed over as the tap delegate does, at launch) opens its
+    /// day: a weekday of the next month in the week view, a Saturday of the next month in the month view.
+    func testLocalTimetableNotificationOpensItsDay() {
+        let cal = Self.budapest, month = DateFormatter()
+        month.locale = Locale(identifier: "hu_HU")
+        month.timeZone = cal.timeZone
+        month.dateFormat = "MMMM"
+        let next = cal.date(from: cal.dateComponents([.year, .month], from: cal.date(byAdding: .month, value: 1, to: Date())!))!
+        var weekday = cal.date(byAdding: .day, value: 9, to: next)!  // from the 10th: never this week
+        while cal.isDateInWeekend(weekday) { weekday = cal.date(byAdding: .day, value: 1, to: weekday)! }
+        let saturday = cal.nextDate(after: cal.date(byAdding: .day, value: -1, to: next)!, matching: DateComponents(weekday: 7), matchingPolicy: .nextTime)!
+
+        launch(["FIRKA_TAPPED_NOTIFICATION": timetableLink(weekday)])
+        let selected = selectedDays.firstMatch
+        XCTAssertTrue(shows(weekTitle) && app.tabBars.buttons["Órarend"].isSelected)
+        XCTAssertTrue(shows(selected))
+        XCTAssertTrue(selected.label.hasPrefix("\(month.string(from: weekday)) \(cal.component(.day, from: weekday))."), "that day picked: \(selected.label)")
+
+        app.launchArguments += ["-timetableMonth", "YES"]  // the argument domain: the demo's reset doesn't clear it
+        relaunch(["FIRKA_TAPPED_NOTIFICATION": timetableLink(saturday)])
+        let day = app.buttons.matching(identifier: "monthDay").element(boundBy: cal.component(.day, from: saturday) - 1)
+        XCTAssertTrue(shows(day) && app.tabBars.buttons["Órarend"].isSelected)
+        XCTAssertTrue(day.isSelected, "the Saturday picked in its month: \(day.label)")
+    }
+
+    /// #36: a link to a free Saturday opens Órarend with that Saturday picked in the strip.
+    /// #53: and it stays picked through Hét → Hónap → Hét.
+    func testLinkedSaturdaySurvivesViewModes() {
+        let cal = Self.budapest
+        let saturday = cal.date(byAdding: .day, value: 21, to: cal.nextDate(after: Date(), matching: DateComponents(weekday: 7), matchingPolicy: .nextTime)!)!
+        launch(["FIRKA_TAPPED_NOTIFICATION": timetableLink(saturday)])
+        XCTAssertTrue(shows(weekTitle) && app.tabBars.buttons["Órarend"].isSelected)
+        XCTAssertTrue(shows(selectedDay("szombat"), timeout: 5), "the linked day is in the strip, picked")
+        app.buttons["Hónap"].tap()
+        XCTAssertTrue(shows(app.buttons.matching(NSPredicate(format: "identifier == 'monthDay' AND isSelected == true")).firstMatch))
+        app.buttons["Hét"].tap()
+        XCTAssertTrue(shows(selectedDay("szombat")), "still the Saturday, not Monday")
+    }
+
+    /// #35: a swipe back into a week not loaded yet lands on Friday, then on its working Saturday once the week loads.
+    func testSwipeBackFindsAWorkingSaturday() {
+        launch(["FIRKA_DEMO": "slowWeeks"])
+        tab("Órarend")
+        XCTAssertTrue(shows(weekTitle))
+        if Self.budapest.isDateInWeekend(Date()) { app.buttons["previousWeek"].tap() }  // opened on next week: back to this one's Monday
+        let days = app.buttons.matching(identifier: "day")
+        days.element(boundBy: 0).tap()
+        XCTAssertTrue(shows(selectedDay("hétfő")))
+        // a finger across the strip, left to right: the previous school day (swipeRight() on one day is too short)
+        days.element(boundBy: 0).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: days.element(boundBy: 3).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+        let picked = selectedDays.firstMatch
+        XCTAssertTrue(shows(selectedDay("péntek"), timeout: 2) || selectedDay("szombat").exists, "the week's last known day at once: \(picked.label)")
+        XCTAssertTrue(shows(selectedDay("szombat"), timeout: 10), "then its working Saturday, once the week has loaded")
+    }
+
+    /// Hiding a lesson says it's only in Firka, and can be undone at once.
+    func testHideLessonAndUndo() {
+        launch()
+        tab("Órarend")
+        let rows = app.buttons.matching(identifier: "lessonRow")
+        XCTAssertTrue(shows(rows.firstMatch))
+        let before = rows.count
+        rows.firstMatch.press(forDuration: 1)
+        app.buttons["Elrejtés…"].tap()
+        XCTAssertTrue(shows(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'csak a Firkában'")).firstMatch))
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'KRÉTA'")).firstMatch.exists)
+        app.buttons["A tantárgy összes órája"].tap()
+        let undo = app.buttons["Visszavonás"]
+        XCTAssertTrue(shows(undo))
+        XCTAssertLessThan(rows.count, before)
+        undo.tap()
+        wait(rows, count: "==", before, "the lesson back")
+    }
+
+    func testHideALessonAndShowItAgain() {
+        launch()
+        tab("Órarend")
+        let rows = app.buttons.matching(identifier: "lessonRow")
+        if !shows(rows.firstMatch) { app.buttons["nextWeek"].tap() }  // a free day: use next week's Monday
+        let row = rows.firstMatch
+        XCTAssertTrue(shows(row))
+        let before = rows.count
+        row.press(forDuration: 0.6)
+        app.buttons["Elrejtés…"].tap()
+        app.buttons["A tantárgy összes órája"].tap()
+        wait(rows, count: "==", before - 1, "the subject's lesson disappears")
+        tab("Egyebek")
+        app.buttons["Elrejtett órák"].tap()
+        XCTAssertTrue(shows(app.staticTexts["A tantárgy összes órája"]))
+        XCTAssertTrue(shows(any("hiddenLessonsHint")), "how to bring it back, said")
+        XCTAssertFalse(app.navigationBars.buttons.matching(NSPredicate(format: "label IN {'Edit', 'Szerkesztés'}")).firstMatch.exists, "nothing to delete")
+        keepScreenshot("hidden-lessons")
+        app.cells.firstMatch.swipeLeft()
+        app.buttons["Visszaállítás"].firstMatch.tap()
+        XCTAssertTrue(shows(app.staticTexts["Nincs elrejtett óra"]))
+        tab("Órarend")
+        wait(rows, count: "==", before, "shown again")
+    }
+
+    private func weekTitleWidth() -> CGFloat {
+        tab("Órarend")
+        XCTAssertTrue(shows(weekTitle))
+        return weekTitle.frame.width
+    }
+
+    /// The largest text sizes: fixed widths grow with the text instead of squeezing it.
+    func testLargeTextGrowsTheWeekTitle() {
+        launch()
+        let normal = weekTitleWidth()
+        app.terminate()
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+        app.launch()
+        XCTAssertGreaterThan(weekTitleWidth(), normal * 1.3)
+        XCTAssertTrue(app.buttons["nextWeek"].isHittable && app.buttons["previousWeek"].isHittable, "the arrows stay on screen")
+    }
+
+    /// #18: at the largest text the week arrows and every day of the strip stay on screen, and the arrows work.
+    func testLargestTextKeepsTheWeekNavigable() {
+        app.launchArguments += Self.largestText
+        launch()
+        tab("Órarend")
+        XCTAssertTrue(shows(weekTitle))
+        let window = app.windows.firstMatch.frame
+        for id in ["previousWeek", "nextWeek"] {
+            let b = app.buttons[id]
+            XCTAssertTrue(b.isHittable && window.contains(b.frame), "\(id) on screen: \(b.frame)")
+        }
+        let days = app.buttons.matching(identifier: "day")
+        XCTAssertGreaterThanOrEqual(days.count, 5)
+        for i in 0..<days.count { XCTAssertTrue(window.contains(days.element(boundBy: i).frame), "day \(i) on screen") }
+        keepScreenshot("largest text, week")  // "…" day numbers show only in a picture
+        let before = weekTitle.label
+        app.buttons["nextWeek"].tap()
+        XCTAssertNotEqual(weekTitle.label, before)
+    }
+
+    /// #242–#247 the month: one card with its legend, the break as a band, today apart from the picked day; the rows.
+    func testP46Timetable() {
+        continueAfterFailure = true
+        launch(Self.december.merging(["FIRKA_ACCENT": "C0185C"]) { $1 })
+        tab("Órarend")
+        app.buttons["Hónap"].tap()
+        app.buttons["Előző hónap"].tap()  // opened on the first school day after the break; December opens on today
+        let day = { (n: Int) in self.app.buttons.matching(identifier: "monthDay").element(boundBy: n - 1) }
+        XCTAssertTrue(shows(day(22)))
+        both("p46-month-break")
+        let legend = any("monthLegend")
+        XCTAssertTrue(legend.exists && legend.label.contains("Dolgozat"), "the legend")
+        let event = any("calendarEvent")
+        if legend.exists, event.exists { XCTAssertLessThan(legend.frame.maxY, event.frame.minY, "in the calendar's card, above the day") }
+        XCTAssertTrue(event.exists && event.label.contains("Téli szünet") && event.label.contains("December 21. – január 1."), event.exists ? event.label : "no event row")
+        XCTAssertFalse(saying("Nem órarendi nap").exists, "no KRÉTA metadata")
+        XCTAssertTrue(day(22).label.contains("ma") && day(22).label.contains("Téli szünet"), day(22).label)
+        day(16).tap()
+        settle(day(16))
+        both("p46-month-lessons")
+        XCTAssertTrue(shows(saying("terem: F9")), "spoken as before (the words on screen: ScreenLogicTests.rooms)")
+        app.swipeUp()
+        both("p46-month-rows")
+        relaunch(Self.december)
+        tab("Órarend")
+        XCTAssertTrue(shows(app.buttons.matching(identifier: "lessonRow").firstMatch))
+        both("p46-week-rows")
+        app.buttons["previousWeek"].tap()
+        XCTAssertTrue(shows(any("calendarEvent")))
+        both("p46-week-break")
+        app.buttons["Hónap"].tap()
+        app.buttons["Következő hónap"].tap()
+        both("p46-month-january")
+    }
+
+    // MARK: Sideways
+
+    /// Órarend sideways: the whole week on one axis, with controls big enough to hit and a swipe to change the week; a
+    /// tap lists the lesson (and those sharing its time) with exact times, and a row opens the lesson. Turning back
+    /// shows the day picked sideways. Other tabs stay upright.
+    func testLandscapeWeek() {
+        launch()
+        tab("Órarend")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let blocks = app.buttons.matching(identifier: "weekBlock")
+        XCTAssertTrue(shows(blocks.firstMatch), "the week as blocks")
+        XCTAssertGreaterThan(blocks.count, 10, "every day of the week, not one")
+        XCTAssertEqual(app.windows.firstMatch.verticalSizeClass, .compact, "Órarend turns")
+        settle(app.buttons["nextWeek"])  // frames read mid-turn are scaled
+        XCTAssertFalse(app.buttons["weekDay"].exists, "the day headers are labels, nothing small to mis-tap")
+        let window = app.windows.firstMatch.frame
+        let onScreen = app.descendants(matching: .any).matching(identifier: "weekDay").allElementsBoundByIndex
+            .filter { window.intersection($0.frame).width > 1 }
+        XCTAssertEqual(onScreen.count, 5, "one week's page, not halves of two: \(onScreen.map(\.label))")
+        for (name, e) in [("‹", app.buttons["previousWeek"]), ("›", app.buttons["nextWeek"]), ("Ma", app.buttons["weekToday"])] {
+            XCTAssertGreaterThanOrEqual(e.frame.height, 44, "\(name) is easy to hit: \(e.frame)")
+        }
+        let opening = weekTitle.label
+        page(0.85, 0.15)
+        until(NSPredicate(format: "label != %@", opening), weekTitle, "a swipe goes to the next week")
+        page(0.15, 0.85)
+        until(NSPredicate(format: "label == %@", opening), weekTitle, "and back")
+        app.buttons["nextWeek"].tap()
+        app.buttons["nextWeek"].tap()
+        let free = app.descendants(matching: .any)["timetableFree"]
+        XCTAssertTrue(shows(free) && free.label.contains("Ezen a héten nincs órád"), "a week without lessons (a break) says so: \(free.label)")
+        app.buttons["weekToday"].tap()
+        XCTAssertTrue(shows(blocks.firstMatch))
+
+        blocks.allElementsBoundByIndex.first { window.contains($0.frame) }!.tap()  // this week's page, not a neighbour's
+        let row = app.buttons.matching(identifier: "weekPopoverRow").firstMatch
+        XCTAssertTrue(shows(row), "a tap lists the lesson")
+        XCTAssertTrue(row.label.contains("–"), "with its exact times: \(row.label)")
+        row.tap()
+        XCTAssertTrue(shows(app.staticTexts["Időpont"]), "a row opens its lesson")
+        app.buttons["BackButton"].tap()
+
+        XCUIDevice.shared.orientation = .portrait
+        XCTAssertTrue(shows(selectedDays.firstMatch),
+                      "upright again: the day strip")
+
+        // the tab bar slides back in after the turn: tapping it mid-slide fails to scroll it into view
+        until(NSPredicate(format: "isHittable == true"), app.tabBars.buttons["Jegyek"].firstMatch, "the tab bar is back")
+        tab("Jegyek")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(1)  // time to turn, if it wrongly would: nothing to wait for when it doesn't
+        XCTAssertEqual(app.windows.firstMatch.verticalSizeClass, .regular, "other tabs stay upright")
+    }
+
+    /// Sideways at the largest accessibility text: "Ma" grows with its label instead of clipping it, and the arrows
+    /// and one week's page stay on screen. (Clipped day numbers and the time-now chip show only in a screenshot.)
+    func testLargeTextSideways() {
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
+        launch()
+        tab("Órarend")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let ma = app.buttons["weekToday"]
+        XCTAssertTrue(shows(ma))
+        inStep("one week at the largest text")
+        XCTAssertGreaterThan(ma.frame.width, 70, "the label's own width, not a fixed 56: \(ma.frame)")
+        XCTAssertTrue(app.buttons["nextWeek"].isHittable && app.buttons["previousWeek"].isHittable)
+    }
+
+    /// Sideways while weeks load slowly (3 s each, `FIRKA_DEMO=slowWeeks`), each way separately: turned upright and
+    /// back mid-load; then, with a week loading, the app sent to the background and a dated link to a Wednesday two or
+    /// more weeks ahead opening it again in the evening (when coming back alone would move to the next school day).
+    /// Once loaded, the title, the day headers, the lessons on screen and the day picked upright are the link's.
+    func testLandscapeLeftWhileAWeekLoads() { landscapeWhileAWeekLoads(.landscapeLeft) }
+    func testLandscapeRightWhileAWeekLoads() { landscapeWhileAWeekLoads(.landscapeRight) }
+
+    private func landscapeWhileAWeekLoads(_ side: UIDeviceOrientation) {
+        let cal = Self.budapest
+        let wed = cal.nextDate(after: cal.date(byAdding: .day, value: 14, to: Date())!, matching: DateComponents(weekday: 4),
+                               matchingPolicy: .nextTime)!
+        let evening = cal.date(bySettingHour: 18, minute: 0, second: 0, of: Date())!
+        launch(["FIRKA_DEMO": "slowWeeks", "FIRKA_TIMETABLE_RETURN_NOW": iso(evening)])
+        tab("Órarend")
+        turn(side)
+        let next = app.buttons["nextWeek"]
+        let opening = weekTitle.label
+        press(next)
+        until(NSPredicate(format: "label != %@", opening), weekTitle, "next week, still loading")
+        turn(.portrait)
+        turn(side)
+        inStep("turned while the week loads")
+        XCTAssertTrue(onScreen("weekBlock", timeout: 6), "its lessons arrive: spinners \(app.activityIndicators.count), "
+                      + "free \(app.descendants(matching: .any)["timetableFree"].exists), \(weekTitle.label)")
+
+        press(next)  // the week after: loading again
+        XCUIDevice.shared.press(.home)
+        let day = cal.component(.day, from: wed)
+        let wedHeader = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier == 'weekDay' AND label CONTAINS %@", " \(day).,")).firstMatch
+        XCTAssertTrue(openLink(timetableLink(wed), until: wedHeader, timeout: 8),
+                      "the link's Wednesday, the app coming back with it")
+        turn(side)
+        inStep("the link's week", day: day)
+        XCTAssertTrue(onScreen("weekBlock", timeout: 6), "the link's week's lessons arrive")
+        inStep("still the link's week once loaded", day: day)
+        turn(.portrait)
+        XCTAssertTrue(shows(selectedDay("\(day).")), "the link's day picked, not the evening's next school day: "
+                      + selectedDays.firstMatch.label)
+    }
+
+    /// Sideways, the page, the title and the picked day stay one week: a notification's week past the year of pages
+    /// and both arrows from it, two quick taps, a swipe then an arrow, a turn mid-slide, "Ma" from far, a link to
+    /// another tab and back, and the month view's day there and back.
+    func testLandscapePagerStaysInStep() {
+        let cal = Self.budapest
+        let far = cal.nextDate(after: cal.date(byAdding: .day, value: 7 * 60, to: Date())!, matching: DateComponents(weekday: 4),
+                               matchingPolicy: .nextTime)!
+        launch(["FIRKA_TAPPED_NOTIFICATION": timetableLink(far)])
+        XCTAssertTrue(shows(weekTitle))
+        turn(.landscapeRight)
+        let next = app.buttons["nextWeek"], previous = app.buttons["previousWeek"], ma = app.buttons["weekToday"]
+        inStep("the notification's week", day: cal.component(.day, from: far))
+        let farTitle = weekTitle.label
+
+        press(next)
+        until(NSPredicate(format: "label != %@", farTitle), weekTitle, "› from a week 60 ahead: it has a next page")
+        inStep("after ›")
+        press(previous)
+        press(previous)
+        inStep("two quick ‹")
+        press(next)
+        until(NSPredicate(format: "label == %@", farTitle), weekTitle, "the two quick taps went two weeks")
+        inStep("back on the far week")
+
+        page(0.85, 0.15)
+        press(next)
+        inStep("a swipe then an arrow")
+        press(next)
+        turn(.portrait)
+        turn(.landscapeRight)
+        inStep("turned upright and back mid-slide")
+
+        press(ma)
+        until(NSPredicate(format: "isEnabled == false"), ma, "Ma from a far week")
+        inStep("Ma")
+        press(next)
+        until(NSPredicate(format: "isEnabled == true"), ma, "a week on from today")
+        inStep("a week on from today")
+        let todayTitle = weekTitle.label
+
+        let grades = app.tabBars.buttons.matching(NSPredicate(format: "label == 'Jegyek' AND isSelected == true")).firstMatch
+        XCTAssertTrue(openLink("firka://grades", until: grades), "the link's tab, upright")
+        tab("Órarend")
+        XCTAssertTrue(shows(next))
+        XCTAssertEqual(weekTitle.label, todayTitle, "back on Órarend: the same week")
+        inStep("back from another tab")
+
+        turn(.portrait)
+        XCTAssertTrue(shows(app.buttons["Hónap"]))
+        app.buttons["Hónap"].tap()
+        app.buttons["Következő hónap"].tap()
+        let first = cal.date(from: cal.dateComponents([.year, .month], from: cal.date(byAdding: .month, value: 1, to: Date())!))!
+        var weekday = cal.date(byAdding: .day, value: 14, to: first)!  // from the 15th, on a weekday: a header sideways
+        while cal.isDateInWeekend(weekday) { weekday = cal.date(byAdding: .day, value: 1, to: weekday)! }
+        let n = cal.component(.day, from: weekday)
+        let day = app.buttons.matching(identifier: "monthDay").element(boundBy: n - 1)
+        day.tap()
+        turn(.landscapeLeft)
+        inStep("the month view's day, sideways", day: n)
+        turn(.portrait)
+        XCTAssertTrue(shows(day))
+        XCTAssertTrue(day.isSelected, "upright again: the same day in the month")
+    }
+
+    /// #173 #174 sideways: a week whose lessons are all hidden isn't a free week; a week kept from before says so.
+    func testLandscapeHiddenAndCachedWeeks() {
+        continueAfterFailure = true
+        launch(["FIRKA_DEMO": "1", "FIRKA_HIDE_ALL": "1"])
+        tab("Órarend")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let free = any("timetableFree")
+        _ = shows(free)
+        keepScreenshot("qa-landscape-hidden")
+        XCTAssertTrue(free.exists && !free.label.contains("nincs órád"), "every lesson hidden is no free week: \(free.label)")
+        XCUIDevice.shared.orientation = .portrait
+        app.launchEnvironment["FIRKA_HIDE_ALL"] = nil
+        relaunch(["FIRKA_DEMO": "offline"])
+        tab("Órarend")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        settle(app.buttons["nextWeek"])
+        let opening = weekTitle.label
+        app.buttons["nextWeek"].tap()
+        until(NSPredicate(format: "label != %@", opening), weekTitle, "next week")
+        XCTAssertTrue(shows(app.buttons.matching(identifier: "weekBlock").firstMatch), "next week's cached lessons")
+        let stale = shows(any("landscapeStale"))
+        keepScreenshot("qa-landscape-cached")
+        XCTAssertTrue(stale, "...said to be from before")
+    }
+
+    // MARK: School break (#106–#109, #117): Saturday 19 December 2026, 22:34; lessons 14–18, the next week loaded and empty;
+    // the weeks after download on demand (BreakDemo): 28 December–3 January empty, lessons from Monday 4 January
+
+    private var breakNow: String { "2026-12-19T22:34:00+01:00" }
+    private func launchBreak() { launch(["FIRKA_DEMO": "schoolBreak", "FIRKA_HOME_NOW": breakNow, "FIRKA_TIMETABLE_ENTRY_NOW": breakNow]) }
+
+    /// A finger across the strip, from day `from` to day `to` (by index): right to left is the next day.
+    private func swipeStrip(from: Int, to: Int) {
+        let days = app.buttons.matching(identifier: "day")
+        days.element(boundBy: from).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: days.element(boundBy: to).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+    }
+
+    /// #106 #107: the break's Saturday shows the week it ends, Monday–Friday with nothing picked, and says what the loaded
+    /// timetable knows; the empty next week says so as a week; a picked day as a day; "Ma" comes back; swipes go on from
+    /// the weekend both ways, back into the lessons. Light and dark.
+    func testSchoolBreakOverview() {
+        launchBreak()
+        tab("Órarend")
+        XCTAssertTrue(shows(weekTitle))
+        let days = app.buttons.matching(identifier: "day")
+        XCTAssertEqual(weekTitle.label, "dec. 14–18.", "the days shown, not the Sunday")
+        XCTAssertEqual(days.count, 5, "Monday–Friday: the free Saturday isn't a column of its own")
+        XCTAssertEqual(selectedDays.count, 0, "no Friday picked in its place")
+        XCTAssertTrue(shows(timetableFree) && timetableFree.label.contains("Hétvége van"))
+        // #117 the next school day, found past the downloaded weeks: not their end as the end of the break
+        until(NSPredicate(format: "label CONTAINS %@", "Következő tanítási nap: január 4., hétfő"), timetableFree, "the next school day")
+        XCTAssertFalse(timetableFree.label.contains("27-ig"), timetableFree.label)
+        XCTAssertFalse(app.buttons["Ma"].isEnabled, "already where Ma leads")
+        keepScreenshot("break-weekend-light")
+        XCUIDevice.shared.appearance = .dark
+        keepScreenshot("break-weekend-dark")
+
+        app.buttons["nextWeek"].tap()
+        until(NSPredicate(format: "label == %@", "dec. 21–25."), weekTitle, "the empty week")
+        XCTAssertEqual(days.count, 5)
+        until(NSPredicate(format: "label CONTAINS %@", "Ezen a héten nincs órád"), timetableFree, "the week's state")
+        XCTAssertTrue(timetableFree.label.contains("Következő tanítási nap: január 4., hétfő"), timetableFree.label)
+        XCTAssertEqual(selectedDays.count, 0, "a whole empty week: no day picked")
+        XCTAssertTrue(app.buttons["Ma"].isEnabled)
+        keepScreenshot("break-week-dark")
+        XCUIDevice.shared.appearance = .light
+        keepScreenshot("break-week-light")
+        days.element(boundBy: 2).tap()
+        XCTAssertTrue(shows(selectedDay("szerda")), "a tapped day is picked")
+        XCTAssertTrue(timetableFree.label.contains("Ezen a napon nincs órád"), timetableFree.label)
+
+        app.buttons["Ma"].tap()
+        until(NSPredicate(format: "label == %@", "dec. 14–18."), weekTitle, "Ma: back to the break's weekend")
+        XCTAssertEqual(selectedDays.count, 0)
+        XCTAssertTrue(timetableFree.label.contains("Hétvége van"))
+        swipeStrip(from: 3, to: 0)  // forward from Saturday: the next week
+        until(NSPredicate(format: "label == %@", "dec. 21–25."), weekTitle, "a swipe forward goes on to the next week")
+        swipeStrip(from: 0, to: 3)  // back from its Monday: Friday 18, with its lessons
+        XCTAssertTrue(shows(selectedDay("péntek")), "back into the school week")
+        XCTAssertTrue(shows(app.buttons.matching(identifier: "lessonRow").firstMatch), "its lessons")
+
+        // #113 the same Saturday chosen on purpose is no overview: its own column, selected; Ma brings the overview back
+        func overview(_ message: String) {
+            until(NSPredicate(format: "label == %@", "dec. 14–18."), weekTitle, message)
+            XCTAssertEqual(days.count, 5, message)
+            XCTAssertEqual(selectedDays.count, 0, message)
+            XCTAssertFalse(app.buttons["Ma"].isEnabled, message)
+        }
+        app.buttons["Ma"].tap()
+        overview("Ma: the overview")
+        app.buttons["Hónap"].tap()
+        app.buttons["Hét"].tap()
+        overview("to the month and back without a tap: nothing picked")
+        app.buttons["Hónap"].tap()
+        let saturdayCell = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier == 'monthDay' AND label BEGINSWITH 'december 19.'")).firstMatch
+        XCTAssertTrue(shows(saturdayCell))
+        saturdayCell.tap()
+        app.buttons["Hét"].tap()
+        XCTAssertTrue(shows(selectedDay("szombat")), "the Saturday tapped in the month: its column, selected")
+        XCTAssertEqual(days.count, 6)
+        XCTAssertEqual(weekTitle.label, "dec. 14–19.")
+        XCTAssertTrue(timetableFree.label.contains("Ezen a napon nincs órád"), timetableFree.label)
+        XCTAssertTrue(app.buttons["Ma"].isEnabled, "Ma: the overview again")
+        // #113a leaving the app and coming back keeps the Saturday picked on purpose (the same date as the automatic one)
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        sleep(2)  // becoming active again runs the opening rule (on the next turn): checked once it has had its chance
+        XCTAssertTrue(shows(selectedDay("szombat")), "back from the background: still the picked Saturday")
+        XCTAssertEqual(weekTitle.label, "dec. 14–19.")
+        // #113b sideways the grid shows Monday–Friday (a picked free Saturday isn't a school day): the title says the same
+        XCUIDevice.shared.orientation = .landscapeLeft
+        settle(app.buttons["nextWeek"])  // frames read mid-turn are scaled
+        XCTAssertEqual(weekTitle.label, "dec. 14–18.", "sideways: the title matches the columns")
+        let window = app.windows.firstMatch.frame
+        let headers = app.descendants(matching: .any).matching(identifier: "weekDay").allElementsBoundByIndex
+            .filter { window.intersection($0.frame).width > 1 }
+        XCTAssertEqual(headers.count, 5, headers.map(\.label).description)
+        XCUIDevice.shared.orientation = .portrait
+        XCTAssertTrue(shows(selectedDay("szombat")), "upright again: the picked Saturday")
+        // the toolbar fades back in after the turn: a tap on "Ma" mid-fade is lost
+        until(NSPredicate(format: "isHittable == true AND isEnabled == true"), app.buttons["Ma"], "the toolbar back upright")
+        app.buttons["Ma"].tap()
+        overview("Ma after a picked Saturday")
+        XCTAssertTrue(openLink("firka://timetable/2026-12-20", until: selectedDay("vasárnap")), "a linked Sunday: its column")
+        XCTAssertEqual(weekTitle.label, "dec. 14–20.")
+        app.buttons["Ma"].tap()
+        overview("Ma after a linked Sunday")
+
+        // a weekday in a week with no lessons: the week's state; today tapped shows the day, and Ma the week again
+        app.terminate()
+        launch(["FIRKA_DEMO": "schoolBreak", "FIRKA_HOME_NOW": breakNow, "FIRKA_TIMETABLE_ENTRY_NOW": "2026-12-22T10:00:00+01:00"])
+        tab("Órarend")
+        until(NSPredicate(format: "label == %@", "dec. 21–25."), weekTitle, "opens on today's empty week")
+        until(NSPredicate(format: "label CONTAINS %@", "Ezen a héten nincs órád"), timetableFree, "the week's state")
+        XCTAssertEqual(selectedDays.count, 0)
+        XCTAssertFalse(app.buttons["Ma"].isEnabled)
+        days.element(boundBy: 1).tap()
+        XCTAssertTrue(shows(selectedDay("kedd")), "today tapped")
+        XCTAssertTrue(timetableFree.label.contains("Ezen a napon nincs órád"), timetableFree.label)
+        XCTAssertTrue(app.buttons["Ma"].isEnabled, "Ma can bring the week's state back")
+        app.buttons["Ma"].tap()
+        until(NSPredicate(format: "label CONTAINS %@", "Ezen a héten nincs órád"), timetableFree, "Ma: the week's state")
+        XCTAssertEqual(selectedDays.count, 0)
+        XCTAssertFalse(app.buttons["Ma"].isEnabled)
+    }
+
+    /// #108 #117: Home says the next school day, found past the downloaded weeks (not their end, not "two weeks"), once:
+    /// in the lesson card's place, or in Mai órák when the card is off; Órarend says the same; a tap opens it. Light and dark.
+    func testSchoolBreakHome() {
+        launchBreak()
+        let free = app.buttons.matching(identifier: "homeFree")
+        XCTAssertTrue(shows(free.firstMatch))
+        until(NSPredicate(format: "label CONTAINS %@", "Január 4., hétfő"), free.firstMatch, "the next school day")
+        XCTAssertTrue(free.firstMatch.label.contains("Következő tanítási nap") && !free.firstMatch.label.contains("27-ig"), free.firstMatch.label)
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'két hétben'")).firstMatch.exists)
+        XCTAssertEqual(free.count, 1, "Mai órák doesn't say it again")
+        XCTAssertFalse(app.buttons["nowCard"].exists)
+        keepScreenshot("break-home-light")
+        XCUIDevice.shared.appearance = .dark
+        keepScreenshot("break-home-dark")
+        XCUIDevice.shared.appearance = .light
+
+        openPersonalization()
+        app.buttons["homeLayoutLink"].tap()
+        app.switches["homeSection-now"].switches.firstMatch.tap()  // the card off: Mai órák says it
+        tab("Kezdőlap")
+        XCTAssertTrue(shows(free.firstMatch))
+        XCTAssertEqual(free.count, 1)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ==[c] 'Mai órák'")).firstMatch.exists, "in Mai órák")
+        keepScreenshot("break-home-today-only")
+        free.firstMatch.tap()
+        XCTAssertTrue(shows(weekTitle) && app.tabBars.buttons["Órarend"].isSelected, "a tap opens Órarend")
+        XCTAssertEqual(weekTitle.label, "dec. 14–18.")
+        XCTAssertTrue(timetableFree.label.contains("Következő tanítási nap: január 4., hétfő"), "the same as Home: \(timetableFree.label)")
+    }
+
+    /// #120 browsing into the weeks the search is downloading (BreakDemo answers after 1 s each): every week shows what it
+    /// has, the next school day is found all the same, and Home says it too.
+    func testBrowsingWhileTheBreakSearchRuns() {
+        launchBreak()
+        tab("Órarend")
+        XCTAssertTrue(shows(weekTitle))
+        for _ in 0..<3 { app.buttons["nextWeek"].tap() }  // to 4 January, while the search downloads 28 December and 4 January
+        until(NSPredicate(format: "label == %@", "jan. 4–8."), weekTitle, "the week of 4 January")
+        XCTAssertTrue(shows(app.buttons.matching(identifier: "lessonRow").firstMatch, timeout: 10), "its lessons, not an empty week")
+        XCTAssertFalse(timetableFree.exists, "no 'no lessons' state over a week that has them")
+        app.buttons["previousWeek"].tap()
+        until(NSPredicate(format: "label == %@", "dec. 28. – jan. 1."), weekTitle, "28 December")
+        until(NSPredicate(format: "label CONTAINS %@", "Következő tanítási nap: január 4., hétfő"), timetableFree, "an empty week, and the next school day")
+        tab("Kezdőlap")
+        let free = app.buttons.matching(identifier: "homeFree").firstMatch
+        until(NSPredicate(format: "label CONTAINS %@", "Január 4., hétfő"), free, "Home: the same next school day")
+    }
+
+    /// #249 any day under the band has the break's card, once, its weekends too; another event of the day stays; a week inside it
+    /// that failed (#248): no whole range until the retry.
+    func testP46BreakDays() {
+        continueAfterFailure = true
+        let day = { (n: Int) in self.app.buttons.matching(identifier: "monthDay").element(boundBy: n - 1) }
+        let cards = app.descendants(matching: .any).matching(identifier: "calendarEvent")
+        func open(_ demo: String) {
+            relaunch(Self.december.merging(["FIRKA_DEMO": demo]) { $1 })
+            tab("Órarend")
+            app.buttons["Hónap"].tap()
+            app.buttons["Előző hónap"].tap()
+            XCTAssertTrue(shows(day(22)))
+        }
+        open("december")
+        for n in [22, 26, 27, 28, 24, 22] {
+            day(n).tap()
+            XCTAssertTrue(shows(cards.firstMatch), "\(n): the break's card")
+            let said = cards.allElementsBoundByIndex.map(\.label)
+            XCTAssertEqual(said.filter { $0 == "Téli szünet, December 21. – január 1." }.count, 1, "\(n): once: \(said)")
+            XCTAssertEqual(said.contains("Szenteste"), n == 24, "\(n): \(said)")
+            XCTAssertEqual(said.count, n == 24 ? 2 : 1, "\(n)")
+            XCTAssertFalse(app.staticTexts["Nincs óra"].exists, "\(n)")
+            if n == 26 { both("p46-month-weekend") }
+            if n == 24 { both("p46-month-two-events") }
+        }
+        day(20).tap()
+        XCTAssertTrue(shows(app.staticTexts["Nincs óra"]) && !cards.firstMatch.exists, "a free day outside it")
+        day(26).tap()
+        app.buttons["Hét"].tap()
+        XCTAssertTrue(shows(cards.firstMatch) && cards.count == 1, "the week view's same day")
+        both("p46-week-weekend")
+
+        // the break's own weekend as it opens: the card, and still what comes after (#107)
+        let saturday = "2026-12-26T10:00:00+01:00"
+        relaunch(["FIRKA_DEMO": "december", "FIRKA_HOME_NOW": saturday, "FIRKA_TIMETABLE_ENTRY_NOW": saturday])
+        tab("Órarend")
+        app.buttons["Ma"].tap()
+        XCTAssertTrue(shows(cards.firstMatch) && shows(timetableFree), "both")
+        XCTAssertTrue(timetableFree.label.contains("Hétvége van") && timetableFree.label.contains("Az órarended január 3-ig érhető el"), timetableFree.exists ? timetableFree.label : "-")
+        keepScreenshot("p46-week-open-weekend")
+
+        app.launchEnvironment["FIRKA_ACCENT"] = "C0185C"
+        open("breakGap")
+        for n in [22, 30] {
+            day(n).tap()
+            XCTAssertTrue(shows(cards.firstMatch))
+            XCTAssertEqual(cards.firstMatch.label, "Téli szünet", "\(n): a week inside it failed: no range")
+            XCTAssertEqual(any("timetableStale").exists, n == 30, "\(n)")
+        }
+        both("p46-month-gap")
+        app.buttons["timetableStaleRetry"].tap()
+        until(NSPredicate(format: "label == 'Téli szünet, December 21. – január 1.'"), cards.firstMatch, "recovered")
+        XCTAssertFalse(any("timetableStale").exists)
+        keepScreenshot("p46-month-recovered")
+    }
+}

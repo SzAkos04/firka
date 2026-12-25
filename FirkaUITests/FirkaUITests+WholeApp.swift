@@ -1,0 +1,215 @@
+import XCTest
+
+/// Every screen at once: tabs, contrast, the largest text, links, lists that failed to load.
+extension FirkaUITests {
+    func testEveryTabOpens() {
+        launch()
+        XCTAssertTrue(app.staticTexts["Szia, László!"].exists || app.staticTexts["Jó reggelt, László!"].exists || app.staticTexts["Jó estét, László!"].exists)
+        tab("Órarend")
+        XCTAssertTrue(shows(weekTitle))
+        tab("Jegyek")
+        for _ in 0..<3 where !app.buttons["Tantárgyak"].exists { app.swipeUp(velocity: .slow) }  // the picker is under the summary
+        XCTAssertTrue(shows(app.buttons["Tantárgyak"]))
+        tab("Hiányzások")
+        XCTAssertTrue(shows(any("absenceSummary")))
+        tab("Egyebek")
+        XCTAssertTrue(shows(app.buttons["Beállítások"]))
+    }
+
+    /// Text must stand out from its background in light and dark mode alike (a colour that only works on one of them
+    /// is invisible on the other). iOS's own accessibility audit measures it on every main screen.
+    func testContrastInLightAndDarkMode() throws {
+        launch(["FIRKA_DEMO": "reportCard"])  // with half-year grades, so the report card is there to check
+        let gradesPicker = { for _ in 0..<4 where !self.app.buttons["Legutóbbiak"].exists { self.app.swipeUp(velocity: .slow) } }
+        // name, how to get there, how to leave it as the next one expects
+        let screens: [(String, () -> Void, () -> Void)] = [
+            ("Kezdőlap", { self.tab("Kezdőlap") }, {}),
+            ("Órarend", { self.tab("Órarend") }, {}),
+            ("Órarend, hónap", { self.tab("Órarend"); self.app.buttons["Hónap"].tap() }, { self.app.buttons["Hét"].tap() }),
+            ("Jegyek", { self.tab("Jegyek") }, {}),
+            // audited where the picker leaves it: the report card's rows under it; Tantárgyak (and Matematika) right there
+            ("Bizonyítvány", { self.tab("Jegyek"); gradesPicker(); self.app.buttons["Bizonyítvány"].tap() },
+             { self.app.buttons["Tantárgyak"].firstMatch.tap() }),
+            ("Matematika", { self.openMath() }, { self.tab("Jegyek") }),
+            ("Hiányzások", { self.tab("Hiányzások") }, {}),
+            ("Hiányzások, tantárgyak", { self.tab("Hiányzások"); self.filterAbsences("Tantárgyanként") }, { self.app.buttons["absenceFilterOff"].tap() }),
+            ("Egyebek", { self.tab("Egyebek") }, {}),
+            ("Beállítások", { self.openSettings() }, { self.tab("Egyebek") }),
+        ]
+        try audit(screens)
+    }
+
+    /// The university screens (FIRKA_DEMO=neptun), light and dark.
+    func testUniversityContrastInLightAndDarkMode() throws {
+        launch(["FIRKA_DEMO": "neptun"])
+        try audit([
+            ("Kezdőlap", { self.tab("Kezdőlap") }, {}),
+            ("Órarend", { self.tab("Órarend") }, {}),
+            ("Jegyek", { self.tab("Jegyek") }, {}),
+            ("Vizsgák", { self.tab("Vizsgák") }, {}),
+            ("Egyebek", { self.tab("Egyebek") }, {}),
+        ])
+    }
+
+    /// iOS's contrast audit of the refined screens, light and dark, with a picked accent.
+    func testP46Contrast() throws {
+        launch(Self.december.merging(["FIRKA_HOME_SECTIONS": "messages,grades", "FIRKA_ACCENT": "FFD60A"]) { $1 })
+        try audit([
+            ("Kezdőlap", { self.tab("Kezdőlap") }, {}),
+            ("Hiányzások szűrve", { self.tab("Hiányzások"); self.filterAbsences("Igazolandó") }, { self.app.buttons["absenceFilterOff"].tap() }),
+            ("Órarend, hónap a szünettel", { self.tab("Órarend"); self.app.buttons["Hónap"].tap(); self.app.buttons["Ma"].tap(); self.app.buttons["Előző hónap"].tap() },
+             { self.app.buttons["Hét"].tap() }),
+            ("Statisztikák", { self.tab("Jegyek"); self.openStats() }, { self.back() }),
+        ])
+    }
+
+    /// The same screens at the largest text size.
+    func testP46LargestText() {
+        continueAfterFailure = true
+        app.launchArguments += Self.largestText
+        launch(Self.december.merging(["FIRKA_HOME_SECTIONS": "messages,grades", "FIRKA_CHART_PLOT": "1"]) { $1 })
+        both("p46-large-home")
+        scrollTo(app.buttons["allMessages"], 14)
+        keepScreenshot("p46-large-home-link")
+        tab("Hiányzások")
+        both("p46-large-absences")
+        app.swipeUp(velocity: .slow)
+        keepScreenshot("p46-large-absences-2")
+        app.swipeUp(velocity: .slow)
+        keepScreenshot("p46-large-absences-3")
+        tab("Jegyek")
+        openStats()
+        both("p46-large-stats")
+        let change = any("statsChange")
+        scrollTo(change, 14)
+        keepScreenshot("p46-large-stats-change")
+        let averages = app.buttons["Átlag"]
+        scrollTo(averages, 14)
+        averages.tap()
+        scrollTo(monthTitle, 14)
+        both("p46-large-stats-months")
+        app.swipeUp(velocity: .slow)
+        keepScreenshot("p46-large-stats-details")
+        tab("Órarend")
+        app.buttons["Hónap"].tap()
+        app.buttons["Előző hónap"].tap()
+        both("p46-large-month")
+        app.swipeUp(velocity: .slow)
+        both("p46-large-month-2")
+        app.buttons["Hét"].tap()
+        both("p46-large-week")
+        app.buttons["nextWeek"].tap()
+        app.buttons["nextWeek"].tap()
+        XCTAssertTrue(shows(app.buttons.matching(identifier: "lessonRow").firstMatch))
+        both("p46-large-week-lessons")
+    }
+
+    // MARK: Links and lists that didn't load #153–#179 (each step's screenshot before its check: the state before a fix is kept too)
+
+    /// #176 a notification's link to Jegyek or Hiányzások opens the list itself, whatever was open there.
+    func testLinksOpenTheListOverNestedScreens() {
+        continueAfterFailure = true
+        launch(["FIRKA_DEMO": "stats"])
+        openStats()
+        tab("Kezdőlap")
+        let grades = openLink("firka://grades", until: app.navigationBars["Jegyek"])
+        keepScreenshot("qa-link-grades")
+        XCTAssertTrue(grades && !statsHeader.exists, "Jegyek's list, not the statistics left open")
+        tab("Hiányzások")
+        filterAbsences("Igazolandó")
+        app.buttons["absenceStatsButton"].tap()
+        XCTAssertTrue(shows(monthTitle))
+        tab("Kezdőlap")
+        let absences = openLink("firka://absences", until: app.navigationBars["Hiányzások"])
+        keepScreenshot("qa-link-absences")
+        XCTAssertTrue(absences, "the absences' list")
+        XCTAssertFalse(app.buttons["absenceFilterOff"].exists, "every absence: the new one isn't filtered out")
+        XCTAssertTrue(openLink("firka://grades/recent", until: app.segmentedControls.buttons["Legutóbbiak"]) && app.segmentedControls.buttons["Legutóbbiak"].isSelected, "the control still works")
+    }
+
+    /// #16: nothing ever loaded: the lists say so (with a retry), not "Nincs…", and the absences show no zero counters.
+    func testNeverLoadedListsAreNotEmpty() {
+        launch(["FIRKA_DEMO": "offlineFirst"])
+        let failed = app.staticTexts["Nem sikerült betölteni"]
+        tab("Hiányzások")
+        XCTAssertTrue(shows(failed, timeout: 10))
+        XCTAssertFalse(app.staticTexts["Nincs hiányzásod"].exists)
+        XCTAssertFalse(app.staticTexts["Igazolt"].exists, "no zero counters before anything loaded")
+        tab("Egyebek")
+        app.buttons["Házi feladatok"].tap()
+        XCTAssertTrue(shows(failed, timeout: 10))
+        XCTAssertFalse(app.staticTexts["Nincs házi feladat"].exists)
+        XCTAssertTrue(app.buttons["listRetry"].exists, "the way to try again")
+        back()
+        app.buttons["Számonkérések"].tap()
+        XCTAssertTrue(shows(failed, timeout: 10))
+        XCTAssertFalse(app.staticTexts["Nincs bejelentett számonkérés"].exists)
+    }
+
+    /// #157 #171 lists the last sync couldn't refresh say so; absences never downloaded aren't zeros.
+    func testStaleListsAreMarked() {
+        continueAfterFailure = true
+        launch(["FIRKA_DEMO": "staleLists"])
+        _ = shows(app.staticTexts["Közelgő számonkérések"])
+        keepScreenshot("qa-home-stale")
+        XCTAssertTrue(shows(any("homeStale")), "Home: the tests and homework shown are from before")
+        tab("Hiányzások")
+        _ = shows(app.buttons["listRetry"])
+        keepScreenshot("qa-absences-never-loaded")
+        XCTAssertTrue(app.buttons["listRetry"].exists, "never loaded: a failure, with a retry")
+        XCTAssertFalse(any("absenceSummary").exists, "no zero counters for absences never downloaded")
+        let stale = openLink("firka://more/messages", until: any("messagesStale"))
+        keepScreenshot("qa-messages-stale")
+        XCTAssertTrue(stale, "the inbox shown is from before")
+        XCTAssertTrue(openLink("firka://more/homework", until: app.navigationBars["Házi feladatok"]))
+        XCTAssertTrue(shows(app.cells.descendants(matching: .any).matching(identifier: "listStale").firstMatch), "AUD-006 a row of the list, under its title")
+        both("p46-stale-homework")
+    }
+
+    /// AUD-001 a refresh that fails as a whole is said on the list it was asked for, until one gets that list; AUD-006 as the
+    /// list's own first row, so nothing covers the page's title (GradeSyncsDemo: fails; all but the grades fail; fails; whole).
+    func testFailedRefreshIsSaidOnEveryList() {
+        continueAfterFailure = true
+        launch(Self.december.merging(["FIRKA_DEMO": "gradeSyncs"]) { $1 })
+        func pull() {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)))
+        }
+        func note(_ id: String) -> XCUIElement { app.cells.descendants(matching: .any).matching(identifier: id).firstMatch }
+        func stale(_ page: String, _ id: String) {
+            XCTAssertTrue(shows(note(id)), "\(page): says it, in a row of its list")
+            both("p46-stale-\(page)")
+        }
+        tab("Jegyek")
+        XCTAssertTrue(shows(any("averageChart")) && !any("gradesStale").exists, "nothing failed yet")
+        pull()
+        stale("grades", "gradesStale")
+        app.buttons["statsButton"].tap()
+        stale("grade-statistics", "gradeStatsStale")
+        back()
+        tab("Hiányzások")
+        stale("absences", "listStale")
+        XCTAssertTrue(any("absenceSummary").exists, "the cached ones keep their counts")
+        app.buttons["absenceStatsButton"].tap()
+        stale("absence-statistics", "absencesStale")
+        back()
+        tab("Egyebek")
+        for (page, id) in [("Számonkérések", "listStale"), ("Üzenetek, feljegyzések", "messagesStale")] {
+            app.buttons[page].firstMatch.tap()
+            stale(page, id)
+            back()
+        }
+        app.buttons["Házi feladatok"].firstMatch.tap()
+        XCTAssertTrue(shows(app.buttons["listRetry"]) && !app.staticTexts["Nincs házi feladat"].exists, "none cached: not said to be none")
+        back()
+        // the grades came, the absences didn't
+        tab("Jegyek")
+        pull()
+        XCTAssertTrue(note("gradesStale").waitForNonExistence(timeout: 5), "the grades are this sync's")
+        tab("Hiányzások")
+        XCTAssertTrue(shows(note("listStale")), "the absences still aren't")
+        pull()
+        XCTAssertTrue(shows(note("listStale")), "failed as a whole again")
+        pull()
+        XCTAssertTrue(note("listStale").waitForNonExistence(timeout: 5), "a whole sync")
+    }
+}
