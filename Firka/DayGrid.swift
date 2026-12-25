@@ -32,6 +32,18 @@ enum DayGrid {
     /// Where `minute` is on a grid starting at `top`.
     static func offset(_ minute: Int, top: Int, perHour: Double) -> Double { Double(minute - top) / 60 * perHour }
 
+    /// A subject in the upright week's narrow column: the everyday short form of the long ones, a language without
+    /// "nyelv", else the whole name (no cutting on a guess).
+    static func shortSubject(_ name: String) -> String {
+        let words = name.split(separator: " ").map(String.init)
+        guard let first = words.first else { return name }
+        if first == "Magyar", words.count == 2, words[1] != "nyelv" { return words[1].capitalizedFirst }
+        if words.count > 1, words[1] == "nyelv", first != "Idegen" { return first }
+        let short = ["Matematika": "Matek", "Történelem": "Töri", "Testnevelés": "Tesi", "Informatika": "Infó", "Biológia": "Bio",
+                     "Földrajz": "Föci"]
+        return short[first] ?? name
+    }
+
     static func layout(_ lessons: [Lesson]) -> Layout {
         let timed = lessons.map { l in
             let from = minute(l.start)

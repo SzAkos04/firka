@@ -93,4 +93,27 @@ struct DayGridTests {
         let g = DayGrid.layout([])
         #expect(g.blocks.isEmpty)
     }
+
+    @Test("the upright week: a working Saturday is its sixth column, seven lessons and two at once fit one screen")
+    func uprightWeek() {
+        let seven = (0..<7).map { at("l\($0)", 8 + $0, 0) }
+        let week = seven + [at("twin", 9, 0), lesson("sat", day: day.adding(days: 5), from: 8 * 60)]
+        #expect(TimetableNav.days(week: day, lessonDays: TimetableNav.lessonDays(week)).count == 6)
+        let monday = DayGrid.layout(seven + [at("twin", 9, 0)])
+        #expect(monday.blocks.count == 8 && lanes(monday)["twin"]?[1] == 2)
+        // an iPhone's height for the grid, upright: nothing to scroll
+        let span = DayGrid.layout(week).span
+        #expect(span == 480...885)
+        #expect(DayGrid.perHour(height: 560, span: span, least: DayGrid.leastPerHour) * Double(span.count - 1) / 60 <= 560)
+    }
+
+    @Test("a narrow column's subject: the everyday short form, the language of a \"nyelv\", else the whole name",
+          arguments: [("Matematika", "Matek"), ("Történelem", "Töri"), ("Testnevelés és sport", "Tesi"), ("Informatika", "Infó"),
+                      ("Biológia", "Bio"), ("Földrajz", "Föci"), ("Magyar nyelv és irodalom", "Magyar"), ("Angol nyelv", "Angol"),
+                      ("Magyar irodalom", "Irodalom"), ("Magyar nyelvtan", "Nyelvtan"), ("Fizika", "Fizika"),
+                      ("Idegen nyelv", "Idegen nyelv"), ("Digitális kultúra", "Digitális kultúra"), ("", "")])
+    func shortSubject(_ c: (String, String)) {
+        #expect(DayGrid.shortSubject(c.0) == c.1)
+    }
 }
+
