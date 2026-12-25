@@ -11,6 +11,11 @@ extension Date {
         let d = Calendar.hu.component(.day, from: self)
         return "\(hu(template)) \(d)-\(d == 1 ? "jéig" : "ig")"
     }
+
+    /// "Holnap", else the weekday ("Csütörtök").
+    func dayWord(from now: Date) -> String {
+        Calendar.hu.isDate(self, inSameDayAs: now.adding(days: 1)) ? "Holnap" : hu("EEEE").capitalizedFirst
+    }
 }
 
 extension String {
@@ -86,7 +91,7 @@ struct WidgetHeadline {
         let today = l.start.startOfDay == e.date.startOfDay
         let heldBefore = e.day.contains { !$0.cancelled && $0.end <= l.start }
         if current != nil { kind = .now; label = "Most\(l.number.map { " · \($0). óra" } ?? "")" }
-        else if !today { kind = .laterDay; label = Calendar.hu.isDate(l.start, inSameDayAs: e.date.adding(days: 1)) ? "Holnap" : l.start.hu("EEEE").capitalizedFirst }
+        else if !today { kind = .laterDay; label = l.start.dayWord(from: e.date) }
         else if !heldBefore { kind = .firstOfDay; label = "Első óra" }
         else if l.freeBefore == true && sure { kind = .freePeriod; label = "Lyukasóra" }
         else { kind = .breakTime; label = "Szünet" }
@@ -259,7 +264,7 @@ struct FirkaWidgetView: View {
             }
             Spacer(minLength: 0)
             if let f = entry.nextDayFirst, rows.count < 6, h.kind != .laterDay, rest != nil {
-                Text("\(dayWord(f.start)) \(f.start.time)-tól · \(f.subject)" + (f.room.map { " · \($0)" } ?? ""))
+                Text("\(f.start.dayWord(from: entry.date)) \(f.start.time)-tól · \(f.subject)" + (f.room.map { " · \($0)" } ?? ""))
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
         }
@@ -270,7 +275,7 @@ struct FirkaWidgetView: View {
     private var empty: some View {
         let (symbol, title, detail): (String, String, String?) = switch entry.shown {
         case .unknown: ("arrow.clockwise", "Nincs friss órarend", "Nyisd meg a Firkát")
-        case .allHidden(let next): ("eye.slash", "A mai óráidat elrejtetted", next.map { "\(dayWord($0.start)) \($0.start.time) · \($0.subject)" })
+        case .allHidden(let next): ("eye.slash", "A mai óráidat elrejtetted", next.map { "\($0.start.dayWord(from: entry.date)) \($0.start.time) · \($0.subject)" })
         default: ("sun.max.fill", "Nincs több ismert órád", entry.knownLine)
         }
         return Group {
@@ -308,12 +313,8 @@ struct FirkaWidgetView: View {
     private func details(_ l: WidgetLesson, kind: WidgetHeadline.Kind) -> String {
         // a substitution says who instead of the time (the countdown has that)
         [l.room?.roomName ?? "terem nincs megadva",
-         l.substituted ? (l.substitute.map { "helyettes: \($0)" } ?? "helyettesítés") : kind == .now ? "\(l.end.time)-kor vége" : "kezdés \(l.start.time)"]
+         l.substitution ?? (kind == .now ? "\(l.end.time)-kor vége" : "kezdés \(l.start.time)")]
             .joined(separator: " · ")
-    }
-
-    private func dayWord(_ d: Date) -> String {
-        Calendar.hu.isDate(d, inSameDayAs: entry.date.adding(days: 1)) ? "Holnap" : d.hu("EEEE").capitalizedFirst
     }
 }
 
@@ -346,7 +347,7 @@ struct NowAndNext: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(([state.last ? "UTOLSÓ ÓRA" : "MOST"] + [l.number.map { "\($0). óra" }].compactMap { $0 }).joined(separator: " · ").uppercased())
+                    Text([state.label, l.number.map { "\($0). óra" }].compactMap { $0 }.joined(separator: " · ").uppercased())
                         .font(.caption2.bold()).foregroundStyle(Color.liveAccent)
                     Text(l.subject).font(.headline).lineLimit(1)
                 }
@@ -357,7 +358,7 @@ struct NowAndNext: View {
             }
             HStack {
                 if let room = l.room { Label(room.roomName, systemImage: "door.left.hand.open").lineLimit(1) }
-                if l.substituted { Text(l.substitute.map { "helyettes: \($0)" } ?? "helyettesítés").foregroundStyle(Color.liveSubstituted).lineLimit(1) }
+                if let substitution = l.substitution { Text(substitution).foregroundStyle(Color.liveSubstituted).lineLimit(1) }
                 Spacer()
                 Text("\(l.end.time)-kor vége")
             }
@@ -386,7 +387,7 @@ struct GoToRoom: View {
         let l = state.focused
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                Text(state.freePeriod ? "LYUKASÓRA" : state.inBreak ? "SZÜNET" : "KÖVETKEZŐ").font(.caption2.bold()).foregroundStyle(Color.liveAccent)
+                Text(state.label).font(.caption2.bold()).foregroundStyle(Color.liveAccent)
                 Spacer()
                 Countdown(state: state).font(.title3.weight(.semibold).monospacedDigit()).multilineTextAlignment(.trailing)
             }
@@ -401,8 +402,7 @@ struct GoToRoom: View {
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(l.subject).font(l.room == nil ? .title3.bold() : .headline).lineLimit(1)
-                    Text(([l.number.map { "\($0). óra" }, "kezdés \(l.start.time)"].compactMap { $0 }
-                          + (l.substituted ? [l.substitute.map { "helyettes: \($0)" } ?? "helyettesítés"] : [])).joined(separator: " · "))
+                    Text([l.number.map { "\($0). óra" }, "kezdés \(l.start.time)", l.substitution].compactMap { $0 }.joined(separator: " · "))
                         .font(.caption).foregroundStyle(l.substituted ? Color.liveSubstituted : .secondary).lineLimit(1)
                 }
                 Spacer(minLength: 0)
@@ -432,15 +432,11 @@ struct PassiveDay: View {
     let state: LessonActivityAttributes.ContentState
 
     var body: some View {
-        let held = state.held
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Mai órák").font(.headline)
                 Spacer()
-                if let first = held.first, let last = held.max(by: { $0.end < $1.end }) {
-                    Text("\(first.start.time) – \(last.end.time) · \(held.count) óra")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
+                if let span = state.daySpan { Text(span).font(.caption).foregroundStyle(.secondary) }
             }
             HStack(alignment: .top, spacing: 4) {
                 ForEach(state.lessons, id: \.self) { l in
@@ -449,10 +445,7 @@ struct PassiveDay: View {
                         Text(l.number.map(String.init) ?? "").font(.caption2.monospacedDigit()).foregroundStyle(dim)
                         Text(l.shortSubject).font(.caption2.weight(.semibold)).strikethrough(l.cancelled)
                             .foregroundStyle(l.cancelled ? dim : l.substituted ? AnyShapeStyle(Color.liveSubstituted) : AnyShapeStyle(.primary))
-                        Group {
-                            if l.cancelled { Capsule().fill(Color.red.opacity(0.5)) } else { LessonBar(lesson: l) }
-                        }
-                        .frame(height: 5)
+                        LessonBar(lesson: l).frame(height: 5)
                         Text(l.cancelled ? "elmarad" : l.room ?? "").font(.caption2).foregroundStyle(dim)
                     }
                     .lineLimit(1).minimumScaleFactor(0.6)
@@ -472,14 +465,7 @@ struct DayBars: View {
         HStack(spacing: 4) {
             ForEach(lessons, id: \.self) { l in
                 VStack(spacing: 3) {
-                    Group {
-                        if l.cancelled {
-                            Capsule().fill(Color.red.opacity(0.5))  // red like a cancelled lesson in the timetable
-                        } else {
-                            LessonBar(lesson: l)
-                        }
-                    }
-                    .frame(height: 5)  // same height for both, so the numbers line up
+                    LessonBar(lesson: l).frame(height: 5)
                     if numbers {
                         Text(l.number.map(String.init) ?? "")
                             .font(.caption2.monospacedDigit())
@@ -498,7 +484,9 @@ struct LessonBar: View {
     let lesson: WidgetLesson
 
     var body: some View {
-        if lesson.start < lesson.end {
+        if lesson.cancelled {
+            Capsule().fill(Color.red.opacity(0.5))  // red like a cancelled lesson in the timetable
+        } else if lesson.start < lesson.end {
             Capsule().fill(Color.liveTrack)
             .overlay {
                 ProgressView(timerInterval: lesson.start...lesson.end, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }

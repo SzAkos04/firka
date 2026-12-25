@@ -108,6 +108,9 @@ struct WidgetData: Codable {
 }
 
 extension WidgetLesson {
+    /// "helyettes: Horváth Zsuzsa", without a name "helyettesítés"; nil when it isn't substituted.
+    var substitution: String? { substituted ? substitute.map { "helyettes: \($0)" } ?? "helyettesítés" : nil }
+
     /// The lesson as a widget or the Live Activity shows it under an older version's hide (#129, no switch any more): the subject as just
     /// "Óra", no room; times, number and state stay. Applied before the data leaves the app.
     func masked(subject hideSubject: Bool, room hideRoom: Bool) -> WidgetLesson {

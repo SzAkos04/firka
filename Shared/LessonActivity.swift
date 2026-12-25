@@ -42,6 +42,9 @@ extension LessonActivityAttributes.ContentState {
     /// A break that is a free period on evidence (`FreePeriod`, worked out by the app), as Home says it.
     var freePeriod: Bool { inBreak && focused.freeBefore == true }
 
+    /// Over the headline lesson: what's on, else what the wait before it is.
+    var label: String { inLesson ? (last ? "UTOLSÓ ÓRA" : "MOST") : freePeriod ? "LYUKASÓRA" : inBreak ? "SZÜNET" : "KÖVETKEZŐ" }
+
     var passive: Bool { frozen == true }
 
     /// What the lock screen and the Dynamic Island show (#188a): the day's self-filling bars whenever the headline could
@@ -53,6 +56,12 @@ extension LessonActivityAttributes.ContentState {
 
     /// Today's lessons that take place (for the passive view's span and count).
     var held: [WidgetLesson] { lessons.filter { !$0.cancelled } }
+    /// "8:00 – 13:20 · 6 óra"; nil without a held lesson.
+    var daySpan: String? {
+        let held = held
+        guard let first = held.first, let last = held.max(by: { $0.end < $1.end }) else { return nil }
+        return "\(first.start.time) – \(last.end.time) · \(held.count) óra"
+    }
 
     /// Same headline and lessons; `since` alone changing needs no update, unless the break before the headline lesson ended.
     func sameContent(as other: Self) -> Bool {

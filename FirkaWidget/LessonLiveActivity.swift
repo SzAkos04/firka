@@ -20,17 +20,13 @@ struct LessonLiveActivity: Widget {
                     if shown == .day {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("MAI ÓRÁK").font(.caption2.bold()).foregroundStyle(Color.liveAccent)
-                            if let first = s.held.first, let last = s.held.max(by: { $0.end < $1.end }) {
-                                Text("\(first.start.time) – \(last.end.time) · \(s.held.count) óra").font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                            }
+                            if let span = s.daySpan { Text(span).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                         }
                     } else {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(s.inLesson ? (s.last ? "UTOLSÓ ÓRA" : "MOST") : s.freePeriod ? "LYUKASÓRA" : s.inBreak ? "SZÜNET" : "KÖVETKEZŐ")
-                                .font(.caption2.bold()).foregroundStyle(Color.liveAccent)
+                            Text(s.label).font(.caption2.bold()).foregroundStyle(Color.liveAccent)
                             Text(l.subject).font(.headline).lineLimit(1)
-                            Text([l.room?.roomName, l.substituted ? (l.substitute.map { "helyettes: \($0)" } ?? "helyettesítés") : nil]
-                                .compactMap { $0 }.joined(separator: " · "))
+                            Text([l.room?.roomName, l.substitution].compactMap { $0 }.joined(separator: " · "))
                                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
                     }
