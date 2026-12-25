@@ -9,7 +9,7 @@ struct LessonDetail: View {
     var body: some View {
         List {
             Section {
-                LabeledContent("Időpont", value: "\(lesson.start.hu("MMMMd EEEE")) \(lesson.start.time)–\(lesson.end.time)")
+                LabeledContent("Időpont", value: "\(lesson.start.hu("MMMMd EEEE")) \(lesson.span)")
                 if let n = lesson.number { LabeledContent("Óraszám", value: "\(n).") }
                 if let r = lesson.room?.knownRoom { LabeledContent("Terem", value: r) }
                 if let t = lesson.teacher { LabeledContent("Tanár", value: t.renamedTeacher) }
@@ -102,8 +102,7 @@ struct TestDetail: View {
         List {
             LabeledContent("Dátum", value: test.date.hu("MMMMd EEEE"))
             if let l = lesson {
-                LabeledContent("Óra", value: [l.number.map { "\($0). óra" }, l.cancelled ? "az óra elmarad" : "\(l.start.time)–\(l.end.time)"]
-                    .compactMap { $0 }.joined(separator: " · "))
+                LabeledContent("Óra", value: [l.number.map { "\($0). óra" }, l.testTime].compactMap { $0 }.joined(separator: " · "))
                 if let r = l.room?.knownRoom, !l.cancelled { LabeledContent("Terem", value: r) }
             } else if let n = test.lessonNumber {
                 LabeledContent("Óra", value: "\(n).")

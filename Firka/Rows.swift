@@ -51,7 +51,7 @@ struct LessonRow: View {
             if typeSize.isAccessibilitySize {
                 // beside each other nothing would keep its width: the name under the number, the times on a line of their own
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 12) { number; Text("\(lesson.start.time)–\(lesson.end.time)").font(.subheadline.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.6) }
+                    HStack(spacing: 12) { number; Text(lesson.span).font(.subheadline.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.6) }
                     words
                 }
                 .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
@@ -128,7 +128,7 @@ struct TestRow: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(test.subject.name)
             Text(test.line).font(.caption).foregroundStyle(.secondary)
-            Text(when).font(.caption).foregroundStyle(when.hasSuffix("az óra elmarad") ? Color.cancelled : .primary)
+            Text(when).font(.caption).foregroundStyle(when.hasSuffix(Lesson.testCancelled) ? Color.cancelled : .primary)
                 .accessibilityIdentifier("testWhen")
         }
     }

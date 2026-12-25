@@ -45,7 +45,7 @@ enum Notifier {
 
     /// "Hétfő, 3. óra · 09:50–10:35": a lesson's day and time; the number only when KRÉTA gives one.
     static func lessonWhen(_ l: Lesson) -> String {
-        "\(l.start.hu("EEEE").capitalizedFirst)\(l.number.map { ", \($0). óra" } ?? "") · \(l.start.time)–\(l.end.time)"
+        "\(l.start.hu("EEEE").capitalizedFirst)\(l.number.map { ", \($0). óra" } ?? "") · \(l.span)"
     }
     /// "Kedd, jan. 19.": a date, with its weekday, that stays right whenever it's read.
     static func dayText(_ d: Date) -> String { "\(d.hu("EEEE").capitalizedFirst), \(d.hu("MMMd"))" }
@@ -60,7 +60,7 @@ enum Notifier {
     private static func testPlace(_ t: AnnouncedTest, lessons: [Lesson], verified: Set<Date>, renumbered: Bool = false) -> (number: String?, time: String?) {
         guard let l = HomeLogic.confirmedLesson(of: t, in: lessons, verified: verified),
               t.lessonNumber == nil || l.number == t.lessonNumber || (l.number == nil && !renumbered) else { return (t.lessonNumber.map { "\($0). óra" }, nil) }
-        return (l.number.map { "\($0). óra" }, l.cancelled ? "az óra elmarad" : "\(l.start.time)–\(l.end.time)")
+        return (l.number.map { "\($0). óra" }, l.testTime)
     }
 
     /// A lesson still ahead against what was known of it (Package 4.5).

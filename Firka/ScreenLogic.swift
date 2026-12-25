@@ -14,9 +14,14 @@ extension Lesson {
 
     /// Cancelled or substituted, in words (not only by strikethrough and colour).
     var status: String? { cancelled ? "Elmarad" : substitute != nil ? "Helyettesítés" : nil }
+    /// "8:55–9:40"
+    var span: String { "\(start.time)–\(end.time)" }
+    static let testCancelled = "az óra elmarad"
+    /// When its test is: a cancelled lesson's may still be on.
+    var testTime: String { cancelled ? Self.testCancelled : span }
     /// What VoiceOver reads for a lesson row: subject, state, time, room.
     var spoken: String {
-        [title, status, "\(start.time)–\(end.time)", room?.knownRoom.map { "terem: \($0)" }].compactMap { $0 }.joined(separator: ", ")
+        [title, status, span, room?.knownRoom.map { "terem: \($0)" }].compactMap { $0 }.joined(separator: ", ")
     }
     /// The same for its row, with the test the row shows; a hidden one shown again says so, not only by fading (AUD-024).
     func spokenRow(hidden: Bool, test: AnnouncedTest?) -> String {
@@ -119,7 +124,7 @@ enum HomeLogic {
         let day = dayText(t.date, now: now)
         guard let l = confirmedLesson(of: t, in: lessons, verified: verified) else { return day + (t.lessonNumber.map { ", \($0). óra" } ?? "") }
         let n = l.number.map { ", \($0). óra" } ?? ""
-        return day + n + (l.cancelled ? " · az óra elmarad" : " · \(l.start.time)–\(l.end.time)")
+        return day + n + " · " + l.testTime
     }
 
     /// A test's lesson to say when it is: certain (`lesson(of:in:)`) and of a week downloaded since the last sync
@@ -263,7 +268,7 @@ enum HomeLogic {
         } else if trail > 0 {
             out.append(DayChange(cancelled: true, text: "\(trailWords.capitalizedFirst) órád elmarad, \(end)-kor végzel."))
         }
-        out += all.filter { $0.cancelled && !leading($0) && !trailing($0) }.map { DayChange(cancelled: true, text: "Elmarad: \($0.title), \($0.start.time)–\($0.end.time).") }
+        out += all.filter { $0.cancelled && !leading($0) && !trailing($0) }.map { DayChange(cancelled: true, text: "Elmarad: \($0.title), \($0.span).") }
         out += all.filter { !$0.cancelled }.compactMap { l in
             l.substitute.map { DayChange(cancelled: false, text: "\($0.renamedTeacher) helyettesít: \(l.title), \(l.start.time).") }
         }
