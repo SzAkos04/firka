@@ -247,6 +247,14 @@ enum HomeLogic {
         return Card(kind: sure ? .free : .before, lesson: coming)
     }
 
+    /// Órarend's row in today's list: the break running at `now`, which is Home's card when it stands between two lessons
+    /// (a free period by the same evidence); nil in a lesson, before the first, after the last, and when the card can't say.
+    /// `day`: today's lessons, the hidden ones too.
+    static func pause(_ day: [Lesson], now: Date, freshness: Freshness = .fresh, isHidden: (Lesson) -> Bool = { _ in false }) -> Card? {
+        let card = card(day.filter { !isHidden($0) }, now: now, freshness: freshness, hidden: day.filter { !$0.isEvent && isHidden($0) })
+        return card.flatMap { $0.kind == .gap || $0.kind == .free ? $0 : nil }
+    }
+
     /// The day's section header: how many lessons are still to come (the whole day's before it starts) and when the last
     /// one ends. nil when none is left to come (the last lesson: the card says so).
     struct DaySummary: Equatable { var count: Int; var end: Date; var whole: Bool }

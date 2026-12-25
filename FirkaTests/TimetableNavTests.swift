@@ -465,4 +465,53 @@ struct TimetableNavTests {
             }
         }
     }
+
+    // MARK: The running break in today's list
+
+    private let school = budapest(2026, 12, 7)
+    private func at(_ id: String, _ h: Int, _ m: Int, number: Int? = 1, cancelled: Bool = false) -> Lesson {
+        lesson(id, day: school, from: h * 60 + m, number: number, cancelled: cancelled)
+    }
+    private func now(_ h: Int, _ m: Int, _ s: Int = 0) -> Date { budapest(2026, 12, 7, h, m).addingTimeInterval(Double(s)) }
+    /// 8:00–8:45 and 8:55–9:40.
+    private var two: [Lesson] { [at("a", 8, 0), at("b", 8, 55, number: 2)] }
+
+    @Test("a break runs from the minute a lesson ends until the next one starts, and at no other time")
+    func breakMinutes() {
+        let first = HomeLogic.pause(two, now: now(8, 45))
+        #expect(first?.kind == .gap && first?.lesson.id == "b")
+        #expect(HomeLogic.pause(two, now: now(8, 54, 59))?.kind == .gap)
+        for t in [now(8, 44, 59), now(8, 55), now(7, 59), now(9, 40), now(15, 0)] {
+            #expect(HomeLogic.pause(two, now: t) == nil, "\(t.time): in a lesson, before the first or after the last")
+        }
+    }
+
+    @Test("a free period only on Home's evidence: a lesson number missing or a cancelled lesson in the gap")
+    func breakOrFreePeriod() {
+        #expect(HomeLogic.pause([at("a", 8, 0), at("c", 9, 50, number: 3)], now: now(9, 0))?.kind == .free)
+        #expect(HomeLogic.pause([at("a", 8, 0), at("b", 11, 0, number: 2)], now: now(9, 0))?.kind == .gap, "long, but nothing says free")
+        let cancelled = [at("a", 8, 0), at("x", 8, 55, number: 2, cancelled: true), at("c", 9, 50, number: 3)]
+        for t in [now(8, 50), now(9, 10)] {
+            let free = HomeLogic.pause(cancelled, now: t)
+            #expect(free?.kind == .free && free?.lesson.id == "c", "\(t.time): nothing to go to before c")
+        }
+        #expect(HomeLogic.pause(two + [at("x", 9, 50, number: 3, cancelled: true)], now: now(8, 50))?.kind == .gap, "cancelled after it")
+        // a timetable not confirmed today can't know of a free period, as on Home; a plain break it still says
+        #expect(HomeLogic.pause(cancelled, now: now(9, 10), freshness: .incomplete) == nil)
+        #expect(HomeLogic.pause(two, now: now(8, 50), freshness: .incomplete)?.kind == .gap)
+    }
+
+    @Test("a hidden lesson is neither what the break leads to nor a free period's evidence")
+    func breakWithHidden() {
+        let day = [at("a", 8, 0), at("h", 8, 55, number: 2), at("c", 9, 50, number: 3)]
+        let pause = HomeLogic.pause(day, now: now(9, 0), isHidden: { $0.id == "h" })
+        #expect(pause?.kind == .gap && pause?.lesson.id == "c")
+        #expect(HomeLogic.pause(two, now: now(8, 50), isHidden: { $0.id == "b" }) == nil, "nothing left to go to")
+    }
+
+    @Test("a day without lessons has no break")
+    func breakWithoutLessons() {
+        #expect(HomeLogic.pause([], now: now(10, 0)) == nil)
+        #expect(HomeLogic.pause([lesson("e", day: school, from: 0, event: true)], now: now(10, 0)) == nil)
+    }
 }
