@@ -159,6 +159,16 @@ struct GradesTests {
         #expect([first, second].reportCard(Rounding())[0].end?.id == "e2" && [second, first].reportCard(Rounding())[0].end?.id == "e2")
     }
 
+    @Test("a weightless grade corrected the same day: the average falls back on the later entered, whatever the order")
+    func correctedFallback() {
+        let day = budapest(2027, 6, 15)
+        var first = grade("e1", 2, nil, on: day, kind: .yearEnd), second = grade("e2", 5, nil, on: day, kind: .yearEnd)
+        (first.recorded, second.recorded) = (day, day.adding(days: 3))
+        for g in [[first, second], [second, first]] {
+            #expect(g.average == 5 && g.overallAverage == 5 && g.overallRunning.map(\.value) == [5])
+        }
+    }
+
     @Test func reportCardBeforeAnyTerm() throws {
         let card = try grades(gradeJSON("x", 3, 100)).reportCard(r)
         #expect(card[0].expected(.half) == 3)

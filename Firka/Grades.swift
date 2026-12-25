@@ -15,6 +15,9 @@ extension Grade {
     /// Weighs something in an average: a 1–5 grade with a positive weight (a 0% one counts for nothing).
     var isWeighted: Bool { classicNumber != nil && (weight ?? 0) > 0 }
     var isMidYear: Bool { kind == .midYear }
+    /// The order they were given in: a correction of the same day after what it corrects, and always the same one, whatever
+    /// order KRÉTA lists them in.
+    static func inTime(_ a: Grade, _ b: Grade) -> Bool { (a.date, a.recorded, a.id) < (b.date, b.recorded, b.id) }
     /// 1–5 for coloring; nil for text grades.
     var level: Int? {
         if isClassic { return classicNumber }
@@ -68,7 +71,7 @@ extension Array where Element == Grade {
     /// The average as the fraction it is (a fallback over 1), for a mean of several (`WeightedMean.meanOfAverages`).
     var averageFraction: (sum: Double, weights: Double)? {
         var average = SubjectAverage()
-        for g in self.sorted(by: { $0.date < $1.date }) { average.add(g) }
+        for g in sorted(by: Grade.inTime) { average.add(g) }
         return average.fraction
     }
 
@@ -96,7 +99,7 @@ extension Array where Element == Grade {
         var subjects: [String: SubjectAverage] = [:]
         var averages: [String: Decimal] = [:]  // only the grade's own subject is divided again: Decimal's division is slow
         var out: [(date: Date, value: Double)] = []
-        for g in filter(\.isClassic).sorted(by: { $0.date < $1.date }) {
+        for g in filter(\.isClassic).sorted(by: Grade.inTime) {
             subjects[g.subject.id, default: SubjectAverage()].add(g)
             averages[g.subject.id] = subjects[g.subject.id]?.fraction.map(WeightedMean.quotient)
             guard let value = WeightedMean.mean(averages.values) else { continue }
@@ -256,7 +259,7 @@ extension Array where Element == Grade {
         let yearEnds = contains { $0.term == .end }
         return GradesLogic.subjects(self).map { s in
             let g = s.grades
-            let latest = { (t: Term) in g.filter { $0.term == t }.max { ($0.date, $0.recorded) < ($1.date, $1.recorded) } }  // a correction of the same day
+            let latest = { (t: Term) in g.filter { $0.term == t }.max(by: Grade.inTime) }
             let (half, end) = (latest(.half), latest(.end))
             let next: Term? = half == nil && !yearEnds ? .half : end == nil ? .end : nil
             return ReportRow(subject: s.subject, half: half, end: end, next: next,

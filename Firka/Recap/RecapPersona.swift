@@ -35,7 +35,7 @@ enum Persona: String, CaseIterable {
 
     fileprivate func fits(_ r: YearRecap) -> Bool {
         switch self {
-        case .machine: r.reportCard.count >= 3 && r.reportCard.allSatisfy { $0.level == 5 }
+        case .machine: r.reportCard.count >= 3 && r.allFives
         case .furniture: r.missedKnown && r.missed.lessons == 0 && r.missed.lates == 0
         case .ghost: r.missed.lessons >= 100
         case .comeback: r.comeback.map { ($0.to - $0.from).hundredths >= 100 } ?? false
@@ -50,7 +50,7 @@ enum Persona: String, CaseIterable {
         case .survivor: r.average.map { $0.hundredths < 275 } ?? false
         case .extremes: if let best = r.top.first, let worst = r.nemesis { (best.average - worst.average).hundredths >= 200 } else { false }
         case .collector: r.gradeCount >= 130
-        case .finisher: r.rhythm.map { [5, 6].contains(Calendar.hu.component(.month, from: $0.month)) } ?? false
+        case .finisher: r.fullYear && r.rhythm.map { [5, 6].contains(Calendar.hu.component(.month, from: $0.month)) } ?? false
         case .fours: r.modes == [4]
         case .saver: r.modes == [3]
         case .middle: true
@@ -60,6 +60,9 @@ enum Persona: String, CaseIterable {
 
 extension YearRecap {
     var persona: Persona { Persona.allCases.first { $0.fits(self) } ?? .middle }
+
+    /// A five in every subject, none still to come.
+    var allFives: Bool { !unfinished && !reportCard.isEmpty && reportCard.allSatisfy { $0.level == 5 } }
 
     /// The grades given most often, more than one in a tie; none without a grade.
     var modes: [Int] {

@@ -14,7 +14,8 @@ struct YearRecap: Equatable {
     struct Pressure: Equatable { var big: Double; var small: Double }
     /// Subjects above and below the class average; `best`: the one with the largest `lead`.
     struct Duel: Equatable { var won: Int; var lost: Int; var best: Subject; var lead: Double }
-    struct Missed: Equatable { var lessons = 0; var unexcused = 0; var lates = 0; var lateMinutes = 0 }
+    /// `unknownLates`: of `lates`, those whose minutes KRÉTA doesn't say.
+    struct Missed: Equatable { var lessons = 0; var unexcused = 0; var lates = 0; var lateMinutes = 0; var unknownLates = 0 }
     /// A final grade as the report card shows it; `level` nil: a text one. `half`: the half-year grade.
     struct Final: Equatable { var subject: Subject; var shown: String; var level: Int?; var half: Int? }
 
@@ -43,6 +44,8 @@ struct YearRecap: Equatable {
     /// The grades run from the autumn to the end of the year: not someone who changed school or finished in April.
     var fullYear = true
     var reportCard: [Final]
+    /// A subject with counted grades has no final one: the card isn't the whole year's.
+    var unfinished = false
     var reportAverage: Double?
 }
 

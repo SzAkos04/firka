@@ -6,7 +6,7 @@ extension YearRecap {
     /// nil: there is no recap (a university account, no final grades). `visible`: the revealed grades only.
     static func make(_ data: Snapshot, visible: [Grade]) -> YearRecap? {
         // one order whatever the data's, so ties always fall the same way
-        let grades = visible.sorted { ($0.date, $0.recorded, $0.id) < ($1.date, $1.recorded, $1.id) }
+        let grades = visible.sorted(by: Grade.inTime)
         guard !data.university, let final = grades.first(where: { $0.kind == .yearEnd }) else { return nil }
         let year = StatsLogic.schoolYearStart(final.date)
         let counted = grades.filter(StatsLogic.eligible)
@@ -15,8 +15,7 @@ extension YearRecap {
         let scores = subjects.map { s in
             Score(subject: s.subject, average: s.grades.average!, fives: s.grades.filter { StatsLogic.eligible($0) && $0.classicNumber == 5 }.count)
         }
-        // newest first: of two final grades of one day the card takes the one entered later
-        let finals = Array(grades.reversed()).reportCard(Rounding()).compactMap { row in
+        let finals = grades.reportCard(Rounding()).compactMap { row in
             row.end.map { end in
                 Final(subject: row.subject, shown: end.level == nil ? end.shortText?.meaningful ?? end.text?.meaningful ?? "–" : end.display, level: end.level,
                       half: row.half?.level)
@@ -31,7 +30,7 @@ extension YearRecap {
             counts: Array(StatsLogic.distribution(counted).dropFirst()),
             homeworkCount: data.homework.filter { StatsLogic.schoolYearStart($0.given) == year }.count,
             testCount: data.tests.filter { StatsLogic.schoolYearStart($0.date) == year }.count,
-            average: visible.overallAverage,  // in the list's own order, as Jegyek: it decides between weightless grades of one day
+            average: grades.overallAverage,
             top: Array(scores.enumerated().sorted { ($1.element.average, $0.offset) < ($0.element.average, $1.offset) }.map(\.element).prefix(5)),
             nemesis: scores.count >= 3 ? scores.min { $0.average < $1.average } : nil,
             streak: streak(counted),
@@ -40,9 +39,10 @@ extension YearRecap {
             pressure: pressure(counted),
             duel: StatsLogic.classAveragesCurrent(data) ? duel(subjects.flatMap(\.grades), classAverages: data.classAverages) : nil,
             missed: missed(data.absences),
-            missedKnown: data.loadedHistory.contains("absences"),
+            missedKnown: data.loadedHistory.contains("absences") && data.knownIDs?["absences"] == nil,  // an empty answer not believed yet
             fullYear: fullYear(counted),
             reportCard: finals,
+            unfinished: subjects.contains { s in !finals.contains { $0.subject.id == s.id } },
             reportAverage: levels.isEmpty ? nil : Double(levels.reduce(0, +)) / Double(levels.count))
     }
 
@@ -105,14 +105,14 @@ extension YearRecap {
     private static func duel(_ grades: [Grade], classAverages: [String: Double]?) -> Duel? {
         guard let c = StatsLogic.classComparison(grades, classAverages: classAverages), c.rows.count >= 3 else { return nil }
         // equal as shown (4,333… against 4,33) counts for neither; the rows come with the largest lead first
-        let leads = c.rows.map { ($0.mine - $0.theirs).hundredths }
+        let leads = c.rows.map { $0.mine.hundredths - $0.theirs.hundredths }
         return Duel(won: leads.filter { $0 > 0 }.count, lost: leads.filter { $0 < 0 }.count, best: c.rows[0].subject,
                     lead: c.rows[0].mine - c.rows[0].theirs)
     }
 
     private static func missed(_ absences: [Absence]) -> Missed {
         let a = AbsenceStats(absences)
-        return Missed(lessons: a.missed, unexcused: a.unjustified, lates: a.lates, lateMinutes: a.lateMinutes)
+        return Missed(lessons: a.missed, unexcused: a.unjustified, lates: a.lates, lateMinutes: a.lateMinutes, unknownLates: a.unknownLates)
     }
 
     /// From September or October to May or June; `counted`: in time order.

@@ -63,6 +63,9 @@ struct RecapFactsTests {
         #expect(!unknown.missedKnown && !unknown.pages.contains(.missed) && unknown.persona != .furniture)
         let kept = try recap([end()]) { $0.failed = ["absences"]; $0.loadedKinds = ["absences"] }
         #expect(kept.missedKnown && kept.pages.contains(.missed) && kept.persona == .furniture)
+        // KRÉTA's empty answer right after a full list: not believed yet
+        let emptied = try recap([end()]) { ($0.loadedKinds, $0.knownIDs) = (["absences"], ["absences": ["h1"]]) }
+        #expect(!emptied.missedKnown && emptied.persona != .furniture)
     }
 
     @Test("a full year runs from the autumn to May or June; the story counts ten months only then")
@@ -248,6 +251,9 @@ struct RecapFactsTests {
         let d = try #require(r.duel)
         #expect(d.won == 2 && d.lost == 1, "c's 3,33 is the class's; e has no counted grade")
         #expect(d.best.id == "a" && d.lead == 1 && r.pages.contains(.duel), "a and d lead by 1: the first")
+        // 3,625 shows as 3,63, the class's
+        let shown = try recap(days([4, 4, 4, 4, 4, 3, 3, 3], "a") + days([4], "b") + days([3], "c")) { $0.classAverages = ["a": 3.63, "b": 4, "c": 3] }
+        #expect(shown.duel?.won == 0 && shown.duel?.lost == 0)
     }
 
     @Test("no duel: under 3 subjects, no class averages, or ones kept from before")
@@ -272,7 +278,7 @@ struct RecapFactsTests {
             $0.absences = [a("1", false, nil, .excused), a("2", false, nil, .unexcused), a("3", false, nil, .pending),
                            a("4", true, 7, .unexcused), a("5", true, nil, .pending)]
         }
-        #expect(r.missed == .init(lessons: 3, unexcused: 1, lates: 2, lateMinutes: 7))
+        #expect(r.missed == .init(lessons: 3, unexcused: 1, lates: 2, lateMinutes: 7, unknownLates: 1))
     }
 
     // MARK: Report card
@@ -296,6 +302,22 @@ struct RecapFactsTests {
                                  .init(subject: subject("abc", 2), shown: "4", level: 4, half: nil)])
         #expect(r.reportAverage == 3.5)
         #expect(try recap([text]).reportAverage == nil)
+    }
+
+    @Test("two final grades nothing tells apart: the one Jegyek shows, whatever the order")
+    func tiedFinals() throws {
+        var a = end("mat", 2), b = end("mat", 5)
+        (a.id, b.id) = ("a", "b")
+        for g in [[a, b], [b, a]] { #expect(try recap(g).reportCard.map(\.level) == [g.reportCard(Rounding())[0].end?.level]) }
+    }
+
+    @Test("a subject still without its final grade: no perfect year, but the card's own average")
+    func unfinished() throws {
+        let fives = ["a", "b", "c"].map { end($0, 5) }
+        #expect(try recap(fives).persona == .machine && !recap(fives).unfinished)
+        let r = try recap(fives + days([1], "d"))
+        #expect(r.unfinished && r.persona != .machine && r.reportAverage == 5)
+        #expect(!RecapCopy.variants(.reportCard, r).contains { $0.contains("Csupa ötös") })
     }
 
     // MARK: Name, year, homework
