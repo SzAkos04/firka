@@ -9,6 +9,17 @@ protocol SchoolProvider: AnyObject, Sendable {
     /// A message's full text, when the list gave only its start; nil when there is nothing to download.
     func fullMessage(_ id: String) async throws -> String?
     func download(_ a: Attachment) async throws -> Data
+    /// Writing messages (KRÉTA only): who may be written to, the sent ones, and sending one. `send` is final: it goes out
+    /// once and only while `account` is still the one logged in; `MessageError.maybeSent` when nobody knows whether it went.
+    func recipients() async throws -> [Recipient]
+    func sentMessages() async throws -> [Message]
+    func send(_ draft: MessageDraft, from student: String, account: String?) async throws
+}
+
+extension SchoolProvider {
+    func recipients() async throws -> [Recipient] { throw MessageError.unsupported }
+    func sentMessages() async throws -> [Message] { throw MessageError.unsupported }
+    func send(_ draft: MessageDraft, from student: String, account: String?) async throws { throw MessageError.unsupported }
 }
 
 /// A university on the new Neptun Web; `api` is found from `web` (Institution.discover).

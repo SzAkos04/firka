@@ -174,6 +174,59 @@ struct PostaladaElem: Decodable {
     var id: String { "p\(azonosito)" }
 }
 
+/// A kind of recipient; its whole row goes back with a message.
+struct CimzettTipus: Codable, Hashable {
+    var azonosito: Int
+    var kod: String
+    var leiras: String?
+    var nev: String?
+    var rovidNev: String?
+
+    /// The kinds a student may write to: the code, where its people are listed, and the list's heading.
+    static let writable = [(kod: "TANAR", path: "tanar", title: "Tanárok"), (kod: "IGAZGATOSAG", path: "igazgatosag", title: "Igazgatóság")]
+}
+
+/// Someone who works at the school.
+struct Alkalmazott: Decodable {
+    var kretaAzonosito: Int
+    var nev: String
+
+    private enum CodingKeys: CodingKey { case kretaAzonosito, nev }
+    /// The id is read as a text too: never checked against the real server.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        nev = try c.decode(String.self, forKey: .nev)
+        if let n = try? c.decode(Int.self, forKey: .kretaAzonosito) { kretaAzonosito = n; return }
+        guard let n = Int(try c.decode(String.self, forKey: .kretaAzonosito)) else {
+            throw DecodingError.dataCorruptedError(forKey: .kretaAzonosito, in: c, debugDescription: "not a number")
+        }
+        kretaAzonosito = n
+    }
+}
+
+/// A message to send.
+struct UjUzenet: Encodable {
+    struct Cimzett: Encodable {
+        var azonosito: Int
+        var kretaAzonosito: Int
+        var nev: String
+        var tipus: CimzettTipus
+    }
+    var cimzettLista: [Cimzett]
+    var csatolmanyok: [String] = []
+    var azonosito: Int
+    var feladoNev: String
+    var feladoTitulus: String
+    var kuldesDatum: String
+    var targy: String
+    var szoveg: String
+}
+
+/// The answer to a sent message; only an error's code is known of it.
+struct UzenetValasz: Decodable {
+    @Lenient var hibakod: String?
+}
+
 struct Csatolmany: Decodable {
     var azonosito: Int
     var fajlNev: String

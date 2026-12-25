@@ -31,6 +31,53 @@ final class KretaProvider: SchoolProvider {
     }
 }
 
+// Writing messages: what is known of KRÉTA's side, never checked against the real server.
+extension KretaProvider {
+    /// The teachers must load; without the management's list the message can still go to them.
+    func recipients() async throws -> [Recipient] {
+        let kinds: [CimzettTipus] = try await client.list(fullURL: "\(Kreta.messaging)/adatszotarak/cimzetttipusok")
+        var all: [Recipient] = []
+        for (code, path, _) in CimzettTipus.writable {
+            guard let kind = kinds.first(where: { $0.kod == code }) else { continue }
+            do {
+                let people: [Alkalmazott] = try await client.list(fullURL: "\(Kreta.messaging)/kreta/alkalmazottak/\(path)")
+                var seen = Set<Int>()
+                all += people.filter { !$0.nev.isEmpty && seen.insert($0.kretaAzonosito).inserted }
+                    .map { Recipient(id: $0.kretaAzonosito, name: $0.nev, kind: kind) }
+                    .sorted { $0.name.compare($1.name, locale: .hu) == .orderedAscending }
+            } catch let e as KretaError where code != "TANAR" && e != .reauth && e != .storage {
+                log.error("\(path, privacy: .public) failed: \(logSummary(e), privacy: .public)")
+            }
+        }
+        return all
+    }
+
+    func sentMessages() async throws -> [Message] {
+        let all: [PostaladaElem] = try await client.list(fullURL: "\(Kreta.messaging)/kommunikacio/postaladaelemek/elkuldott")
+        return try Snapshot.unique(all.filter { $0.isToroltElem != true }.map { p in
+            var m = Message(kreta: p)
+            m.unread = false
+            return m
+        }).sorted { $0.date > $1.date }
+    }
+
+    func send(_ draft: MessageDraft, from student: String, account: String?) async throws {
+        let token = await client.token, now = Date()
+        let claims = Kreta.jwtPayload(token.idToken).merging(Kreta.jwtPayload(token.accessToken)) { $1 }
+        let parent = (claims["role"] as? [String] ?? [claims["role"] as? String ?? ""]).contains { $0.lowercased().hasPrefix("gondvisel") }
+        let own = (claims["name"] as? String)?.nilIfEmpty
+        let message = UjUzenet(cimzettLista: draft.recipients.map { .init(azonosito: $0.id, kretaAzonosito: $0.id, nev: $0.name, tipus: $0.kind) },
+                               azonosito: Int(now.timeIntervalSince1970),  // any number will do
+                               feladoNev: parent ? own ?? student : student.nilIfEmpty ?? own ?? "", feladoTitulus: parent ? "Szülő" : "Diák",
+                               kuldesDatum: now.formatted(.iso8601),
+                               targy: draft.subject.trimmingCharacters(in: .whitespacesAndNewlines),
+                               szoveg: draft.text.trimmingCharacters(in: .whitespacesAndNewlines))
+        try await client.post(URL(string: "\(Kreta.messaging)/kommunikacio/uzenetek")!, json: try JSONEncoder().encode(message)) {
+            AppStore.account == account
+        }
+    }
+}
+
 extension Snapshot {
     /// Downloads everything in parallel. The student or the grades must succeed; the rest fall back to `old`, and a failed
     /// week keeps its cached lessons and is left out of `syncedWeeks`, so it's downloaded again when shown.
