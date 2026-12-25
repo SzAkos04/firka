@@ -104,7 +104,7 @@ struct SettingsView: View {
                     Button(notifStatus == .notDetermined ? "Értesítések engedélyezése" : "Megnyitás a Beállításokban") {
                         Task {
                             if notifStatus == .notDetermined {
-                                _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
+                                await Notifier.askPermission()
                                 self.notifStatus = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
                             } else {
                                 await UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!)

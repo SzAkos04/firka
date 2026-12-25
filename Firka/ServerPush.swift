@@ -60,7 +60,7 @@ enum ServerPush {
 
 
     static func current() -> Prefs {
-        Prefs(kinds: Dictionary(uniqueKeysWithValues: Notifier.kinds.map { ($0.key, Notifier.enabled($0.key)) }),
+        Prefs(kinds: Dictionary(uniqueKeysWithValues: Notifier.kinds.map { ($0.key, Pref.on($0.key)) }),
               surprise: Pref.on(Pref.surpriseGrades), subjects: Renames.shared.subjects, teachers: Renames.shared.teachers,
               hidden: HiddenLessons.shared.rules, account: currentAccount)
     }

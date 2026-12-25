@@ -374,7 +374,7 @@ final class AppStore {
 
     /// Either school system's login: notifications and the background refresh (a university's too).
     func afterLogin() async {
-        _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
+        await Notifier.askPermission()
         Background.schedule()
     }
 
@@ -392,14 +392,19 @@ final class AppStore {
         } else {
             Self.newAccount()  // the same account: the previous login's work is still dropped
         }
-        data.ownerID = token.loginID
+        await enter(KretaProvider(token: token), owner: token.loginID)
+        return true
+    }
+
+    /// The end of either login: the new account's first sync.
+    private func enter(_ provider: SchoolProvider, owner: UUID?) async {
+        data.ownerID = owner
         UserDefaults.standard.set(false, forKey: Pref.demo)
-        provider = KretaProvider(token: token)
+        self.provider = provider
         needsReauth = false
         loginPostponed = false
         loggedIn = true
         await Task { await refresh() }.value  // not the caller's: the login sheet closing cancels its task
-        return true
     }
 
     static let cacheNotSaved = "Nem sikerült menteni az adatokat a telefonra. Internet nélkül a korábban mentett adatok láthatók."
@@ -433,13 +438,7 @@ final class AppStore {
         // share the institution); keep the offline data on a re-login once the session proves the same student
         clearAccountData()
         data.university = true  // known from the login: the university tabs even before the first sync lands
-        data.ownerID = session.loginID
-        UserDefaults.standard.set(false, forKey: Pref.demo)
-        provider = NeptunProvider(session: session)
-        needsReauth = false
-        loginPostponed = false
-        loggedIn = true
-        await Task { await refresh() }.value  // not the caller's: the login sheet closing cancels its task
+        await enter(NeptunProvider(session: session), owner: session.loginID)
         return true
     }
 
@@ -502,8 +501,7 @@ final class AppStore {
     private func clearAccountData() {
         LessonLive.enqueueEndAll()
         Snapshot.delete()
-        try? FileManager.default.removeItem(at: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("attachments"))
+        try? FileManager.default.removeItem(at: Attachment.folder)
         data = Snapshot()
         weeks = [:]
         otherTerms = [:]
@@ -609,8 +607,7 @@ final class AppStore {
     /// the Live Activity and the next offline launch have it, not only the timetable.
     private func keepWeek(_ week: Date, _ lessons: [Lesson]) async {
         guard let u = data.updated, [u.startOfWeek, u.startOfWeek.adding(days: 7)].contains(week), !data.syncedWeeks.contains(week) else { return }
-        let inWeek = { (l: Lesson) in l.start >= week && l.start < week.adding(days: 7) }
-        data.lessons = data.lessons.filter { !inWeek($0) } + lessons
+        data.lessons = data.lessons.filter { !$0.isIn(week: week) } + lessons
         data.syncedWeeks.insert(week)
         var disk = Snapshot.load() ?? data
         // the same sync's file (by generation: the file keeps whole seconds); a newer sync's stands
@@ -721,7 +718,7 @@ final class AppStore {
 
     /// A week's lessons at hand without a download: this session's copy, or the last sync's (a failed week's cache).
     func cachedLessons(week: Date) -> [Lesson] {
-        weeks[week] ?? data.lessons.filter { $0.start >= week && $0.start < week.adding(days: 7) }
+        weeks[week] ?? data.lessons.filter { $0.isIn(week: week) }
     }
 
     /// - speculative: the search's: a failure isn't said as a failed timetable (the break's message says it).
@@ -733,7 +730,6 @@ final class AppStore {
             await settled(week)
             if let w = weeks[week] { return w }
         }
-        let end = week.adding(days: 7)
         let cached = cachedLessons(week: week)
         // the weeks the last sync downloaded come from it, whatever today is; a week it failed is tried again
         guard let provider, !data.syncedWeeks.contains(week) else { return cached }
@@ -748,7 +744,7 @@ final class AppStore {
         var overtaken: [Lesson]? {
             if weeksCleared != cleared { return cachedLessons(week: week) }
             guard weekAsked[week] != ticket else { return nil }
-            return weeks[week] ?? (data.syncedWeeks.contains(week) ? data.lessons.filter { $0.start >= week && $0.start < end } : nil)
+            return weeks[week] ?? (data.syncedWeeks.contains(week) ? cachedLessons(week: week) : nil)
         }
         do {
             let w = try await provider.week(week)

@@ -101,6 +101,11 @@ extension Attachment {
         return head.hasPrefix("<") && ["<html", "<!doctype html", "<head", "<body", "<title"].contains { head.contains($0) }
     }
 
+    /// Every download of the account; logout deletes it.
+    static var folder: URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("attachments")
+    }
+
     /// The original name (Quick Look and sharing use it), minus anything path-like.
     var safeFileName: String {
         let name = self.name.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: ":", with: "_")
@@ -111,8 +116,7 @@ extension Attachment {
 extension AppStore {
     /// Downloads an attachment into Caches (kept for next time; iOS may clear it when space is low).
     func download(_ a: Attachment) async throws -> URL {
-        let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("attachments/\(a.id)")
+        let dir = Attachment.folder.appendingPathComponent(a.id)
         let file = dir.appendingPathComponent(a.safeFileName)
         if FileManager.default.fileExists(atPath: file.path) {
             // an earlier build may have kept an empty file or an error page: checked again, and downloaded anew if so

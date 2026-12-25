@@ -17,7 +17,9 @@ enum Notifier {
         university ? kinds.filter { !["notifyHomework", "notifyAbsences"].contains($0.key) } : kinds
     }
 
-    static func enabled(_ key: String) -> Bool { Pref.on(key) }
+    static func askPermission() async {
+        _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
+    }
 
     /// What stops notifications from arriving at all, in words for the settings screen; nil if nothing does.
     static func blocker(auth: UNAuthorizationStatus, refresh: UIBackgroundRefreshStatus, lowPower: Bool) -> String? {
@@ -163,7 +165,7 @@ enum Notifier {
     /// Background refresh only: in the foreground the user sees the changes on screen.
     static func post(old: Snapshot, new: Snapshot, server: Bool) {
         // Meglepetésjegyek alone decides what a grade alert says (Notifier.changes); nothing else masks it
-        for a in toPost(old: old, new: new, server: server, enabled: enabled, surprise: Pref.on(Pref.surpriseGrades),
+        for a in toPost(old: old, new: new, server: server, enabled: Pref.on, surprise: Pref.on(Pref.surpriseGrades),
                         isHidden: HiddenLessons.shared.isHidden) {
             send(a)
         }
@@ -182,8 +184,8 @@ enum Notifier {
         // An empty name: the profile failed in that sync, the rest of it is still what to compare with.
         guard old.updated != nil, old.studentName.isEmpty || old.studentName == new.studentName else { return [] }
         var out: [Alert] = []
-        func add(_ id: String, _ one: String, _ many: (Int) -> String, _ lines: [String], day: Date? = nil) {
-            if !lines.isEmpty { out.append(Alert(id: id, title: lines.count == 1 ? one : many(lines.count), lines: Array(lines.prefix(5)), day: day)) }
+        func add(_ id: String, _ one: String, _ many: (Int) -> String, _ lines: [String]) {
+            if !lines.isEmpty { out.append(Alert(id: id, title: lines.count == 1 ? one : many(lines.count), lines: Array(lines.prefix(5)))) }
         }
         /// One change says the most in its own words; several of a kind are a count and a line each.
         func add(_ id: String, _ items: [Item], many: (Int) -> String, day: Date? = nil) {
@@ -254,7 +256,7 @@ enum Notifier {
                      line: "\(h.subject.name) · határidő: \(h.due.hu("MMMd"))", target: h.id)
             }, many: { "\($0) új házi feladat" })
             let known = old.compared
-            let dues = Dictionary(known.homework.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            let dues = known.homework.byID
             add("homeworkEdited", new.homework.compactMap { h in dues[h.id].flatMap { edited(h, was: $0, now: now) } }, many: { "\($0) határidő módosult" })
             let (lessons, verified) = new.testLessons
             add("tests", diff("tests", old.tests, new.tests).map { t in
@@ -262,7 +264,7 @@ enum Notifier {
                      line: [t.subject.name, t.topic?.meaningful ?? t.mode?.meaningful].compactMap { $0 }.joined(separator: ": ")  // #204
                          + " · \(dayText(t.date).lowercased())", target: t.id)
             }, many: { "\($0) új számonkérés" })
-            let tests = Dictionary(known.tests.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            let tests = known.tests.byID
             add("testsEdited", new.tests.compactMap { t in tests[t.id].flatMap { edited(t, was: $0, new: new, now: now) } }, many: { "\($0) számonkérés módosult" })
         }
         if enabled("notifyAbsences") {
@@ -320,11 +322,14 @@ enum Notifier {
     /// the others their list.
     static func link(_ a: Alert) -> URL? {
         if let day = a.day { return AppTab.timetable(day: day) }
-        let lists = ["grades": "grades", "edited": "grades", "absences": "absences", "unexcused": "absences",
-                     "homework": "more/homework", "homeworkEdited": "more/homework", "tests": "more/tests", "testsEdited": "more/tests", "messages": "more/messages"]
-        guard let list = lists[a.id], let url = URL(string: "firka://\(list)") else { return nil }
-        // one message, test or homework: its own page (the app checks it's still there, else opens the list)
-        if let target = a.target, list.hasPrefix("more/") { return url.appendingPathComponent(target) }
-        return url
+        guard let thread = threads[a.id] else { return nil }
+        switch thread {
+        case "grades", "absences": return URL(string: "firka://\(thread)")
+        case "homework", "tests", "messages":
+            let list = URL(string: "firka://more/\(thread)")
+            // one message, test or homework: its own page (the app checks it's still there, else opens the list)
+            return a.target.flatMap { list?.appendingPathComponent($0) } ?? list
+        default: return nil
+        }
     }
 }
