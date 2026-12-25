@@ -152,7 +152,7 @@ struct HomeLayoutView: View {
             } header: {
                 Text("Előnézet hossza")
             } footer: {
-                Text("Ha több elem van, az „Összes megtekintése” megnyitja a teljes listát.")
+                Text("Ha több elem van, az „Összes…” sorral nyithatod meg a teljes listát.")
             }
             Section {
                 Button("Kezdőlap visszaállítása", role: .destructive) { confirmReset = true }.accessibilityIdentifier("resetHome")

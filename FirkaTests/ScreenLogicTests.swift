@@ -616,7 +616,7 @@ struct ScreenLogicTests {
         let tests = early.map { Self.test("done\($0.number!)", $0.number) } + (1...5).map { Self.test("next\($0)", 1, on: day.adding(days: $0)) }
         let left = HomeLogic.upcomingTests(tests, lessons: early, verified: weeks(early), now: day.addingTimeInterval(600 * 60))
         let (shown, more) = HomeLogic.preview(left)
-        #expect(shown.map(\.id) == (1...5).map { "next\($0)" } && !more, "no \"Összes megtekintése\" for a sixth that's over")
+        #expect(shown.map(\.id) == (1...5).map { "next\($0)" } && !more, "no \"Összes számonkérés\" for a sixth that's over")
 
         let none = HomeLogic.upcomingTests(Array(tests.prefix(2)), lessons: early, verified: weeks(early), now: day.addingTimeInterval(600 * 60))
         #expect(none.isEmpty, "the section goes")
