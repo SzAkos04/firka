@@ -969,8 +969,6 @@ struct AppLinkTests {
             #expect(AppTab.page(url).map { "\($0)" } == c.page, "\(c.alert)")
             #expect(AppTab.day(url) == (try c.day.map(budapestDay)), "\(c.alert) \(c.day ?? "")")
         }
-        // the dated links are Budapest days whose midnight is still the day before west of it (Los Angeles), where
-        // a phone's own calendar would open the wrong day: the reason days go by the school's zone
         var la = Calendar(identifier: .gregorian)
         la.timeZone = TimeZone(identifier: "America/Los_Angeles")!
         let dated = try cases.compactMap(\.day).map(budapestDay)
@@ -979,6 +977,8 @@ struct AppLinkTests {
         for c in cases where c.alert != "test" && (c.day != nil || c.tab != "timetable") {
             #expect(Notifier.link(Notifier.Alert(id: c.alert, title: "", lines: [], day: try c.day.map(budapestDay)))?.absoluteString == c.url, "\(c.alert)")
         }
+        // the dated links are Budapest days whose midnight is still the day before west of it (Los Angeles), where
+        // a phone's own calendar would open the wrong day: the reason days go by the school's zone
         for d in dated { #expect(la.startOfDay(for: d) != d && la.component(.day, from: d) != Calendar.hu.component(.day, from: d)) }
     }
 

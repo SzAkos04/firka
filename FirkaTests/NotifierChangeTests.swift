@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import Firka
 
-/// Package 4.5: changes of what is already known, worded and decided as the server does (server/push/changes.test.mjs
+/// Changes of what is already known, worded and decided as the server does (server/push/changes.test.mjs
 /// has the same cases): a room, a lesson's time, a test, a homework's deadline.
 @Suite("Notifications: changes of known items")
 struct NotifierChangeTests {
@@ -207,8 +207,6 @@ struct NotifierChangeTests {
         #expect(changes(old, h(budapest(2026, 12, 7), true)).isEmpty, "done")
         #expect(changes(old, h(budapest(2026, 12, 7), nil), off: ["notifyHomework"]).isEmpty)
     }
-
-    // Codex QA #222–#229, the server's cases (server/push/changes.test.mjs)
 
     @Test("#222 a test alert never carries the time of a lesson its own number contradicts, nor that it is cancelled")
     func testNumberAgainstTheLink() {

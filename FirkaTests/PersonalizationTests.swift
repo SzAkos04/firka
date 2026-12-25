@@ -22,7 +22,7 @@ struct PersonalizationTests {
         #expect(p.home.order == [.now, .surprise, .today, .tests, .homework, .grades, .messages, .absences])
         #expect(p.home.visible(university: false) == [.now, .surprise, .today, .tests, .homework, .grades], "the two new ones start hidden")
         #expect([HomeSection.tests, .homework, .grades].allSatisfy { p.home.limit($0) == 5 }, "the old previews were five")
-        #expect(p.collapseFinished, "Package 2: finished lessons fold away by default")
+        #expect(p.collapseFinished, "finished lessons fold away by default")
         #expect(!p.hideWidgetSubject && !p.hideWidgetRoom && !p.hideLiveDetails)
     }
 

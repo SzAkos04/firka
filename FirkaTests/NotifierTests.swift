@@ -260,7 +260,7 @@ struct NotifierKindsTests {
         new.messageList = try inbox("[\(inboxJSON(9, subject: "Fogadóóra"))]")
         let all = news(old, new, at: now, surprise: false)
         #expect(all == [
-            // Package 4: one change in its own words: the subject in the title, the day (and lesson) in the text
+            // the subject in the title, the day (and lesson) in the text
             .init(id: "homework", title: "Új házi feladat: Matematika", lines: ["Határidő: szerda, nov. 25."], target: "h1"),
             .init(id: "tests", title: "Új számonkérés: Matematika", lines: ["Törtek", "Csütörtök, nov. 26."], target: "t1"),
             .init(id: "absences", title: "Új hiányzás: Matematika", lines: ["Nov. 20. · igazolandó"]),

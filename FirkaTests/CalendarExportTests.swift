@@ -1,3 +1,4 @@
+import EventKit
 import Foundation
 import Testing
 @testable import Firka
@@ -33,7 +34,6 @@ import Testing
         if lost { throw CocoaError(.fileReadNoPermission) }
         return (events[calendar] ?? []).filter { $0.start >= from && $0.start < to }
     }
-    /// As EventKit: an event gone meanwhile isn't removed again, and one to update is made again.
     /// As EventKit: access is checked first (an empty plan too), and only an event still in this calendar with the
     /// expected marker is changed or removed.
     func apply(_ plan: CalendarPlan.Plan, to calendar: String) throws -> CalendarPlan.Applied {
@@ -461,8 +461,6 @@ struct CalendarExportTests {
         #expect(out.error != nil && !out.text.contains("naprakész"), "\(out.text)")
     }
 }
-
-import EventKit
 
 /// The EventKit adapter against the simulator's own calendar database, in a disposable calendar it removes again.
 /// Runs only where calendar access was granted beforehand (`xcrun simctl privacy <sim> grant calendar <bundle id>`):

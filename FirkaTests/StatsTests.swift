@@ -180,7 +180,7 @@ struct StatsTests {
         let below = (0..<10).map { g("b\($0)", $0 < 7 ? 4 : 3, 100, day) }  // 3,70
         #expect(StatsLogic.nextGrade(below, rounding: r) == .init(grade: 4, threshold: 3.75))
         #expect(StatsLogic.nextGrade(below, rounding: r)?.title == "A négyes határa")
-        let close = [g("c", 4, 100, day), g("d", 3, 99, day)]  // 3,5025… under 3,75? no: default rounding
+        let close = [g("c", 4, 100, day), g("d", 3, 99, day)]  // 3,50 and a hair: already a 4
         #expect(StatsLogic.nextGrade(close, rounding: Rounding())?.grade == 5)
         let hair = [g("e", 4, 1, day), g("f", 3, 1000, day)]  // 3,000999…
         #expect(StatsLogic.nextGrade(hair, rounding: Rounding()) == .init(grade: 4, threshold: 3.5))

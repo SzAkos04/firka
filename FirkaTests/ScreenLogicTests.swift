@@ -109,7 +109,7 @@ struct ScreenLogicTests {
         #expect(HomeLogic.lessonFree(real, now: now, isHidden: { $0.id == "r" }, ahead: ahead) == .onlyHidden)
     }
 
-    // MARK: Package 2 D3 Home: the card, the day's summary, its changes, the finished lessons (Monday 14 December 2026)
+    // MARK: Home: the card, the day's summary, its changes, the finished lessons (Monday 14 December 2026)
 
     static let dayStarts = [480, 535, 590, 645, 700, 755, 810]  // 8:00, 8:55, 9:50, 10:45, 11:40, 12:35, 13:30 (45 minutes)
     static let daySubjects = ["testnevelés", "matematika", "magyar nyelv és irodalom", "történelem", "angol nyelv", "fizika", "informatika"]
@@ -120,7 +120,7 @@ struct ScreenLogicTests {
     }
     func at(_ h: Int, _ m: Int, _ d: Int = 14) -> Date { budapest(2026, 12, d, h, m) }
 
-    @Test("D3 the card: before school, in a lesson with the next one, the last one, a break, a free period, the next day")
+    @Test("the card: before school, in a lesson with the next one, the last one, a break, a free period, the next day")
     func homeCard() {
         let day = schoolDay()
         #expect(HomeLogic.card(day, now: at(7, 36)) == .init(kind: .before, lesson: day[0]))
@@ -140,7 +140,7 @@ struct ScreenLogicTests {
         #expect(HomeLogic.card([], now: at(7, 36)) == nil)
     }
 
-    @Test("D3 a free period only with evidence: a cancelled lesson in the gap, or a missing lesson number; never by its length")
+    @Test("a free period only with evidence: a cancelled lesson in the gap, or a missing lesson number; never by its length")
     func homeFreePeriod() {
         let cancelled = schoolDay(cancel: [5])
         #expect(HomeLogic.card(cancelled, now: at(11, 50)) == .init(kind: .free, lesson: cancelled[5]))
@@ -152,7 +152,7 @@ struct ScreenLogicTests {
         #expect(HomeLogic.card(cancelledFirst, now: at(7, 40)) == .init(kind: .before, lesson: cancelledFirst[1]), "not a free period before school")
     }
 
-    @Test("D3 the day's summary: lessons still to go (the whole day before it) and when the last one ends; nothing left, nothing said")
+    @Test("the day's summary: lessons still to go (the whole day before it) and when the last one ends; nothing left, nothing said")
     func homeDaySummary() {
         let day = schoolDay(), end = at(14, 15)
         #expect(HomeLogic.daySummary(day, now: at(7, 36)) == .init(count: 7, end: end, whole: true))
@@ -166,7 +166,7 @@ struct ScreenLogicTests {
         #expect(HomeLogic.daySummary(schoolDay(cancel: Set(1...7)), now: at(7, 36)) == nil)
     }
 
-    @Test("D3 the day's changes in words: a later start, an earlier end, a cancelled lesson between, a substitute; none, nothing")
+    @Test("the day's changes in words: a later start, an earlier end, a cancelled lesson between, a substitute; none, nothing")
     func homeDayChanges() {
         #expect(HomeLogic.dayChanges(schoolDay()).isEmpty)
         #expect(HomeLogic.dayChanges(schoolDay(cancel: [1])) == [.init(cancelled: true, text: "Az első órád elmarad, 8:55-kor kezdesz.")])
@@ -195,7 +195,7 @@ struct ScreenLogicTests {
         }
     }
 
-    @Test("D3 how long until: minutes, an hour, hours and minutes (rounded up)")
+    @Test("how long until: minutes, an hour, hours and minutes (rounded up)")
     func homeDuration() {
         #expect(HomeLogic.duration(until: at(11, 40), now: at(11, 32)) == "8 perc")
         #expect(HomeLogic.duration(until: at(11, 40), now: at(11, 31, 14).addingTimeInterval(30)) == "9 perc", "rounded up")
@@ -203,7 +203,7 @@ struct ScreenLogicTests {
         #expect(HomeLogic.duration(until: at(8, 55), now: at(7, 40)) == "1 óra 15 perc")
     }
 
-    @Test("D3 the finished lessons fold away: those over, never the one going on or one to come")
+    @Test("the finished lessons fold away: those over, never the one going on or one to come")
     func homeFinished() {
         let day = schoolDay()
         #expect(HomeLogic.finished(day, now: at(7, 36)).isEmpty)
