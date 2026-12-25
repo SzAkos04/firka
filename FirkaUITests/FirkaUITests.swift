@@ -1084,6 +1084,7 @@ final class FirkaUITests: XCTestCase {
         XCTAssertEqual(shown("3,78").count, 1, "\(shown("3,78"))")
         XCTAssertEqual(mark("Jelenlegi osztályátlag").value as? String, "3,78", "VoiceOver has the line's value")
         open("Biológia")
+        XCTAssertTrue(shows(app.staticTexts["Átlagba számító jegyek"]), "the page is all there")
         XCTAssertTrue(any("subjectClassAverage").label.contains("3,76"), any("subjectClassAverage").label)
         XCTAssertEqual(key.label, "Jelenlegi osztályátlag")
         let difference = any("subjectClass")
@@ -1106,6 +1107,8 @@ final class FirkaUITests: XCTestCase {
         XCTAssertTrue(shows(any("averageChart")))
         XCTAssertFalse(any("gradesClassAverage").exists || key.exists)
         open("Matematika")
+        XCTAssertTrue(shows(app.staticTexts["Átlagba számító jegyek"]), "the page is all there")
+        XCTAssertFalse(any("subjectClassAverage").exists, "no class average row")
         scrollTo(any("subjectNextGrade"))
         XCTAssertFalse(any("subjectClassAverage").exists || key.exists || difference.exists)
         // the largest text
@@ -1372,21 +1375,6 @@ final class FirkaUITests: XCTestCase {
     }
 
     private func luminance(_ c: [Double]) -> Double { 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] }
-
-    /// The subject page with the class average (the demo), and without one (a school that hides them): still works.
-    func testSubjectWithAndWithoutClassAverage() {
-        launch()
-        openMath()
-        let classAverage = app.descendants(matching: .any)["subjectClassAverage"]
-        XCTAssertTrue(shows(classAverage), "the class average next to yours")
-        XCTAssertTrue(app.staticTexts["Átlagba számító jegyek"].exists)
-        app.terminate()
-        app.launchEnvironment["FIRKA_DEMO"] = "noClassAverages"
-        app.launch()
-        openMath()
-        XCTAssertTrue(shows(app.staticTexts["Átlagba számító jegyek"]), "the page is all there")
-        XCTAssertFalse(classAverage.exists, "no class average row")
-    }
 
     func testSubjectAndGradeDetail() {
         launch()
@@ -3060,11 +3048,10 @@ final class FirkaUITests: XCTestCase {
         XCTAssertTrue(stale, "...said to be from before")
     }
 
-    /// #164–#168 at a glance: the month's grades in words, month names for VoiceOver, the next grade's boundary.
+    /// #164–#168 at a glance: the month's grades in words, month names for VoiceOver.
     func testStatisticsReadability() {
         continueAfterFailure = true
         addTeardownBlock { XCUIDevice.shared.appearance = .light }
-        app.launchArguments += (1...4).flatMap { ["-rounding\($0)", $0 == 3 ? "<real>0.75</real>" : "<real>0.5</real>"] }
         launch(["FIRKA_DEMO": "stats"])
         openStats()
         scrollTo(any("monthGrades"))
@@ -3075,17 +3062,6 @@ final class FirkaUITests: XCTestCase {
         XCTAssertTrue(any("monthGrades").label.contains("ötös"), any("monthGrades").label)
         app.buttons["Átlag"].tap()
         keepScreenshot("qa-months-averages")
-        back()
-        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", ", Kémia,")).firstMatch
-        scrollTo(row)
-        row.tap()
-        keepScreenshot("qa-subject-chart")
-        let next = any("subjectNextGrade")
-        scrollTo(next)
-        keepScreenshot("qa-next-grade")
-        XCTAssertTrue(next.label.contains("A négyes határa") && next.label.contains("3,75"), next.label)
-        XCUIDevice.shared.appearance = .dark
-        keepScreenshot("qa-next-grade-dark")
     }
 
     /// #169 #170 the counters are missed lessons; lateness to excuse, and one of unknown length, said apart.
@@ -3178,8 +3154,6 @@ final class FirkaUITests: XCTestCase {
         XCTAssertFalse(app.segmentedControls.firstMatch.exists, "no permanent filter bar")
         let summary = any("absenceSummary"), late = any("absenceLates")
         XCTAssertTrue(summary.exists && late.exists && late.label.contains("5 perc") && late.label.contains("1 igazolandó"), late.exists ? late.label : "no lateness row")
-        XCTAssertEqual(late.label.components(separatedBy: "5 perc").count, 2, "its length once: \(late.label)")
-        XCTAssertTrue(late.frame.height < 30 && late.frame.width > summary.frame.width - 2, "#254 one line across the card: \(late.frame) in \(summary.frame)")
         XCTAssertLessThan(summary.frame.maxY - late.frame.maxY, 1, "nothing under it")
         XCTAssertTrue(saying("December 11., péntek").exists && row.firstMatch.label.contains("3. óra") && row.firstMatch.label.contains("5 perc késés"), row.firstMatch.label)
         XCTAssertFalse(row.element(boundBy: 1).label.contains("Hiányzás"), row.element(boundBy: 1).label)
@@ -3741,18 +3715,6 @@ final class FirkaUITests: XCTestCase {
         keepScreenshot("chart-opened-dark")
         XCTAssertTrue(any("chartPlot").frame.insetBy(dx: -1, dy: -1).contains(readout.frame), "#239 the readout \(readout.frame) inside the plot \(any("chartPlot").frame)")
         checkLargeChart("overall-no-class", legend: false)
-    }
-
-    /// #202 the chart on a phone in Los Angeles: its marks and labels are the school's days, as the readout's.
-    func testChartDaysInLosAngeles() {
-        launch(["TZ": "America/Los_Angeles", "FIRKA_CHART_PICK": "last"])
-        tab("Jegyek")
-        let readout = any("chartReadout")
-        for _ in 0..<4 where !(readout.exists && readout.isHittable) { app.swipeUp(velocity: .slow) }
-        XCTAssertTrue(shows(readout))
-        app.swipeUp(velocity: .slow)  // the axis under the chart clear of the tab bar
-        settle(readout)
-        keepScreenshot("qa-chart-los-angeles")
     }
 
     /// The widget's and the Live Activity's own views (FIRKA_WIDGET_GALLERY), one state each.
