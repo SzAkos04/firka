@@ -85,7 +85,7 @@ actor NeptunClient {
     }
 
     static func newTokens(_ s: NeptunSession) async throws -> NeptunSession {
-        var r = URLRequest(url: s.institution.api.appendingPathComponent("Account/GetNewTokens"), timeoutInterval: 30)
+        var r = URLRequest(url: s.institution.api.appendingPathComponent("Account/GetNewTokens"), timeoutInterval: 20)
         r.httpMethod = "POST"
         r.httpBody = Data("{}".utf8)
         r.httpShouldHandleCookies = false
@@ -146,13 +146,15 @@ actor NeptunRenewals {
         let key = Key(login: s.loginID, institution: s.institution, token: s.accessToken, persisted: store != nil)
         if let t = running[key] { return try await t.value }
         let task = Task { @MainActor in
-            let result = try await NeptunClient.newTokens(s)
-            if let store {
-                guard let current = store.load(), current.loginID == s.loginID,
-                      current.institution == s.institution, current.accessToken == s.accessToken else { throw KretaError.reauth }
-                guard store.save(result) else { throw KretaError.storage }
+            try await Renewal.hold {
+                let result = try await NeptunClient.newTokens(s)
+                if let store {
+                    guard let current = store.load(), current.loginID == s.loginID,
+                          current.institution == s.institution, current.accessToken == s.accessToken else { throw KretaError.reauth }
+                    guard store.save(result) else { throw KretaError.storage }
+                }
+                return result
             }
-            return result
         }
         running[key] = task
         defer { running[key] = nil }
