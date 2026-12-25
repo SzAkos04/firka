@@ -1354,7 +1354,7 @@ final class FirkaUITests: XCTestCase {
         tab("Kezdőlap")
         openMath()
         let grade = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Témazáró'")).firstMatch
-        scrollTo(grade)  // below the subject's Statisztika section (Package 3)
+        scrollTo(grade)  // below the subject's Statisztika section
         grade.tap()
         XCTAssertTrue(shows(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Kovács Anna'")).firstMatch),
                       "the grade's teacher on the detail screen")
@@ -1694,7 +1694,7 @@ final class FirkaUITests: XCTestCase {
     func testUniversityGradesAndExams() {
         launch(["FIRKA_DEMO": "neptun"])
         XCTAssertTrue(shows(app.navigationBars.firstMatch))
-        XCTAssertFalse(app.buttons["homeSearch"].exists, "#197 Package 4's search is KRÉTA's")
+        XCTAssertFalse(app.buttons["homeSearch"].exists, "#197 the search is KRÉTA's")
         tab("Jegyek")
         XCTAssertTrue(shows(app.staticTexts["Kreditindex"]))
         XCTAssertTrue(app.staticTexts["Korrigált kreditindex"].exists && app.staticTexts["Súlyozott átlag"].exists)
@@ -1726,7 +1726,7 @@ final class FirkaUITests: XCTestCase {
         for right in ["Félév", "Tárgykód", "Kredit", "Megjelent a Firkában"] { XCTAssertTrue(app.staticTexts[right].exists, right) }
     }
 
-    // MARK: - Release audit (December 2026), by finding
+    // MARK: - A finished test
 
     /// #71: a test whose lesson is over leaves Home at once (not at midnight); Órarend and the full list keep it.
     /// #74: on a fixed clock, so it holds at any hour.
@@ -2081,7 +2081,7 @@ final class FirkaUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Ma"].isEnabled)
     }
 
-    /// Package 2 D3, on the break week's Wednesday (its 5th lesson cancelled) and Tuesday (its 3rd taught by a substitute):
+    /// On the break week's Wednesday (its 5th lesson cancelled) and Tuesday (its 3rd taught by a substitute):
     /// the card says what is on and where next; the day's header how many are left and until when; the changes on top;
     /// the finished lessons folded into one row that stays open across the timeline's redraws; the setting turns it off.
     func testHomeDayOverview() {
@@ -2444,7 +2444,7 @@ final class FirkaUITests: XCTestCase {
         XCTAssertTrue(shows(stale, timeout: 10), "the month view too")
     }
 
-    // MARK: - Second-pass audit
+    // MARK: - Accounts, logging out, the expired login
 
     /// #1: another account replacing this one (as a reauthentication does) leaves none of the previous student's pages.
     func testAccountSwitchLeavesNoPreviousPage() {
@@ -2556,7 +2556,7 @@ final class FirkaUITests: XCTestCase {
         XCTAssertTrue(shows(selectedDay("szombat")), "still the Saturday, not Monday")
     }
 
-    // MARK: Package 3: statistics (FIRKA_DEMO=stats: Nagy László's year to 16 April 2027, two grades still hidden)
+    // MARK: Statistics (FIRKA_DEMO=stats: Nagy László's year to 16 April 2027, two grades still hidden)
 
     private var statsHeader: XCUIElement { app.descendants(matching: .any).matching(identifier: "statsHeader").firstMatch }
     private var monthTitle: XCUIElement { any("monthTitle") }
@@ -2845,7 +2845,7 @@ final class FirkaUITests: XCTestCase {
         XCUIDevice.shared.appearance = .light
     }
 
-    // MARK: Whole-app QA #153–#179 (each step's screenshot before its check: the state before a fix is kept too)
+    // MARK: Links, stale lists, wording #153–#179 (each step's screenshot before its check: the state before a fix is kept too)
 
     /// #176 a notification's link to Jegyek or Hiányzások opens the list itself, whatever was open there.
     func testLinksOpenTheListOverNestedScreens() {
@@ -2868,7 +2868,7 @@ final class FirkaUITests: XCTestCase {
         XCTAssertTrue(openLink("firka://grades/recent", until: app.segmentedControls.buttons["Legutóbbiak"]) && app.segmentedControls.buttons["Legutóbbiak"].isSelected, "the control still works")
     }
 
-    /// Package 4: a notification about one message, test or homework opens it over its list (the real path: a tapped
+    /// A notification about one message, test or homework opens it over its list (the real path: a tapped
     /// notification's link handed over at launch, then links while running); one this account doesn't have (deleted
     /// since, another account's) opens just the list.
     func testNotificationOpensItsItem() {
@@ -3034,7 +3034,7 @@ final class FirkaUITests: XCTestCase {
         keepScreenshot("qa-fallback-subject-dark")
     }
 
-    // MARK: Package 4.6: UI refinement (FIRKA_DEMO=december: 22 December 2026, made-up data)
+    // MARK: Refined screens (FIRKA_DEMO=december: 22 December 2026, made-up data)
 
     private static let december = ["FIRKA_DEMO": "december", "FIRKA_HOME_NOW": "2026-12-22T10:00:00+01:00", "FIRKA_TIMETABLE_ENTRY_NOW": "2026-12-22T10:00:00+01:00"]
 
@@ -3444,7 +3444,7 @@ final class FirkaUITests: XCTestCase {
         both("p46-large-week-lessons")
     }
 
-    // MARK: Package 4: everyday experience
+    // MARK: Search, assessments, status, large text
 
     /// Search from Home's navigation bar: a subject by a student's word, a room's next lesson, nothing found; back to Home.
     func testSearchFromHome() {
@@ -3488,7 +3488,7 @@ final class FirkaUITests: XCTestCase {
         keepScreenshot("p4-search-large")
     }
 
-    /// Concept A: a test's day, and its lesson and time when certain, on Home and in the list alike.
+    /// A test's day, and its lesson and time when certain, on Home and in the list alike.
     func testAssessmentTimes() {
         continueAfterFailure = true
         // this week's Monday morning: from Thursday 9:40 on the demo's test is over and Home doesn't list it (#71)
@@ -3503,7 +3503,7 @@ final class FirkaUITests: XCTestCase {
         keepScreenshot("p4-tests-list")
     }
 
-    /// Concept C: one line when something's wrong, its details and the retry a tap away; the affected section marked.
+    /// One line when something's wrong, its details and the retry a tap away; the affected section marked.
     func testHomeStatusDetails() {
         continueAfterFailure = true
         launch(["FIRKA_DEMO": "staleLists"])
