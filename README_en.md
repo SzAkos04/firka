@@ -127,6 +127,8 @@ available in Neptun for now.
 
 **Grades**
 - Overall and per-subject averages, class averages, grade distribution, an average chart, a what-if calculator.
+- A goal per subject (KRÉTA): a grade 2–5 or an average; it shows how many of which grade reach it at the "what if"
+  weight and your own rounding thresholds (at most 20 grades, unrevealed ones left out).
 - Every point of the chart in the colour of the grade its average reaches at your own rounding thresholds (between data
   points too), with a soft transition in the fill at the thresholds.
 - Statistics (the button at the top right of Grades): the overall average over the last 30 days, 3 months or the school

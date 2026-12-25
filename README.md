@@ -127,6 +127,8 @@ Neptunban érhetők el.
 
 **Jegyek**
 - Összesített és tantárgyankénti átlag, osztályátlag, jegyeloszlás, átlaggrafikon, „Mi lenne, ha…” kalkulátor.
+- Cél tantárgyanként (KRÉTA): jegy 2–5 vagy átlag; megmutatja, melyik jegyből hány kell hozzá a „Mi lenne, ha…” súlyával,
+  a saját kerekítési határaiddal (legfeljebb 20 jegy, a felfedetlenek nélkül).
 - A grafikon minden pontja annak a jegynek a színében, amelyet az átlag a saját kerekítési határaiddal ér (a pontok
   között is), a határoknál finom átmenettel a kitöltésben.
 - Statisztikák (a Jegyek jobb felső gombja): az összesített átlag alakulása az elmúlt 30 napban, 3 hónapban vagy a

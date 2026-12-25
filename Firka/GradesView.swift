@@ -225,6 +225,8 @@ struct SubjectView: View {
                 if !whatIf.isEmpty { Text("A hozzáadott jegyre koppintva törölheted.").accessibilityIdentifier("whatIfHint") }
             }
 
+            if !store.data.university { GoalSection(subject: subject, grades: grades, weight: weight) }
+
             Section("Jegyek") {
                 ForEach(sorted) { g in NavigationLink(value: g) { GradeRow(grade: g) } }
             }
