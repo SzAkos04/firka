@@ -593,7 +593,7 @@ extension FirkaUITests {
         let next = any("subjectNextGrade")
         scrollTo(next)
         XCTAssertTrue(next.label.contains("A négyes határa") && next.label.contains("3,75"), next.label)
-        XCTAssertTrue(any("subjectChange").label.contains(" óta") && !any("subjectChange").label.contains("az elmúlt"), "one time, not two: \(any("subjectChange").label)")
+        XCTAssertTrue(any("subjectChange").label.contains("az elmúlt 3 hónapban") && !any("subjectChange").label.contains(" óta"), "one time, not two: \(any("subjectChange").label)")
         keepScreenshot("stats-subject-section")
         scrollTo(app.buttons["subjectStatsDetails"])
         app.buttons["subjectStatsDetails"].tap()

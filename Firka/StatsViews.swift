@@ -642,7 +642,7 @@ struct SubjectStatsSection: View {
         Section {
             StaleRow(note: store.gradesNote, id: "gradeStatsStale")
             ValueRow(title: "Változás",
-                     subtitle: change.from.map { "\($0.hu("MMMd")) óta" } ?? "az elmúlt 3 hónapban · \(change.reason ?? "")",
+                     subtitle: StatsLogic.subjectChangeNote(change, in: r),
                      value: change.delta.map(\.signedHu2) ?? "–", prominent: change.delta != nil)
                 .accessibilityIdentifier("subjectChange")
             if let c = store.data.classAverages?[subject.id], let a = grades.average {

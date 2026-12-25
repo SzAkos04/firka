@@ -261,6 +261,13 @@ enum StatsLogic {
         }
     }
 
+    /// A subject page's change: since when. The rolling three months are said as such: their first day moves with every
+    /// sync, so as a date it reads like something happened then. A later start (early in the school year) is a real one.
+    static func subjectChangeNote(_ c: Change, in r: DayRange) -> String {
+        if let from = c.from, from != r.start { return "\(from.hu("MMMd")) óta" }
+        return ["az elmúlt 3 hónapban", c.reason].compactMap { $0 }.joined(separator: " · ")
+    }
+
     static let minOverallBefore = 5, minOverallNew = 3, minSubjectBefore = 3, minDays = 14
 
     /// #145 A change counts from ±0,05 as shown (to the hundredth), so a displayed "+0,05" is never "unchanged", whatever
