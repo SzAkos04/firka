@@ -143,6 +143,10 @@ Neptunban érhetők el.
   nem ismertek. Az összevetés csak a közös tantárgyakból számol (a saját átlagodból és az osztályéból is), és ezt ki is írja.
 - Bizonyítvány nézet félévi és év végi jegyekkel, és várható jegyekkel ott, ahol még nincs.
 - Állítható kerekítési határok.
+- Az éved (KRÉTA): az év végi jegyek után történetként lejátszható visszatekintés a tanévre, a kezdőlapról, utána a
+  Bizonyítvány nézetből: számok, legjobb tárgyak, sorozatok, hiányzások, diákszemélyiség. Csak a letöltött adatokból
+  számol, és ami azokból nem biztos, azt kihagyja. A végén képként megosztható; a hiányzások és az osztályátlag sosem
+  kerül a képre, a bizonyítvány jegyei és az összesített átlag csak akkor, ha bekapcsolod.
 - Meglepetésjegyek: az új jegyek kérdőjellel várnak a kezdőlapon és a Jegyek fül tetején, amíg fel nem fedi őket egy
   koppintás. Addig az értesítés sem mondja meg az értéküket. A felfedett jegyre koppintva a részletei nyílnak meg.
 
@@ -321,6 +325,8 @@ néhány beállítást.
 | `FIRKA_DEMO=neptun` | egyetemi demóadatok |
 | `FIRKA_TUTORIAL=1` | az első bejelentkezés utáni bemutató demó módban is (egyébként ott nem jelenik meg) |
 | `FIRKA_DEMO=stats` | Nagy László 2026/27-es tanéve 2027. április 16-ig (a statisztikák UI-tesztjei), két felfedetlen jeggyel |
+| `FIRKA_DEMO=yearEnd` | ugyanez a tanév 2027. június 18-án, év végi jegyekkel, mind felfedve (Az éved) |
+| `FIRKA_RECAP_STILL=1` | Az éved magától nem lapoz és nem mozog (képernyőképek, UI-tesztek) |
 | `FIRKA_DEMO=statsDecember` | a statisztikák ellenőrző esete 2026. december 20-án: csak romló átlagok, hosszú tantárgynév, csak késéses hónap, sikertelenül frissített hiányzások és osztályátlagok |
 | `FIRKA_DEMO=december`, `manyMonths` | 2026. december 22-e hosszú tantárgynevekkel, azonos című üzenetekkel és téli szünettel; ugyanez 2027. június 20-ig, egy jegy nélküli hónappal |
 | `FIRKA_DEMO=breakGap`, `shortSeptember` | a `december` adatai: a téli szünet egyik hete nem töltődött le, az újrapróbálás pótolja; négy jegy négy egymást követő napon |
@@ -363,6 +369,7 @@ néhány beállítást.
 | `Firka/CalendarExport.swift`, `CalendarSection.swift`, `EventKitCalendars.swift` | Export az Apple Naptárba: a terv, a beállítás, az EventKit-illesztő |
 | `Firka/HiddenLessons.swift`, `HiddenLessonsUI.swift`, `Renames.swift` | Elrejtett órák; saját nevek tantárgyaknak és tanároknak |
 | `Firka/Stats.swift`, `StatsViews.swift` | A statisztikák számításai SwiftUI nélkül; a képernyőik |
+| `Firka/Recap/` | Az éved: a számok (`RecapFacts`), a szövegek és a diákszemélyiség, a lejátszó, oldalanként egy fájl a `Pages/` mappában, a megosztott képek (`RecapShare`) |
 | `Firka/MessageCompose.swift` | Üzenetírás: piszkozatok, küldés, címzettek, elküldöttek, a képernyőikkel |
 | `Firka/Search.swift`, `SearchView.swift` | A keresés helyi indexe és rangsora SwiftUI nélkül; a képernyője |
 | `Shared/LessonViews.swift`, `Firka/WidgetGallery.swift` | A widget és az Élő tevékenység nézetei; az app hibakereső galériája, amely ugyanezeket rajzolja (csak debug) |

@@ -143,6 +143,10 @@ available in Neptun for now.
   A comparison counts only the subjects both averages have (yours and the class's), and says so.
 - A report card view with half-year and year-end grades, and expected grades where there are none yet.
 - Adjustable rounding thresholds.
+- Your year ("Az éved", KRÉTA): once the year-end grades are in, a look back at the school year that plays as a story, from
+  Home and afterwards from the report card: numbers, best subjects, streaks, absences, your student type. It counts only
+  from the downloaded data and leaves out what that can't tell for certain. At the end it can be shared as a picture; absences and the
+  class average are never on it, the final grades and the overall average only if you switch them on.
 - Surprise grades: new grades wait as a question mark on Home and at the top of the Grades tab until a tap reveals them.
   Until then, notifications don't show their value either. A tap on a revealed grade opens its details.
 
@@ -314,6 +318,8 @@ it deletes the saved logins, hidden lessons, renames, personalization and a few 
 | `FIRKA_DEMO=neptun` | university demo data |
 | `FIRKA_TUTORIAL=1` | the first sign-in's tutorial in demo mode too (it stays away there otherwise) |
 | `FIRKA_DEMO=stats` | Nagy László's 2026/27 school year up to 16 April 2027 (the statistics UI tests), two grades unrevealed |
+| `FIRKA_DEMO=yearEnd` | the same school year on 18 June 2027 with its year-end grades, all revealed (Your year) |
+| `FIRKA_RECAP_STILL=1` | Your year doesn't turn its pages by itself or move (screenshots, UI tests) |
 | `FIRKA_DEMO=statsDecember` | the statistics' check case on 20 December 2026: falling averages only, a long subject name, a late-only month, absences and class averages that failed to refresh |
 | `FIRKA_DEMO=december`, `manyMonths` | 22 December 2026 with long subject names, messages with the same title and a winter break; the same up to 20 June 2027, one month without grades |
 | `FIRKA_DEMO=breakGap`, `shortSeptember` | the `december` data: one week of the winter break failed to download, the retry has it; four grades on four consecutive days |
@@ -356,6 +362,7 @@ it deletes the saved logins, hidden lessons, renames, personalization and a few 
 | `Firka/CalendarExport.swift`, `CalendarSection.swift`, `EventKitCalendars.swift` | Apple Calendar export: the plan, the setting, the EventKit adapter |
 | `Firka/HiddenLessons.swift`, `HiddenLessonsUI.swift`, `Renames.swift` | Hidden lessons; your own names for subjects and teachers |
 | `Firka/Stats.swift`, `StatsViews.swift` | The statistics' calculations without SwiftUI; their screens |
+| `Firka/Recap/` | Your year: the numbers (`RecapFacts`), the lines and the student type, the player, one file per page in `Pages/`, the shared pictures (`RecapShare`) |
 | `Firka/MessageCompose.swift` | Writing messages: drafts, sending, recipients, the sent ones, and their screens |
 | `Firka/Search.swift`, `SearchView.swift` | Search's local index and ranking without SwiftUI; its screen |
 | `Shared/LessonViews.swift`, `Firka/WidgetGallery.swift` | The widget's and the Live Activity's views; the app's gallery that draws the same ones (debug only) |

@@ -253,6 +253,10 @@ number: the audits aren't in this repository, and GitHub links #nnn to an unrela
 | Timetable loading | `TimetableLoadTests`, `MonthLoadTests` + the relevant `Global.Sync` tests |
 | Grades and averages | `GradesTests` |
 | Grade reveal | `RevealNoteTests`, `RevealFeelTests`, `SurpriseTests` |
+| Year recap | the affected `Recap…Tests` (numbers: `RecapFactsTests`, `RecapStressTests`; lines: `RecapPersonaTests`; pictures: `RecapShareTests`) + `testYearRecap`, `testRecapWaitsForReveals` |
+| Goals, homework ticks | `Global.GoalPlannerTests` or `Global.OwnMarksTests` + `testGoalPlanner`, `testHomeworkTick` |
+| Writing messages | `Global.MessageComposeTests` + `testWriteAndSendMessage` |
+| Tutorial, opening tab | `Global.TutorialTests` + `testTutorialAfterLoginAndAgain` |
 | Charts | `ChartReadoutTests` + `testChartReadoutReadable` |
 | KRÉTA parsing | `DecodingTests`, `KretaMappingTests` |
 | Networking, authentication | `Global.Network` + the relevant `Global.AppState` tests |
