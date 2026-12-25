@@ -82,6 +82,15 @@ struct RecapFactsTests {
         #expect(try recap([end(), late]).schoolYear == "2026/27")
     }
 
+    @Test("a recap opened once stays, though a correction starts the wait again; another year's doesn't count")
+    func openedStays() {
+        let grades = days([5, 4]) + days([4, 4], "tor") + [end()]  // history has no final grade yet
+        let state = { (opened: String?) in RecapEntry.state(snapshot(grades), hidden: [], now: june.adding(days: 1), opened: opened) }
+        #expect(state(nil) == .none && state("2025/26") == .none && state("2026/27") == .ready)
+        #expect(RecapEntry.state(snapshot(grades), hidden: [grades[0]], now: june.adding(days: 1), opened: "2026/27") == .unrevealed(1), "but it gives nothing away")
+        #expect(RecapEntry.state(snapshot(days([5])), hidden: [], now: june, opened: "2026/27") == .none, "no final grades: a new year began")
+    }
+
     // MARK: Grades
 
     @Test("counted: weighted mid-year 1–5 grades; the average is the overall one of every visible grade")

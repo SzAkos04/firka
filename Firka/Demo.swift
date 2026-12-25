@@ -103,7 +103,7 @@ extension AppStore {
                 data.lessons = lessons
                 data.syncedWeeks = [Date().startOfWeek, Date().startOfWeek.adding(days: 7)]
                 data.save()
-                seenGrades = Set(data.grades.map(\.id)).subtracting(["h1", "h2"])  // the newest two still to reveal
+                seenGrades = Set(data.grades.map(\.id)).subtracting(demo == "yearEnd" ? [] : ["h1", "h2"])  // the newest two still to reveal
             case "december", "manyMonths", "breakGap", "shortSeptember", "gradeSyncs":
                 data = .decemberDemo(manyMonths: demo == "manyMonths")
                 if demo == "breakGap" {

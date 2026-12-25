@@ -8,8 +8,7 @@ extension YearRecap {
         // one order whatever the data's, so ties always fall the same way
         let grades = visible.sorted { ($0.date, $0.recorded, $0.id) < ($1.date, $1.recorded, $1.id) }
         guard !data.university, let final = grades.first(where: { $0.kind == .yearEnd }) else { return nil }
-        // of the first final grade: one entered in September is still the old year's
-        let year = StatsLogic.schoolYearStart(final.date), y = Calendar.hu.component(.year, from: year)
+        let year = StatsLogic.schoolYearStart(final.date)
         let counted = grades.filter(StatsLogic.eligible)
         // the subjects with a counted grade, in KRÉTA's order; each with the average Jegyek shows for it
         let subjects = GradesLogic.subjects(grades).filter { $0.grades.contains(where: StatsLogic.eligible) }
@@ -27,7 +26,7 @@ extension YearRecap {
 
         return YearRecap(
             firstName: HomeLogic.firstName(data.studentName),
-            schoolYear: "\(y)/" + String(format: "%02d", (y + 1) % 100),
+            schoolYear: schoolYear(final),
             gradeCount: counted.count,
             counts: Array(StatsLogic.distribution(counted).dropFirst()),
             homeworkCount: data.homework.filter { StatsLogic.schoolYearStart($0.given) == year }.count,
@@ -45,6 +44,17 @@ extension YearRecap {
             fullYear: fullYear(counted),
             reportCard: finals,
             reportAverage: levels.isEmpty ? nil : Double(levels.reduce(0, +)) / Double(levels.count))
+    }
+
+    /// The school year the final grades are of; nil without any.
+    static func year(_ data: Snapshot) -> String? {
+        data.grades.filter { $0.kind == .yearEnd }.min { $0.date < $1.date }.map(schoolYear)
+    }
+
+    /// "2026/27", of the first final grade: one entered in September is still the old year's.
+    fileprivate static func schoolYear(_ final: Grade) -> String {
+        let y = Calendar.hu.component(.year, from: StatsLogic.schoolYearStart(final.date))
+        return "\(y)/" + String(format: "%02d", (y + 1) % 100)
     }
 
     /// The longest run of fives, the earlier of two as long; `counted`: in time order.
@@ -132,13 +142,14 @@ extension YearRecap {
 }
 
 extension RecapEntry {
-    /// `hidden`: the surprise grades still to reveal; `data.grades`: all of them.
-    static func state(_ data: Snapshot, hidden: [Grade], now: Date) -> RecapEntry {
+    /// `hidden`: the surprise grades still to reveal; `data.grades`: all of them. `opened`: the school year whose recap was
+    /// opened already (`OwnMarks.recapOpened`): a final grade corrected later doesn't take that one away again.
+    static func state(_ data: Snapshot, hidden: [Grade], now: Date, opened: String? = nil) -> RecapEntry {
         let finals = data.grades.filter { $0.kind == .yearEnd }
         guard !data.university, let newest = finals.map(\.recorded).max() else { return .none }
         // still coming in: a subject waits for its own, but not forever (one may never get it)
         let done = Set(finals.map(\.subject.id))
-        if now < newest.adding(days: 7), data.grades.contains(where: { StatsLogic.eligible($0) && !done.contains($0.subject.id) }) {
+        if opened != YearRecap.year(data), now < newest.adding(days: 7), data.grades.contains(where: { StatsLogic.eligible($0) && !done.contains($0.subject.id) }) {
             return .none
         }
         return hidden.isEmpty ? .ready : .unrevealed(hidden.count)

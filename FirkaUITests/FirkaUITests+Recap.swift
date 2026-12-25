@@ -1,0 +1,53 @@
+import XCTest
+
+/// The year recap: the card on Home, the story, and where it stays.
+extension FirkaUITests {
+    static let recap = ["FIRKA_DEMO": "yearEnd", "FIRKA_RECAP_STILL": "1"]
+
+    /// The card opens the story; every page turns; once closed the card is gone from Home and waits at the report card.
+    func testYearRecap() {
+        launch(Self.recap)
+        let card = app.buttons["recapOpen"]
+        XCTAssertTrue(shows(card), "a finished year on Home")
+        keepScreenshot("recap-card")
+        card.tap()
+        let page = app.descendants(matching: .any)["recapPage"].firstMatch, next = app.buttons["recapNext"]
+        XCTAssertTrue(shows(page))
+        var seen: [String] = []
+        for _ in 0..<14 {
+            let now = page.value as? String ?? ""
+            seen.append(now)
+            keepScreenshot("recap-\(now)")
+            guard next.isEnabled else { break }
+            next.tap()
+            XCTAssertTrue(poll(3) { page.value as? String != now }, "on from \(now)")
+        }
+        XCTAssertEqual(seen.first, "intro")
+        XCTAssertEqual(seen.last, "summary")
+        XCTAssertEqual(Set(seen).count, seen.count, "\(seen)")
+        XCTAssertGreaterThan(seen.count, 10, "a whole year has something for most pages: \(seen)")
+        app.buttons["recapClose"].tap()
+        XCTAssertTrue(gone(page))
+        XCTAssertTrue(gone(card), "opened: no longer on Home")
+
+        tab("Jegyek")
+        let report = app.buttons["Bizonyítvány"]
+        scrollDown(4) { report.isHittable }
+        report.tap()
+        scrollDown(4) { card.isHittable }
+        XCTAssertTrue(card.isHittable, "it stays at the report card")
+        card.tap()
+        XCTAssertTrue(shows(page), "and opens again from the first page")
+        XCTAssertEqual(page.value as? String, "intro")
+    }
+
+    /// A final grade still behind its "?": the card says so and opens nothing, until it is revealed.
+    func testRecapWaitsForReveals() {
+        launch(Self.recap.merging(["FIRKA_HIDE_NEWEST": "2"]) { $1 })
+        let waits = app.descendants(matching: .any)["recapWaits"].firstMatch
+        XCTAssertTrue(shows(waits))
+        XCTAssertFalse(app.buttons["recapOpen"].exists)
+        app.buttons["Mind felfedése"].tap()
+        XCTAssertTrue(shows(app.buttons["recapOpen"], timeout: 5))
+    }
+}
