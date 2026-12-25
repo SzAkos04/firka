@@ -3,7 +3,10 @@ import WebKit
 
 struct LoginScreen: View {
     var reauth = false
+    /// Another account besides the active one: a sheet over Egyebek.
+    var adding = false
     @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
     @State private var showWeb = false
     @State private var showUniversity = false
     @State private var error: String?
@@ -20,8 +23,20 @@ struct LoginScreen: View {
                         .frame(width: 120, height: 120)
                         .clipShape(RoundedRectangle(cornerRadius: 28))
                     Text("Firka").font(.largeTitle.bold())
+                    if several {
+                        VStack {
+                            Text(store.label.title).font(.headline)
+                            if let s = store.label.detail { Text(s).font(.footnote).foregroundStyle(.secondary) }
+                        }
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("expiredAccount")
+                    }
                     Text(reauth ? "A bejelentkezésed lejárt. Jelentkezz be újra."
-                                : "Nem hivatalos KRÉTA- és Neptun-kliens. Jelentkezz be az iskolád KRÉTA-fiókjával vagy az egyetemed Neptun-fiókjával.")
+                         : adding ? "Jelentkezz be a másik fiókkal. A mostani fiókod és az adatai megmaradnak."
+                         : "Nem hivatalos KRÉTA- és Neptun-kliens. Jelentkezz be az iskolád KRÉTA-fiókjával vagy az egyetemed Neptun-fiókjával.")
                         .multilineTextAlignment(.center)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)  // wraps whole, never "…"
@@ -42,12 +57,21 @@ struct LoginScreen: View {
                     }
                     .buttonStyle(.bordered)
                     .accessibilityIdentifier("loginNeptun")
+                    if several {
+                        Menu("Váltás másik fiókra") {
+                            ForEach(store.parked) { account in
+                                Button(account.label.full) { if !store.switchAccount(to: account.id) { error = store.error } }
+                            }
+                        }
+                        .accentAction()
+                        .accessibilityIdentifier("switchAccount")
+                    }
                     if reauth {
                         Button("Később") { store.postponeLogin() }.accentAction().accessibilityIdentifier("loginLater")
                         Button("Kijelentkezés", role: .destructive) { confirmLogout = true }
                     }
                     #if DEBUG
-                    if !reauth { Button("Demó mód (tesztadatok)") { store.startDemo() }.font(.footnote).accentAction() }
+                    if !reauth && !adding { Button("Demó mód (tesztadatok)") { store.startDemo() }.font(.footnote).accentAction() }
                     #endif
                 }
                 .padding(24)
@@ -55,17 +79,23 @@ struct LoginScreen: View {
             }
             .scrollBounceBehavior(.basedOnSize)
         }
-        .confirmsLogout($confirmLogout) {
+        .confirmsLogout($confirmLogout, of: several ? store.label : nil, next: store.parked.first?.label) {
             if store.logout() { store.needsReauth = false } else { error = store.error }  // the login is still there: said
         }
-        .sheet(isPresented: $showUniversity) { UniversityPicker { showUniversity = false } }
+        .sheet(isPresented: $showUniversity) { UniversityPicker(renewing: reauth) { showUniversity = false } }
         .sheet(isPresented: $showWeb) {
             LoginSheet { result in
                 showWeb = false
-                if case .failure(let e) = result { error = e.localizedDescription }
+                switch result {
+                case .success(let signedIn): if signedIn, adding { dismiss() }  // it was the active account: nothing else closes this
+                case .failure(let e): error = e.localizedDescription
+                }
             }
         }
     }
+
+    /// The expired login's page says whose it is only when there is another one.
+    private var several: Bool { reauth && !store.parked.isEmpty }
 }
 
 struct LoginPageError: LocalizedError {
@@ -74,7 +104,8 @@ struct LoginPageError: LocalizedError {
 
 /// KRÉTA's own login page in a web view; we catch the OAuth redirect and swap the code for tokens.
 struct LoginSheet: View {
-    let done: (Result<Void, Error>) -> Void
+    /// Whether it ended with a login (not "Mégse"), or what went wrong.
+    let done: (Result<Bool, Error>) -> Void
     @Environment(AppStore.self) private var store
     @State private var pkce = PKCE()
     @State private var loginTask: Task<Void, Never>?
@@ -89,7 +120,7 @@ struct LoginSheet: View {
                 loginTask = Task {
                     do {
                         try await store.login(code: code, pkce: pkce)
-                        done(.success(()))
+                        done(.success(true))
                     } catch {
                         log.error("login failed: \(logSummary(error), privacy: .public)")
                         if !Task.isCancelled { done(.failure(error)) }
@@ -101,7 +132,7 @@ struct LoginSheet: View {
             .overlay { if exchanging { ProgressView("Bejelentkezés…").padding().background(.regularMaterial, in: .rect(cornerRadius: 12)) } }
             .navigationTitle("idp.e-kreta.hu")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Mégse") { loginTask?.cancel(); done(.success(())) } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Mégse") { loginTask?.cancel(); done(.success(false)) } } }
         }
     }
 }

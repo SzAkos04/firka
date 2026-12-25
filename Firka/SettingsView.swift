@@ -219,19 +219,24 @@ struct SettingsView: View {
         .fullScreenCover(isPresented: $showTutorial) {
             TutorialView(university: store.data.university) { showTutorial = false }
         }
-        .confirmsLogout($confirmLogout) { logoutFailed = !store.logout() }
+        .confirmsLogout($confirmLogout, of: store.parked.isEmpty ? nil : store.label, next: store.parked.first?.label) { logoutFailed = !store.logout() }
         .alert(store.error ?? "", isPresented: $logoutFailed) { Button("OK", role: .cancel) {} }
     }
 }
 
 extension View {
-    /// Asked before everything downloaded goes: here, and where an expired login is renewed.
-    func confirmsLogout(_ asked: Binding<Bool>, logout: @escaping () -> Void) -> some View {
+    /// Asked before everything downloaded goes: here, where an expired login is renewed, and in the list of accounts.
+    /// - of: whose, when there are several accounts; next: the one that comes forward.
+    func confirmsLogout(_ asked: Binding<Bool>, of account: AccountLabel? = nil, next: AccountLabel? = nil, logout: @escaping () -> Void) -> some View {
         alert("Biztosan kijelentkezel?", isPresented: asked) {
             Button("Mégse", role: .cancel) {}
             Button("Kijelentkezés", role: .destructive, action: logout)
         } message: {
-            Text("A letöltött adatok törlődnek erről a telefonról.")
+            let whose = account.map { "\($0.full): a letöltött adatok törlődnek erről a telefonról." } ?? "A letöltött adatok törlődnek erről a telefonról."
+            // the next account's Settings can't empty this one's calendar any more
+            let calendar = next != nil && UserDefaults.standard.string(forKey: Pref.calendarID) != nil
+                ? " A naptárba exportált órái ott maradnak; ha nem kellenek, előbb töröld őket a Beállítások Naptár részében." : ""
+            Text(whose + calendar + (next.map { " Ezután ez a fiók nyílik meg: \($0.full)." } ?? ""))
         }
     }
 }

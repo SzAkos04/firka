@@ -388,3 +388,72 @@ struct AccountLabel: Equatable {
     }
     var full: String { [title, detail].compactMap { $0 }.joined(separator: ", ") }
 }
+
+// MARK: - Screens
+
+/// Egyebek's top: the active account, the parked ones below it, and adding another. With one it's the name and school, as ever.
+struct AccountsSection: View {
+    @Environment(AppStore.self) private var store
+    @State private var adding = false
+    @State private var leaving: Accounts.Parked?
+    @State private var failure: String?
+
+    var body: some View {
+        let label = store.label
+        Section {
+            if store.parked.isEmpty {
+                AccountName(label: label)
+            } else {
+                HStack {
+                    AccountName(label: label)
+                    Spacer()
+                    Image(systemName: "checkmark").foregroundStyle(Color.accent).accessibilityHidden(true)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isSelected)
+                .accessibilityIdentifier("activeAccount")
+            }
+            ForEach(store.parked) { account in
+                Button { if !store.switchAccount(to: account.id) { fail() } } label: {
+                    AccountName(label: account.label).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Átvált erre a fiókra.")
+                .accessibilityIdentifier("accountRow")
+                .swipeActions {
+                    Button("Kijelentkezés") { leaving = account }.tint(.red)  // not destructive: the row stays until it's confirmed
+                }
+            }
+            Button { adding = true } label: { Label("Fiók hozzáadása", systemImage: "person.badge.plus") }
+                .accentAction()
+                .accessibilityIdentifier("addAccount")
+                // on this row, always there: on the section they would be every row's
+                .sheet(isPresented: $adding) {
+                    NavigationStack {
+                        LoginScreen(adding: true)
+                            .navigationTitle("Fiók hozzáadása")
+                            .navigationBarTitleDisplayMode(.inline)
+                            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Mégse") { adding = false } } }
+                    }
+                }
+                .confirmsLogout(Binding(get: { leaving != nil }, set: { if !$0 { leaving = nil } }), of: leaving?.label) { [leaving] in
+                    if let leaving, !store.logout(parked: leaving.id) { fail() }
+                }
+                .alert(failure ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) { Button("OK", role: .cancel) {} }
+        }
+    }
+
+    /// Said here, not on Home too.
+    private func fail() { (failure, store.error) = (store.error, nil) }
+}
+
+private struct AccountName: View {
+    let label: AccountLabel
+
+    var body: some View {
+        VStack(alignment: .leading) {
+            Text(label.title).font(.headline)
+            if let s = label.detail { Text(s).font(.caption).foregroundStyle(.secondary) }
+        }
+    }
+}

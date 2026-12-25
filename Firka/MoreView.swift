@@ -8,12 +8,7 @@ struct MoreView: View {
     var body: some View {
         NavigationStack(path: $path) {
             List {
-                Section {
-                    VStack(alignment: .leading) {
-                        if !store.data.studentName.isEmpty { Text(store.data.studentName).font(.headline) }  // Neptun's isn't known
-                        if let s = store.data.schoolName { Text(s).font(.caption).foregroundStyle(.secondary) }
-                    }
-                }
+                AccountsSection()
                 Section {
                     if !store.data.university {  // Neptun has no homework or announced tests
                         NavigationLink(value: Page.homework) { Label("Házi feladatok", systemImage: "house") }

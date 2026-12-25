@@ -3,6 +3,8 @@ import WebKit
 
 /// Choosing a university: the checked list (searchable), or a typed Neptun address. Then its own login page.
 struct UniversityPicker: View {
+    /// From the expired login's page: see AppStore.signedIn(neptun:renewing:).
+    var renewing = false
     let done: () -> Void
     @State private var search = ""
     @State private var checking = false
@@ -50,7 +52,7 @@ struct UniversityPicker: View {
             .alert("Nem sikerült", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: { Text(error ?? "") }
-            .navigationDestination(item: $chosen) { NeptunLoginPage(institution: $0, done: done) }
+            .navigationDestination(item: $chosen) { NeptunLoginPage(institution: $0, renewing: renewing, done: done) }
         }
     }
 
@@ -70,6 +72,7 @@ struct UniversityPicker: View {
 /// The university's own Neptun login page; captcha and the authenticator code are typed there, never in Firka.
 struct NeptunLoginPage: View {
     let institution: Institution
+    var renewing = false
     let done: () -> Void
     @Environment(AppStore.self) private var store
     @State private var signingIn = false
@@ -82,7 +85,7 @@ struct NeptunLoginPage: View {
             guard !signingIn else { return }
             signingIn = true
             Task {
-                guard await store.signedIn(neptun: session) else { signingIn = false; saveFailed = true; return }
+                guard await store.signedIn(neptun: session, renewing: renewing) else { signingIn = false; saveFailed = true; return }
                 await store.afterLogin()
                 done()
             }
