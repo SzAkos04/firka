@@ -236,7 +236,8 @@ final class AppStore {
 
     /// Either school system's login: notifications and the background refresh (a university's too).
     func afterLogin() async {
-        await Notifier.askPermission()
+        // after the first login the tutorial asks as it closes, having said what the question is for
+        if UserDefaults.standard.bool(forKey: Pref.tutorial) { await Notifier.askPermission() }
         Background.schedule()
     }
 

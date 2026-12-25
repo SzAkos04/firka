@@ -1,13 +1,29 @@
 import Foundation
 
 /// The app's tabs, and the links that open them: firka://grades etc. (the server's notifications carry one).
-enum AppTab: String {
+enum AppTab: String, CaseIterable {
     case home, timetable, grades, absences, more
 
     init?(url: URL) {
         guard url.scheme == "firka", let host = url.host() else { return nil }
         self.init(rawValue: host)
     }
+
+    /// As the tab bar names it; a university has exams where a school has absences.
+    func title(university: Bool) -> String {
+        switch self {
+        case .home: "Kezdőlap"
+        case .timetable: "Órarend"
+        case .grades: "Jegyek"
+        case .absences: university ? "Vizsgák" : "Hiányzások"
+        case .more: "Egyebek"
+        }
+    }
+
+    /// The tab Firka opens on (Beállítások › Kezdő fül): Kezdőlap unless a saved one is known.
+    static func opening(_ saved: String?) -> AppTab { saved.flatMap(AppTab.init(rawValue:)) ?? .home }
+    /// ...and a tapped link's over it.
+    static func first(saved: String?, link: URL?) -> AppTab { link.flatMap(AppTab.init(url:)) ?? opening(saved) }
 
     /// The link that opens it.
     var url: URL { URL(string: "firka://\(rawValue)")! }

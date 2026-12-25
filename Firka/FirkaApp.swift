@@ -6,6 +6,7 @@ struct FirkaApp: App {
     @UIApplicationDelegateAdaptor(Orientation.self) private var orientation
     @State private var store = AppStore()
     @Environment(\.scenePhase) private var phase
+    @AppStorage(Pref.tutorial) private var tutorialSeen = false
     #if DEBUG
     @State private var demoStarts = 0
     #endif
@@ -31,6 +32,8 @@ struct FirkaApp: App {
             Renames.shared.teachers = [:]
             HiddenLessons.shared.rules = []
             Personalization.shared.resetAll()  // ...nor their personalization (a reordered Home)
+        } else {
+            Tutorial.atLaunch(loggedIn: store.loggedIn && !store.isDemo)  // before anyone can sign in
         }
         Background.register()
         UNUserNotificationCenter.current().delegate = NotificationTaps.shared  // here: a tap that launched the app arrives right after
@@ -40,9 +43,22 @@ struct FirkaApp: App {
         #endif
     }
 
-    /// Unit tests: idle; otherwise the app, or its login.
+    /// Unit tests: idle; otherwise the app (after the first login, its tutorial before it), or its login.
     @ViewBuilder private var root: some View {
-        if Self.underUnitTests { Color.clear } else if store.loggedIn { MainTabs() } else { LoginScreen() }
+        if Self.underUnitTests {
+            Color.clear
+        } else if !store.loggedIn {
+            LoginScreen()
+        } else if Tutorial.due(seen: tutorialSeen, demo: store.isDemo) {
+            // in the tabs' place, not over them: the closing login sheet can't swallow it
+            TutorialView(university: store.data.university) {
+                tutorialSeen = true
+                if !store.isDemo { Task { await Notifier.askPermission() } }  // what the last page was about
+            }
+            .onAppear { tutorialSeen = false }  // saved as due: it comes back if the app is closed halfway
+        } else {
+            MainTabs()
+        }
     }
 
     var body: some Scene {
@@ -72,6 +88,7 @@ struct FirkaApp: App {
                 guard ProcessInfo.processInfo.environment["FIRKA_DEMO"] != nil, let env = DemoStart.environment(url) else { return }
                 DemoStart.prepare(env)
                 store = AppStore()
+                Tutorial.atLaunch(loggedIn: false)  // FIRKA_TUTORIAL, as at a launch
                 demoStarts += 1
                 if store.loggedIn { Task { await store.refreshIfStale() } }  // as becoming active does at a launch
             }
@@ -79,7 +96,10 @@ struct FirkaApp: App {
         }
         .onChange(of: phase, initial: true) { _, p in
             guard !Self.underUnitTests else { return }
-            if p != .background, store.startedLocked { store = AppStore(afterLocked: true) }  // visible: the phone is unlocked now
+            if p != .background, store.startedLocked {  // visible: the phone is unlocked now
+                store = AppStore(afterLocked: true)
+                Tutorial.atLaunch(loggedIn: store.loggedIn && !store.isDemo)
+            }
             if p == .active, store.loggedIn { Task { await store.refreshIfStale() } }
             if p != .inactive, store.loggedIn, !store.isDemo { Task { await ServerPush.sync() } }  // settings changed meanwhile
             if p == .background, store.loggedIn, !store.isDemo { Background.schedule() }
@@ -89,7 +109,8 @@ struct FirkaApp: App {
 
 struct MainTabs: View {
     @Environment(AppStore.self) private var store
-    @State private var tab = AppTab.home
+    // the chosen opening tab; a notification that launched the app decides over it, a link arriving later through `open`
+    @State private var tab = AppTab.first(saved: UserDefaults.standard.string(forKey: Pref.startTab), link: NotificationTaps.shared.link)
     @State private var morePath = NavigationPath()
     @State private var timetableDay: Date?  // a timetable notification's day, until the timetable shows it
     @State private var recentGrades = false  // firka://grades/recent, until the Jegyek tab shows Legutóbbiak
@@ -97,17 +118,19 @@ struct MainTabs: View {
     @State private var absencesList = false  // the same for Hiányzások
 
     var body: some View {
+        let university = store.data.university
+        let name = { (t: AppTab) in t.title(university: university) }
         TabView(selection: $tab) {
-            Tab("Kezdőlap", systemImage: "house", value: .home) { HomeView().tint(.primary) }
-            Tab("Órarend", systemImage: "calendar", value: .timetable) { TimetableView(opening: $timetableDay).tint(.primary) }
-            if store.data.university {
-                Tab("Jegyek", systemImage: "chart.line.uptrend.xyaxis", value: .grades) { UniversityGradesView().tint(.primary) }
-                Tab("Vizsgák", systemImage: "pencil.and.list.clipboard", value: .absences) { ExamsView().tint(.primary) }
+            Tab(name(.home), systemImage: "house", value: .home) { HomeView().tint(.primary) }
+            Tab(name(.timetable), systemImage: "calendar", value: .timetable) { TimetableView(opening: $timetableDay).tint(.primary) }
+            if university {
+                Tab(name(.grades), systemImage: "chart.line.uptrend.xyaxis", value: .grades) { UniversityGradesView().tint(.primary) }
+                Tab(name(.absences), systemImage: "pencil.and.list.clipboard", value: .absences) { ExamsView().tint(.primary) }
             } else {
-                Tab("Jegyek", systemImage: "chart.line.uptrend.xyaxis", value: .grades) { GradesView(showRecent: $recentGrades, showList: $gradesList).tint(.primary) }
-                Tab("Hiányzások", systemImage: "person.badge.clock", value: .absences) { AbsencesView(showList: $absencesList).tint(.primary) }
+                Tab(name(.grades), systemImage: "chart.line.uptrend.xyaxis", value: .grades) { GradesView(showRecent: $recentGrades, showList: $gradesList).tint(.primary) }
+                Tab(name(.absences), systemImage: "person.badge.clock", value: .absences) { AbsencesView(showList: $absencesList).tint(.primary) }
             }
-            Tab("Egyebek", systemImage: "ellipsis.circle", value: AppTab.more) { MoreView(path: $morePath).tint(.primary) }
+            Tab(name(.more), systemImage: "ellipsis.circle", value: AppTab.more) { MoreView(path: $morePath).tint(.primary) }
         }
         // the selected tab in the accent; each tab's own content (set above) is neutral again, so its toolbars, alerts and
         // bordered buttons don't take it

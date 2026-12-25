@@ -49,6 +49,9 @@ enum Pref {
     /// This installation has launched (AppStore.forgetLoginsAfterReinstall).
     static let installed = "installed"
     static func rounding(_ n: Int) -> String { "rounding\(n)" }
+    /// The first-use tutorial (see Tutorial), and the tab the app opens on.
+    static let tutorial = "tutorialSeen"
+    static let startTab = "startTab"
 
     // Személyre szabás (Personalization.swift), device-wide.
     static let appearance = "appearance"
