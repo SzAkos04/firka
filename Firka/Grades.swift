@@ -256,7 +256,7 @@ extension Array where Element == Grade {
         let yearEnds = contains { $0.term == .end }
         return GradesLogic.subjects(self).map { s in
             let g = s.grades
-            let latest = { (t: Term) in g.filter { $0.term == t }.max { $0.date < $1.date } }
+            let latest = { (t: Term) in g.filter { $0.term == t }.max { ($0.date, $0.recorded) < ($1.date, $1.recorded) } }  // a correction of the same day
             let (half, end) = (latest(.half), latest(.end))
             let next: Term? = half == nil && !yearEnds ? .half : end == nil ? .end : nil
             return ReportRow(subject: s.subject, half: half, end: end, next: next,
