@@ -231,8 +231,7 @@ extension Snapshot {
     private mutating func refillWeeks(_ downloaded: Set<Date>, from copy: Snapshot) {
         let mine = updated.map { [$0.startOfWeek, $0.startOfWeek.adding(days: 7)] } ?? []
         for w in mine where !syncedWeeks.contains(w) && downloaded.contains(w) {
-            let inWeek = { (l: Lesson) in l.start >= w && l.start < w.adding(days: 7) }
-            lessons = lessons.filter { !inWeek($0) } + copy.lessons.filter(inWeek)
+            lessons = lessons.filter { !$0.isIn(week: w) } + copy.lessons.filter { $0.isIn(week: w) }
             syncedWeeks.insert(w)
         }
     }
@@ -256,7 +255,7 @@ extension Snapshot {
     var compared: Compared {
         let held = baseline ?? Compared()
         func merged<T: Identifiable>(_ rows: [T], _ held: [T]) -> [T] {
-            let kept = Dictionary(held.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            let kept = held.byID
             return rows.isEmpty ? held : rows.map { kept[$0.id] ?? $0 }
         }
         let kept = Set(held.lessons.map(\.occurrence))
@@ -280,7 +279,7 @@ extension Snapshot {
                 } else { return nil }
                 return l
             }
-        let known = Dictionary(was.tests.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let known = was.tests.byID
         held.tests = tests.isEmpty ? was.tests : tests.compactMap { t in
             guard let b = known[t.id] else { return nil }
             var kept = t

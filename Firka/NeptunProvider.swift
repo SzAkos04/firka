@@ -38,7 +38,7 @@ final class NeptunProvider: SchoolProvider {
             }
         }
         let fetchedMessages: [Message]? = try await messages
-        let weeks: [(start: Date, lessons: [Lesson]?)] = [(monday, try await thisWeek), (next, try await nextWeek)]
+        let (lessons, synced) = Snapshot.weeks([(monday, try await thisWeek), (next, try await nextWeek)], old: old)
         let school = await client.session.institution.name
 
         let (msgs, sources) = Message.merge(["m": fetchedMessages], old: old)
@@ -48,10 +48,8 @@ final class NeptunProvider: SchoolProvider {
         s.grades = courses.filter { $0.number != nil }
         s.courseListUnavailable = courseListUnavailable
         s.courses = courses
-        s.lessons = weeks.flatMap { w in
-            w.lessons ?? (old?.lessons ?? []).filter { $0.start >= w.start && $0.start < w.start.adding(days: 7) }
-        }
-        s.syncedWeeks = Set(weeks.compactMap { $0.lessons == nil ? nil : $0.start })
+        s.lessons = lessons
+        s.syncedWeeks = synced
         s.messageList = msgs
         s.messageSources = sources
         s.semesters = semesters
@@ -89,21 +87,13 @@ final class NeptunProvider: SchoolProvider {
         let seen = Dictionary(((old?.courses ?? []) + (old?.grades ?? [])).filter { $0.number != nil || $0.text != nil }
             .map { ($0.id, $0.date) }) { a, _ in a }
         let now = Date()
-        let previous = Dictionary((old?.courses ?? []).map { ($0.id, $0) }) { a, _ in a }
+        let previous = (old?.courses ?? []).byID
         /// "No result yet" is an answer; a failed download isn't, and keeps the last result.
-        enum Detail: Sendable { case loaded(NeptunSubjectDetails.Result?), failed }
+        typealias Detail = Result<NeptunSubjectDetails, Error>
         let detail: @Sendable (Int, NeptunTakenSubject) async throws -> (Int, Detail) = { [client] i, s in
-            do {
-                let d: NeptunSubjectDetails = try await client.get("SubjectCourse/GetSubjectDetails", query: [.init(name: "subjectId", value: s.subjectId)])
-                return (i, .loaded(d.subjectResult))
-            } catch let failure as KretaError where failure == .reauth || failure == .storage {
-                throw failure
-            } catch where isCancellation(error) {
-                throw CancellationError()
-            } catch {
-                log.error("subject details failed, keeping the last result: \(logSummary(error), privacy: .public)")
-                return (i, .failed)
-            }
+            (i, try await Snapshot.attempt("SubjectCourse/GetSubjectDetails") {
+                try await client.get("SubjectCourse/GetSubjectDetails", query: [.init(name: "subjectId", value: s.subjectId)])
+            })
         }
         let results = try await withThrowingTaskGroup(of: (Int, Detail).self) { group in
             var pending = rows.enumerated().makeIterator()
@@ -119,7 +109,10 @@ final class NeptunProvider: SchoolProvider {
             let id = "\(term.value)/\(s.subjectId)"
             let date = seen[id] ?? now
             var number = previous[id]?.number, text = previous[id]?.text, passed = previous[id]?.passed, unavailable: Bool? = true
-            if case .loaded(let r) = results[i] { (number, text, passed, unavailable) = (r?.resultValue, r?.resultName, r?.passed, nil) }
+            if case .success(let d)? = results[i] {
+                let r = d.subjectResult
+                (number, text, passed, unavailable) = (r?.resultValue, r?.resultName, r?.passed, nil)
+            }
             return Grade(id: id, date: date, recorded: date, subject: Subject(id: s.subjectId, raw: s.subjectName), kind: .other,
                          value: .grade, number: number, text: text, credit: s.subjectCredit, mode: s.subjectCode, kindText: term.text,
                          passed: passed, resultUnavailable: unavailable)
@@ -128,10 +121,7 @@ final class NeptunProvider: SchoolProvider {
 
     /// Classes of a week from the calendar (UNVERIFIED field names; events without times are left out).
     func week(_ start: Date) async throws -> [Lesson] {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = Calendar.hu.timeZone
-        f.dateFormat = "yyyy-MM-dd'T'HH:mm:ss.000"
+        let f = DateFormatter.school("yyyy-MM-dd'T'HH:mm:ss.000")
         let list: NeptunList<Lossy<NeptunCalendarEvent>> = try await client.get("Calendar/GetCalendarEvents", query: [
             .init(name: "startDate", value: f.string(from: start)), .init(name: "endDate", value: f.string(from: start.adding(days: 7))),
             .init(name: "displayClasses", value: "true"), .init(name: "displayExams", value: "false"),
@@ -149,7 +139,7 @@ final class NeptunProvider: SchoolProvider {
             lessons.append(lesson)
         }
         guard list.items.isEmpty || !lessons.isEmpty else { throw KretaError.badAnswer }
-        return lessons.filter { $0.start >= start && $0.start < start.adding(days: 7) }
+        return lessons.filter { $0.isIn(week: start) }
     }
     func fullMessage(_ id: String) async throws -> String? { nil }
     func download(_ a: Attachment) async throws -> Data { throw KretaError.http(404) }

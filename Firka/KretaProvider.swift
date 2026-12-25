@@ -37,8 +37,7 @@ extension Snapshot {
     static func fetch(_ c: KretaClient, old: Snapshot?) async throws -> Snapshot {
         let now = Date()
         let week = now.startOfWeek
-        let sept1 = Calendar.hu.date(from: DateComponents(year: Calendar.hu.component(.year, from: now), month: 9, day: 1))!
-        let schoolStart = sept1 > now ? Calendar.hu.date(byAdding: .year, value: -1, to: sept1)! : sept1
+        let schoolStart = StatsLogic.schoolYearStart(now)
 
         async let student = attempt("TanuloAdatlap") { try await c.get("TanuloAdatlap") as TanuloAdatlap }
         async let gradeList = attempt("Ertekelesek") { try unique(try await (c.list("Ertekelesek", complete: true) as [Ertekeles]).map(Grade.init(kreta:))) }
@@ -69,17 +68,14 @@ extension Snapshot {
         let fresh: [String: [Message]?] = ["n": try await notices, "f": try await notes, "p": try await inbox]
         let (messages, sources) = Message.merge(fresh, old: old)
         let averages = await classAvg
-        let weeks: [(start: Date, lessons: [Lesson]?)] = try await [(week, w1?.map(Lesson.init(kreta:))),
-                                                                    (week.adding(days: 7), w2?.map(Lesson.init(kreta:)))]
+        let (lessons, synced) = try await weeks([(week, w1?.map(Lesson.init(kreta:))), (week.adding(days: 7), w2?.map(Lesson.init(kreta:)))], old: old)
         let (a, h, t) = try await (absences, homework, tests)
         var snapshot = Snapshot(studentName: s?.nev ?? old?.studentName ?? "", schoolName: s.map(\.intezmenyNev) ?? old?.schoolName, grades: g ?? old?.grades ?? [],
-                                  lessons: weeks.flatMap { w in
-                                      w.lessons ?? (old?.lessons ?? []).filter { $0.start >= w.start && $0.start < w.start.adding(days: 7) }
-                                  }, absences: a ?? old?.absences ?? [],
+                                  lessons: lessons, absences: a ?? old?.absences ?? [],
                                   homework: h ?? old?.homework ?? [], tests: t ?? old?.tests ?? [],
                                   messageList: messages, messageSources: sources,
                                   classAverages: averages ?? old?.classAverages,  // keep the last known ones on failure
-                                  messageBodies: old?.messageBodies, syncedWeeks: Set(weeks.compactMap { $0.lessons == nil ? nil : $0.start }), updated: now)
+                                  messageBodies: old?.messageBodies, syncedWeeks: synced, updated: now)
         // what fell back on `old` (a newer sync saved meanwhile replaces it: keepLocalState), and what has ever loaded
         snapshot.failed = Set([("grades", g == nil), ("absences", a == nil), ("homework", h == nil), ("tests", t == nil), ("classAverages", averages == nil)]
             .filter(\.1).map(\.0) + fresh.filter { $0.value == nil }.map { "messages." + $0.key })
@@ -100,6 +96,12 @@ extension Snapshot {
             }
             return false
         }
+    }
+
+    /// A failed week (nil) keeps its cached lessons and isn't among the downloaded ones (`synced`).
+    static func weeks(_ weeks: [(start: Date, lessons: [Lesson]?)], old: Snapshot?) -> (lessons: [Lesson], synced: Set<Date>) {
+        (weeks.flatMap { w in w.lessons ?? (old?.lessons ?? []).filter { $0.isIn(week: w.start) } },
+         Set(weeks.compactMap { $0.lessons == nil ? nil : $0.start }))
     }
 
     static func soft<T>(_ name: String, _ op: () async throws -> T) async throws -> T? {

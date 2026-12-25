@@ -37,6 +37,8 @@ struct Lesson: Codable, Identifiable, Hashable {
     var homeworkID: String?
 
     var isEvent: Bool { kind == .event }
+    /// In the week starting on `monday`.
+    func isIn(week monday: Date) -> Bool { start >= monday && start < monday.adding(days: 7) }
 }
 
 /// A grade, a percentage or a text evaluation.

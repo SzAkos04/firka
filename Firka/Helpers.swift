@@ -41,6 +41,11 @@ extension Absence.State {
     }
 }
 
+extension Sequence where Element: Identifiable {
+    /// By id; of two under one id, the first.
+    var byID: [Element.ID: Element] { Dictionary(map { ($0.id, $0) }) { a, _ in a } }
+}
+
 extension String {
     var nilIfEmpty: String? { isEmpty ? nil : self }
     /// Its text without the spaces around it; nil when that leaves nothing.
