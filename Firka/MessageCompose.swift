@@ -72,6 +72,10 @@ enum MessageError: LocalizedError {
         /// Why the last try failed.
         var note: String?
         var unsure: Bool { note == MessageError.maybeSent.errorDescription }
+        /// Asked before it goes; nil: it goes at the tap.
+        var question: String? {
+            unsure ? "Lehet, hogy már elment. Elküldöd újra?" : draft.recipients.count > 1 ? "Elküldöd \(draft.recipients.count) címzettnek?" : nil
+        }
     }
     private struct Box {
         var account = AppStore.account
@@ -269,12 +273,12 @@ struct ComposeView: View {
                 if entry.sending {
                     ProgressView().accessibilityLabel("Küldés folyamatban")
                 } else {
-                    Button("Küldés") { if entry.draft.recipients.count > 1 { confirmSend = true } else { send() } }
+                    Button("Küldés") { if entry.question != nil { confirmSend = true } else { send() } }
                         .accentAction().disabled(!entry.draft.canSend).accessibilityIdentifier("composeSend")
                 }
             }
         }
-        .alert("Elküldöd \(entry.draft.recipients.count) címzettnek?", isPresented: $confirmSend) {
+        .alert(entry.question ?? "", isPresented: $confirmSend) {
             Button("Küldés", action: send)
             Button("Mégse", role: .cancel) {}
         } message: { Text(entry.draft.names) }

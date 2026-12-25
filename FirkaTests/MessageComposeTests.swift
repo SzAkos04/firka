@@ -120,14 +120,35 @@ extension Global {
         }
 
         @Test("an answer nobody can read, or a server that broke down on it: maybe sent",
-              arguments: [(200, "<html>Karbantartás</html>"), (500, ""), (502, "<html>")])
+              arguments: [(200, "<html>Karbantartás</html>"), (500, ""), (502, "<html>"), (200, #"{"hibakod":42}"#), (400, #"{"hibakod":{}}"#)])
         func unreadable(status: Int, body: String) async {
             let s = ready { _ in .init(status: status, body: body) }
             #expect(await !outbox.send("", s))
             #expect(outbox.entry("", s.data).unsure && posts.count == 1)
         }
 
-        @Test("a success is one whatever it says", arguments: ["", "[]", "12", #"{"azonosito":5,"hibakod":null}"#])
+        @Test("led elsewhere, whatever that page answers: maybe sent, and never sent again by itself", arguments: [200, 401, 404])
+        func redirected(status: Int) async {
+            let s = ready { _ in .init(status: 303, location: "https://eugyintezes.e-kreta.hu/bejelentkezes") }
+            let answers = Stub.route
+            Stub.route = { r in r.url?.path == "/bejelentkezes" ? .init(status: status, body: "{}") : answers(r) }
+            #expect(await !outbox.send("", s))
+            #expect(outbox.entry("", s.data).unsure && posts.count == 1)
+        }
+
+        @Test("asked before it goes: to several people, or when it may have gone already")
+        func asked() {
+            var e = Outbox.Entry(draft: MessageDraft(recipients: [anna], subject: "a", text: "b"))
+            #expect(e.question == nil)
+            e.note = MessageError.maybeSent.errorDescription
+            #expect(e.question == "Lehet, hogy már elment. Elküldöd újra?")
+            e.draft.recipients.append(Recipient(id: 102, name: "Nagy Péter", kind: anna.kind))
+            #expect(e.question == "Lehet, hogy már elment. Elküldöd újra?")
+            e.note = nil
+            #expect(e.question == "Elküldöd 2 címzettnek?")
+        }
+
+        @Test("a success is one whatever it says", arguments: ["", "[]", "12", #"{"azonosito":5,"hibakod":null}"#, #"{"hibakod":""}"#])
         func success(body: String) async {
             let s = ready { _ in .init(body: body) }
             #expect(await outbox.send("", s))

@@ -222,11 +222,6 @@ struct UjUzenet: Encodable {
     var szoveg: String
 }
 
-/// The answer to a sent message; only an error's code is known of it.
-struct UzenetValasz: Decodable {
-    @Lenient var hibakod: String?
-}
-
 struct Csatolmany: Decodable {
     var azonosito: Int
     var fajlNev: String
