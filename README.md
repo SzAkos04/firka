@@ -150,13 +150,23 @@ Neptunban érhetők el.
 - Meglepetésjegyek: az új jegyek kérdőjellel várnak a kezdőlapon és a Jegyek fül tetején, amíg fel nem fedi őket egy
   koppintás. Addig az értesítés sem mondja meg az értéküket. A felfedett jegyre koppintva a részletei nyílnak meg.
 
+**Több fiók**
+- Az Egyebek tetején több fiók is lehet (testvéreké, vagy egy KRÉTA és egy Neptun): egy koppintás vált, és rögtön a másik
+  fiók legutóbb letöltött adatai látszanak. Az átnevezések, elrejtett órák, célok, kipipált házik, a naptárexport és a
+  szerveres értesítések fiókonként külön vannak; a megjelenés, a kezdőlap és a kerekítés közös.
+- Csak a kiválasztott fiók frissül, értesít, és látszik a widgeten. Ha egy fiók bejelentkezése lejárt, az oldala megmondja,
+  kié, és onnan is át lehet váltani. A lejárt KRÉTA-fiók felhasználónevét és iskoláját a Firka beírja a KRÉTA oldalára, a
+  jelszót soha (valódi fiókkal **még nem ellenőrzött**). A Neptun nem mondja meg, kié a bejelentkezés, ezért ott az egyetem
+  neve látszik, és egy lejárt bejelentkezés megújítása tiszta lappal indul.
+- Kijelentkezni fiókonként lehet: a kiválasztottból a Beállításokban, a többiből a listán balra húzva.
+
 **Üzenetek és a többi**
 - Tanári üzenetek, faliújság és feljegyzések egy listában: keresés, szűrők (olvasottság, csillagozottak, küldő),
   olvasatlan jelölés, csillagok, mellékletek megnyitása és megosztása.
 - Üzenetírás tanároknak és az igazgatóságnak, válasz a tanári üzenetekre, az elküldöttek külön listában (csak KRÉTA-fiókkal,
   melléklet nélkül; valódi fiókkal **még nem ellenőrzött**). Egy üzenet csak a Küldés gombra megy el, és magától soha nem
   megy el újra; ha nem jön rá válasz, az app szól, hogy előbb nézd meg az elküldöttek között. A piszkozat az elküldésig vagy a
-  törlésig megmarad, de az app bezárása, a kijelentkezés és az újbóli bejelentkezés törli.
+  törlésig megmarad, fiókváltáskor is, de az app bezárása és a kijelentkezés törli.
 - A házi feladatot késznek jelölheted (a soron elhúzva vagy a részleteinél; csak ezen a telefonon látszik): lekerül a
   Kezdőlapról, a listában a „Kész” alá kerül.
 - Házi feladatok, számonkérések, hiányzások és késések (szűrő a jobb felső sarokban: igazolatlan, igazolandó,
@@ -345,6 +355,7 @@ néhány beállítást.
 | `FIRKA_WIDGET_GALLERY=<állapot>` | a widget és az Élő tevékenység nézetei egy képernyőn, az utóbbi úgy, ahogy a telefon mutatja, alatta jelölve a tervezet (`before`, `lesson`, `break`, `free`, `subst`, `last`, `after`, `stale`, `hidden`, `noMore`, `unknown`) |
 | `FIRKA_GALLERY_CLEAN=1`, `FIRKA_SCREENSHOT_ZONE=<másodperc>` | README-képhez: a galéria állapotnév és tervezet nélkül; az iskolai időzóna rögzített eltolással, hogy a kitalált reggel a valódi órán legyen, amelyen a rendszer visszaszámlálásai futnak (indítási argumentumként is: `-FIRKA_SCREENSHOT_ZONE 57780`, egész perc, pozitív) |
 | `FIRKA_DEMO=staleLists` | a legutóbbi frissítés nem érte el a számonkéréseket, házi feladatokat és üzeneteket; a hiányzások még sosem töltődtek le |
+| `FIRKA_DEMO=accounts`, `accountsExpired` | két fiók, a másikra át lehet váltani; `accountsExpired`: annak lejárt a bejelentkezése |
 | `FIRKA_HOME_SECTIONS=a,b`, `FIRKA_HIDE_ALL=1`, `FIRKA_LATE_UNKNOWN=1` | csak ezek a kezdőlapi szakaszok; minden óra elrejtve; egy igazolandó késés időtartam nélkül |
 
 </details>
@@ -361,6 +372,7 @@ néhány beállítást.
 | `Firka/Neptun.swift`, `NeptunProvider.swift`, `School.swift` | Neptun: munkamenet, kliens, bejelentkezés; egyetemi szinkron; a `SchoolProvider` protokoll és az egyetemek listája |
 | `Firka/Keychain.swift` | A bejelentkezések tárolása |
 | `Firka/Store.swift`, `Snapshot.swift` | `AppStore`: bejelentkezés, frissítés, hetek letöltése; a lemezen tárolt adatok és a widget fájlja |
+| `Firka/Accounts.swift` | Több fiók: mi hol van, a váltás lépései, és mi történik, ha félbeszakad; a fiókok listája |
 | `Firka/ScreenLogic.swift`, `Messages.swift`, `TermLoads.swift`, `Grades.swift` | Képernyőlogika SwiftUI nélkül: kezdőlap, hiányzások, üzenetek, egyetemi félévek, átlagok és kerekítés |
 | `Firka/TimetableNav.swift`, `SchoolBreaks.swift` | Az órarend navigációja: melyik hét és nap látszik, hétvégék, lapozás; az iskolai szünetek |
 | `Firka/TimetableView.swift`, `WeekLandscape.swift`, `WeekPortrait.swift`, `DayGrid.swift` | Heti és havi nézet; az egész hét fekve és állva; az órák helye benne |
