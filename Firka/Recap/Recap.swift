@@ -38,6 +38,10 @@ struct YearRecap: Equatable {
     var pressure: Pressure?
     var duel: Duel?
     var missed = Missed()
+    /// false: the absences never downloaded, so `missed`'s zeros say nothing.
+    var missedKnown = true
+    /// The grades run from the autumn to the end of the year: not someone who changed school or finished in April.
+    var fullYear = true
     var reportCard: [Final]
     var reportAverage: Double?
 }
