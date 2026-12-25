@@ -4,6 +4,7 @@ struct GradesView: View {
     @Environment(AppStore.self) private var store
     @State private var mode = 0
     @State private var path = NavigationPath()
+    @State private var recap: YearRecap?
     /// Set by firka://grades/recent: show Legutóbbiak, over whatever was open, scrolled to the list.
     @Binding var showRecent: Bool
     /// Set by a notification's link: the list, over whatever was open.
@@ -74,13 +75,14 @@ struct GradesView: View {
                         } else if mode == 1 {
                             RecentGradeRows(grades: grades)
                         } else if hasTermGrades {
-                            RecapCard(onHome: false, now: HomeLogic.now(Date()))
+                            RecapCard(onHome: false, now: HomeLogic.now(Date()), recap: $recap)
                             ReportCardSection(grades: grades)
                         }
                     }
                 }
                 // hidden grades aren't "no grades": their rows to flip are in the list
                 .listState("grades", isEmpty: store.data.grades.isEmpty, empty: "Még nincs jegyed", image: "star")
+                .recapCover($recap)
                 .navigationTitle("Jegyek")
                 .toolbar {
                     // the statistics, once a grade counts in them

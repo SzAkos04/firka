@@ -5,12 +5,13 @@ import SwiftUI
 struct RecapCard: View {
     let onHome: Bool
     let now: Date
+    /// The one being watched: `recapCover` on the whole screen shows it.
+    @Binding var recap: YearRecap?
     @Environment(AppStore.self) private var store
-    @State private var recap: YearRecap?
 
     var body: some View {
         let entry = RecapEntry.state(store.data, hidden: store.hiddenGrades, now: now, opened: OwnMarks.shared.recapOpened)
-        if entry != .none, recap != nil || Self.shows(onHome: onHome, year: YearRecap.year(store.data), opened: OwnMarks.shared.recapOpened) {
+        if entry != .none, Self.shows(onHome: onHome, year: YearRecap.year(store.data), opened: OwnMarks.shared.recapOpened) {
             Section {
                 switch entry {
                 case .none: EmptyView()
@@ -32,16 +33,10 @@ struct RecapCard: View {
             }
             .foregroundStyle(.white)
             .listRowBackground(RecapPage.intro.gradient.fill)
-            // marked as opened only once it is closed: the card it is presented from goes with that
-            .fullScreenCover(isPresented: Binding(get: { recap != nil }, set: { if !$0 { recap = nil } }), onDismiss: opened) {
-                if let recap { RecapPlayer(recap: recap) { self.recap = nil } }
-            }
         }
     }
 
     static func shows(onHome: Bool, year: String?, opened: String?) -> Bool { !onHome || year != opened }
-
-    private func opened() { OwnMarks.shared.recapOpened = YearRecap.year(store.data) }
 
     private func label(_ title: String, _ text: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -50,4 +45,24 @@ struct RecapCard: View {
         }
         .padding(.vertical, 6)
     }
+}
+
+/// The story over the screen whose list has the card. Not on the card itself: presented from a list's row it starts over as
+/// soon as it opens a sheet of its own (sharing).
+private struct RecapCover: ViewModifier {
+    @Binding var recap: YearRecap?
+    @Environment(AppStore.self) private var store
+
+    func body(content: Content) -> some View {
+        content.fullScreenCover(isPresented: Binding(get: { recap != nil }, set: { if !$0 { recap = nil } })) {
+            // marked as opened only once it is closed: the card goes with that
+            OwnMarks.shared.recapOpened = YearRecap.year(store.data)
+        } content: {
+            if let recap { RecapPlayer(recap: recap) { self.recap = nil } }
+        }
+    }
+}
+
+extension View {
+    func recapCover(_ recap: Binding<YearRecap?>) -> some View { modifier(RecapCover(recap: recap)) }
 }
