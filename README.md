@@ -109,6 +109,9 @@ Neptunban érhetők el.
 
 **Órarend**
 - Heti nézet hétsávval és húzással lapozható napokkal, havi nézet pöttyökkel, és fekvő nézet az egész hét idővonalával.
+  Az egész hét álló helyzetben is megnyitható (a bal felső gomb): rövidített tantárgynév, terem, koppintásra az óra.
+- A mai listában a két óra között futó szünet látszik: „Szünet · még 6 perc” (lyukasórának csak akkor nevezi, amikor a
+  kezdőlap is).
 - A havi nézetben jelmagyarázat, és az iskolai szünet egybefüggő sávként; a napjára koppintva a neve, és ha a letöltött
   órarendből biztos, az is, hogy mettől meddig tart.
 - Elmaradt óra pirossal, helyettesítés narancssárgával, számonkérés piros ponttal a hétsávon.
@@ -341,7 +344,7 @@ néhány beállítást.
 | `Firka/Store.swift`, `Snapshot.swift` | `AppStore`: bejelentkezés, frissítés, hetek letöltése; a lemezen tárolt adatok és a widget fájlja |
 | `Firka/ScreenLogic.swift`, `Messages.swift`, `TermLoads.swift`, `Grades.swift` | Képernyőlogika SwiftUI nélkül: kezdőlap, hiányzások, üzenetek, egyetemi félévek, átlagok és kerekítés |
 | `Firka/TimetableNav.swift`, `SchoolBreaks.swift` | Az órarend navigációja: melyik hét és nap látszik, hétvégék, lapozás; az iskolai szünetek |
-| `Firka/TimetableView.swift`, `WeekLandscape.swift`, `DayGrid.swift` | Heti és havi nézet; fekvő hétnézet; az órák helye benne |
+| `Firka/TimetableView.swift`, `WeekLandscape.swift`, `WeekPortrait.swift`, `DayGrid.swift` | Heti és havi nézet; az egész hét fekve és állva; az órák helye benne |
 | `Firka/AverageChart.swift` | Az átlag grafikonja és színezése (Jegyek, tantárgy, statisztikák) |
 | `Firka/Personalization.swift`, `PersonalizationView.swift` | A személyre szabás beállításai és képernyője, a kezdőlap szakaszainak sorrendje |
 | `Firka/CalendarExport.swift`, `CalendarSection.swift`, `EventKitCalendars.swift` | Export az Apple Naptárba: a terv, a beállítás, az EventKit-illesztő |

@@ -3,6 +3,7 @@ import SwiftUI
 /// Órarend turned sideways: the shown day's week on one time axis (a working Saturday too), the time now, and a tap
 /// on a lesson (or on lessons sharing its time) for their exact times and rooms. A long day scrolls, opening at now.
 /// The weeks are pages side by side: a swipe drags the next one in, as a page turns.
+/// The upright whole week is the same pages (`upright`).
 struct WeekLandscape<Empty: View>: View {
     let week: Date
     let today: Date
@@ -21,6 +22,9 @@ struct WeekLandscape<Empty: View>: View {
     let open: (Lesson) -> Void
     /// The shown week is the cache's, its download failed: the retry; nil when it's current.
     var stale: (() -> Void)?
+    /// Upright: a week's lessons with a test, to mark them; nil sideways. Then a block says its short subject and room
+    /// however narrow, a lesson alone at its time opens at a tap, and "Ma" is the toolbar's.
+    var upright: ((Date) -> Set<String>)?
     /// A week without lessons (a break, one still loading, or one that didn't load).
     @ViewBuilder let empty: (Date) -> Empty
     @State private var position = ScrollPosition(idType: Date.self)
@@ -51,7 +55,7 @@ struct WeekLandscape<Empty: View>: View {
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 0) {
                     ForEach(weeks, id: \.self) { w in
-                        WeekPage(days: days(w), lessons: lessons(w), today: today, working: Set(days(w).filter(workingWeekend)), open: open) { empty(w) }
+                        WeekPage(days: days(w), lessons: lessons(w), today: today, working: Set(days(w).filter(workingWeekend)), tests: upright?(w), open: open) { empty(w) }
                             .padding(.leading, insets.leading).padding(.trailing, insets.trailing)
                             .containerRelativeFrame(.horizontal)
                     }
@@ -111,14 +115,14 @@ struct WeekLandscape<Empty: View>: View {
         .font(.title3.weight(.semibold))
         .overlay(alignment: .trailing) {
             // the upright toolbar's "Ma" (the bar is hidden sideways)
-            Button { turn(to: todayWeek) } label: {
+            if upright == nil { Button { turn(to: todayWeek) } label: {
                 let label = Text("Ma").foregroundStyle(atToday ? Color.secondary : .primary).lineLimit(1)
                     .padding(.horizontal, 14).frame(minWidth: 56, minHeight: 44)  // grows with large text, never clips
                 if #available(iOS 26, *) { label.glassEffect(.regular.interactive(), in: .capsule) } else { label }
             }
             .buttonStyle(.plain)
             .disabled(atToday)
-            .accessibilityIdentifier("weekToday")
+            .accessibilityIdentifier("weekToday") }
         }
         .padding(.horizontal)
         .padding(.top, 4)
@@ -132,6 +136,8 @@ private struct WeekPage<Empty: View>: View {
     let today: Date
     /// Its weekend days with real lessons, which say "munkanap".
     let working: Set<Date>
+    /// Upright only: the lessons with a test.
+    let tests: Set<String>?
     let open: (Lesson) -> Void
     @ViewBuilder let empty: Empty
     @ScaledMetric(relativeTo: .caption2) private var gutter = 42.0  // the time-now chip fits: a page clips
@@ -204,7 +210,8 @@ private struct WeekPage<Empty: View>: View {
                         ForEach(layout.blocks, id: \.lesson.id) { b in
                             let lane = (column - 4) / CGFloat(b.lanes)
                             WeekBlock(block: b, group: layout.group(of: b.lesson.id),
-                                      elapsed: d == today && now > b.from && now < b.to ? y(now) - y(b.from) : nil, open: open)
+                                      elapsed: d == today && now > b.from && now < b.to ? y(now) - y(b.from) : nil,
+                                      test: tests.map { $0.contains(b.lesson.id) }, open: open)
                                 .frame(width: lane - 3, height: max(y(b.to) - y(b.from) - 2, 1))
                                 .offset(x: x(d) + 2 + lane * CGFloat(b.lane), y: y(b.from) + 1)
                         }
@@ -234,17 +241,21 @@ private struct WeekBlock: View {
     let group: [DayGrid.Block]
     /// How far the lesson on now has got, in points.
     let elapsed: Double?
+    /// Upright: whether it has a test; nil sideways.
+    let test: Bool?
     let open: (Lesson) -> Void
     @State private var showing = false
 
     var body: some View {
         let l = block.lesson
         let room = l.room?.knownRoom
-        Button { showing = true } label: {
+        Button { if test != nil && group.count == 1 { open(l) } else { showing = true } } label: {
             GeometryReader { geo in
                 let narrow = geo.size.width < 60, short = geo.size.height < 30
                 VStack(alignment: .leading, spacing: 0) {
-                    if short {
+                    if let test {
+                        UprightLabel(lesson: l, room: room, test: test)
+                    } else if short {
                         (Text(l.title).fontWeight(.semibold) + Text(narrow ? "" : room.map { " · \($0)" } ?? "").foregroundStyle(.secondary))
                             .font(.caption).lineLimit(1)
                     } else {
@@ -270,7 +281,7 @@ private struct WeekBlock: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(l.spoken)
-        .accessibilityValue(l.spokenMarks(test: l.testID != nil))
+        .accessibilityValue(l.spokenMarks(test: test ?? (l.testID != nil)))
         .accessibilityIdentifier("weekBlock")
         .popover(isPresented: $showing) {
             VStack(alignment: .leading, spacing: 0) {

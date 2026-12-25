@@ -533,6 +533,82 @@ extension FirkaUITests {
         both("p46-month-january")
     }
 
+    /// The whole week upright: opened from the bar, five days on one screen, a tap opens the lesson, a swipe and the
+    /// arrows change the week, and "Ma" comes back. The same button leads back to the day list. Not offered at
+    /// accessibility text sizes.
+    func testUprightWeek() {
+        launch()
+        tab("Órarend")
+        let overview = app.navigationBars.buttons["weekOverview"]
+        XCTAssertTrue(shows(overview))
+        overview.tap()
+        let blocks = app.buttons.matching(identifier: "weekBlock")
+        XCTAssertTrue(shows(blocks.firstMatch), "the week as blocks")
+        XCTAssertGreaterThan(blocks.count, 10, "every day of the week, not one")
+        XCTAssertEqual(weekDaysOnScreen().count, 5, "Monday–Friday on one screen")
+        keepScreenshot("upright-week-light")
+        XCUIDevice.shared.appearance = .dark
+        keepScreenshot("upright-week-dark")
+        XCUIDevice.shared.appearance = .light
+
+        let window = app.windows.firstMatch.frame
+        blocks.allElementsBoundByIndex.first { window.contains($0.frame) }!.tap()
+        XCTAssertTrue(shows(app.staticTexts["Időpont"]), "a tap opens the lesson")
+        back()
+
+        let opening = weekTitle.label
+        app.buttons["nextWeek"].tap()
+        until(NSPredicate(format: "label != %@", opening), weekTitle, "› to the next week")
+        page(0.15, 0.85)
+        until(NSPredicate(format: "label == %@", opening), weekTitle, "a swipe back")
+        page(0.85, 0.15)
+        until(NSPredicate(format: "label != %@", opening), weekTitle, "a swipe on")
+        let ma = app.navigationBars.buttons["Ma"]
+        ma.tap()
+        until(NSPredicate(format: "label == %@", opening), weekTitle, "Ma")
+        XCTAssertFalse(ma.isEnabled)
+
+        overview.tap()
+        XCTAssertTrue(shows(selectedDays.firstMatch), "the day list again")
+
+        // the largest text short of the accessibility sizes: offered, five days, the holiday named as elsewhere
+        textSize = "UICTContentSizeCategoryXXXL"
+        launch(Self.december)  // opens on the first school week after the winter break
+        tab("Órarend")
+        XCTAssertTrue(shows(overview))
+        overview.tap()
+        XCTAssertTrue(shows(blocks.firstMatch))
+        settle(blocks.firstMatch)
+        keepScreenshot("upright-week-xxxl")
+        app.buttons["previousWeek"].tap()
+        XCTAssertTrue(shows(timetableFree))
+        XCTAssertTrue(timetableFree.label.contains("Téli szünet"), "a holiday week: \(timetableFree.label)")
+        keepScreenshot("upright-week-holiday-xxxl")
+        launch(["FIRKA_DEMO": "offline", "FIRKA_TIMETABLE_ENTRY_NOW": iso(Self.monday)])
+        tab("Órarend")
+        overview.tap()
+        for _ in 0..<3 { app.buttons["nextWeek"].tap() }
+        XCTAssertTrue(shows(app.staticTexts["Nem sikerült betölteni"], timeout: 10), "a week that didn't load")
+
+        textSize = Self.largestText
+        launch()
+        tab("Órarend")
+        XCTAssertTrue(shows(weekTitle))
+        XCTAssertFalse(overview.exists, "not offered at accessibility text sizes")
+    }
+
+    /// The break running now is a row of today's list, and only today's.
+    func testRunningBreakInTheDayList() {
+        launch(["FIRKA_TIMETABLE_ENTRY_NOW": iso(Self.monday.addingTimeInterval(8 * 3600 + 50 * 60))])  // 8:00–8:45, then 8:55
+        tab("Órarend")
+        let row = app.staticTexts["breakRow"]
+        XCTAssertTrue(shows(row))
+        XCTAssertEqual(row.label, "Szünet · még 5 perc")
+        keepScreenshot("day-list-break")
+        app.buttons.matching(identifier: "day").element(boundBy: 1).tap()
+        XCTAssertTrue(gone(row), "another day has no running break")
+    }
+
     // MARK: Sideways
 
     /// Órarend sideways: the whole week on one axis, with controls big enough to hit and a swipe to change the week; a
