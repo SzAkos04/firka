@@ -23,7 +23,6 @@ struct PersonalizationTests {
         #expect(p.home.visible(university: false) == [.now, .surprise, .today, .tests, .homework, .grades], "the two new ones start hidden")
         #expect([HomeSection.tests, .homework, .grades].allSatisfy { p.home.limit($0) == 5 }, "the old previews were five")
         #expect(p.collapseFinished, "finished lessons fold away by default")
-        #expect(!p.hideWidgetSubject && !p.hideWidgetRoom && !p.hideLiveDetails)
     }
 
     @Test("a saved layout is made safe: unknown ids, repeats, bad limits")
@@ -153,11 +152,10 @@ struct PersonalizationTests {
                                      Pref.rounding(2): 0.6, Pref.calendarSync: true, Pref.seenGrades: ["g1"], Pref.account: "acc",
                                      Pref.surpriseGrades: false, "notifyGrades": false, Pref.liveActivity: false]
         for (k, v) in others { d.set(v, forKey: k) }
-        d.set(true, forKey: Pref.privacyWidgetRoom)  // an older version's hide (#129)
         let p = Personalization(defaults: d)
         p.accent = .custom; p.home.hidden = []; p.collapseFinished = false
         p.resetAll()
-        #expect(p.accent == .original && p.home == .standard && !p.hideWidgetRoom && p.collapseFinished)
+        #expect(p.accent == .original && p.home == .standard && p.collapseFinished)
         #expect(Personalization(defaults: d).accent == .original, "saved too")
         #expect(d.dictionary(forKey: Pref.renameSubjects) as? [String: String] == ["matematika": "Matek"])
         #expect(d.data(forKey: Pref.hiddenLessons) == Data([1, 2]) && d.double(forKey: Pref.rounding(2)) == 0.6)
@@ -196,46 +194,7 @@ struct PersonalizationTests {
         #expect(TimetableNav.days(week: week, lessonDays: []).count == 5, "a free weekend stays out, whatever was saved")
     }
 
-    @Test("#129 a hide chosen in an older version stays on, with no switch for it, until the reset ends it")
-    func legacyPrivacy() {
-        let d = fresh()
-        d.set(true, forKey: Pref.privacyWidgetSubject); d.set(true, forKey: Pref.privacyLive)
-        let p = Personalization(defaults: d)
-        #expect(p.hideWidgetSubject && p.hideLiveDetails && !p.hideWidgetRoom, "never shown again unasked")
-        #expect(!Personalization(defaults: fresh()).hideWidgetSubject, "a new installation: the normal widget")
-        p.resetAll()
-        #expect(!p.hideWidgetSubject && !p.hideLiveDetails)
-        #expect(d.object(forKey: Pref.privacyWidgetSubject) == nil && d.object(forKey: Pref.privacyLive) == nil, "gone for good")
-        #expect(!Personalization(defaults: d).hideWidgetSubject)
-    }
-
-    @Test("#131 the reset's confirmation names what an older version's hides will show again, only those; otherwise the short text")
-    func resetMessage() {
-        let plain = "A kezdőlap és a megjelenés beállításai visszaállnak az alapértékükre. Adataid megmaradnak."
-        func message(_ keys: [String]) -> String {
-            let d = fresh()
-            keys.forEach { d.set(true, forKey: $0) }
-            return Personalization(defaults: d).resetMessage
-        }
-        #expect(message([]) == plain, "an ordinary installation")
-        #expect(message([Pref.privacyWidgetSubject]) == plain + " A widgeteken újra látszik a tantárgy.")
-        #expect(message([Pref.privacyWidgetRoom]) == plain + " A widgeteken újra látszik a terem.")
-        #expect(message([Pref.privacyWidgetSubject, Pref.privacyWidgetRoom]) == plain + " A widgeteken újra látszik a tantárgy és a terem.")
-        #expect(message([Pref.privacyLive]) == plain + " Az Élő tevékenységben újra látszanak az óra részletei.")
-        #expect(message([Pref.privacyWidgetRoom, Pref.privacyLive])
-                == plain + " A widgeteken újra látszik a terem. Az Élő tevékenységben újra látszanak az óra részletei.")
-        let d = fresh()
-        d.set(false, forKey: Pref.privacyLive)
-        #expect(Personalization(defaults: d).resetMessage == plain, "an older version's switch left off hid nothing")
-        // Mégse calls nothing: the flags stay, saved; Visszaállítás ends them and the text is the short one again
-        d.set(true, forKey: Pref.privacyWidgetRoom)
-        let kept = Personalization(defaults: d)
-        #expect(Personalization(defaults: d).hideWidgetRoom && kept.resetMessage != plain)
-        kept.resetAll()
-        #expect(kept.resetMessage == plain && Personalization(defaults: d).resetMessage == plain)
-    }
-
-    @Test("#102 the widget file: replaced when it can be; on a failed write the old one goes, never kept unmasked")
+    @Test("#102 the widget file: replaced when it can be; on a failed write the old one goes, never kept with what may be hidden now")
     func widgetWrite() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("widget-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -243,22 +202,22 @@ struct PersonalizationTests {
         let file = dir.appendingPathComponent("widget.json"), other = dir.appendingPathComponent("cache.json")
         try Data("Matematika · 21".utf8).write(to: file)
         try Data("keep".utf8).write(to: other)
-        let masked = Data("Óra".utf8)
+        let current = Data("Óra".utf8)
 
-        #expect(Snapshot.writeWidget(masked, to: file) == .written)
-        #expect(try Data(contentsOf: file) == masked)
+        #expect(Snapshot.writeWidget(current, to: file) == .written)
+        #expect(try Data(contentsOf: file) == current)
 
         try Data("Matematika · 21".utf8).write(to: file)
         struct Full: Error {}
         let failing: (Data, URL) throws -> Void = { _, _ in throw Full() }
-        #expect(Snapshot.writeWidget(masked, to: file, write: failing) == .removed, "the stale details go")
+        #expect(Snapshot.writeWidget(current, to: file, write: failing) == .removed, "the stale details go")
         #expect(!FileManager.default.fileExists(atPath: file.path))
         #expect(try Data(contentsOf: other) == Data("keep".utf8), "nothing else is touched")
         #expect(Snapshot.writeWidget(nil, to: file) == .removed, "nothing to write (encoding failed): the old file goes too")
 
         try Data("Matematika · 21".utf8).write(to: file)
-        #expect(Snapshot.writeWidget(masked, to: file, write: failing, remove: { _ in throw Full() }) == .failed, "said, not hidden")
-        #expect(Snapshot.writeWidget(masked, to: file) == .written, "the next good write recovers")
+        #expect(Snapshot.writeWidget(current, to: file, write: failing, remove: { _ in throw Full() }) == .failed, "said, not hidden")
+        #expect(Snapshot.writeWidget(current, to: file) == .written, "the next good write recovers")
     }
 
     @Test("#118 a density saved by an older version is ignored: the one layout, every other setting kept")
@@ -268,18 +227,6 @@ struct PersonalizationTests {
         d.set("custom", forKey: Pref.accent)
         let p = Personalization(defaults: d)
         #expect(p.accent == .custom && p.home == .standard)
-    }
-
-    @Test("#119 the accent is Firka green or the student's own colour; an older version's preset is kept as that colour",
-          arguments: [("green", AccentMode.original, nil), ("purple", .custom, 0x7440CC), ("teal", .custom, 0x00727A),
-                      ("graphite", .custom, 0x4A4A4F), ("neon", .original, nil)] as [(String, AccentMode, UInt32?)])
-    func accentMigration(_ saved: String, _ mode: AccentMode, _ rgb: UInt32?) {
-        let d = fresh()
-        d.set(saved, forKey: Pref.accent)
-        let p = Personalization(defaults: d)
-        #expect(p.accent == mode)
-        if let rgb { #expect(p.customAccent == rgb) }
-        #expect(Personalization(defaults: d).accent == mode, "saved in the new form")
     }
 
     @Test("#119 the custom colour: green until one is picked, remembered when Eredeti is chosen, reset with the appearance")
@@ -305,18 +252,6 @@ struct PersonalizationTests {
         #expect(s.summary == "3 igazolt óra · 2 igazolandó óra · 2 késés (15 perc)", "#169 lessons, and lateness apart")
         (s.unknownLates, s.pendingLates) = (1, 1)
         #expect(s.summary == "3 igazolt óra · 2 igazolandó óra · 2 késés (legalább 15 perc), ebből 1 igazolandó", "#170")
-    }
-
-    // MARK: Privacy
-
-    @Test("widget and Live Activity masks: the subject becomes Óra, the room goes, the rest stays")
-    func lessonMask() {
-        let l = WidgetLesson(subject: "Matematika", room: "21", start: .now, end: .now.addingTimeInterval(2700), number: 4, cancelled: true, substituted: true)
-        #expect(l.masked(subject: false, room: false) == l)
-        let both = l.masked(subject: true, room: true)
-        #expect(both.subject == "Óra" && both.room == nil)
-        #expect(both.start == l.start && both.end == l.end && both.number == 4 && both.cancelled && both.substituted, "times and state stay")
-        #expect(l.masked(subject: false, room: true).subject == "Matematika")
     }
 }
 

@@ -44,12 +44,10 @@ struct Snapshot: Codable {
     /// The last usable copy of what this sync's answer can't be compared by (`Compared`). nil: nothing, or an older file.
     var baseline: Compared?
 
-    /// v2: the app's own models (Domain.swift). The KRÉTA-shaped cache of earlier builds is dropped, one sync refills it.
+    /// v2: the app's own models (Domain.swift).
     static var file: URL { Shared.containerURL.appendingPathComponent("snapshot-v2.json") }
-    private static var oldFile: URL { Shared.containerURL.appendingPathComponent("snapshot.json") }
 
     static func load() -> Snapshot? {
-        try? FileManager.default.removeItem(at: oldFile)
         guard let data = try? Data(contentsOf: file) else { return nil }
         let d = JSONDecoder()
         d.dateDecodingStrategy = .iso8601
@@ -114,12 +112,9 @@ struct Snapshot: Codable {
         return Set(Dictionary(grouping: real) { $0.start.startOfDay }.filter { $0.value.allSatisfy(HiddenLessons.shared.isHidden) }.keys)
     }
 
-    /// What the widget file holds: with an older version's hide still on (no switch any more), the subject or the
-    /// room never gets written.
+    /// What the widget file holds.
     var widgetData: WidgetData {
-        let p = Personalization.shared
-        return WidgetData(lessons: widgetLessons.map { $0.masked(subject: p.hideWidgetSubject, room: p.hideWidgetRoom) },
-                          syncedWeeks: syncedWeeks, updated: updated, hiddenDays: hiddenDays.isEmpty ? nil : hiddenDays)
+        WidgetData(lessons: widgetLessons, syncedWeeks: syncedWeeks, updated: updated, hiddenDays: hiddenDays.isEmpty ? nil : hiddenDays)
     }
 
     enum WidgetWrite: Equatable { case written, removed, failed }

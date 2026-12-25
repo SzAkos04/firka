@@ -315,7 +315,6 @@ néhány beállítást.
 | `FIRKA_HIDE_NEWEST=N` | a legújabb N jegyet újra meglepetésnek rejti |
 | `FIRKA_ACTIVITY_DEMO=1` vagy `=break` | Élő tevékenység egy kitalált nappal, óra vagy szünet közben |
 | `FIRKA_CHART_PICK`, `FIRKA_CHART_RUNS=1`, `FIRKA_CHART_PLOT=1`, `FIRKA_FAIL_KEYCHAIN_DELETE=1` | UI-tesztek segédei: a grafikon pontja, színszakaszai és területe; meghiúsuló kijelentkezés |
-| `FIRKA_LEGACY_HIDES=subject,room,live` | egy régebbi verzió adatvédelmi elrejtései, ahogy egy frissítés találja őket |
 | `FIRKA_WIDGET_GALLERY=<állapot>` | a widget és az Élő tevékenység nézetei egy képernyőn, az utóbbi úgy, ahogy a telefon mutatja, alatta jelölve a tervezet (`before`, `lesson`, `break`, `free`, `subst`, `last`, `after`, `stale`, `hidden`, `noMore`, `unknown`) |
 | `FIRKA_GALLERY_CLEAN=1`, `FIRKA_SCREENSHOT_ZONE=<másodperc>` | README-képhez: a galéria állapotnév és tervezet nélkül; az iskolai időzóna rögzített eltolással, hogy a kitalált reggel a valódi órán legyen, amelyen a rendszer visszaszámlálásai futnak (indítási argumentumként is: `-FIRKA_SCREENSHOT_ZONE 57780`, egész perc, pozitív) |
 | `FIRKA_DEMO=staleLists` | a legutóbbi frissítés nem érte el a számonkéréseket, házi feladatokat és üzeneteket; a hiányzások még sosem töltődtek le |

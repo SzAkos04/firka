@@ -67,13 +67,10 @@ struct PersonalizationView: View {
         // a standard centred alert (a confirmation dialog shows as a popover anchored to an unrelated row on iPhone)
         .alert("Személyre szabás visszaállítása?", isPresented: $confirmReset) {
             Button("Mégse", role: .cancel) {}
-            Button("Visszaállítás", role: .destructive) {
-                Personalization.shared.resetAll()
-                store.lessonsChanged()  // an older version's hidden details show again on the widget and the Live Activity
-            }
-            .accessibilityIdentifier("confirmResetPersonalization")
+            Button("Visszaállítás", role: .destructive) { Personalization.shared.resetAll() }
+                .accessibilityIdentifier("confirmResetPersonalization")
         } message: {
-            Text(Personalization.shared.resetMessage)
+            Text("A kezdőlap és a megjelenés beállításai visszaállnak az alapértékükre. Adataid megmaradnak.")
         }
     }
 }

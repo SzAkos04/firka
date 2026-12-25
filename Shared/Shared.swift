@@ -111,15 +111,6 @@ extension WidgetLesson {
     /// "helyettes: Horváth Zsuzsa", without a name "helyettesítés"; nil when it isn't substituted.
     var substitution: String? { substituted ? substitute.map { "helyettes: \($0)" } ?? "helyettesítés" : nil }
 
-    /// The lesson as a widget or the Live Activity shows it under an older version's hide (no switch any more): the subject as just
-    /// "Óra", no room; times, number and state stay. Applied before the data leaves the app.
-    func masked(subject hideSubject: Bool, room hideRoom: Bool) -> WidgetLesson {
-        var l = self
-        if hideSubject { l.subject = "Óra"; l.substitute = nil }
-        if hideRoom { l.room = nil }
-        return l
-    }
-
     /// The sample day of iOS's widget gallery: a lesson on, the next one after it.
     static func sample(at now: Date) -> [WidgetLesson] {
         [WidgetLesson(subject: "Matematika", room: "112", start: now, end: now.addingTimeInterval(2700), number: 2, cancelled: false, substituted: false),

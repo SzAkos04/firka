@@ -1038,15 +1038,6 @@ extension Global {
             #expect(HiddenLessons.shared.rules.isEmpty && Renames.shared.subjects.isEmpty && !UserDefaults.standard.bool(forKey: Pref.serverPush))
         }
 
-        @Test("raw answers an earlier debug build saved (Documents/probe) are removed at launch")
-        func probeLeftovers() throws {
-            let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("probe")
-            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            try Data("{}".utf8).write(to: dir.appendingPathComponent("postalada.json"))
-            _ = AppStore()
-            #expect(!FileManager.default.fileExists(atPath: dir.path))
-        }
-
         @Test("a login the Keychain couldn't keep says so instead of looking saved for good")
         func keychainWriteFails() async {
             let previous = testToken(access: "original", user: "first")

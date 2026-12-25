@@ -309,7 +309,6 @@ it deletes the saved logins, hidden lessons, renames, personalization and a few 
 | `FIRKA_HIDE_NEWEST=N` | hides the N newest grades as surprises again |
 | `FIRKA_ACTIVITY_DEMO=1` or `=break` | a Live Activity with a fictional day, during a lesson or a break |
 | `FIRKA_CHART_PICK`, `FIRKA_CHART_RUNS=1`, `FIRKA_CHART_PLOT=1`, `FIRKA_FAIL_KEYCHAIN_DELETE=1` | UI test helpers: the chart's point, colour sections and plot; a failing sign-out |
-| `FIRKA_LEGACY_HIDES=subject,room,live` | an older version's privacy hides, as an upgrade finds them |
 | `FIRKA_WIDGET_GALLERY=<state>` | the widget's and the Live Activity's views on one screen, the latter as the phone shows it, the design below it marked as such (`before`, `lesson`, `break`, `free`, `subst`, `last`, `after`, `stale`, `hidden`, `noMore`, `unknown`) |
 | `FIRKA_GALLERY_CLEAN=1`, `FIRKA_SCREENSHOT_ZONE=<seconds>` | for the README image: the gallery without its state name or the design; the school time zone at a fixed offset so the fictional morning falls on the real clock the system countdowns run on (also as launch arguments: `-FIRKA_SCREENSHOT_ZONE 57780`, whole minutes, positive) |
 | `FIRKA_DEMO=staleLists` | the last refresh missed the tests, homework and messages; the absences never downloaded |

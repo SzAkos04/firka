@@ -18,16 +18,6 @@ extension Global {
 
         let monday = budapest(2026, 11, 23)
 
-        @Test("the old KRÉTA-shaped cache is dropped")
-        func oldCacheDropped() throws {
-            let old = Shared.containerURL.appendingPathComponent("snapshot.json")
-            let saved = try? Data(contentsOf: Snapshot.file)
-            defer { if let saved { try? saved.write(to: Snapshot.file) } }
-            try Data(#"{"studentName":"A","grades":[],"lessons":[]}"#.utf8).write(to: old)
-            _ = Snapshot.load()
-            #expect(!FileManager.default.fileExists(atPath: old.path))
-        }
-
         @Test("hiding and showing again is saved; hiding twice adds one rule")
         func hiddenLessons() throws {
             let h = HiddenLessons.shared

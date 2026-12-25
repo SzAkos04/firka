@@ -46,7 +46,7 @@ struct ColorTests {
         }
     }
 
-    /// Colours a student might pick: too light, too dark, white, black, grey, and the older versions' presets.
+    /// Colours a student might pick: too light, too dark, white, black, grey, and readable ones in between.
     static let picked: [UInt32] = [0xFFD60A, 0xFFFFFF, 0x000000, 0x808080, 0x1D2B64, 0xE0457B, 0x00FF00, 0x0A5FCC, 0x00727A,
                                    0x7440CC, 0xC0185C, 0xA94A00, 0xC4281C, 0x4A4A4F]
 
