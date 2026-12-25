@@ -10,17 +10,17 @@ struct GradesView: View {
     /// Set by a notification's link (#176): the list, over whatever was open.
     @Binding var showList: Bool
 
-    /// #161 the class's over the subjects with both averages, as the comparison counts it
-    private var classes: StatsLogic.ClassComparison? { StatsLogic.classComparison(store.visibleGrades, classAverages: store.data.classAverages) }
-
     var body: some View {
         let grades = store.visibleGrades
         let subjects = GradesLogic.subjects(grades)
+        // #161 the class's over the subjects with both averages, as the comparison counts it
+        let classes = StatsLogic.classComparison(grades, classAverages: store.data.classAverages)
+        let hasTermGrades = grades.contains { $0.term != nil }
 
         NavigationStack(path: $path) {
           ScrollViewReader { proxy in
             List {
-                StaleRow(note: store.staleNote("grades", isEmpty: store.data.grades.isEmpty, what: "jegyek"), id: "gradesStale")
+                StaleRow(note: store.gradesNote, id: "gradesStale")
                 NewGradesSection { path.append($0) }
 
                 // no grades at all: an empty summary would only sit under the overlay's message
@@ -48,10 +48,10 @@ struct GradesView: View {
                             .accessibilityIdentifier("gradesClassAverage")
                         }
                         Distribution(grades: grades)
-                        AverageChart(grades: grades, overall: true, classAverage: classes?.theirs)
+                        // the same average as the badge above it (the mean of the subject averages), not all grades pooled
+                        AverageChart(points: grades.overallRunning, classAverage: classes?.theirs)
                     }
 
-                    let hasTermGrades = grades.contains { $0.term != nil }
                     // its own section: the subjects' card keeps its rounded top corners, no separator above it
                     Section {
                         Picker("Nézet", selection: $mode) {
@@ -82,7 +82,7 @@ struct GradesView: View {
             // hidden grades aren't "no grades": their rows to flip are in the list
             .overlay {
                 if store.data.grades.isEmpty {
-                    switch ListState.status("grades", data: store.data, loading: store.loading, syncFailed: store.syncFailed) {
+                    switch store.listStatus("grades") {
                     case .loaded: ContentUnavailableView("Még nincs jegyed", systemImage: "star")
                     case .loading: ProgressView()
                     // nothing there and the last sync failed: not "no grades", and the way to try again
@@ -106,7 +106,7 @@ struct GradesView: View {
                     }
                 }
             }
-            .onChange(of: grades.contains { $0.term != nil }, initial: true) { _, has in if !has && mode == 2 { mode = 0 } }
+            .onChange(of: hasTermGrades, initial: true) { _, has in if !has && mode == 2 { mode = 0 } }
             .refreshable { await store.refresh() }
             .navigationDestination(for: Grade.self) { GradeDetail(grade: $0) }
             .navigationDestination(for: Subject.self) { SubjectView(subject: $0) }
@@ -151,7 +151,7 @@ struct AllGradesList: View {
         }
         .overlay {
             // it may be that only grades still to reveal are left: neither "no grades" nor a word about them
-            if grades.isEmpty { ContentUnavailableView(ListState.emptyTitle("Nincs megjeleníthető jegy", failed: ListState.status("grades", data: store.data, loading: store.loading, syncFailed: store.syncFailed) == .failed), systemImage: "star") }
+            if grades.isEmpty { ContentUnavailableView(ListState.emptyTitle("Nincs megjeleníthető jegy", failed: store.listStatus("grades") == .failed), systemImage: "star") }
         }
         .navigationTitle("Összes jegy")
         .refreshable { await store.refresh() }
@@ -191,7 +191,7 @@ struct SubjectView: View {
                     LabeledContent(StatsLogic.classAverageTitle(current: StatsLogic.classAveragesCurrent(store.data)), value: c.hu2)
                         .accessibilityIdentifier("subjectClassAverage")
                 }
-                AverageChart(grades: grades, classAverage: classAverage, height: 160)
+                AverageChart(points: grades.runningAverage, classAverage: classAverage, height: 160)
             }
 
             if grades.contains(where: StatsLogic.eligible) { SubjectStatsSection(subject: subject, grades: grades) }
@@ -292,12 +292,8 @@ struct SubjectAverageRow: View {
 }
 
 struct AverageChart: View {
-    let grades: [Grade]
-    /// All subjects: the same average as the badge above it (the mean of the subject averages), not all grades pooled.
-    var overall = false
+    let points: [(date: Date, value: Double)]
     var classAverage: Double?
-    /// A statistics period's own points (StatsLogic.chartPoints) instead of the grades'.
-    var fixed: [(date: Date, value: Double)]?
     /// All of it, axis and legend included, at ordinary text sizes.
     var height: CGFloat = 150
     @Environment(AppStore.self) private var store
@@ -307,10 +303,6 @@ struct AverageChart: View {
     @Environment(\.colorScheme) private var scheme
     /// Under the line, for the dates (accessibility sizes, #212).
     @ScaledMetric(relativeTo: .caption) private var axisRoom = 20.0
-
-    nonisolated static func points(_ grades: [Grade], overall: Bool) -> [(date: Date, value: Double)] {
-        overall ? grades.overallRunning : grades.runningAverage
-    }
 
     /// At accessibility text sizes the labels keep their size and fewer of them fit.
     nonisolated static func yLabels(large: Bool) -> [Double] { large ? [1, 3, 5] : [1, 2, 3, 4, 5] }
@@ -362,18 +354,17 @@ struct AverageChart: View {
     }
 
     var body: some View {
-        let points = fixed ?? Self.points(grades, overall: overall)
         if typeSize.isAccessibilitySize {
             // #212 in a fixed height the grown readout, dates and legend would leave the line 1 pt: the line keeps its own
             // height, they get theirs on top of it, and the legend wraps in its own place under the chart
             VStack(alignment: .leading, spacing: 8) {
-                if points.count < 2 { chart(points) } else {
-                    chart(points).frame(height: 180 + axisRoom * 1.4)
+                if points.count < 2 { chart } else {
+                    chart.frame(height: 180 + axisRoom * 1.4)
                     legend
                 }
             }
         } else {
-            chart(points)
+            chart
                 .safeAreaInset(edge: .bottom, spacing: 4) { if points.count >= 2 { legend } }
                 .frame(height: height)
         }
@@ -394,7 +385,7 @@ struct AverageChart: View {
         }
     }
 
-    @ViewBuilder private func chart(_ points: [(date: Date, value: Double)]) -> some View {
+    @ViewBuilder private var chart: some View {
         // dragging along the chart: the point nearest the finger
         let picked = selected.flatMap { s in points.min { abs($0.date.timeIntervalSince(s)) < abs($1.date.timeIntervalSince(s)) } }
         if points.count < 2 {

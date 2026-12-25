@@ -105,10 +105,13 @@ struct StaleRow: View {
 }
 
 extension AppStore {
+    func listStatus(_ kind: String) -> ListState.Status { ListState.status(kind, data: data, loading: loading, syncFailed: syncFailed) }
+
     /// What `StaleRow` says over a list's cached rows; nil when they are the last sync's, or there are none.
     func staleNote(_ kind: String, isEmpty: Bool, what: String = "adatok") -> String? {
-        ListState.staleNote(failed: ListState.status(kind, data: data, loading: loading, syncFailed: syncFailed) == .failed, isEmpty: isEmpty, what: what)
+        ListState.staleNote(failed: listStatus(kind) == .failed, isEmpty: isEmpty, what: what)
     }
+    var gradesNote: String? { staleNote("grades", isEmpty: data.grades.isEmpty, what: "jegyek") }
 }
 
 /// A list's empty state, or, after a failed download, an error instead of "Nincs…".
@@ -117,7 +120,7 @@ private struct ListStateModifier: ViewModifier {
     let kind: String, isEmpty: Bool, empty: String, image: String
 
     func body(content: Content) -> some View {
-        let status = ListState.status(kind, data: store.data, loading: store.loading, syncFailed: store.syncFailed)
+        let status = store.listStatus(kind)
         let failed = status == .failed
         content
             .overlay {

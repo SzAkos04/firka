@@ -41,6 +41,16 @@ struct StatsDestination: View {
 
 // MARK: - Shared parts
 
+private struct PeriodPicker: View {
+    @Binding var period: StatsPeriod
+
+    var body: some View {
+        Picker("Időszak", selection: $period) {
+            ForEach(StatsPeriod.allCases) { Text($0.title).tag($0) }
+        }
+    }
+}
+
 /// The period picker, with "Utoljára frissítve" above it when the data is from an earlier day.
 private struct PeriodSection: View {
     @Binding var period: StatsPeriod
@@ -48,9 +58,7 @@ private struct PeriodSection: View {
 
     var body: some View {
         Section {
-            Picker("Időszak", selection: $period) {
-                ForEach(StatsPeriod.allCases) { Text($0.title).tag($0) }
-            }
+            PeriodPicker(period: $period)
             .pickerStyle(.segmented)
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets())
@@ -106,7 +114,7 @@ private struct PeriodChart: View {
         if points.isEmpty {
             Text(empty ?? "Ebben az időszakban nincs értékelés.").font(.caption).foregroundStyle(.secondary)
         } else {
-            AverageChart(grades: [], fixed: points)
+            AverageChart(points: points)
         }
     }
 }
@@ -149,7 +157,7 @@ struct ValueRow: View {
 
 /// One month of a monthly chart: an equal slot whatever part of the month the period covers.
 struct MonthSlot: Identifiable {
-    /// Its index: the chart's category.
+    /// Its place among the slots.
     var id: Int
     var range: DayRange
     /// Stacked from the bottom.
@@ -162,7 +170,6 @@ struct MonthSlot: Identifiable {
     var spoken: String
     var hasData: Bool
     /// The chart's category: the month's name, which VoiceOver reads for a month of several bars (#165), never its index.
-    var key: String { title }
     var title: String { StatsLogic.monthTitle(range).capitalizedFirst }
 }
 
@@ -187,12 +194,12 @@ private struct MonthSlotChart: View {
         Chart {
             if slots.indices.contains(selected) {
                 // the picked month: a soft band behind it, the others stay readable
-                RectangleMark(x: .value("Hónap", slots[selected].key), width: .ratio(0.92))
+                RectangleMark(x: .value("Hónap", slots[selected].title), width: .ratio(0.92))
                     .foregroundStyle(.primary.opacity(0.07))
                     .cornerRadius(6)
             }
             ForEach(slots) { s in
-                let x = PlottableValue.value("Hónap", s.key), on = s.id == selected
+                let x = PlottableValue.value("Hónap", s.title), on = s.id == selected
                 // every month a mark, so a finger can pick an empty or late-only one too
                 RectangleMark(x: x, width: .ratio(1))
                     .foregroundStyle(.clear)
@@ -231,7 +238,7 @@ private struct MonthSlotChart: View {
                 }
             }
         }
-        .chartXScale(domain: slots.map(\.key))
+        .chartXScale(domain: slots.map(\.title))
         .chartYScale(domain: averages ? 0...5.8 : 0...Double(axis.top))  // the averages' room for a 5,00's number
         .chartYAxis {
             if averages {
@@ -251,7 +258,7 @@ private struct MonthSlotChart: View {
             let capacity = StatsLogic.labelCapacity(width: plot.width, large: large)
             AxisMarks { v in
                 AxisValueLabel {
-                    if let k = v.as(String.self), let i = slots.firstIndex(where: { $0.key == k }), StatsLogic.labelled(i, count: slots.count, capacity: capacity) {
+                    if let k = v.as(String.self), let i = slots.firstIndex(where: { $0.title == k }), StatsLogic.labelled(i, count: slots.count, capacity: capacity) {
                         Text(StatsLogic.slotLabel(slots[i].range)).fontWeight(i == selected ? .semibold : .regular)
                     }
                 }
@@ -259,7 +266,7 @@ private struct MonthSlotChart: View {
         }
         // a finger dragging across (leftwards: rightwards is iOS's swipe back), or a tap on a month
         .chartXSelection(value: $touching)
-        .onChange(of: touching) { _, t in if let t, let i = slots.firstIndex(where: { $0.key == t }) { selected = i } }
+        .onChange(of: touching) { _, t in if let t, let i = slots.firstIndex(where: { $0.title == t }) { selected = i } }
         // Package 4: a light tick as a dragging finger crosses into another month (not on a tap or the arrows)
         .sensoryFeedback(.selection, trigger: touching) { (old: String?, new: String?) -> Bool in
             guard let old, let new else { return false }
@@ -355,7 +362,7 @@ struct StatsView: View {
 
         List {
             PeriodSection(period: $period)
-            StaleRow(note: store.staleNote("grades", isEmpty: store.data.grades.isEmpty, what: "jegyek"), id: "gradeStatsStale")
+            StaleRow(note: store.gradesNote, id: "gradeStatsStale")
             Section {
                 AverageHeader(title: "Összesített átlag", value: StatsLogic.overall(running, atEndOf: r.last))
                 PeriodChart(points: StatsLogic.chartPoints(running, r), empty: StatsLogic.emptyNote(grades, in: r))
@@ -479,7 +486,7 @@ struct SubjectComparisonView: View {
         let current = StatsLogic.classAveragesCurrent(store.data)
 
         List {
-            StaleRow(note: store.staleNote("grades", isEmpty: store.data.grades.isEmpty, what: "jegyek"), id: "gradeStatsStale")
+            StaleRow(note: store.gradesNote, id: "gradeStatsStale")
             Section {
                 Picker("Rendezés", selection: $sort) {
                     ForEach(StatsLogic.Sort.allCases) { Text($0.title).tag($0) }
@@ -488,9 +495,7 @@ struct SubjectComparisonView: View {
                 .accessibilityIdentifier("statsSort")
                 // the averages are today's: no period to pick for them
                 if sort != .average {
-                    Picker("Időszak", selection: $period) {
-                        ForEach(StatsPeriod.allCases) { Text($0.title).tag($0) }
-                    }
+                    PeriodPicker(period: $period)
                     .pickerStyle(.segmented)
                     .accessibilityIdentifier("statsPeriod")
                 }
@@ -635,7 +640,7 @@ struct SubjectStatsSection: View {
         let r = StatsLogic.range(.months3, lastDay: store.statsLastDay)
         let change = StatsLogic.subjectChange(grades, all: store.visibleGrades, in: r)
         Section {
-            StaleRow(note: store.staleNote("grades", isEmpty: store.data.grades.isEmpty, what: "jegyek"), id: "gradeStatsStale")
+            StaleRow(note: store.gradesNote, id: "gradeStatsStale")
             ValueRow(title: "Változás",
                      subtitle: change.from.map { "\($0.hu("MMMd")) óta" } ?? "az elmúlt 3 hónapban · \(change.reason ?? "")",
                      value: change.delta.map(\.signedHu2) ?? "–", prominent: change.delta != nil)
@@ -670,7 +675,7 @@ struct SubjectStatsView: View {
         let average = { (day: Date) in grades.filter { $0.date < day.adding(days: 1).startOfDay }.average }
         List {
             PeriodSection(period: $period)
-            StaleRow(note: store.staleNote("grades", isEmpty: store.data.grades.isEmpty, what: "jegyek"), id: "gradeStatsStale")
+            StaleRow(note: store.gradesNote, id: "gradeStatsStale")
             Section {
                 AverageHeader(title: "Tantárgyi átlag", value: average(r.last))
                 PeriodChart(points: StatsLogic.chartPoints(grades.runningAverage, r), empty: StatsLogic.emptyNote(grades, in: r))
@@ -694,7 +699,7 @@ struct DistributionView: View {
     var body: some View {
         List {
             PeriodSection(period: $period)
-            StaleRow(note: store.staleNote("grades", isEmpty: store.data.grades.isEmpty, what: "jegyek"), id: "gradeStatsStale")
+            StaleRow(note: store.gradesNote, id: "gradeStatsStale")
             DistributionSections(grades: store.visibleGrades, range: StatsLogic.range(period, lastDay: store.statsLastDay))
         }
         .navigationTitle("Jegyek megoszlása")

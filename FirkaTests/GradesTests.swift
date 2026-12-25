@@ -49,13 +49,13 @@ struct GradesTests {
                            gradeJSON("b2", 3, 100, date: "2025-10-03T08:00:00Z", subject: historyJSON))
         func close(_ a: [Double], _ b: [Double]) -> Bool { a.count == b.count && zip(a, b).allSatisfy { abs($0 - $1) < 1e-9 } }
         #expect(close(g.runningAverage.map(\.value), [5, 4, 3.8]), "all grades pooled: not the badge's average")
-        let overall = AverageChart.points(g, overall: true)
+        let overall = g.overallRunning
         let expected: [Double] = [5, 3.5, (14.0 / 3 + 2.5) / 2]
         #expect(close(overall.map(\.value), expected), "\(overall.map(\.value))")
         #expect(Set(overall.map(\.date)).count == 3, "the two grades of one moment are one point")
         #expect(close([overall.last!.value], [g.overallAverage!]), "the line ends on the badge")
         let math = g.filter { $0.subject.id == g[0].subject.id }
-        #expect(close(AverageChart.points(math, overall: false).map(\.value), [5, 14.0 / 3]), "a subject: its weighted average")
+        #expect(close(math.runningAverage.map(\.value), [5, 14.0 / 3]), "a subject: its weighted average")
     }
 
     /// A heavy year (825 grades, each its own moment) mixed up the ways the averages differ: no weight, 0%, text
