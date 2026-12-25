@@ -13,7 +13,7 @@ struct UprightLabel: View {
             let name = (lesson.subject?.raw ?? lesson.name ?? "Óra").capitalizedFirst
             Text(lesson.title == name ? DayGrid.shortSubject(name) : lesson.title)
                 .font(.caption.weight(.semibold)).lineLimit(2)
-            if let room { Text(room).font(.caption2).foregroundStyle(.secondary).lineLimit(2) }
+            if let room { Text(room).font(.caption2).foregroundStyle(lesson.cancelled ? .primary : .secondary).lineLimit(2) }
             if test { Image(systemName: "exclamationmark.bubble.fill").font(.caption2).foregroundStyle(Color.unjustified) }
         }
         .minimumScaleFactor(0.7)

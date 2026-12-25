@@ -25,6 +25,8 @@ extension FirkaUITests {
         let screens: [(String, () -> Void, () -> Void)] = [
             ("Kezdőlap", { self.tab("Kezdőlap") }, {}),
             ("Órarend", { self.tab("Órarend") }, {}),
+            ("Órarend, egész hét", { self.tab("Órarend"); self.app.navigationBars.buttons["weekOverview"].tap() },
+             { self.app.navigationBars.buttons["weekOverview"].tap() }),
             ("Órarend, hónap", { self.tab("Órarend"); self.app.buttons["Hónap"].tap() }, { self.app.buttons["Hét"].tap() }),
             ("Jegyek", { self.tab("Jegyek") }, {}),
             // audited where the picker leaves it: the report card's rows under it; Tantárgyak (and Matematika) right there
