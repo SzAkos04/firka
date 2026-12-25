@@ -478,10 +478,10 @@ enum StatsLogic {
         }
     }
 
-    /// Missed lessons and lateness by subject in `r`, the most missed first.
-    static func absenceSubjects(_ all: [Absence], in r: DayRange) -> [(subject: Subject, stats: AbsenceStats, items: [Absence])] {
-        Dictionary(grouping: all.filter { r.contains($0.date) }, by: \.subject.id).values
-            .map { ($0[0].subject, AbsenceStats($0), $0) }
+    /// Missed lessons and lateness by subject (in `r`, or in all), the most missed first, to keep an eye on the limits.
+    static func absenceSubjects(_ all: [Absence], in r: DayRange? = nil) -> [(subject: Subject, stats: AbsenceStats)] {
+        Dictionary(grouping: all.filter { r?.contains($0.date) ?? true }, by: \.subject.id).values
+            .map { ($0[0].subject, AbsenceStats($0)) }
             .sorted { a, b in
                 (a.stats.missed, a.stats.lateMinutes, b.subject.name) > (b.stats.missed, b.stats.lateMinutes, a.subject.name)
             }

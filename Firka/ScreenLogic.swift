@@ -336,6 +336,8 @@ enum ListState {
         if data.updated == nil { return loading ? .loading : .failed }
         return syncFailed || data.failed.contains(kind) ? .failed : .loaded
     }
+    /// Beside "Nem sikerült betölteni": no guess at the cause.
+    static let failedSymbol = "exclamationmark.icloud"
     static func emptyTitle(_ empty: String, failed: Bool) -> String { failed ? "Nem sikerült betölteni" : empty }
     static func staleNote(failed: Bool, isEmpty: Bool, what: String = "adatok") -> String? {
         failed && !isEmpty ? "Nem sikerült frissíteni. A korábban letöltött \(what) láthatók." : nil
@@ -390,16 +392,6 @@ enum AbsenceFilter: String, CaseIterable {
         case .all, .subjects: all
         }
     }
-
-    /// Per subject: absences (lateness apart, in minutes), the most missed first, to keep an eye on the limits.
-    /// `late`: "7 perc késés", unknown lengths said as such; nil without lateness.
-    static func bySubject(_ all: [Absence]) -> [(subject: Subject, absences: Int, lateMinutes: Int, late: String?)] {
-        Dictionary(grouping: all, by: \.subject.id).values.map { items in
-            let s = AbsenceStats(items)
-            return (items[0].subject, items.filter { !$0.late }.count, s.lateMinutes, s.lateLine)
-        }
-        .sorted { ($0.absences, $1.subject.name) > ($1.absences, $0.subject.name) }
-    }
 }
 
 /// The counters on top of the absences screen: missed lessons by state. Lateness isn't an absence; its minutes add up,
@@ -431,12 +423,12 @@ struct AbsenceStats: Equatable {
     }
 
     /// Home's one line: "3 igazolt óra · 2 igazolandó óra · 2 késés (15 perc)", the empty kinds left out.
-    static func summary(_ s: AbsenceStats) -> String {
-        let length = minutes(s.lateMinutes, unknown: s.unknownLates, of: s.lates)
-        let late = s.lates == 0 ? nil : s.pendingLates == s.lates ? "\(s.lates) igazolandó késés (\(length))"
-            : "\(s.lates) késés (\(length))" + (s.pendingLates > 0 ? ", ebből \(s.pendingLates) igazolandó" : "")
-        let parts = [s.justified > 0 ? "\(s.justified) igazolt óra" : nil, s.unjustified > 0 ? "\(s.unjustified) igazolatlan óra" : nil,
-                     s.pending > 0 ? "\(s.pending) igazolandó óra" : nil, late]
+    var summary: String {
+        let length = Self.minutes(lateMinutes, unknown: unknownLates, of: lates)
+        let late = lates == 0 ? nil : pendingLates == lates ? "\(lates) igazolandó késés (\(length))"
+            : "\(lates) késés (\(length))" + (pendingLates > 0 ? ", ebből \(pendingLates) igazolandó" : "")
+        let parts = [justified > 0 ? "\(justified) igazolt óra" : nil, unjustified > 0 ? "\(unjustified) igazolatlan óra" : nil,
+                     pending > 0 ? "\(pending) igazolandó óra" : nil, late]
         let text = parts.compactMap { $0 }.joined(separator: " · ")
         return text.isEmpty ? "Nincs hiányzásod" : text
     }

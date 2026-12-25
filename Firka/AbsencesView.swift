@@ -43,9 +43,8 @@ struct AbsencesView: View {
                         .accessibilityIdentifier("absencesEmpty")
                 } else if filter == .subjects {
                     Section {
-                        ForEach(AbsenceFilter.bySubject(all), id: \.subject.id) { s in
-                            LabeledContent(s.subject.name, value: ["\(s.absences) óra", s.late].compactMap { $0 }.joined(separator: " · "))
-                                .accessibilityIdentifier("absenceSubject")
+                        ForEach(StatsLogic.absenceSubjects(all), id: \.subject.id) { s in
+                            AbsenceSubjectRow(name: s.subject.name, stats: s.stats).accessibilityIdentifier("absenceSubject")
                         }
                     } footer: { Text("Mulasztott órák tantárgyanként, a késések percben.") }
                 } else {
@@ -53,7 +52,7 @@ struct AbsencesView: View {
                         Section(Absence.dayHeader(day, now: HomeLogic.now(Date()))) {
                             ForEach(items.sorted { ($0.lessonNumber ?? 0) < ($1.lessonNumber ?? 0) }) { a in
                                 NavigationLink(value: a) { AbsenceRow(absence: a) }
-                                .accessibilityIdentifier("absenceRow")
+                                    .accessibilityIdentifier("absenceRow")
                             }
                         }
                     }
@@ -112,12 +111,12 @@ struct AbsenceRow: View {
                 if let detail = a.rowDetail(day: showsDate) { Text(detail).font(.subheadline).foregroundStyle(.secondary) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Text(a.stateShort)
+            Text(a.state.name)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(a.stateColor)
+                .foregroundStyle(a.state.color)
                 .fixedSize()
                 .padding(.horizontal, 8).padding(.vertical, 3)
-                .background(a.stateColor.opacity(0.15), in: Capsule())
+                .background(a.state.color.opacity(0.15), in: Capsule())
         }
         .accessibilityElement(children: .combine)
     }
@@ -134,7 +133,7 @@ struct AbsenceDetail: View {
                 LabeledContent("Óra", value: [a.lessonNumber.map { "\($0)." }, "\(start.time)–\(end.time)"].compactMap { $0 }.joined(separator: " "))
             }
             LabeledContent("Típus", value: a.late ? "Késés (\(Absence.validLateMinutes(a.lateMinutes).map { "\($0) perc" } ?? "ismeretlen időtartam"))" : "Hiányzás")
-            LabeledContent("Állapot", value: a.stateShort).foregroundStyle(a.stateColor)
+            LabeledContent("Állapot", value: a.state.name).foregroundStyle(a.state.color)
             if a.state == .excused, let t = a.excuse { LabeledContent("Igazolás", value: t) }
             if let t = a.recordedBy { LabeledContent("Rögzítette", value: t.renamedTeacher) }
         }

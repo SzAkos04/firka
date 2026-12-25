@@ -240,11 +240,15 @@ extension DateFormatter {
     }
 }
 
+extension Locale {
+    static let hu = Locale(identifier: "hu_HU")
+}
+
 extension Calendar {
     /// Hungarian calendar: weeks start on Monday, days are Budapest's (TimeZone.school).
     static let hu: Calendar = {
         var c = Calendar(identifier: .gregorian)
-        c.locale = Locale(identifier: "hu_HU")
+        c.locale = .hu
         c.timeZone = .school
         c.firstWeekday = 2
         return c
@@ -274,7 +278,7 @@ private enum HUFormat {
         defer { lock.unlock() }
         if let f = cache[template] { return f }
         let f = DateFormatter()
-        f.locale = Locale(identifier: "hu_HU")
+        f.locale = .hu
         f.timeZone = .school
         f.setLocalizedDateFormatFromTemplate(template)
         cache[template] = f

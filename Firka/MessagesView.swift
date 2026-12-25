@@ -40,7 +40,7 @@ struct MessagesList: View {
                                 Spacer()
                                 if let active {
                                     // what's on, and one tap to clear it all
-                                    Button { readFilter = .all; starredOnly = false; sender = nil } label: {
+                                    Button(action: clearFilters) {
                                         Label(active, systemImage: "xmark.circle.fill").labelStyle(TrailingIcon())
                                             .font(.footnote).lineLimit(1)
                                     }
@@ -91,7 +91,7 @@ struct MessagesList: View {
                         }
                         // the way out of an empty combination, where the eye is (the source stays as picked)
                         if active != nil && !all.isEmpty {
-                            Button("Szűrők törlése") { readFilter = .all; starredOnly = false; sender = nil }
+                            Button("Szűrők törlése", action: clearFilters)
                                 .buttonStyle(.bordered).accessibilityIdentifier("clearMessageFilters")
                         }
                     }
@@ -144,6 +144,8 @@ struct MessagesList: View {
         }
         .refreshable { await store.refresh() }
     }
+
+    private func clearFilters() { (readFilter, starredOnly, sender) = (.all, false, nil) }
 
     private var retry: some View {
         Button("Újrapróbálás") { Task { await store.refresh() } }
@@ -223,7 +225,7 @@ struct MessageDetail: View {
                 if failed {
                     Label("Nem sikerült letölteni a teljes üzenetet, csak az eleje látható.", systemImage: "exclamationmark.triangle")
                         .font(.footnote).foregroundStyle(Color.pending)
-                    Button("Újra") { Task { await load() } }.font(.footnote).accentAction()
+                    Button("Újrapróbálás") { Task { await load() } }.font(.footnote).accentAction()
                 }
                 HTMLText(html: html ?? message.shownHTML)
                 if !message.attachments.isEmpty {

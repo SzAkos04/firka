@@ -42,10 +42,10 @@ final class HiddenLessons {
     // changed from the UI (main thread); the background task only reads it while the UI is away
     nonisolated(unsafe) static let shared = HiddenLessons()
 
-    var rules: [HideRule] { didSet { UserDefaults.standard.set(try? JSONEncoder().encode(rules), forKey: Pref.hiddenLessons) } }
+    var rules: [HideRule] { didSet { Pref.setJSON(rules, Pref.hiddenLessons) } }
 
     private init() {
-        rules = UserDefaults.standard.data(forKey: Pref.hiddenLessons).flatMap { try? JSONDecoder().decode([HideRule].self, from: $0) } ?? []
+        rules = Pref.json([HideRule].self, Pref.hiddenLessons) ?? []
     }
 
     func isHidden(_ o: Lesson) -> Bool { rules.contains { $0.matches(o) } }
@@ -86,8 +86,7 @@ extension HideRule {
             let d = day.flatMap { Shared.dayFormat.date(from: $0) }
             return "Csak \(d?.hu("MMMd") ?? day ?? "") · \(slot)"
         case .weekly:
-            let names = ["vasárnap", "hétfő", "kedd", "szerda", "csütörtök", "péntek", "szombat"]
-            return "Minden \(weekday.flatMap { (1...7).contains($0) ? names[$0 - 1] : nil } ?? "") · \(slot)"
+            return "Minden \(weekday.flatMap { (1...7).contains($0) ? Calendar.hu.weekdaySymbols[$0 - 1] : nil } ?? "") · \(slot)"
         case .subject:
             return "A tantárgy összes órája"
         }

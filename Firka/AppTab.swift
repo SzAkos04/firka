@@ -9,6 +9,9 @@ enum AppTab: String {
         self.init(rawValue: host)
     }
 
+    /// The link that opens it.
+    var url: URL { URL(string: "firka://\(rawValue)")! }
+
     /// firka://more/<list>[/<id>]: the list a notification is about (messages, homework, tests); nil leaves the tab as it is.
     static func page(_ url: URL) -> MoreView.Page? {
         guard AppTab(url: url) == .more, (2...3).contains(url.pathComponents.count) else { return nil }

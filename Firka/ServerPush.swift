@@ -32,8 +32,8 @@ enum ServerPush {
 
     /// Set when the server accepts a settings save, cleared when it refuses one as another account's.
     static var confirmedAccount: Prefs.Account? {
-        get { UserDefaults.standard.data(forKey: Pref.serverAccount).flatMap { try? JSONDecoder().decode(Prefs.Account.self, from: $0) } }
-        set { UserDefaults.standard.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: Pref.serverAccount) }
+        get { Pref.json(Prefs.Account.self, Pref.serverAccount) }
+        set { Pref.setJSON(newValue, Pref.serverAccount) }
     }
 
     /// The settings that shape the notifications, as server/push/poll.mjs reads them.
@@ -82,18 +82,16 @@ enum ServerPush {
     /// The Settings switch. On: send the settings, this phone takes over writing them. Off: nothing pending or confirmed.
     static func toggled(on: Bool) {
         UserDefaults.standard.set(on, forKey: Pref.serverTakeover)  // a new intent, decided on what the server says now
-        UserDefaults.standard.removeObject(forKey: Pref.serverTakeoverBasis)
-        UserDefaults.standard.removeObject(forKey: Pref.serverTakeoverVersion)
-        UserDefaults.standard.removeObject(forKey: Pref.serverTakeoverPrefs)
-        UserDefaults.standard.removeObject(forKey: Pref.serverPause)
-        UserDefaults.standard.removeObject(forKey: Pref.serverUnsent)
+        for k in [Pref.serverTakeoverBasis, Pref.serverTakeoverVersion, Pref.serverTakeoverPrefs, Pref.serverPause, Pref.serverUnsent] {
+            UserDefaults.standard.removeObject(forKey: k)
+        }
         if !on { UserDefaults.standard.removeObject(forKey: Pref.serverConflict) }
     }
 
     /// The account a pause is still to be sent for; it goes with the login (`toggled`), so no other account inherits it.
     private(set) static var pausing: Prefs.Account? {
-        get { UserDefaults.standard.data(forKey: Pref.serverPause).flatMap { try? JSONDecoder().decode(Prefs.Account.self, from: $0) } }
-        set { UserDefaults.standard.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: Pref.serverPause) }
+        get { Pref.json(Prefs.Account.self, Pref.serverPause) }
+        set { Pref.setJSON(newValue, Pref.serverPause) }
     }
 
     /// Settings' switch, at once (quick off/on/off stays in order). On: one takeover save, and the status is read when it's
@@ -217,7 +215,7 @@ enum ServerPush {
         // a repeated number as already applied, so newer changes go after it (below).
         var takeover: (basis: Int, version: Int)?
         if UserDefaults.standard.bool(forKey: Pref.serverTakeover) {
-            let pending = UserDefaults.standard.data(forKey: Pref.serverTakeoverPrefs).flatMap { try? JSONDecoder().decode(Prefs.self, from: $0) }
+            let pending = Pref.json(Prefs.self, Pref.serverTakeoverPrefs)
             if pending != nil, pending?.account != prefs.account {
                 // another account logged in since: decide anew
                 for k in [Pref.serverTakeoverBasis, Pref.serverTakeoverVersion, Pref.serverTakeoverPrefs] { UserDefaults.standard.removeObject(forKey: k) }
@@ -239,7 +237,7 @@ enum ServerPush {
         prefs.version = takeover?.version ?? nextVersion()
         prefs.takeover = takeover.map { _ in true }
         prefs.basis = takeover?.basis
-        if takeover != nil { UserDefaults.standard.set(try? JSONEncoder().encode(prefs), forKey: Pref.serverTakeoverPrefs) }
+        if takeover != nil { Pref.setJSON(prefs, Pref.serverTakeoverPrefs) }
         let confirmed: Prefs.Account??
         var conflict: Bool?
         do {

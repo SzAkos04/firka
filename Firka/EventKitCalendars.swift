@@ -55,12 +55,6 @@ import EventKit
         return c.calendarIdentifier
     }
 
-    /// The adapter test's cleanup; the export never removes a calendar (see `CalendarExport.remove`).
-    func removeCalendar(_ id: String) throws {
-        guard let c = writable(id) else { return }
-        try store.removeCalendar(c, commit: true)
-    }
-
     /// Throws when the calendar can't be read (gone, read-only, access taken away): that is not an empty calendar.
     func events(in calendar: String, from: Date, to: Date) throws -> [CalendarPlan.Event] {
         guard access == .full, let c = writable(calendar) else { throw CocoaError(.fileReadNoPermission) }

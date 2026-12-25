@@ -33,7 +33,7 @@ enum Background {
         // iOS decides the real timing; ask for the next lesson change so the Live Activity headline keeps up
         let next = Snapshot.load().flatMap { LessonLive.nextChange($0.widgetLessons) }
         r.earliestBeginDate = min(next ?? .distantFuture, Date().addingTimeInterval(15 * 60))
-        try? BGTaskScheduler.shared.submit(r)
+        do { try BGTaskScheduler.shared.submit(r) } catch { log.error("background refresh not scheduled: \(logSummary(error), privacy: .public)") }
     }
 
     /// One background refresh (internal for the tests): download, alert, save for the app and the widget.

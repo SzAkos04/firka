@@ -75,7 +75,7 @@ struct NeptunLoginPage: View {
     @State private var signingIn = false
     @State private var saveFailed = false
     @State private var loadFailed = false
-    @State private var attempt = 0  // a new web view for "Újra"
+    @State private var attempt = 0  // a new web view for "Újrapróbálás"
 
     var body: some View {
         NeptunLoginWebView(institution: institution, onFailed: { _ in loadFailed = true }) { session in
@@ -91,7 +91,7 @@ struct NeptunLoginPage: View {
         .id(attempt)
         .alert(AppStore.notSaved, isPresented: $saveFailed) { Button("Bezárás", action: done) }
         .alert("Nem sikerült betölteni a Neptun bejelentkezési oldalát.", isPresented: $loadFailed) {
-            Button("Újra") { attempt += 1 }
+            Button("Újrapróbálás") { attempt += 1 }
             Button("Bezárás", role: .cancel, action: done)
         }
         .navigationTitle(institution.web.host ?? institution.name)

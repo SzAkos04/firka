@@ -15,7 +15,7 @@ final class KretaProvider: SchoolProvider {
     /// Teacher messages (p…) come shortened in the list; the rest are whole already.
     func fullMessage(_ id: String) async throws -> String? {
         guard id.hasPrefix("p"), let n = Int(id.dropFirst()),
-              let url = URL(string: "https://eugyintezes.e-kreta.hu/api/v1/kommunikacio/postaladaelemek/\(n)") else { return nil }
+              let url = URL(string: "\(Kreta.messaging)/kommunikacio/postaladaelemek/\(n)") else { return nil }
         // no text (null) isn't an empty message: the list's start stays and it's asked for again next time
         guard let text = try Kreta.apiDecoder.decode(PostaladaElem.self, from: try await client.raw(url)).uzenet.szoveg else {
             throw KretaError.badAnswer
@@ -55,7 +55,7 @@ extension Snapshot {
         async let notices = soft("FaliujsagElemek") { try unique(try await (c.list("FaliujsagElemek") as [FaliujsagElem]).map(Message.init(kreta:))) }
         async let notes = soft("Feljegyzesek") { try unique(try await (c.list("Feljegyzesek") as [Feljegyzes]).map(Message.init(kreta:))) }
         async let inbox = soft("postaladaelemek") {
-            let all: [PostaladaElem] = try await c.list(fullURL: "https://eugyintezes.e-kreta.hu/api/v1/kommunikacio/postaladaelemek/sajat")
+            let all: [PostaladaElem] = try await c.list(fullURL: "\(Kreta.messaging)/kommunikacio/postaladaelemek/sajat")
             return try unique(all.filter { $0.tipus?.kod == "BEERKEZETT" && $0.isToroltElem != true }.map(Message.init(kreta:)))
         }
         async let classAvg = classAverages(c)

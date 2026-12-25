@@ -1,6 +1,5 @@
 import Foundation
 import CryptoKit
-import Security
 import os
 import UIKit
 
@@ -65,9 +64,7 @@ struct PKCE {
     }
 
     private static func random(_ n: Int) -> String {
-        var bytes = [UInt8](repeating: 0, count: n)
-        _ = SecRandomCopyBytes(kSecRandomDefault, n, &bytes)
-        return Data(bytes).base64URL
+        Data((0..<n).map { _ in UInt8.random(in: .min ... .max) }).base64URL  // the system's secure generator, which can't fail
     }
 
     var loginURL: URL {
@@ -111,6 +108,8 @@ struct LoginRefused: LocalizedError {
 
 enum Kreta {
     static let idp = "https://idp.e-kreta.hu"
+    /// Teacher messages and their attachments.
+    static let messaging = "https://eugyintezes.e-kreta.hu/api/v1"
     static let clientId = "kreta-ellenorzo-student-mobile-ios"
     static let redirectPath = "/ellenorzo-student/prod/oauthredirect"
     static let userAgent = "eKretaStudent/264745 CFNetwork/1494.0.7 Darwin/23.4.0"

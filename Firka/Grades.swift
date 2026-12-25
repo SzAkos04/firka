@@ -158,7 +158,7 @@ extension Double {
     /// number lies a hair under the half (4,005).
     var hundredths: Double { (self * 100 + (self < 0 ? -1e-7 : 1e-7)).rounded() }
     /// "4,39"
-    var hu2: String { (hundredths / 100).formatted(.number.precision(.fractionLength(2)).locale(Locale(identifier: "hu_HU"))) }
+    var hu2: String { (hundredths / 100).formatted(.number.precision(.fractionLength(2)).locale(.hu)) }
 }
 
 /// A "Mi lenne, ha…" grade and its weight in percent.
@@ -302,5 +302,5 @@ struct CreditAverages: Equatable {
 
 extension Double {
     /// Credits as Hungarian text: "3", "2,5".
-    var creditText: String { formatted(.number.precision(.fractionLength(0...2)).locale(Locale(identifier: "hu_HU"))) }
+    var creditText: String { formatted(.number.precision(.fractionLength(0...2)).locale(.hu)) }
 }

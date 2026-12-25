@@ -509,7 +509,7 @@ extension FirkaUITests {
         XCTAssertTrue(shows(day(22)))
         both("p46-month-break")
         let legend = any("monthLegend")
-        XCTAssertTrue(legend.exists && legend.label.contains("Dolgozat"), "the legend")
+        XCTAssertTrue(legend.exists && legend.label.contains("Számonkérés"), "the legend")
         let event = any("calendarEvent")
         if legend.exists, event.exists { XCTAssertLessThan(legend.frame.maxY, event.frame.minY, "in the calendar's card, above the day") }
         XCTAssertTrue(event.exists && event.label.contains("Téli szünet") && event.label.contains("December 21. – január 1."), event.exists ? event.label : "no event row")

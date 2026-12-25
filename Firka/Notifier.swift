@@ -93,14 +93,14 @@ enum Notifier {
         let knownBy = Dictionary(grouping: known, by: \.id), were = places(old.lessons + known), are = places(new.lessons)
         let knownWeeks = old.syncedWeeks.union(known.map(\.start.startOfWeek)), weeks = Set(current.map(\.start.startOfWeek)).intersection(new.syncedWeeks)
         return current.filter { $0.end > now && !isHidden($0) }.compactMap { l in
-            let before = knownBy[l.id] ?? [], day = l.start.startOfDay, was = were[l.id] ?? [], now_ = are[l.id] ?? []
+            let before = knownBy[l.id] ?? [], day = l.start.startOfDay, was = were[l.id] ?? [], nowAt = are[l.id] ?? []
             var n = LessonNews(lesson: l, was: before.first { $0.start == l.start })
             if n.was == nil, !new.university {
                 func onDay(_ ds: Set<Date>) -> Int { ds.count { $0.startOfDay == day } }
                 var one: Lesson?
-                if onDay(was) == 1, onDay(now_) == 1 {
+                if onDay(was) == 1, onDay(nowAt) == 1 {
                     one = before.first { $0.start.startOfDay == day }
-                } else if was.count == 1, now_.count == 1, before.count == 1, before[0].start >= now.startOfDay, weeks.contains(before[0].start.startOfWeek),
+                } else if was.count == 1, nowAt.count == 1, before.count == 1, before[0].start >= now.startOfDay, weeks.contains(before[0].start.startOfWeek),
                           weeks.contains(l.start.startOfWeek), knownWeeks.contains(l.start.startOfWeek) {
                     one = before[0]
                 }
@@ -272,7 +272,7 @@ enum Notifier {
             let at = { (a: Absence) in a.date.hu("MMMd").capitalizedFirst + (a.lessonNumber.map { ", \($0). óra" } ?? "") }
             add("absences", diff("absences", old.absences, new.absences).map { a in
                 let minutes = a.late ? Absence.validLateMinutes(a.lateMinutes).map { "\($0) perc · " } ?? "" : ""
-                return Item(title: "\(a.late ? "Új késés" : "Új hiányzás"): \(a.subject.name)", body: ["\(at(a)) · \(minutes)\(a.stateShort.lowercased())"],
+                return Item(title: "\(a.late ? "Új késés" : "Új hiányzás"): \(a.subject.name)", body: ["\(at(a)) · \(minutes)\(a.state.name.lowercased())"],
                             line: "\(a.subject.name): \(a.stateLabel)")
             }, many: { "\($0) új hiányzás/késés" })
             // KRÉTA keeps the absence and changes its state; unexcused is the one that matters
@@ -299,7 +299,9 @@ enum Notifier {
         #if DEBUG
         sent.append(a)
         #endif
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "\(a.id)-\(UUID().uuidString)", content: content(a), trigger: nil))
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "\(a.id)-\(UUID().uuidString)", content: content(a), trigger: nil)) { error in
+            if let error { log.error("notification not shown: \(logSummary(error), privacy: .public)") }
+        }
     }
 
     /// What iOS shows (internal for the tests).
@@ -324,7 +326,7 @@ enum Notifier {
         if let day = a.day { return AppTab.timetable(day: day) }
         guard let thread = threads[a.id] else { return nil }
         switch thread {
-        case "grades", "absences": return URL(string: "firka://\(thread)")
+        case "grades", "absences": return AppTab(rawValue: thread)?.url
         case "homework", "tests", "messages":
             let list = URL(string: "firka://more/\(thread)")
             // one message, test or homework: its own page (the app checks it's still there, else opens the list)

@@ -369,9 +369,9 @@ struct ScreenLogicTests {
         #expect(AbsenceFilter.all.apply(list).count == 6)
         #expect(AbsenceFilter.unexcused.apply(list).map(\.id) == ["2", "4"])
         #expect(AbsenceFilter.pending.apply(list).map(\.id) == ["3"])
-        let subjects = AbsenceFilter.bySubject(list)
+        let subjects = StatsLogic.absenceSubjects(list)
         #expect(subjects.map(\.subject.name) == ["Történelem", "Matematika"])
-        #expect(subjects.map(\.absences) == [3, 2] && subjects.map(\.lateMinutes) == [0, 5])
+        #expect(subjects.map(\.stats.missed) == [3, 2] && subjects.map(\.stats.lateMinutes) == [0, 5])
     }
 
     @Test("class average: only over the subjects you have grades in")
@@ -687,7 +687,7 @@ struct ScreenLogicTests {
         let late = #"{"Uid":"%@","Tantargy":\#(subjectJSON),"Datum":"2025-11-09T23:00:00Z","IgazolasAllapota":"Igazolt","KesesPercben":5000000000000000000,"Tipus":{"Nev":"keses"}}"#
         let all = try absences("[\(late.replacingOccurrences(of: "%@", with: "1")),\(late.replacingOccurrences(of: "%@", with: "2"))]")
         #expect(AbsenceStats(all).lateMinutes >= 0)
-        #expect(AbsenceFilter.bySubject(all).first?.lateMinutes ?? 0 >= 0)
+        #expect(StatsLogic.absenceSubjects(all).first?.stats.lateMinutes ?? 0 >= 0)
         #expect(all.allSatisfy { $0.late }, "still lateness")
     }
 
@@ -972,11 +972,11 @@ struct ScreenLogicTests {
     func lateness() {
         let day = budapest(2026, 12, 1), s = Subject(id: "kem", raw: "kémia")
         let late = Absence(id: "l", subject: s, date: day, late: true, lateMinutes: nil, state: .pending)
-        #expect(AbsenceStats.summary(AbsenceStats([late])) != "Nincs hiányzásod", "an unknown lateness is still one")
+        #expect(AbsenceStats([late]).summary != "Nincs hiányzásod", "an unknown lateness is still one")
         #expect(!late.stateLabel.contains("0 perc"), "\(late.stateLabel)")
         var known = late
         known.lateMinutes = 5
-        #expect(AbsenceStats.summary(AbsenceStats([known])).contains("igazolandó késés"), "\(AbsenceStats.summary(AbsenceStats([known])))")
+        #expect(AbsenceStats([known]).summary.contains("igazolandó késés"), "\(AbsenceStats([known]).summary)")
     }
 
     @Test("#235 an absence's day and second line: only what is known, no \"Hiányzás\"")

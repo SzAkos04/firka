@@ -24,7 +24,7 @@ struct CalendarSection: View {
             }))
             .accessibilityIdentifier("calendarToggle")
             if on && access != .full {
-                Label(CalendarExport.noAccess, systemImage: "exclamationmark.triangle.fill")
+                WarningLabel(text: CalendarExport.noAccess)
                 Button("Megnyitás a Beállításokban") { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) }
                     .accentAction()
             } else if on {

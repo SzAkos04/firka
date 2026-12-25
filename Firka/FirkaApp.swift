@@ -18,7 +18,7 @@ struct FirkaApp: App {
     #endif
 
     /// Unit tests run inside the app: it stays idle so it doesn't sync or touch the data the tests use.
-    static let underUnitTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+    nonisolated static let underUnitTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
     init() {
         // iOS keeps no answer of the school systems on disk: it would outlive a logout, and another account asking

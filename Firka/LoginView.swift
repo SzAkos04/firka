@@ -11,48 +11,49 @@ struct LoginScreen: View {
 
     var body: some View {
         // scrolls when the text is too big for one screen (accessibility sizes); otherwise fills it as before
-        GeometryReader { screen in ScrollView {
-        VStack(spacing: 20) {
-            Spacer()
-            Image("Logo")
-                .resizable()
-                .frame(width: 120, height: 120)
-                .clipShape(RoundedRectangle(cornerRadius: 28))
-            Text("Firka").font(.largeTitle.bold())
-            Text(reauth ? "A bejelentkezésed lejárt. Jelentkezz be újra."
-                        : "Nem hivatalos KRÉTA- és Neptun-kliens. Jelentkezz be az iskolád KRÉTA-fiókjával vagy az egyetemed Neptun-fiókjával.")
-                .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)  // wraps whole, never "…"
-                .padding(.horizontal)
-            if let error {
-                Text(error).foregroundStyle(.red).font(.footnote).multilineTextAlignment(.center)
+        GeometryReader { screen in
+            ScrollView {
+                VStack(spacing: 20) {
+                    Spacer()
+                    Image("Logo")
+                        .resizable()
+                        .frame(width: 120, height: 120)
+                        .clipShape(RoundedRectangle(cornerRadius: 28))
+                    Text("Firka").font(.largeTitle.bold())
+                    Text(reauth ? "A bejelentkezésed lejárt. Jelentkezz be újra."
+                                : "Nem hivatalos KRÉTA- és Neptun-kliens. Jelentkezz be az iskolád KRÉTA-fiókjával vagy az egyetemed Neptun-fiókjával.")
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)  // wraps whole, never "…"
+                        .padding(.horizontal)
+                    if let error {
+                        Text(error).foregroundStyle(Color.unjustified).font(.footnote).multilineTextAlignment(.center)
+                    }
+                    Spacer()
+                    Button { showWeb = true } label: {
+                        Text("KRÉTA (iskola)").font(.headline).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity).padding(.vertical, 6)
+                            .foregroundStyle(.white)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.firkaLogo)  // exactly the logo's background
+                    .accessibilityIdentifier("loginKreta")
+                    Button { showUniversity = true } label: {
+                        Text("Neptun (egyetem)").font(.headline).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity).padding(.vertical, 6)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("loginNeptun")
+                    if reauth {
+                        Button("Később") { store.postponeLogin() }.accentAction().accessibilityIdentifier("loginLater")
+                        Button("Kijelentkezés", role: .destructive) { confirmLogout = true }
+                    }
+                    #if DEBUG
+                    if !reauth { Button("Demó mód (tesztadatok)") { store.startDemo() }.font(.footnote).accentAction() }
+                    #endif
+                }
+                .padding(24)
+                .frame(minHeight: screen.size.height)
             }
-            Spacer()
-            Button { showWeb = true } label: {
-                Text("KRÉTA (iskola)").font(.headline).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity).padding(.vertical, 6)
-                    .foregroundStyle(.white)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(.firkaLogo)  // exactly the logo's background
-            .accessibilityIdentifier("loginKreta")
-            Button { showUniversity = true } label: {
-                Text("Neptun (egyetem)").font(.headline).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity).padding(.vertical, 6)
-            }
-            .buttonStyle(.bordered)
-            .accessibilityIdentifier("loginNeptun")
-            if reauth {
-                Button("Később") { store.postponeLogin() }.accentAction().accessibilityIdentifier("loginLater")
-                Button("Kijelentkezés", role: .destructive) { confirmLogout = true }
-            }
-            #if DEBUG
-            if !reauth { Button("Demó mód (tesztadatok)") { store.startDemo() }.font(.footnote).accentAction() }
-            #endif
-        }
-        .padding(24)
-        .frame(minHeight: screen.size.height)
-        }
-        .scrollBounceBehavior(.basedOnSize)
+            .scrollBounceBehavior(.basedOnSize)
         }
         .confirmsLogout($confirmLogout) {
             if store.logout() { store.needsReauth = false } else { error = store.error }  // the login is still there: said

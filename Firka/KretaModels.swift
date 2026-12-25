@@ -153,7 +153,7 @@ struct OsztalyAtlag: Decodable {
     var osztalyCsoportAtlag: Double?
 }
 
-/// Teacher message from the KRÉTA messaging service (eugyintezes.e-kreta.hu), "postaláda".
+/// Teacher message from the KRÉTA messaging service (`Kreta.messaging`), "postaláda".
 struct PostaladaElem: Decodable {
     struct Uzenet: Decodable {
         var azonosito: Int
@@ -178,7 +178,7 @@ struct Csatolmany: Decodable {
     var azonosito: Int
     var fajlNev: String
 
-    var downloadURL: URL { URL(string: "https://eugyintezes.e-kreta.hu/api/v1/dokumentumok/uzenetek/\(azonosito)")! }
+    var downloadURL: URL { URL(string: "\(Kreta.messaging)/dokumentumok/uzenetek/\(azonosito)")! }
 }
 
 struct TanuloAdatlap: Decodable {

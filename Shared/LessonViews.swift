@@ -488,13 +488,13 @@ struct LessonBar: View {
             Capsule().fill(Color.red.opacity(0.5))  // red like a cancelled lesson in the timetable
         } else if lesson.start < lesson.end {
             Capsule().fill(Color.liveTrack)
-            .overlay {
-                ProgressView(timerInterval: lesson.start...lesson.end, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
-                    .progressViewStyle(.linear)
-                    .tint(Color.liveAccent)
-                    .scaleEffect(x: 1, y: 4)
-            }
-            .clipShape(Capsule())
+                .overlay {
+                    ProgressView(timerInterval: lesson.start...lesson.end, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
+                        .progressViewStyle(.linear)
+                        .tint(Color.liveAccent)
+                        .scaleEffect(x: 1, y: 4)
+                }
+                .clipShape(Capsule())
         }
     }
 }

@@ -72,7 +72,7 @@ struct UniversityGradesView: View {
                                 if picked == current { Task { await store.refresh() } }
                                 else if let picked { Task { await loads.load(picked.id) { await store.courses(semester: picked, refresh: true) } } }
                             }
-                                .accentAction().accessibilityIdentifier("termRetry")
+                            .accentAction().accessibilityIdentifier("termRetry")
                         }
                         .frame(maxWidth: .infinity)
                     }
@@ -129,7 +129,7 @@ struct ExamsView: View {
     @Environment(AppStore.self) private var store
 
     var body: some View {
-        let (upcoming, past) = HomeLogic.split(store.data.exams, today: Date().startOfDay, date: \.start)
+        let (upcoming, past) = HomeLogic.split(store.data.exams, today: HomeLogic.now(Date()).startOfDay, date: \.start)
         NavigationStack {
             List {
                 if !upcoming.isEmpty { Section("Közelgő") { ForEach(upcoming) { ExamRow(exam: $0) } } }

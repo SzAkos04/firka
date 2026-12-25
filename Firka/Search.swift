@@ -58,7 +58,7 @@ struct SearchItem: Identifiable, Hashable {
 enum SearchLogic {
     /// Case and accents don't matter: "tortenelem" finds "Történelem", "foci" finds "Föci".
     static func fold(_ s: String) -> String {
-        s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "hu_HU"))
+        s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .hu)
     }
 
     /// How students say subjects: each also finds the full name. "Infó" is Informatika, or Digitális kultúra
@@ -152,8 +152,8 @@ enum SearchLogic {
         }
         for a in data.absences {
             out.append(SearchItem(kind: .absence, id: "a:" + a.id, title: a.subject.name,
-                                  subtitle: "\(a.date.hu("MMMd"))\(a.lessonNumber.map { ", \($0). óra" } ?? "") · \(a.late ? a.lateText : "hiányzás") · \(a.stateShort.lowercased())",
-                                  keys: [a.subject.name, a.subject.raw, a.late ? "késés" : "hiányzás", a.stateShort].map(fold),
+                                  subtitle: "\(a.date.hu("MMMd"))\(a.lessonNumber.map { ", \($0). óra" } ?? "") · \(a.late ? a.lateText : "hiányzás") · \(a.state.name.lowercased())",
+                                  keys: [a.subject.name, a.subject.raw, a.late ? "késés" : "hiányzás", a.state.name].map(fold),
                                   date: a.date, target: .absence(a)))
         }
         return out

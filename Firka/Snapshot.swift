@@ -53,7 +53,11 @@ struct Snapshot: Codable {
         guard let data = try? Data(contentsOf: file) else { return nil }
         let d = JSONDecoder()
         d.dateDecodingStrategy = .iso8601
-        guard let snapshot = try? d.decode(Snapshot.self, from: data) else { return nil }
+        let snapshot: Snapshot
+        do { snapshot = try d.decode(Snapshot.self, from: data) } catch {
+            log.error("the cache can't be read: \(logSummary(error), privacy: .public)")
+            return nil
+        }
         let owner: UUID?
         if let token = Token.load() { owner = token.loginID } else { owner = NeptunSession.load()?.loginID }
         return snapshot.ownerID == owner ? snapshot : nil

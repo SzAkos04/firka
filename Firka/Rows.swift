@@ -124,7 +124,8 @@ struct TestRow: View {
     @Environment(AppStore.self) private var store
 
     var body: some View {
-        let when = HomeLogic.testWhen(test, lessons: store.knownLessons, verified: store.trustedWeeks(at: HomeLogic.now(Date())), now: HomeLogic.now(Date()))
+        let now = HomeLogic.now(Date())
+        let when = HomeLogic.testWhen(test, lessons: store.knownLessons, verified: store.trustedWeeks(at: now), now: now)
         VStack(alignment: .leading, spacing: 2) {
             Text(test.subject.name)
             Text(test.line).font(.caption).foregroundStyle(.secondary)
@@ -151,8 +152,9 @@ struct HomeworkRow: View {
                 Label("Megoldva", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(.secondary)
             } else {
                 // relative, by Budapest's days ("Holnap"); the date stays on its page
-                Text(HomeLogic.dayText(hw.due, now: HomeLogic.now(Date()))).font(.caption)
-                    .accessibilityLabel("Határidő: \(HomeLogic.dayText(hw.due, now: HomeLogic.now(Date())).lowercased())")
+                let due = HomeLogic.dayText(hw.due, now: HomeLogic.now(Date()))
+                Text(due).font(.caption)
+                    .accessibilityLabel("Határidő: \(due.lowercased())")
                     .accessibilityIdentifier("homeworkDue")
             }
         }
@@ -205,7 +207,7 @@ private struct ListStateModifier: ViewModifier {
                 if isEmpty && status == .loading { ProgressView() }
                 else if isEmpty {
                     ContentUnavailableView {
-                        Label(ListState.emptyTitle(empty, failed: failed), systemImage: failed ? "exclamationmark.icloud" : image)
+                        Label(ListState.emptyTitle(empty, failed: failed), systemImage: failed ? ListState.failedSymbol : image)
                     } actions: {
                         if failed {
                             Button("Újrapróbálás") { Task { await store.refresh() } }

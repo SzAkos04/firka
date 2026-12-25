@@ -95,7 +95,7 @@ struct SnapshotTests {
         let back = try reloaded(s)
         #expect(back.absences.allSatisfy { $0.late && $0.lateMinutes == nil }, "an impossible value isn't kept from an old cache")
         #expect(AbsenceStats(s.absences).lateMinutes >= 0, "models made directly: still no trap")
-        #expect(AbsenceFilter.bySubject(s.absences).allSatisfy { $0.lateMinutes >= 0 })
+        #expect(StatsLogic.absenceSubjects(s.absences).allSatisfy { $0.stats.lateMinutes >= 0 })
         var ok = absence("3")
         ok.lateMinutes = 12
         #expect(AbsenceStats([ok]).lateMinutes == 12)

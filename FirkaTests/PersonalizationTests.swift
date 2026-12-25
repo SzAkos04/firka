@@ -300,11 +300,11 @@ struct PersonalizationTests {
     @Test("Home's absence summary: the kinds there are, in words")
     func absenceSummary() {
         var s = AbsenceStats([])
-        #expect(AbsenceStats.summary(s) == "Nincs hiányzásod")
+        #expect(s.summary == "Nincs hiányzásod")
         (s.justified, s.pending, s.lateMinutes, s.lates) = (3, 2, 15, 2)
-        #expect(AbsenceStats.summary(s) == "3 igazolt óra · 2 igazolandó óra · 2 késés (15 perc)", "#169 lessons, and lateness apart")
+        #expect(s.summary == "3 igazolt óra · 2 igazolandó óra · 2 késés (15 perc)", "#169 lessons, and lateness apart")
         (s.unknownLates, s.pendingLates) = (1, 1)
-        #expect(AbsenceStats.summary(s) == "3 igazolt óra · 2 igazolandó óra · 2 késés (legalább 15 perc), ebből 1 igazolandó", "#170")
+        #expect(s.summary == "3 igazolt óra · 2 igazolandó óra · 2 késés (legalább 15 perc), ebből 1 igazolandó", "#170")
     }
 
     // MARK: Privacy

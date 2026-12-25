@@ -97,8 +97,7 @@ extension Renames {
         let teachers = Set(d.lessons.flatMap { [$0.teacher, $0.substitute] }
                            + d.grades.map(\.teacher) + d.tests.map(\.teacher) + d.homework.map(\.teacher)
                            + d.messageList.filter { $0.source == "f" }.map(\.author)).compactMap { $0 }
-        let hu = Locale(identifier: "hu_HU")
-        let sort = { (a: [String]) in a.sorted { $0.compare($1, locale: hu) == .orderedAscending } }
+        let sort = { (a: [String]) in a.sorted { $0.compare($1, locale: .hu) == .orderedAscending } }
         return (sort(Array(subjects)), sort(teachers))
     }
 
