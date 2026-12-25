@@ -14,11 +14,9 @@ struct RecapNemesisPage: View {
         RecapStage(motion: motion) { on in
             RecapBPage(spoken: "\(spoken) \(RecapCopy.line(.nemesis, recap))") {
                 if let n = recap.nemesis {
-                    VStack(spacing: 26) {
-                        Spacer(minLength: 0)
+                    VStack(spacing: 24) {
                         poster(n, on)
                         RecapBLine(.nemesis, recap, on: on, after: 1.5)
-                        Spacer(minLength: 0)
                     }
                 }
             }
@@ -36,16 +34,14 @@ struct RecapNemesisPage: View {
                 }
             }
             .padding(.vertical, 4)
-            ZStack(alignment: .bottom) {
-                RecapBMonster(mood: mood, color: .grade(Rounding().grade(n.average)))
-                    .frame(width: 210, height: 190)
-                    .scaleEffect(mood == .meek ? 0.62 : 1, anchor: .bottom)
-                    .offset(x: -44, y: on ? 0 : 200)
-                    .animation(on ? .spring(duration: 0.55, bounce: 0.4).delay(0.45) : nil, value: on)
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: 190, alignment: .bottom)
-            .clipped()
+            RecapBMonster(mood: mood, color: .grade(Rounding().grade(n.average)))
+                .aspectRatio(200 / 180, contentMode: .fit)
+                .scaleEffect(mood == .meek ? 0.62 : 1, anchor: .bottom)
+                .offset(y: on ? 0 : 260)
+                .animation(on ? .spring(duration: 0.55, bounce: 0.4).delay(0.45) : nil, value: on)
+                .frame(maxWidth: .infinity, minHeight: 150, idealHeight: 150, maxHeight: 185, alignment: .bottomLeading)
+                .clipped()
+                .layoutPriority(-1)  // the texts first, then all that is left
             .overlay(alignment: .topTrailing) {  // what it says is the average
                 Text(n.average.hu2).font(.system(size: 52, weight: .black, design: .rounded)).monospacedDigit()
                     .frame(width: 144, height: 84)
@@ -84,7 +80,7 @@ private struct RecapBMonster: View {
 
     var body: some View {
         Canvas { c, size in
-            c.scaleBy(x: size.width / 200, y: size.height / 180)
+            c.scaleBy(x: size.width / 200, y: size.width / 200)
             let ink = GraphicsContext.Shading.color(RecapB.ink), line = StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round)
             let pt = { (x: Double, y: Double) in CGPoint(x: x, y: y) }
             func draw(_ p: Path, _ fill: Color) {
@@ -98,10 +94,12 @@ private struct RecapBMonster: View {
                     p.addQuadCurve(to: pt(100 + s * 66, 78), control: pt(100 + s * 98, 58))
                 }, .white)
             }
-            draw(Path { p in  // the body, open at the bottom: it stands behind the line
-                p.move(to: pt(18, 200))
+            draw(Path { p in  // the body, on past the floor it stands behind: it jumps a little
+                p.move(to: pt(18, 300))
+                p.addLine(to: pt(18, 200))
                 p.addCurve(to: pt(100, 34), control1: pt(14, 90), control2: pt(48, 34))
                 p.addCurve(to: pt(182, 200), control1: pt(152, 34), control2: pt(186, 90))
+                p.addLine(to: pt(182, 300))
             }, color)
             let look = mood == .meek ? 7.0 : 0
             for s in [-1.0, 1] {  // eyes and brows
@@ -141,6 +139,7 @@ private struct RecapBMonster: View {
                 }, Color(hex: 0x9BE1FF))
             }
         }
+        .padding(.bottom, -40)
     }
 }
 

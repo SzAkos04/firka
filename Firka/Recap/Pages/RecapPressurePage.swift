@@ -4,6 +4,7 @@ import SwiftUI
 struct RecapPressurePage: View {
     let recap: YearRecap
     let motion: RecapMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var gap: Double { recap.pressure.map { ($0.big - $0.small).hundredths } ?? 0 }
 
@@ -20,7 +21,7 @@ struct RecapPressurePage: View {
                     VStack(spacing: 18) {
                         Text("Bírod a nyomást?").font(.recapTitle).lineLimit(2).minimumScaleFactor(0.5)
                         arena(p, on)
-                        RecapBLine(.pressure, recap, on: on, after: 1.6)
+                        RecapBLine(.pressure, recap, on: on, after: 1.5)
                     }
                 }
             }
@@ -28,8 +29,10 @@ struct RecapPressurePage: View {
     }
 
     private func arena(_ p: YearRecap.Pressure, _ on: Bool) -> some View {
+        let tall: CGFloat = typeSize.isAccessibilitySize ? 440 : 310
         let share = on ? RecapB.share(big: p.big, small: p.small) : 0.5
-        let shove: Animation? = on ? .spring(duration: 0.7, bounce: 0.45).delay(0.75) : nil
+        let shove: Animation? = on ? .spring(duration: 0.7, bounce: 0.45).delay(0.6) : nil
+        let run: Animation? = on ? .easeIn(duration: 0.45).delay(0.1) : nil
         return GeometryReader { geo in
             let h = geo.size.height, w = geo.size.width
             ZStack(alignment: .topLeading) {
@@ -41,27 +44,31 @@ struct RecapPressurePage: View {
                     Image(systemName: "scalemass.fill").font(.system(size: 92))
                 }
                 .frame(height: h * share - 14)
+                .animation(shove, value: on)
+                .geometryGroup()  // else its texts run by their own, later animation
                 .offset(x: on ? 0 : -w)
-                .animation(on ? .easeIn(duration: 0.45).delay(0.2) : nil, value: on)
-                .animation(shove, value: share)
+                .animation(run, value: on)
                 side("Kis jegyek", p.small, won: gap < 0, lit: gap <= 0, on, shove) {
                     Image(systemName: "paperplane.fill").font(.system(size: 42)).padding(.trailing, 22)
                 }
                 .frame(height: h * (1 - share) - 14)
-                .offset(x: on ? 0 : w, y: h * share + 14)
-                .animation(on ? .easeIn(duration: 0.45).delay(0.2) : nil, value: on)
-                .animation(shove, value: share)
+                .offset(y: h * share + 14)
+                .animation(shove, value: on)
+                .geometryGroup()
+                .offset(x: on ? 0 : w)
+                .animation(run, value: on)
                 Text(gap == 0 ? "=" : "+\((abs(gap) / 100).hu2)").font(.system(size: 24, weight: .black, design: .rounded))
                     .foregroundStyle(RecapB.ink).padding(.horizontal, 14).frame(height: 44)
                     .background(RecapB.yellow, in: Capsule())
                     .rotationEffect(.degrees(-7))
                     .scaleEffect(on ? 1 : 0)
-                    .animation(on ? .spring(duration: 0.4, bounce: 0.5).delay(1.15) : nil, value: on)
+                    .animation(on ? .spring(duration: 0.4, bounce: 0.5).delay(1) : nil, value: on)
+                    .geometryGroup()
                     .position(x: w * 0.5, y: h * share)
-                    .animation(shove, value: share)
+                    .animation(shove, value: on)
             }
         }
-        .frame(minHeight: 330, idealHeight: 330, maxHeight: 520)
+        .frame(minHeight: tall, idealHeight: tall, maxHeight: 520)
         .clipShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
     }
 
@@ -72,7 +79,8 @@ struct RecapPressurePage: View {
                     Text(name).font(.recapBody).lineLimit(1).minimumScaleFactor(0.5)
                     if won {
                         Image(systemName: "crown.fill").font(.system(size: 20)).foregroundStyle(Color(hex: 0xB45309))
-                            .scaleEffect(on ? 1 : 0).animation(on ? .spring(duration: 0.4, bounce: 0.6).delay(1.25) : nil, value: on)
+                            .scaleEffect(on ? 1 : 0).animation(on ? .spring(duration: 0.4, bounce: 0.6).delay(1.1) : nil, value: on)
+                            .geometryGroup()
                     }
                 }
                 Text(average.hu2).font(.system(size: 84, weight: .black, design: .rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
@@ -87,7 +95,7 @@ struct RecapPressurePage: View {
         .animation(shove, value: on)
         .padding(.horizontal, 22)
         .frame(maxHeight: .infinity)
-        .dynamicTypeSize(...DynamicTypeSize.accessibility2)  // a label beside an 84-point number
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)  // a label beside an 84-point number
     }
 }
 
