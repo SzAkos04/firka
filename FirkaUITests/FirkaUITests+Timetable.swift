@@ -373,6 +373,7 @@ extension FirkaUITests {
         while cal.isDateInWeekend(weekday) { weekday = cal.date(byAdding: .day, value: 1, to: weekday)! }
         let saturday = cal.nextDate(after: cal.date(byAdding: .day, value: -1, to: next)!, matching: DateComponents(weekday: 7), matchingPolicy: .nextTime)!
 
+        app.terminate()  // the tap starts the app
         launch(["FIRKA_TAPPED_NOTIFICATION": timetableLink(weekday)])
         let selected = selectedDays.firstMatch
         XCTAssertTrue(shows(weekTitle) && app.tabBars.buttons["Órarend"].isSelected)

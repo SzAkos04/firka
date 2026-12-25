@@ -118,10 +118,10 @@ extension FirkaUITests {
         XCTAssertTrue(shows(app.buttons["nowCard"]))
         // its row in "Mai órák" (a lesson is still on today, the finished one folded away: opened) marks no test
         let opener = app.buttons["finishedLessons"]
-        XCTAssertTrue(shows(opener) || { scrollDown(); return shows(opener) }())
+        XCTAssertTrue(shows(opener, timeout: 0.5) || { scrollDown(); return shows(opener) }())
         opener.tap()
         let lessonRow = app.buttons.matching(NSPredicate(format: "label CONTAINS 'terem: F9'")).firstMatch
-        XCTAssertTrue(shows(lessonRow) || { scrollDown(); return shows(lessonRow) }())
+        XCTAssertTrue(shows(lessonRow, timeout: 0.5) || { scrollDown(); return shows(lessonRow) }())
         XCTAssertFalse((lessonRow.value as? String ?? "").contains("számonkérés"), "the finished lesson's row still marks its test")
         app.swipeDown()
         let finished = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '5-ös tétel'"))
@@ -721,8 +721,7 @@ extension FirkaUITests {
                 XCUIDevice.shared.appearance = .dark
                 // the app follows a moment later: until the page's margin, its background, is dark on screen
                 let dark = { self.luminance(self.pixel(XCUIScreen.main.screenshot(), CGPoint(x: 6, y: self.app.frame.midY))) < 0.1 }
-                for _ in 0..<30 where !dark() { Thread.sleep(forTimeInterval: 0.1) }
-                XCTAssertTrue(dark(), "\(state): the gallery in dark mode")
+                XCTAssertTrue(poll(3, dark), "\(state): the gallery in dark mode")
                 keepScreenshot("p4-gallery-\(state)-dark")
                 XCUIDevice.shared.appearance = .light
             }

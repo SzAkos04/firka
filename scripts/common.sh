@@ -212,7 +212,7 @@ run_tests() {
   cool_down "the test pass ${result:t:r}"
   local zone=(); [[ $tz != - ]] && zone=(env TEST_RUNNER_TZ=$tz)
   $RUN "${zone[@]}" xcodebuild test-without-building -scheme Firka -destination "platform=iOS Simulator,id=$SIM_ID" \
-    -derivedDataPath $OUT/test -parallel-testing-enabled NO -resultBundlePath "$result" "$@" -quiet || rc=$?
+    -derivedDataPath $OUT/test -parallel-testing-enabled NO -collect-test-diagnostics never -resultBundlePath "$result" "$@" -quiet || rc=$?
   json=$(xcrun xcresulttool get test-results summary --path "$result" 2>/dev/null) || json=""
   p=$(print -r -- "$json" | plutil -extract passedTests raw -o - - 2>/dev/null) || p=0
   f=$(print -r -- "$json" | plutil -extract failedTests raw -o - - 2>/dev/null) || f=0
