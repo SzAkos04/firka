@@ -14,6 +14,13 @@ struct TimetableView: View {
     private var lessons: [Lesson] { loader.lessons }
     private var loading: Bool { loader.loading }
     @AppStorage(Pref.timetableMonth) private var monthMode = false
+    /// The week view as the whole week on one screen (`uprightWeek`), not the day list.
+    @State private var overview = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// Its columns hold no accessibility sizes: the day list then.
+    private var wholeWeek: Bool { overview && !typeSize.isAccessibilitySize }
+    /// The minute the break row was last worked out for.
+    @State private var minute = Date()
     @State private var showHidden = false
     @State private var monthLessonDays = Set<Date>()
     @State private var opened = false
@@ -76,6 +83,7 @@ struct TimetableView: View {
         opening = nil
         autoSelected = nil
         path = NavigationPath()
+        overview = false  // the asked day's list
         day = d.startOfDay
         week = day.startOfWeek
         picked = true
@@ -85,8 +93,10 @@ struct TimetableView: View {
         NavigationStack(path: $path) {
             Group {
                 // one picked day for both views: the month opens on the week's day, the week on the month's
-                if landscape { landscapeWeek }
-                else if monthMode { MonthTimetable(selected: $day, picked: $picked, lessonDays: $monthLessonDays) } else { weekView }
+                if landscape { weekPages(upright: false) }
+                else if monthMode { MonthTimetable(selected: $day, picked: $picked, lessonDays: $monthLessonDays) }
+                else if wholeWeek { uprightWeek }
+                else { weekView }
             }
             .toolbar(landscape ? .hidden : .automatic, for: .navigationBar)
             .toolbar(landscape ? .hidden : .automatic, for: .tabBar)
@@ -109,6 +119,13 @@ struct TimetableView: View {
                     }
                     .pickerStyle(.segmented)
                     .frame(width: 170)
+                }
+                if !monthMode && !typeSize.isAccessibilitySize {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button { overview.toggle() } label: { Image(systemName: overview ? "list.bullet" : "rectangle.split.3x1") }
+                            .accessibilityLabel(overview ? "Napi nézet" : "Egész hét")
+                            .accessibilityIdentifier("weekOverview")
+                    }
                 }
             }
             .navigationDestination(for: Lesson.self) { LessonDetail(lesson: $0) }
@@ -166,9 +183,26 @@ struct TimetableView: View {
         }
         .task(id: week) { await load() }
         .onChange(of: store.data.updated) { Task { await load() } }
+        // on every minute: the break row comes, counts down and goes by itself (a TimelineView around the list, whose rows
+        // have their own, never stops updating)
+        .task {
+            while !Task.isCancelled {
+                minute = Date()
+                try? await Task.sleep(for: .seconds(60 - minute.timeIntervalSince1970.truncatingRemainder(dividingBy: 60)))
+            }
+        }
     }
 
-    private var landscapeWeek: some View {
+    private var uprightWeek: some View {
+        weekPages(upright: true)
+            .toolbar {
+                Button("Ma") { show(today) }
+                    .disabled(TimetableNav.isAtToday(week: week, today: today, lessonDays: lessonDays, synced: store.data.syncedWeeks))
+            }
+    }
+
+    /// The whole week, sideways or upright.
+    private func weekPages(upright: Bool) -> some View {
         // one rule for the columns and the title: a free weekend day picked upright is no school day sideways
         let landscapeDays = { (w: Date) in TimetableNav.days(week: w, lessonDays: lessonDays) }
         return WeekLandscape(week: week, today: today,
@@ -184,15 +218,34 @@ struct TimetableView: View {
                       move: move, open: { path.append($0) },
                       // a week that didn't load this time, shown from before: said, with the retry
                       stale: !loading && !store.isLoaded(week: week) && lessons.contains { !$0.isEvent && $0.start.startOfWeek == week }
-                        ? { Task { await retry() } } : nil) { w in
-                if w != week || loading { ProgressView() }
-                // lessons there, all hidden: not a free week
-                else if lessons.contains(where: { !$0.isEvent && $0.start.startOfWeek == week }) {
-                    FreeTime(symbol: "eye.slash", title: "A hét minden óráját elrejtetted", detail: nil)
-                } else { noLessons(weekLevel: true) }
-            }
+                        ? { Task { await retry() } } : nil,
+                      upright: upright ? { testLessons(week: $0) } : nil) { emptyWeek($0, upright: upright) }
             .task(id: week) { await load() }
             .onChange(of: store.data.updated) { Task { await load() } }
+    }
+
+    /// A week page without lessons to draw.
+    @ViewBuilder private func emptyWeek(_ w: Date, upright: Bool) -> some View {
+        if w != week || loading { ProgressView() }
+        // lessons there, all hidden: not a free week
+        else if lessons.contains(where: { !$0.isEvent && $0.start.startOfWeek == week }) {
+            FreeTime(symbol: "eye.slash", title: "A hét minden óráját elrejtetted", detail: nil)
+        } else if upright, store.isLoaded(week: week), let b = schoolBreak(in: week) {
+            // named, as the day list and the month name it
+            let detail: [String] = [b.range, aheadText(after: week)].compactMap { $0 }
+            FreeTime(symbol: b.symbol, title: b.title, detail: detail.isEmpty ? nil : detail.joined(separator: "\n"))
+        } else { noLessons(weekLevel: true) }
+    }
+
+    private func schoolBreak(in week: Date) -> SchoolBreak? {
+        let days = (0..<7).map { week.adding(days: $0) }
+        return store.schoolBreaks.first { b in days.contains(where: b.contains) }
+    }
+
+    /// A week's lessons with a test, by KRÉTA's link or by the rule every list uses (hidden ones decide too).
+    private func testLessons(week w: Date) -> Set<String> {
+        let all = w == week ? lessons : store.cachedLessons(week: w)
+        return Set(all.filter { $0.testID != nil }.map(\.id) + HomeLogic.rowTests(store.data.tests, lessons: all).keys.map(\.id))
     }
 
     /// Nothing to show: the break's free weekend, a whole week, or one day without lessons, by what the downloaded
@@ -240,6 +293,11 @@ struct TimetableView: View {
         let hidden = real.filter(HiddenLessons.shared.isHidden)
         let shown = showHidden ? real : real.filter { !hidden.contains($0) }
         let tests = HomeLogic.dayTests(store.data.tests, lessons: real, shown: shown, day: day)  // the hidden ones decide too
+        let now = TimetableNav.entryClock(now: minute)
+        let pause = day != now.startOfDay ? nil : HomeLogic.pause(real, now: now,
+            freshness: HomeLogic.freshness(updated: store.data.updated, syncedWeeks: store.data.syncedWeeks, now: now),
+            isHidden: HiddenLessons.shared.isHidden)
+        let at = pause == nil ? nil : shown.first { $0.start > now }?.id  // the present moment: over the first row still to start
         return List {
             if let note = ListState.staleNote(failed: !loading && !store.isLoaded(week: week), isEmpty: real.isEmpty && noEvents && tests.rest.isEmpty) {
                 TimetableStaleRow(note: note) { Task { await retry() } }
@@ -251,6 +309,7 @@ struct TimetableView: View {
                 Section { noLessons().listRowBackground(Color.clear).listRowInsets(EdgeInsets()) }
             }
             ForEach(shown) { l in
+                if l.id == at, let pause { BreakRow(pause: pause, now: now) }
                 DayLessonRow(lesson: l, test: tests.inLesson[l.id], hidden: hidden.contains(l)).accessibilityIdentifier("lessonRow")
             }
             HiddenFooter(count: hidden.count, showing: $showHidden)
@@ -316,6 +375,23 @@ private struct TimetableStaleRow: View {
             Button("Újrapróbálás", action: retry)
                 .font(.footnote).buttonStyle(.borderless).accentAction().accessibilityIdentifier("timetableStaleRetry")
         }
+    }
+}
+
+/// The break running now, between today's lessons.
+private struct BreakRow: View {
+    let pause: HomeLogic.Card
+    let now: Date
+    /// The lesson rows' number circle: the text starts where their names do.
+    @ScaledMetric(relativeTo: .headline) private var circle = 28.0
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        Text("\(pause.kind == .free ? "Lyukasóra" : "Szünet") · még \(HomeLogic.duration(until: pause.lesson.start, now: now))")
+            .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, typeSize.isAccessibilitySize ? 0 : circle + 12)
+            .accessibilityIdentifier("breakRow")
     }
 }
 

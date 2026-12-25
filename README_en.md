@@ -109,7 +109,9 @@ available in Neptun for now.
 
 **Timetable**
 - A week view with a day strip and swipeable days, a month view with dots, and a landscape view of the whole week on a
-  time grid.
+  time grid. The whole week also opens upright (the top-left button): short subject, room, a tap opens the lesson.
+- Today's list shows the break running now between two lessons: "Szünet · még 6 perc" (6 minutes left); it's called a
+  free period only when Home says so.
 - The month view has a legend and shows a school break as one continuous band; tapping one of its days gives its name
   and, when the downloaded timetable settles it, its first and last day.
 - Cancelled lessons in red, substitutions in orange, tests as red dots on the day strip.
@@ -335,7 +337,7 @@ it deletes the saved logins, hidden lessons, renames, personalization and a few 
 | `Firka/Store.swift`, `Snapshot.swift` | `AppStore`: sign-in, refresh, week downloads; the data on disk and the widget's file |
 | `Firka/ScreenLogic.swift`, `Messages.swift`, `TermLoads.swift`, `Grades.swift` | Screen logic without SwiftUI: Home, absences, messages, university terms, averages and rounding |
 | `Firka/TimetableNav.swift`, `SchoolBreaks.swift` | Timetable navigation: which week and day show, weekends, swiping; the school breaks |
-| `Firka/TimetableView.swift`, `WeekLandscape.swift`, `DayGrid.swift` | The week and month views; the landscape week; where its lessons go |
+| `Firka/TimetableView.swift`, `WeekLandscape.swift`, `WeekPortrait.swift`, `DayGrid.swift` | The week and month views; the whole week sideways and upright; where its lessons go |
 | `Firka/AverageChart.swift` | The average's chart and its colouring (Grades, a subject, the statistics) |
 | `Firka/Personalization.swift`, `PersonalizationView.swift` | Personalization settings and screen, the order of Home's sections |
 | `Firka/CalendarExport.swift`, `CalendarSection.swift`, `EventKitCalendars.swift` | Apple Calendar export: the plan, the setting, the EventKit adapter |
