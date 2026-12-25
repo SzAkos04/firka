@@ -60,6 +60,7 @@ struct RecapPagesBTests {
         for (i, a) in holes.enumerated() {
             for b in holes[(i + 1)...] { #expect(hypot(a.midX - b.midX, a.midY - b.midY) >= (a.width + b.width) / 2) }
         }
+        if n > 6 { #expect(holes.map(\.width).max()! > 2 * holes.map(\.width).min()!, "a cheese, not a waffle") }
         #expect(holes == RecapB.holes(n, in: size), "the same at every drawing")
     }
 

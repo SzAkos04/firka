@@ -59,13 +59,12 @@ private struct RecapBClimb: View, Animatable {
                 let all = RecapB.points(line, in: CGRect(x: 28, y: 62, width: max(geo.size.width - 28 - 66, 1), height: max(geo.size.height - 62 - 14, 1)))
                 let drawn = RecapB.path(all, to: t)
                 if let first = drawn.first, let tip = drawn.last {
-                    // down past the frame: the ground under the page's last lines too
+                    // the ground: past both sides, and down under the page's last lines
                     Path { p in
                         p.move(to: CGPoint(x: -400, y: first.y + 6))
-                        p.addLine(to: CGPoint(x: 0, y: first.y + 6))
-                        p.addLines(drawn)
-                        p.addLine(to: CGPoint(x: tip.x + (geo.size.width + 400 - tip.x) * t, y: tip.y + 14))
-                        p.addLine(to: CGPoint(x: tip.x + (geo.size.width + 400 - tip.x) * t, y: 3000))
+                        for point in drawn { p.addLine(to: point) }
+                        p.addLine(to: CGPoint(x: geo.size.width + 400, y: tip.y + 6))
+                        p.addLine(to: CGPoint(x: geo.size.width + 400, y: 3000))
                         p.addLine(to: CGPoint(x: -400, y: 3000))
                     }
                     .fill(.black.opacity(0.28))
@@ -108,7 +107,8 @@ struct RecapBPage<Content: View>: View {
     }
 
     private var page: some View {
-        content().padding(.horizontal, sides).padding(.vertical, 8).frame(maxWidth: .infinity)
+        content().frame(maxWidth: sides == 0 ? .infinity : 480).padding(.horizontal, sides).padding(.vertical, 8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(spoken)
     }
@@ -192,18 +192,29 @@ enum RecapB {
         return gap == 0 ? 0.5 : 0.5 + (gap < 0 ? -1 : 1) * (0.05 + 0.08 * min(abs(gap), 1))
     }
 
-    /// `n` round holes (at most 400) scattered over `size`, each in a cell of its own so that none meets another.
+    /// `n` round holes (at most 400) scattered over `size` as in a cheese: the large ones first, none meeting another.
     static func holes(_ n: Int, in size: CGSize) -> [CGRect] {
-        let n = min(n, 400)
-        guard n > 0, size.width > 0, size.height > 0 else { return [] }
-        let cols = Int((Double(n) * size.width / size.height).squareRoot().rounded(.up)), rows = (n + cols - 1) / cols
-        let cell = CGSize(width: size.width / Double(cols), height: size.height / Double(rows)), side = min(cell.width, cell.height, 76)
-        func random(_ i: Int, _ salt: Double) -> Double { abs((sin(Double(i) * 12.9898 + salt) * 43758.5453).truncatingRemainder(dividingBy: 1)) }
-        return (0..<n).map { i in
-            let at = i * cols * rows / n, r = side * (0.24 + 0.2 * random(i, 1))
-            let x = (Double(at % cols) + 0.5) * cell.width + (random(i, 2) - 0.5) * (cell.width - 2 * r) * 0.9
-            let y = (Double(at / cols) + 0.5) * cell.height + (random(i, 3) - 0.5) * (cell.height - 2 * r) * 0.9
-            return CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r)
+        let n = min(n, 400), w = size.width, h = size.height
+        guard n > 0, w > 0, h > 0 else { return [] }
+        var seed: UInt64 = 7  // the same cheese at every drawing
+        func random() -> Double {
+            seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return Double(seed >> 33) / Double(1 << 31)
         }
+        let mean = min((0.36 * w * h / (Double(n) * .pi)).squareRoot(), 23)
+        var holes: [CGRect] = []
+        for i in 0..<n {
+            var r = min(mean * (1.5 - Double(i) / Double(n)), w / 2, h / 2), tries = 0
+            while true {
+                let x = r + random() * (w - 2 * r), y = r + random() * (h - 2 * r)
+                if holes.allSatisfy({ hypot($0.midX - x, $0.midY - y) >= $0.width / 2 + r + 1 }) {
+                    holes.append(CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r))
+                    break
+                }
+                tries += 1
+                if tries % 30 == 0 { r *= 0.9 }  // no room for one this large
+            }
+        }
+        return holes
     }
 }

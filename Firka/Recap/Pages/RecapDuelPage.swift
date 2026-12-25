@@ -21,11 +21,15 @@ struct RecapDuelPage: View {
             RecapBPage(spoken: "\(spoken) \(RecapCopy.line(.duel, recap))") {
                 if let d = recap.duel {
                     VStack(spacing: 20) {
-                        Spacer(minLength: 0)
-                        HStack(alignment: .top, spacing: 12) {
-                            card("Te", d.won, won: d.won > d.lost, on, 0)
-                            VStack(spacing: 26) { ForEach(0..<2, id: \.self) { _ in Circle().frame(width: 16, height: 16) } }.frame(height: 214)
-                            card("Osztályátlag", d.lost, won: d.lost > d.won, on, 0.15)
+                        VStack(spacing: 10) {
+                            HStack(spacing: 12) {
+                                card(d.won, won: d.won > d.lost, on, 0)
+                                VStack(spacing: 26) { ForEach(0..<2, id: \.self) { _ in Circle().frame(width: 16, height: 16) } }
+                                card(d.lost, won: d.lost > d.won, on, 0.15)
+                            }
+                            HStack(spacing: 40) { ForEach(["Te", "Osztályátlag"], id: \.self) { Text($0).frame(maxWidth: .infinity) } }
+                                .font(.recapBody).lineLimit(1).minimumScaleFactor(0.5)
+                                .dynamicTypeSize(...DynamicTypeSize.accessibility1)  // both alike under their cards
                         }
                         if let lead {
                             VStack(spacing: 6) {
@@ -38,7 +42,6 @@ struct RecapDuelPage: View {
                             .animation(on ? .spring(duration: 0.45, bounce: 0.4).delay(1.35) : nil, value: on)
                         }
                         RecapBLine(.duel, recap, on: on, after: 1.85)
-                        Spacer(minLength: 0)
                     }
                 }
             }
@@ -46,27 +49,24 @@ struct RecapDuelPage: View {
     }
 
     /// One flip card on its two rings, swinging down from them.
-    private func card(_ name: String, _ score: Int, won: Bool, _ on: Bool, _ delay: Double) -> some View {
-        VStack(spacing: 10) {
-            RecapCounter(value: Double(score), on: on)
-                .font(.system(size: 150, weight: .black, design: .rounded)).lineLimit(1).minimumScaleFactor(0.3)
-                .foregroundStyle(RecapB.ink)
-                .padding(.horizontal, 8)
-                .frame(maxWidth: .infinity).frame(height: 200)
-                .background {
-                    RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.white)
-                    RoundedRectangle(cornerRadius: 22, style: .continuous).fill(RecapB.yellow).opacity(on && won ? 1 : 0)
-                        .animation(on ? .easeOut(duration: 0.3).delay(1.3) : nil, value: on)
-                }
-                .overlay { Rectangle().fill(Color(hex: 0x155E75)).frame(height: 3) }
-                .rotation3DEffect(.degrees(on ? 0 : -95), axis: (1, 0, 0), anchor: .top, perspective: 0.6)
-                .animation(on ? .spring(duration: 0.7, bounce: 0.45).delay(delay) : nil, value: on)
-                .padding(.top, 14)
-                .overlay(alignment: .top) {
-                    HStack { ring; Spacer(); ring }.padding(.horizontal, 26)
-                }
-            Text(name).font(.recapBody).lineLimit(1).minimumScaleFactor(0.4)
-        }
+    private func card(_ score: Int, won: Bool, _ on: Bool, _ delay: Double) -> some View {
+        RecapCounter(value: Double(score), on: on)
+            .font(.system(size: 176, weight: .black, design: .rounded)).lineLimit(1).minimumScaleFactor(0.3)
+            .foregroundStyle(RecapB.ink)
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, minHeight: 160, idealHeight: 160, maxHeight: 250)
+            .background {
+                RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.white)
+                RoundedRectangle(cornerRadius: 22, style: .continuous).fill(RecapB.yellow).opacity(on && won ? 1 : 0)
+                    .animation(on ? .easeOut(duration: 0.3).delay(1.3) : nil, value: on)
+            }
+            .overlay { Rectangle().fill(Color(hex: 0x155E75)).frame(height: 3) }
+            .rotation3DEffect(.degrees(on ? 0 : -95), axis: (1, 0, 0), anchor: .top, perspective: 0.6)
+            .animation(on ? .spring(duration: 0.7, bounce: 0.45).delay(delay) : nil, value: on)
+            .padding(.top, 14)
+            .overlay(alignment: .top) {
+                HStack { ring; Spacer(); ring }.padding(.horizontal, 26)
+            }
     }
 
     private var ring: some View {
