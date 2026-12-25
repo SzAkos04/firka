@@ -14,13 +14,7 @@ struct NeptunSession: Codable, Equatable {
 
     /// From the token's own `exp` claim (it's a JWT); a token we can't read counts as expired.
     var expiry: Date {
-        let parts = accessToken.split(separator: ".")
-        guard parts.count >= 2 else { return .distantPast }
-        var b64 = parts[1].replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
-        b64 += String(repeating: "=", count: (4 - b64.count % 4) % 4)
-        struct Claims: Decodable { var exp: Double }
-        guard let data = Data(base64Encoded: b64), let c = try? JSONDecoder().decode(Claims.self, from: data) else { return .distantPast }
-        return Date(timeIntervalSince1970: c.exp)
+        (Kreta.jwtPayload(accessToken)["exp"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue) } ?? .distantPast
     }
 
     var cookieHeader: String { cookies.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: "; ") }

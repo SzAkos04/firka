@@ -10,13 +10,7 @@ enum Shared {
 
     /// A school day as the app and the push server write it: yyyy-MM-dd in Budapest.
     /// Thread-safe for formatting and parsing.
-    static let dayFormat: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = .school
-        f.dateFormat = "yyyy-MM-dd"
-        return f
-    }()
+    static let dayFormat = DateFormatter.school("yyyy-MM-dd")
 
     // "group.$(APP_ID)", set in Config/*-Info.plist and the entitlements.
     static let appGroup = Bundle.main.object(forInfoDictionaryKey: "FirkaAppGroup") as? String ?? ""
@@ -231,6 +225,17 @@ extension TimeZone {
         #endif
         return TimeZone(identifier: "Europe/Budapest")!
     }()
+}
+
+extension DateFormatter {
+    /// A fixed format on the school's clock.
+    static func school(_ format: String) -> DateFormatter {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = .school
+        f.dateFormat = format
+        return f
+    }
 }
 
 extension Calendar {

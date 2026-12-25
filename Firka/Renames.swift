@@ -19,10 +19,7 @@ final class Renames {
     func teacher(_ original: String) -> String { Self.pick(teachers[original], original) }
 
     /// A blank custom name means "use the original".
-    static func pick(_ custom: String?, _ original: String) -> String {
-        let c = custom?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return c.isEmpty ? original : c
-    }
+    static func pick(_ custom: String?, _ original: String) -> String { custom?.meaningful ?? original }
 }
 
 extension Subject {

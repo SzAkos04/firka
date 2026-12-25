@@ -68,17 +68,11 @@ final class HiddenLessons {
     /// Shows the lesson again by dropping every rule that hides it.
     func unhide(_ o: Lesson) { rules.removeAll { $0.matches(o) } }
 
-    static let timeFormat: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = .school
-        f.dateFormat = "HH:mm"
-        return f
-    }()
+    static let timeFormat = DateFormatter.school("HH:mm")
 }
 
 extension Lesson {
-    var subjectKey: String { let n = subject?.raw ?? name ?? ""; return n.prefix(1).uppercased() + n.dropFirst() }
+    var subjectKey: String { (subject?.raw ?? name ?? "").capitalizedFirst }
     var slotKey: String { number.map(String.init) ?? HiddenLessons.timeFormat.string(from: start) }
     var dayKey: String { Shared.dayFormat.string(from: start) }
 }

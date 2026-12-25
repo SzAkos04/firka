@@ -121,13 +121,8 @@ enum Kreta {
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return f
     }()
-    private static let localFormats: [DateFormatter] = ["yyyy-MM-dd'T'HH:mm:ss.SSS", "yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd"].map {
-        let f = DateFormatter()  // no zone: the school's time
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = .school
-        f.dateFormat = $0
-        return f
-    }
+    private static let localFormats: [DateFormatter] = ["yyyy-MM-dd'T'HH:mm:ss.SSS", "yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd"]
+        .map(DateFormatter.school)  // no zone: the school's time
 
     /// KRÉTA sends ISO-8601 with or without fractional seconds / timezone.
     static func parseDate(_ s: String) -> Date? {
@@ -310,10 +305,8 @@ actor KretaClient {
     /// All or nothing: a row that can't be read may be one of the week's lessons, so the week isn't known (its cached
     /// lessons and calendar events stay) rather than known without it.
     func week(_ start: Date) async throws -> [Ora] {
-        let cal = Calendar.hu
-        let end = cal.date(byAdding: .day, value: 7, to: start)!
-        let rows: [Lossy<Ora>] = try await get("OrarendElemek", from: cal.date(byAdding: .day, value: -1, to: start)!,
-                                               to: cal.date(byAdding: .day, value: 6, to: start)!)
+        let end = start.adding(days: 7)
+        let rows: [Lossy<Ora>] = try await get("OrarendElemek", from: start.adding(days: -1), to: start.adding(days: 6))
         let items = rows.compactMap(\.value)
         // a lesson of the week that ends before it starts is as unreadable (school-calendar events may have no length)
         let broken = items.filter { $0.kezdetIdopont >= start && $0.kezdetIdopont < end && $0.tipus.nev != "TanevRendjeEsemeny"
@@ -343,8 +336,8 @@ actor KretaClient {
             throw KretaError.reauth
         }
         var items = query
-        if let from { items.append(.init(name: "datumTol", value: Self.isoDay.string(from: from))) }
-        if let to { items.append(.init(name: "datumIg", value: Self.isoDay.string(from: to))) }
+        if let from { items.append(.init(name: "datumTol", value: Shared.dayFormat.string(from: from))) }
+        if let to { items.append(.init(name: "datumIg", value: Shared.dayFormat.string(from: to))) }
         if !items.isEmpty { comps.queryItems = items }
         guard let url = comps.url else { throw KretaError.reauth }
         let data = try await raw(url)
@@ -383,14 +376,6 @@ actor KretaClient {
         }
         throw KretaError.reauth
     }
-
-    private static let isoDay: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = .school
-        f.dateFormat = "yyyy-MM-dd"
-        return f
-    }()
 }
 
 /// Tests only: makes writes fail, as a full or locked Keychain or a full disk would.
