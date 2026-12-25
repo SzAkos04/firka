@@ -184,7 +184,7 @@ final class SavedAppState {
     deinit {
         Stub.stop()
         (TestFault.keychainWrites, TestFault.keychainDeletes, TestFault.cacheWrites) = (false, false, false)  // or nothing below works
-        (TestFault.failingDeletes, TestFault.failingWrites) = ([], [])
+        (TestFault.failingDeletes, TestFault.failingWrites, TestFault.moves) = ([], [], false)
         (TestFault.keychainLocked, TestFault.steps) = (false, nil)
         clear()
         for (k, v) in prefs { UserDefaults.standard.set(v, forKey: k) }

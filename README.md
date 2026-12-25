@@ -154,7 +154,8 @@ Neptunban érhetők el.
 - Az Egyebek tetején több fiók is lehet (testvéreké, vagy egy KRÉTA és egy Neptun): egy koppintás vált, és rögtön a másik
   fiók legutóbb letöltött adatai látszanak. Az átnevezések, elrejtett órák, célok, kipipált házik, a naptárexport és a
   szerveres értesítések fiókonként külön vannak; a megjelenés, a kezdőlap és a kerekítés közös.
-- Csak a kiválasztott fiók frissül, értesít, és látszik a widgeten. Ha egy fiók bejelentkezése lejárt, az oldala megmondja,
+- Csak a kiválasztott fiók frissül, értesít, és látszik a widgeten (a saját szerver a nála bejelentkezett fiókról értesít
+  tovább). Ha egy fiók bejelentkezése lejárt, az oldala megmondja,
   kié, és onnan is át lehet váltani. A lejárt KRÉTA-fiók felhasználónevét és iskoláját a Firka beírja a KRÉTA oldalára, a
   jelszót soha (valódi fiókkal **még nem ellenőrzött**). A Neptun nem mondja meg, kié a bejelentkezés, ezért ott az egyetem
   neve látszik, és egy lejárt bejelentkezés megújítása tiszta lappal indul.

@@ -75,7 +75,7 @@ extension Global {
             OwnMarks.shared.goals = ["mat": .grade(2)]
             #expect(s.logout())
             #expect(OwnMarks.shared.goals.count == 2 && OwnMarks.shared.recapOpened == "2026/27", "the first student is back")
-            #expect(s.logout())
+            #expect(s.logout() && s.logout() && !s.loggedIn, "and the one the store began with, who marked nothing")
             #expect(OwnMarks.shared.goals.isEmpty && OwnMarks.shared.doneHomework.isEmpty && OwnMarks.shared.recapOpened == nil)
             #expect(OwnMarks().goals.isEmpty, "on the disk too")
         }

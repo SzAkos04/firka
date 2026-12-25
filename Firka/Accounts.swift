@@ -112,12 +112,22 @@ enum Accounts {
         Keychain.load([Parked].self, account: key) ?? (Keychain.isMissing(account: key) ? [] : nil)
     }
 
+    /// The parked ones without the active one, which stays on the list when that can't be saved after a change (see `finish`).
+    static func others() -> [Parked]? {
+        let active = Login.active
+        return all()?.filter { p in active.map { !p.login.isAccount(of: $0) } ?? true }
+    }
+
     static var folder: URL { FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("accounts") }
     static func folder(_ id: UUID) -> URL { folder.appendingPathComponent(id.uuidString) }
     private static func snapshotFile(_ id: UUID) -> URL { folder(id).appendingPathComponent("snapshot.json") }
     private static func settingsFile(_ id: UUID) -> URL { folder(id).appendingPathComponent("settings.plist") }
     private static func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path) }
     private static func remove(_ url: URL) { try? FileManager.default.removeItem(at: url) }
+    /// The active account's copy, not needed or not to be kept; but not its only snapshot, which couldn't be moved back yet.
+    private static func dropCopy(_ id: UUID) {
+        if Snapshot.load() != nil || !exists(snapshotFile(id)) { remove(folder(id)) }
+    }
 
     // MARK: A login's renewal
 
@@ -174,9 +184,13 @@ enum Accounts {
         if whose == nil { owner = Owner.of(active) }
         try step()
         var copied: UUID?
+        // a leftover of the one logging out: `finish` would take it for the next one
+        if !keep, let active, before.contains(where: { $0.login.isAccount(of: active) }) {
+            guard save(before.filter { !$0.login.isAccount(of: active) }) else { return false }
+        }
         if keep, let active {
             let id = active.id ?? UUID()
-            guard copyOut(to: id) else { remove(folder(id)); return false }
+            guard copyOut(to: id) else { dropCopy(id); return false }
             copied = id
             try step()
             let data = Snapshot.load()
@@ -184,7 +198,7 @@ enum Accounts {
             // in the next one's place: the list the student sees keeps its order
             list.insert(Parked(id: id, login: active.with(id: id), name: data?.studentName ?? "", school: data?.schoolName),
                         at: list.firstIndex { $0.id == next?.id } ?? 0)
-            guard save(list) else { remove(folder(id)); return false }
+            guard save(list) else { dropCopy(id); return false }
             try step()
         }
         remove(Shared.widgetFile)
@@ -195,7 +209,7 @@ enum Accounts {
             if next == nil { owner = whose }
             if let copied {
                 _ = save(before)
-                remove(folder(copied))
+                dropCopy(copied)
             }
             Snapshot.load()?.writeWidgetData()
             return false
@@ -226,7 +240,7 @@ enum Accounts {
         var settings: [String: Any] = [:]
         for k in keys { settings[k] = UserDefaults.standard.object(forKey: k) }
         if !Pref.on(Pref.surpriseGrades) { settings[Pref.seenGrades] = nil }
-        remove(folder(id))
+        dropCopy(id)
         do {
             if var data = Snapshot.load() {
                 data.ownerID = id
@@ -263,7 +277,7 @@ enum Accounts {
         try? finish()
         return isSettled
     }
-    private static var isSettled: Bool { owner == nil || owner == Owner.of(Login.active) }
+    private static var isSettled: Bool { owner == Owner.of(Login.active) || owner == nil && all() != nil }
 
     /// May be cut short anywhere and done again: whatever isn't the active login's by its owner is replaced, whole.
     @MainActor private static func finish() throws {
@@ -276,12 +290,18 @@ enum Accounts {
         if Login.active == nil, let next = list.first { _ = try put(next.login) }
         if Token.load() != nil, NeptunSession.load() != nil { NeptunSession.delete() }
 
-        let login = Login.active, id = login?.id, mine = Owner.of(login), whose = owner
+        let login = Login.active, id = login?.id, mine = Owner.of(login)
+        var whose = owner
+        // the first change ever, and the phone died before the owner reached the disk: the settings are the parked one's
+        if whose == nil, let login, !list.isEmpty, !list.contains(where: { $0.login.isAccount(of: login) }) { whose = Owner.halfway }
         if login != nil || whose == Owner.leaving || whose == Owner.halfway {
             // no owner yet: the update that brought it, with one account as ever
             if let id, exists(snapshotFile(id)), Snapshot.load() == nil {
                 Snapshot.delete()
-                do { try FileManager.default.moveItem(at: snapshotFile(id), to: Snapshot.file) } catch {
+                do {
+                    if TestFault.moves { throw CocoaError(.fileWriteUnknown) }
+                    try FileManager.default.moveItem(at: snapshotFile(id), to: Snapshot.file)
+                } catch {
                     log.error("bringing the data back failed: \(logSummary(error), privacy: .public)")  // it stays for the next launch
                 }
             }
@@ -307,7 +327,7 @@ enum Accounts {
         for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] where !known.contains(name) {
             // the settings just put in place may not have reached the disk
             if name == mine, whose != mine { continue }
-            remove(folder.appendingPathComponent(name))
+            if name == mine, let id { dropCopy(id) } else { remove(folder.appendingPathComponent(name)) }
         }
     }
 

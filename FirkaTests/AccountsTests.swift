@@ -269,6 +269,53 @@ extension Global {
             })
         }
 
+        @Test("the first account added and the phone dying before the settings' owner reached the disk: no account gets another's settings",
+              arguments: [false, true])
+        func ownerLost(legacy: Bool) async throws {
+            try await cutShort({ self.world("A", legacy: legacy) }, { s in
+                _ = s.change(to: self.login("B"), keep: true)
+                self.defaults.removeObject(forKey: Pref.settingsOwner)
+            }, check: { s, note in
+                if who(Login.active) == "B" {
+                    try check(s, active: "B", parked: ["A"], new: ["B"], note)
+                    #expect(s.switchAccount(to: s.parked[0].id))
+                    try check(s, active: "A", parked: ["B"], note)
+                } else {
+                    try checkAll(s, active: "A", parked: [], note)
+                }
+            })
+        }
+
+        @Test("a change cut short that can't be finished yet: nobody is shown, the previous one's settings least of all; then it's finished")
+        func unfinishable() async throws {
+            let s = world("A", parked: ["B"]), list = Accounts.all()!
+            TestFault.steps = 6
+            s.switchAccount(to: s.parked[0].id)
+            TestFault.steps = nil
+            #expect(who(Login.active) == "B", "past the login")
+            let after = Accounts.all()!
+            struct Unreadable: Encodable { var x = 1 }
+            #expect(list.count == 1 && Keychain.save(Unreadable(), account: Accounts.key))
+            let l = AppStore()
+            #expect(!l.loggedIn && l.data.grades.isEmpty && l.parked.isEmpty && l.provider == nil)
+            #expect(await !l.signedIn(testToken(user: "uj")) && who(Login.active) == "B")
+            #expect(Keychain.save(after, account: Accounts.key))
+            try checkAll(launch(), active: "B", parked: ["A"], "readable again")
+        }
+
+        @Test("a parked snapshot that can't be moved back stays whole for the next launch, and over leaving that account again")
+        func moveRefused() throws {
+            for leaves in [false, true] {
+                let s = world("A", parked: ["B"])
+                TestFault.moves = true
+                #expect(s.switchAccount(to: s.parked[0].id) && s.data.grades.isEmpty)
+                _ = launch()
+                if leaves { #expect(launch().switchAccount(to: Accounts.all()![0].id)) }
+                TestFault.moves = false
+                try checkAll(launch(), active: leaves ? "A" : "B", parked: [leaves ? "B" : "A"], "leaves: \(leaves)")
+            }
+        }
+
         @Test("a logout killed after any step: the account is out or whole, the next one whole; nothing of the one that left stays",
               arguments: [("A", ["B"]), ("A", ["N"]), ("N", ["A"]), ("A", []), ("N", [])] as [(String, [String])])
         func logoutCutShort(active: String, parked: [String]) async throws {
@@ -361,6 +408,17 @@ extension Global {
             #expect(s.logout() && !s.loggedIn && Login.active == nil && s.provider == nil && s.data.grades.isEmpty)
             _ = launch()
             #expect((try? FileManager.default.contentsOfDirectory(atPath: Accounts.folder.path))?.isEmpty != false)
+        }
+
+        @Test("the next one, still on the list of parked ones because that couldn't be saved: not listed twice, and its logout is one")
+        func logoutOfALeftover() throws {
+            let s = world("A", parked: ["B"])
+            TestFault.failingWrites = [Accounts.key]
+            #expect(s.logout() && who(s.signedInAs) == "B" && s.parked.isEmpty)
+            TestFault.failingWrites = []
+            #expect(Accounts.all()?.count == 1, "the leftover")
+            #expect(s.logout() && !s.loggedIn && Login.active == nil && Accounts.all()?.isEmpty == true)
+            #expect(!launch().loggedIn)
         }
 
         // MARK: Logging in
@@ -735,6 +793,7 @@ extension Global {
             _ = world("A", parked: ["B"])
             let before = Accounts.all()?.count
             for k in [Pref.installed, Pref.account, Pref.lastBackgroundRun, Pref.settingsOwner] + Accounts.keys { defaults.removeObject(forKey: k) }
+            #expect(await !Background.run(serverSends: { false }), "nor does a background refresh make them look read")
             let s = AppStore(afterLocked: true)
             #expect(!s.loggedIn)
             #expect(await !s.signedIn(testToken(user: "uj")) && s.error == AppStore.notSaved)

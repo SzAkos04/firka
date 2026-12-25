@@ -154,7 +154,8 @@ available in Neptun for now.
 - The top of Egyebek can hold several accounts (siblings', or a KRÉTA and a Neptun one): one tap switches, showing the
   other account's last downloaded data at once. Renames, hidden lessons, goals, ticked homework, the calendar export and
   the server's notifications are each account's own; the appearance, Home and rounding are shared.
-- Only the chosen account syncs, notifies and shows in the widget. When a sign-in has expired, its page says whose it is
+- Only the chosen account syncs, notifies and shows in the widget (your own server goes on notifying
+  about the account signed in there). When a sign-in has expired, its page says whose it is
   and can switch to another. Firka fills in an expired KRÉTA account's user name and school on KRÉTA's page, never the
   password (**not yet checked** with a real account). Neptun doesn't say whose a sign-in is, so the university's name
   shows there, and renewing an expired one starts clean.
