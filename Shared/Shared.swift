@@ -120,12 +120,10 @@ extension WidgetLesson {
         return l
     }
 
-    /// The real lessons (none is empty, e.g. after logout); sample ones only for the gallery.
-    static func snapshot(_ all: [WidgetLesson], isPreview: Bool, now: Date) -> (current: WidgetLesson?, upcoming: [WidgetLesson]) {
-        let s = now
-        let sample = (WidgetLesson(subject: "Matematika", room: "112", start: s, end: s.addingTimeInterval(2700), number: 2, cancelled: false, substituted: false),
-                      [WidgetLesson(subject: "Történelem", room: "204", start: s.addingTimeInterval(3300), end: s.addingTimeInterval(6000), number: 3, cancelled: false, substituted: false)])
-        return all.isEmpty && isPreview ? sample : all.widgetView(at: now)
+    /// The sample day of iOS's widget gallery: a lesson on, the next one after it.
+    static func sample(at now: Date) -> [WidgetLesson] {
+        [WidgetLesson(subject: "Matematika", room: "112", start: now, end: now.addingTimeInterval(2700), number: 2, cancelled: false, substituted: false),
+         WidgetLesson(subject: "Történelem", room: "204", start: now.addingTimeInterval(3300), end: now.addingTimeInterval(6000), number: 3, cancelled: false, substituted: false)]
     }
 }
 
@@ -192,12 +190,13 @@ extension Color {
     /// A school break behind the month's days (#247): the events' purple, faint enough for the numbers on it.
     static let breakBand = Color(light: 0xF1E3FA, dark: 0x3A2748)
 
+    /// Firka green: Eredeti, and "better" in a grade's reveal whatever the accent. The values the accent always had.
+    static let firkaGreen = Color(light: 0x3A7A0C, dark: 0xA7DC22)
+
     // The Live Activity's colours.
-    static let liveAccent = Color(light: 0x3A7A0C, dark: 0xA7DC22)
+    static let liveAccent = firkaGreen
     /// The bars' empty part: the system's own is near black on the dark card.
     static let liveTrack = Color(light: 0xCCCCCC, dark: 0x444444)
-    /// A substituted lesson: the app's orange, darker on the light card.
-    static let liveSubstituted = substituted
     static func liveCard(light: Bool) -> Color { Color(hex: light ? 0xFFFFFF : 0x111111) }
 
     /// The logo's green, for the main call to action (white text in both modes).

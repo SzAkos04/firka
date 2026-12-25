@@ -222,11 +222,4 @@ struct WidgetEdgeTests {
         let capped = WidgetData(lessons: many, syncedWeeks: [], updated: now).entryTimes(after: now)
         #expect(capped.count == 40 && capped.contains(at(2027, 1, 12, 0)))
     }
-
-    @Test("widget sample lessons only in the gallery")
-    func sampleOnlyInPreview() {
-        #expect(WidgetLesson.snapshot([], isPreview: true, now: .now).current != nil)
-        #expect(WidgetLesson.snapshot([], isPreview: false, now: .now).current == nil)
-        #expect(WidgetLesson.snapshot([], isPreview: false, now: .now).upcoming.isEmpty)
-    }
 }

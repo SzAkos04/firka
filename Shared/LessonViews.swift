@@ -101,7 +101,7 @@ struct WidgetHeadline {
     /// Held lessons left today from the headline on, and when the last one ends.
     static func rest(_ e: WidgetEntryData) -> (count: Int, end: Date)? {
         let held = e.day.filter { !$0.cancelled && $0.end > e.date }
-        guard let last = held.max(by: { $0.end < $1.end }), !held.isEmpty else { return nil }
+        guard let last = held.max(by: { $0.end < $1.end }) else { return nil }
         return (held.count, last.end)
     }
 }
@@ -358,7 +358,7 @@ struct NowAndNext: View {
             }
             HStack {
                 if let room = l.room { Label(room.roomName, systemImage: "door.left.hand.open").lineLimit(1) }
-                if let substitution = l.substitution { Text(substitution).foregroundStyle(Color.liveSubstituted).lineLimit(1) }
+                if let substitution = l.substitution { Text(substitution).foregroundStyle(Color.substituted).lineLimit(1) }
                 Spacer()
                 Text("\(l.end.time)-kor vége")
             }
@@ -403,7 +403,7 @@ struct GoToRoom: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(l.subject).font(l.room == nil ? .title3.bold() : .headline).lineLimit(1)
                     Text([l.number.map { "\($0). óra" }, "kezdés \(l.start.time)", l.substitution].compactMap { $0 }.joined(separator: " · "))
-                        .font(.caption).foregroundStyle(l.substituted ? Color.liveSubstituted : .secondary).lineLimit(1)
+                        .font(.caption).foregroundStyle(l.substituted ? Color.substituted : .secondary).lineLimit(1)
                 }
                 Spacer(minLength: 0)
             }
@@ -444,7 +444,7 @@ struct PassiveDay: View {
                     VStack(spacing: 3) {
                         Text(l.number.map(String.init) ?? "").font(.caption2.monospacedDigit()).foregroundStyle(dim)
                         Text(l.shortSubject).font(.caption2.weight(.semibold)).strikethrough(l.cancelled)
-                            .foregroundStyle(l.cancelled ? dim : l.substituted ? AnyShapeStyle(Color.liveSubstituted) : AnyShapeStyle(.primary))
+                            .foregroundStyle(l.cancelled ? dim : l.substituted ? AnyShapeStyle(Color.substituted) : AnyShapeStyle(.primary))
                         LessonBar(lesson: l).frame(height: 5)
                         Text(l.cancelled ? "elmarad" : l.room ?? "").font(.caption2).foregroundStyle(dim)
                     }

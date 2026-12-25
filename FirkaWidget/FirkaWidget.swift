@@ -1,47 +1,42 @@
 import WidgetKit
 import SwiftUI
 
-struct Entry: TimelineEntry {
-    let date: Date
-    let data: WidgetEntryData
-}
+extension WidgetEntryData: TimelineEntry {}
 
 struct Provider: TimelineProvider {
     private func data() -> WidgetData { WidgetData.decode(try? Data(contentsOf: Shared.widgetFile)) }
 
-    private func entry(at now: Date, _ data: WidgetData) -> Entry { Entry(date: now, data: WidgetEntryData(data, at: now)) }
-
-    /// The gallery's sample day (shown redacted while loading too): a lesson on, the next one after it.
-    private func sample(_ now: Date) -> Entry {
-        let s = WidgetLesson.snapshot([], isPreview: true, now: now)
-        var e = WidgetEntryData(date: now, shown: .lessons(current: s.current, upcoming: s.upcoming))
-        e.day = [s.current].compactMap { $0 } + s.upcoming
-        return Entry(date: now, data: e)
+    /// The gallery's sample day (shown redacted while loading too).
+    private func sample(_ now: Date) -> WidgetEntryData {
+        let day = WidgetLesson.sample(at: now)
+        var e = WidgetEntryData(date: now, shown: .lessons(current: day[0], upcoming: [day[1]]))
+        e.day = day
+        return e
     }
 
-    func placeholder(in context: Context) -> Entry { sample(Date()) }
+    func placeholder(in context: Context) -> WidgetEntryData { sample(Date()) }
 
-    func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) {
+    func getSnapshot(in context: Context, completion: @escaping (WidgetEntryData) -> Void) {
         let now = Date(), d = data()
-        guard context.isPreview, d.lessons.isEmpty else { return completion(entry(at: now, d)) }
+        guard context.isPreview, d.lessons.isEmpty else { return completion(WidgetEntryData(d, at: now)) }
         completion(sample(now))
     }
 
-    func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
+    func getTimeline(in context: Context, completion: @escaping (Timeline<WidgetEntryData>) -> Void) {
         let d = data()
         let now = Date()
         // A new entry at every lesson start/end so the widget flips without the app running, and at every midnight:
         // what was loaded yesterday no longer says there's nothing left today. Countdowns are the system's own.
         let changes = d.entryTimes(after: now)
-        let entries = [entry(at: now, d)] + changes.map { entry(at: $0, d) }
+        let entries = ([now] + changes).map { WidgetEntryData(d, at: $0) }
         completion(Timeline(entries: entries, policy: .after(changes.last ?? now.addingTimeInterval(3600 * 6))))
     }
 }
 
 struct FamilyView: View {
-    let entry: Entry
+    let entry: WidgetEntryData
     @Environment(\.widgetFamily) private var family
-    var body: some View { FirkaWidgetView(entry: entry.data, family: family) }
+    var body: some View { FirkaWidgetView(entry: entry, family: family) }
 }
 
 @main
@@ -55,7 +50,7 @@ struct FirkaWidgets: WidgetBundle {
 struct FirkaWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "FirkaNextLesson", provider: Provider()) { entry in
-            let day: Date? = switch entry.data.shown {
+            let day: Date? = switch entry.shown {
             case .lessons(let c, let u): (c ?? u.first)?.start
             case .allHidden(let next): next?.start
             default: nil

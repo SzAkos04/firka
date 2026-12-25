@@ -90,11 +90,6 @@ enum AccentColor {
     }
 }
 
-extension Color {
-    /// Firka green: Eredeti, and "better" in a grade's reveal whatever the accent. The values the accent always had.
-    static let firkaGreen = Color(light: 0x3A7A0C, dark: 0xA7DC22)
-}
-
 /// Home's sections, by stable ids (what is saved).
 enum HomeSection: String, CaseIterable, Identifiable {
     case now, surprise, today, tests, homework, grades, messages, absences
