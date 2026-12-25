@@ -1,7 +1,7 @@
 import Foundation
 import Security
 
-/// Where the logins live (the KRÉTA token, the Neptun session): one item per account name, readable after the
+/// Where the logins live (the KRÉTA token, the Neptun session, the parked ones): one item per account name, readable after the
 /// phone's first unlock (the background refresh runs while it's locked) and never leaving this device.
 enum Keychain {
     private static func read(account: String) -> (status: OSStatus, data: Data?) {
@@ -32,11 +32,14 @@ enum Keychain {
         return read(account: account).status == errSecInteractionNotAllowed
     }
 
+    /// Surely not there; an item that can't be read, for whatever reason, isn't missing.
+    static func isMissing(account: String) -> Bool { read(account: account).status == errSecItemNotFound }
+
     /// Replaces the item in place (update, else add): deleting first would leave a moment without one,
     /// which the app and its background task, reading at the same time, would take as logged out.
     /// false: the Keychain didn't take it; callers keep the previous session.
     static func save<T: Encodable>(_ value: T, account: String) -> Bool {
-        if TestFault.keychainWrites { return false }
+        if TestFault.keychainWrites || TestFault.failingWrites.contains(account) { return false }
         guard let data = try? JSONEncoder().encode(value) else {
             log.error("keychain save (\(account, privacy: .public)): encoding failed")
             return false

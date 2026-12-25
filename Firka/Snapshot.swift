@@ -63,17 +63,19 @@ struct Snapshot: Codable {
 
     /// false: not written (the last good file stays, atomic writes leave no half file); the widget isn't updated then.
     @discardableResult func save(widget: Bool = true) -> Bool {
-        let e = JSONEncoder()
-        e.dateEncodingStrategy = .iso8601
-        do {
-            if TestFault.cacheWrites { throw CocoaError(.fileWriteOutOfSpace) }
-            try e.encode(self).write(to: Snapshot.file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-        } catch {
+        do { try write(to: Snapshot.file) } catch {
             log.error("saving the cache failed: \(logSummary(error), privacy: .public)")
             return false
         }
         if widget { writeWidgetData() }
         return true
+    }
+
+    func write(to file: URL) throws {
+        let e = JSONEncoder()
+        e.dateEncodingStrategy = .iso8601
+        if TestFault.cacheWrites { throw CocoaError(.fileWriteOutOfSpace) }
+        try e.encode(self).write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 
     static func delete() {

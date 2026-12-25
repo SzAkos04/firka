@@ -33,6 +33,8 @@ extension AppStore {
     //                                that fail and come in turn (GradeSyncsDemo)
     //   FIRKA_DEMO=reauth           the demo with its login expired (the re-login screen)
     //   FIRKA_DEMO=staleLists       the last sync failed for tests, homework and the inbox (cached), absences never loaded
+    //   FIRKA_DEMO=accounts         two accounts with logins of their own that reach nothing: Nagy László's, Kiss Eszter's
+    //                               parked; accountsExpired: Eszter's login has expired
     //   FIRKA_HOME_SECTIONS=a,b     only these Home sections shown (HomeSection ids)
     //   FIRKA_HIDE_ALL=1            every lesson hidden, as by the user
     //   FIRKA_LATE_UNKNOWN=1        one more lateness, to excuse, without its minutes
@@ -135,6 +137,8 @@ extension AppStore {
                 provider = OfflineDemo(failure: KretaError.reauth)
                 data.updated = Date()  // no sync of its own at launch
                 needsReauth = true
+            case "accounts", "accountsExpired":
+                startAccounts(expired: demo == "accountsExpired")
             default: break
             }
         }
@@ -154,6 +158,29 @@ extension AppStore {
         if let n = env["FIRKA_HIDE_NEWEST"].flatMap(Int.init) {
             seenGrades = Set(data.grades.sorted { $0.date < $1.date }.dropLast(n).map(\.id))
         }
+    }
+
+    /// Through the app's own change of account, so the list and the switch are the real ones.
+    private func startAccounts(expired: Bool) {
+        let login = { (user: String, access: String) in
+            Login.kreta(Token(loginID: UUID(), iss: "demo", username: user, accessToken: access, refreshToken: user, idToken: "", expiry: .distantFuture))
+        }
+        let laszlo = data
+        _ = change(to: login("eszter", expired ? Login.demoExpired : Login.demo), keep: false)
+        let id = data.ownerID
+        data = .demo
+        (data.ownerID, data.studentName, data.schoolName) = (id, "Kiss Eszter", "Minta Általános Iskola")
+        data.syncedWeeks = laszlo.syncedWeeks
+        if expired { data.updated = Date().addingTimeInterval(-3600) }  // so that it syncs when it comes
+        data.save()
+        seenGrades = Set(data.grades.map(\.id))
+        _ = change(to: login("laszlo", Login.demo), keep: true)
+        let own = data.ownerID
+        data = laszlo
+        data.ownerID = own
+        data.save()
+        seenGrades = Set(data.grades.sorted { $0.date < $1.date }.dropLast(3).map(\.id))
+        Tutorial.finish()  // these aren't the demo's own account, which never sees it
     }
 
     func startDemo(university: Bool = false) {
@@ -567,6 +594,16 @@ extension Snapshot {
         s.messageSources = ["m"]
         s.updated = now
         return s
+    }
+}
+
+extension Login {
+    /// A demo account's access token (FIRKA_DEMO=accounts): never sent anywhere.
+    static let demo = "firka-demo", demoExpired = "firka-demo-expired"
+
+    var demoProvider: SchoolProvider? {
+        guard case .kreta(let t) = self else { return nil }
+        return t.accessToken == Self.demo ? DemoMail.shared : t.accessToken == Self.demoExpired ? OfflineDemo(failure: KretaError.reauth) : nil
     }
 }
 

@@ -99,6 +99,8 @@ enum ServerPush {
     /// the conflict, which no view observes; the new status is what redraws them. Off: the on-period ends and
     /// the server is asked to pause.
     @MainActor @discardableResult static func switched(on: Bool, base: URL?, reader: StatusReader) -> Task<Void, Never>? {
+        defer { brought = nil }
+        if let brought, brought == (AppStore.account, on) { return nil }
         toggled(on: on)
         guard on else { endPeriod(); return pause(base: base, reader: reader) }
         guard let base else { return nil }
@@ -149,7 +151,16 @@ enum ServerPush {
     }
 
     @MainActor private static var queue: Task<Void, Never>?
-    @MainActor private static var wanted = 0, period = 0
+    @MainActor private static var wanted = 0, period = 0, changes = 0
+    /// What the switch reads since another account's settings came: its own change to that is no tap.
+    @MainActor private static var brought: (account: String?, on: Bool)?
+
+    /// Another account's settings are in place: what is under way for the previous one no longer counts. A takeover or pause
+    /// it still has to send was parked with it, and goes when it's back.
+    @MainActor static func accountChanged() {
+        (period, changes) = (period + 1, changes + 1)
+        brought = (AppStore.account, UserDefaults.standard.bool(forKey: Pref.serverPush))
+    }
 
     /// The newest save queued or in flight: a status read waits for it.
     @MainActor static var saving: Task<Void, Never>? { queue }
@@ -208,7 +219,7 @@ enum ServerPush {
 
     /// The answer counts only if the account and the on-period are still the same (checked with no await between).
     @MainActor private static func send(to base: URL) async {
-        let since = period
+        let since = period, login = changes
         var prefs = current()
         prefs.client = clientID
         // A pending takeover is decided once and resent unchanged after a lost answer or a restart; the server treats
@@ -254,6 +265,7 @@ enum ServerPush {
             log.error("server prefs: \(logSummary(error), privacy: .public)")
             confirmed = nil  // no answer: the last word stands
         }
+        guard login == changes else { return }  // the settings are another account's
         if since == period, UserDefaults.standard.bool(forKey: Pref.serverPush) { UserDefaults.standard.set(confirmed == nil, forKey: Pref.serverUnsent) }
         guard let confirmed else { return }  // no answer: the takeover is still to do
         guard since == period, UserDefaults.standard.bool(forKey: Pref.serverPush), prefs.account == currentAccount else {

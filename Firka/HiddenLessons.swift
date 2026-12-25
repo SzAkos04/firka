@@ -44,8 +44,13 @@ final class HiddenLessons {
 
     var rules: [HideRule] { didSet { Pref.setJSON(rules, Pref.hiddenLessons) } }
 
-    private init() {
-        rules = Pref.json([HideRule].self, Pref.hiddenLessons) ?? []
+    private init() { rules = Self.saved }
+    private static var saved: [HideRule] { Pref.json([HideRule].self, Pref.hiddenLessons) ?? [] }
+
+    /// Another account's settings are in place (Accounts); nothing hidden there is to be taken back here.
+    func reload() {
+        if rules != Self.saved { rules = Self.saved }
+        undoable = nil
     }
 
     func isHidden(_ o: Lesson) -> Bool { rules.contains { $0.matches(o) } }

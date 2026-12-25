@@ -19,7 +19,7 @@ struct NeptunSession: Codable, Equatable {
 
     var cookieHeader: String { cookies.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: "; ") }
 
-    private static let account = "neptun"
+    static let account = "neptun"
 
     static func load() -> NeptunSession? { Keychain.load(NeptunSession.self, account: account) }
     /// In place, like Token.save. false: the Keychain didn't take it.
@@ -32,9 +32,13 @@ struct NeptunSession: Codable, Equatable {
 actor NeptunClient {
     /// Where the logged-in session lives (the Keychain in the app): shared by the app's and the background task's clients.
     struct Store: Sendable {
-        var load: @Sendable () -> NeptunSession?
+        /// The session as kept now, by the one a client holds; nil: gone (logged out, or signed in anew).
+        var find: @Sendable (NeptunSession) -> NeptunSession?
+        /// On the main actor.
         var save: @Sendable (NeptunSession) -> Bool
-        static let keychain = Store(load: { NeptunSession.load() }, save: { $0.save() })
+        /// With its own account, active or parked.
+        static let keychain = Store(find: { if case .neptun(let s)? = Accounts.stored(.neptun($0)) { s } else { nil } },
+                                    save: { Accounts.keep(.neptun($0)) })
     }
 
     private(set) var session: NeptunSession
@@ -115,8 +119,7 @@ actor NeptunClient {
         session.cookies.merge(fresh) { $1 }
         if let store {
             try await MainActor.run {
-                guard var current = store.load(), current.loginID == sent.loginID,
-                      current.accessToken == sent.accessToken else { return }
+                guard var current = store.find(sent), current.accessToken == sent.accessToken else { return }
                 current.cookies.merge(fresh) { $1 }
                 guard store.save(current) else { throw KretaError.storage }
             }
@@ -129,28 +132,35 @@ actor NeptunClient {
     }
 }
 
+extension NeptunClient.Store {
+    /// One session's own store.
+    init(load: @escaping @Sendable () -> NeptunSession?, save: @escaping @Sendable (NeptunSession) -> Bool) {
+        self.init(find: { s in load().flatMap { $0.loginID == s.loginID ? $0 : nil } }, save: save)
+    }
+}
+
 /// One renewal per session at a time, whichever client asks (the app's and the background task's have their own).
 actor NeptunRenewals {
     static let shared = NeptunRenewals()
-    private struct Key: Hashable { let login: UUID?; let institution: Institution; let token: String; let persisted: Bool }
+    private struct Key: Hashable { let institution: Institution; let token: String; let persisted: Bool }
     private var running: [Key: Task<NeptunSession, Error>] = [:]
 
     func renew(_ asked: NeptunSession, store: NeptunClient.Store?) async throws -> NeptunSession {
         var s = asked
         if let store {
-            guard let stored = store.load(), stored.loginID == s.loginID,
-                  stored.institution == s.institution else { throw KretaError.reauth }
+            guard let stored = store.find(s), stored.institution == s.institution else { throw KretaError.reauth }
             if stored.accessToken != s.accessToken { return stored }
             s = stored  // the same token, perhaps with newer (rotated) cookies: those carry the refresh token
         }
-        let key = Key(login: s.loginID, institution: s.institution, token: s.accessToken, persisted: store != nil)
+        let key = Key(institution: s.institution, token: s.accessToken, persisted: store != nil)
         if let t = running[key] { return try await t.value }
         let task = Task { @MainActor in
             try await Renewal.hold {
-                let result = try await NeptunClient.newTokens(s)
+                var result = try await NeptunClient.newTokens(s)
                 if let store {
-                    guard let current = store.load(), current.loginID == s.loginID,
-                          current.institution == s.institution, current.accessToken == s.accessToken else { throw KretaError.reauth }
+                    guard let current = store.find(s), current.institution == s.institution,
+                          current.accessToken == s.accessToken else { throw KretaError.reauth }
+                    result.loginID = current.loginID
                     guard store.save(result) else { throw KretaError.storage }
                 }
                 return result

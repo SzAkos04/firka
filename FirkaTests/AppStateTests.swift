@@ -73,17 +73,18 @@ extension Global {
             #expect(AppStore().provider is NeptunProvider)
         }
 
-        @Test("#43 Neptun → KRÉTA with no deletion working: the new login is what launches restore; the old one can't come back")
+        @Test("#43 Neptun → KRÉTA with no deletion working: the new login is what launches restore; the old one waits parked")
         func neptunToKretaNothingDeletes() async {
             Stub.start(FakeNeptun().reply)
             neptunSession().save()
             let s = AppStore()
             TestFault.failingDeletes = ["kreta-token", "neptun"]
             #expect(await s.signedIn(testToken(user: "uj")), "the new token can't be taken back: the switch stands")
-            #expect(!s.logout() && s.loggedIn, "and no logout while the old login can't go: nothing old is restored later")
+            #expect(!s.logout() && s.provider is KretaProvider, "and no logout while the new login can't go")
             TestFault.failingDeletes = []
             #expect((AppStore().provider as? KretaProvider) != nil, "the new KRÉTA account, never the previous Neptun one")
-            #expect(s.logout() && Token.load() == nil && NeptunSession.load() == nil, "a working logout removes both")
+            #expect(s.logout() && Token.load() == nil && s.provider is NeptunProvider, "a working logout brings the parked one back")
+            #expect(s.logout() && !s.loggedIn && NeptunSession.load() == nil && Accounts.all()?.isEmpty == true)
         }
 
         @Test("#5 a logout whose keychain delete fails says so and stays logged in")

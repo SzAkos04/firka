@@ -61,7 +61,7 @@ extension Global {
             #expect(OwnMarks.shared.doneHomework == ["h1"] && OwnMarks().doneHomework == ["h1"])
         }
 
-        @Test("another student's login starts without them; the same student's login again keeps them; logout clears them")
+        @Test("another student's login starts without them, the first one's wait; the same student's login again keeps them; logout clears them")
         func accounts() async {
             var fake = FakeKreta()
             fake.fail = ["HaziFeladatok"]  // no list: the sync itself drops no tick
@@ -72,7 +72,9 @@ extension Global {
             #expect(OwnMarks.shared.goals.count == 2 && OwnMarks.shared.doneHomework.count == 2, "an expired login renewed")
             await s.signedIn(testToken(user: "masik"))
             #expect(OwnMarks.shared.goals.isEmpty && OwnMarks.shared.doneHomework.isEmpty && OwnMarks.shared.recapOpened == nil)
-            mark()
+            OwnMarks.shared.goals = ["mat": .grade(2)]
+            #expect(s.logout())
+            #expect(OwnMarks.shared.goals.count == 2 && OwnMarks.shared.recapOpened == "2026/27", "the first student is back")
             #expect(s.logout())
             #expect(OwnMarks.shared.goals.isEmpty && OwnMarks.shared.doneHomework.isEmpty && OwnMarks.shared.recapOpened == nil)
             #expect(OwnMarks().goals.isEmpty, "on the disk too")
