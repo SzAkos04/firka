@@ -422,7 +422,8 @@ struct ScreenLogicTests {
         #expect(HideRule(.once, for: l).summary == "Csak nov. 23. · 3. óra")
         #expect(HideRule(.weekly, for: l).summary == "Minden hétfő · 3. óra")
         #expect(HideRule(.subject, for: l).summary == "A tantárgy összes órája")
-        #expect(HideRule(.weekly, for: lesson("y", day: monday, from: 480, number: nil)).summary == "Minden hétfő · 8:00")
+        #expect(HideRule(.weekly, for: lesson("y", day: monday, from: 480, number: nil)).summary == "Minden hétfő · 8:00", "AUD-033 without a number its time, as everywhere else")
+        #expect(HideRule(.once, for: lesson("z", day: budapest(2026, 12, 14), from: 645, number: nil)).summary == "Csak dec. 14. · 10:45")
     }
 
     @Test("a load failure shows; our cancelled redirect doesn't")

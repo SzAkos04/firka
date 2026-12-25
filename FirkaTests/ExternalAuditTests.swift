@@ -38,12 +38,6 @@ import UserNotifications
         #expect(MessageFilter.staleNote([], syncFailed: false) == nil)
     }
 
-    @Test("Messages during the first sync after a login says it is loading, not that it failed")
-    func messagesFirstSync() {
-        #expect(MessageFilter.emptyTitle(anyMessages: false, search: "", loaded: false, loading: true) == "Üzenetek betöltése…")
-        #expect(MessageFilter.emptyTitle(anyMessages: false, search: "", loaded: false) == "Nem sikerült betölteni az üzeneteket")
-    }
-
     @Test("AUD-010 text whose size the HTML sets follows the text size setting too; headings stay larger, superscripts smaller", arguments: [17.0, 53.0])
     func htmlSizes(size: Double) throws {
         let t = try #require(HTMLText.render("""
@@ -125,6 +119,8 @@ import UserNotifications
         #expect((33.0 / 8).hu2 == "4,13" && (801.0 / 200).hu2 == "4,01" && 4.25.hu2 == "4,25" && (35.0 / 8).hu2 == "4,38")
         #expect(4.4975.hu2 == "4,50" && 4.4949.hu2 == "4,49" && 0.0.hu2 == "0,00")
         #expect(0.125.signedHu2 == "+0,13" && (-0.125).signedHu2 == "−0,13" && (-0.004).signedHu2 == "0,00")
+        #expect(4.386.hu2 == "4,39" && 4.384.hu2 == "4,38" && 5.0.hu2 == "5,00")
+        #expect(0.4.signedHu2 == "+0,40" && (-0.21).signedHu2 == "−0,21" && 0.004.signedHu2 == "0,00" && 0.0.signedHu2 == "0,00")
         for d in 1...400 {  // every fraction a few weighted grades can give
             for n in stride(from: d, through: 5 * d, by: 7) {
                 let exact = (200 * n + d) / (2 * d)  // the hundredths, halves up, in whole numbers
@@ -218,21 +214,12 @@ import UserNotifications
         #expect(HomeLogic.staleNote([.today], failed: s.failed) == nil, "no grades shown")
     }
 
-    @Test("AUD-028 texts: the first of a month, iOS's own name for its switch, a server error with what to do")
+    @Test("AUD-028 texts: the first of a month, a server error with what to do")
     func texts() {
         #expect(budapest(2027, 1, 1).until(month: "MMM") == "jan. 1-jéig" && budapest(2027, 4, 16).until(month: "MMM") == "ápr. 16-ig")
-        #expect(Notifier.blocker(auth: .authorized, refresh: .denied, lowPower: false)
-            == "Az Appfrissítés a háttérben ki van kapcsolva, ezért a Firka csak megnyitva frissül.")
-        #expect(Notifier.blocker(auth: .denied, refresh: .available, lowPower: false) == "A Firka értesítései ki vannak kapcsolva az iOS Beállításokban.")
         #expect(KretaError.http(500).errorDescription == "A szerver hibát jelzett (500). Próbáld újra később.")
         #expect(KretaError.badAnswer.errorDescription == "A szerver válasza nem értelmezhető. Próbáld újra később.")
         #expect(KretaError.storage.errorDescription == AppStore.notSaved, "one failure, one text")
-    }
-
-    @Test("AUD-033 a hidden lesson without a number: its time as everywhere else")
-    func hiddenLessonTime() {
-        #expect(HideRule(.weekly, for: lesson("a", day: monday, from: 480, number: nil)).summary == "Minden hétfő · 8:00")
-        #expect(HideRule(.once, for: lesson("b", day: monday, from: 645, number: nil)).summary == "Csak dec. 14. · 10:45")
     }
 
     @Test("AUD-019 what runs while the app is open learns that it came to the front")

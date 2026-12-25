@@ -58,22 +58,12 @@ struct MiscTests {
         #expect(Set(s.messages.map(\.id)).count == 2)
     }
 
-    @Test func absenceLabels() throws {
-        let late = try absences(#"[{"Uid":"1","Tantargy":\#(subjectJSON),"Datum":"2025-11-09T23:00:00Z","Tipus":{"Nev":"Keses"},"KesesPercben":7,"IgazolasAllapota":"Igazolt"},{"Uid":"2","Tantargy":\#(subjectJSON),"Datum":"2025-11-09T23:00:00Z","Tipus":{"Nev":"hianyzas"},"IgazolasAllapota":"Igazolatlan"}]"#)
-        #expect(late[0].late && late[0].stateLabel == "Igazolt késés (7 perc)")
-        #expect(!late[1].late && late[1].stateShort == "Igazolatlan")
-    }
-
     // Pure check: other tests run in parallel and read the shared renames, so don't change them here.
     @Test("renames: trimmed; blank or missing means the original")
     func renames() {
         #expect(Renames.pick("  Matek ", "Matematika") == "Matek")
         #expect(Renames.pick("   ", "Kovács Anna") == "Kovács Anna")
         #expect(Renames.pick(nil, "Kovács Anna") == "Kovács Anna")
-    }
-
-    @Test func hungarianNumbers() {
-        #expect(4.386.hu2 == "4,39" && 4.384.hu2 == "4,38" && 5.0.hu2 == "5,00")
     }
 }
 

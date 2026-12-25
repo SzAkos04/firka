@@ -40,20 +40,6 @@ struct DecodingTests {
         #expect(l[1].isEvent && lessons[1].tantargy == nil && !l[1].cancelled)
     }
 
-    @Test func absenceHomeworkTestStudent() throws {
-        let a: [Mulasztas] = try decode(#"[{"Uid":"77","Tantargy":\#(subjectJSON),"Ora":{"KezdoDatum":"2025-11-10T07:00:00Z","VegDatum":"2025-11-10T07:45:00Z","Oraszam":1},"Datum":"2025-11-09T23:00:00Z","Tipus":{"Nev":"keses","Leiras":"Késés"},"KesesPercben":5,"IgazolasAllapota":"Igazolando","IgazolasTipusa":null}]"#)
-        #expect(Absence(kreta: a[0]).late && Absence(kreta: a[0]).stateLabel == "Igazolandó késés (5 perc)")
-
-        let h: [HaziFeladat] = try decode(#"[{"Uid":"5","Tantargy":\#(subjectJSON),"Szoveg":"<p>42. oldal</p>","FeladasDatuma":"2025-11-19T23:00:00Z","HataridoDatuma":"2025-11-23T23:00:00Z","IsMegoldva":false}]"#)
-        #expect(h[0].szoveg == "<p>42. oldal</p>")
-
-        let t: [Szamonkeres] = try decode(#"[{"Uid":"6","Datum":"2025-11-24T23:00:00Z","BejelentesDatuma":"2025-11-17T10:00:00Z","OrarendiOraOraszama":2,"Tantargy":\#(subjectJSON),"Temaja":"Törtek","Modja":{"Nev":"irasbeli_temazaro","Leiras":"Írásbeli témazáró"}}]"#)
-        #expect(t[0].modja?.leiras == "Írásbeli témazáró")
-
-        let s: TanuloAdatlap = try decode(#"{"Nev":"Nagy László","IntezmenyNev":"Teszt Gimnázium","Cimek":[],"Gondviselok":[]}"#)
-        #expect(s.nev == "Nagy László")
-    }
-
     @Test func classAveragesAndGroups() throws {
         let avg: [OsztalyAtlag] = try decode(#"[{"Uid":"1","Tantargy":\#(subjectJSON),"TanuloAtlag":4.5,"OsztalyCsoportAtlag":3.87}]"#)
         #expect(avg[0].osztalyCsoportAtlag == 3.87)

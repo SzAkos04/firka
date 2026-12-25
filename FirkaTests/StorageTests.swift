@@ -112,6 +112,7 @@ struct TextTests {
     @Test("absence labels", arguments: [
         ("Igazolt", nil, "Igazolt hiányzás"), ("Igazolatlan", nil, "Igazolatlan hiányzás"),
         ("Igazolando", nil, "Igazolandó hiányzás"), ("Igazolt", 7, "Igazolt késés (7 perc)"),
+        ("Igazolando", 5, "Igazolandó késés (5 perc)"),
     ] as [(String, Int?, String)])
     func absenceLabel(_ state: String, _ late: Int?, _ label: String) throws {
         let a = try absences(#"[{"Uid":"1","Tantargy":\#(subjectJSON),"Datum":"2025-11-09T23:00:00Z","IgazolasAllapota":"\#(state)","KesesPercben":\#(late.map(String.init) ?? "null")}]"#)

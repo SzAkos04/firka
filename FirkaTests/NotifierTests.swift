@@ -184,9 +184,11 @@ struct NotifierTests {
     func blocked() {
         let ok = Notifier.blocker(auth: .authorized, refresh: .available, lowPower: false)
         #expect(ok == nil)
-        #expect(Notifier.blocker(auth: .denied, refresh: .available, lowPower: false)?.contains("ki vannak kapcsolva") == true)
+        #expect(Notifier.blocker(auth: .denied, refresh: .available, lowPower: false)
+                == "A Firka értesítései ki vannak kapcsolva az iOS Beállításokban.")
         #expect(Notifier.blocker(auth: .notDetermined, refresh: .available, lowPower: false) != nil)
-        #expect(Notifier.blocker(auth: .authorized, refresh: .denied, lowPower: false)?.contains("Appfrissítés a háttérben") == true)
+        #expect(Notifier.blocker(auth: .authorized, refresh: .denied, lowPower: false)
+                == "Az Appfrissítés a háttérben ki van kapcsolva, ezért a Firka csak megnyitva frissül.", "AUD-028 iOS's own name for its switch")
         #expect(Notifier.blocker(auth: .authorized, refresh: .restricted, lowPower: false) != nil)
         #expect(Notifier.blocker(auth: .authorized, refresh: .available, lowPower: true)?.contains("Alacsony fogyasztású") == true)
     }

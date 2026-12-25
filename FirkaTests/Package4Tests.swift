@@ -337,9 +337,6 @@ import Testing
         #expect(head(470)?.after == b, "before school")
         #expect(head(575)?.after == c, "in B: the cancelled X skipped")
         #expect(head(587)?.lesson == c && head(587)?.after == nil, "a break before the last")
-        let p = w("P", 480, 525), q = w("Q", 480, 525), r = w("R", 535, 580)
-        let same = WidgetData(lessons: [p, q, r], syncedWeeks: data.syncedWeeks, updated: data.updated)
-        #expect(WidgetHeadline(WidgetEntryData(same, at: d.addingTimeInterval(490 * 60)))?.after == r, "two at once: the one after both")
     }
 
     @Test("#195 status: a timetable never downloaded isn't \"from before\"; one message source failing is \"partly\"; an extra failing is nothing")

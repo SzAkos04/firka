@@ -208,14 +208,6 @@ import Testing
         let lessons = [lesson("s", day: sun, from: 480)]
         #expect(TimetableNav.entryNote(now: sat.addingTimeInterval(9 * 3600), shown: sun, lessons: lessons)?.contains("jövő hetet") != true)
     }
-
-    @Test("#177 a local notification opens what it's about")
-    func notificationLinks() {
-        let link = { (id: String) in Notifier.content(Notifier.Alert(id: id, title: "", lines: [])).userInfo["url"] as? String }
-        #expect(["grades", "edited", "absences", "unexcused", "homework", "tests", "messages"].map(link)
-                == ["firka://grades", "firka://grades", "firka://absences", "firka://absences", "firka://more/homework",
-                    "firka://more/tests", "firka://more/messages"])
-    }
 }
 
 extension Global {

@@ -39,7 +39,6 @@ struct StatsTests {
         #expect(ms[0].last == budapest(2027, 3, 31) && ms[1].start == budapest(2027, 4, 1))
         #expect(StatsLogic.monthTitle(DayRange(start: budapest(2027, 3, 1), last: budapest(2027, 3, 31))) == "március")
         #expect(StatsLogic.months(of: StatsLogic.range(.year, lastDay: budapest(2027, 4, 16))).count == 8)
-        #expect(budapest(2027, 4, 16).until(month: "MMM") == "ápr. 16-ig")
         // #150 one day is a day, not "nov. 30–30."
         #expect(StatsLogic.months(of: StatsLogic.range(.days30, lastDay: budapest(2026, 12, 29))).map(StatsLogic.monthTitle) == ["nov. 30.", "dec. 1–29."])
         #expect(StatsLogic.monthTitle(DayRange(start: budapest(2026, 12, 1), last: budapest(2026, 12, 1))) == "dec. 1.")
@@ -309,11 +308,6 @@ struct StatsTests {
         #expect(StatsLogic.directionNote([fall, few], .decline) == nil)
         #expect(StatsLogic.directionNote([few], .decline) == "Kevés adat az összevetéshez.")
         #expect(StatsLogic.directionNote([few], .average) == nil)
-    }
-
-    @Test("signed differences with a real minus")
-    func signed() {
-        #expect(0.4.signedHu2 == "+0,40" && (-0.21).signedHu2 == "−0,21" && 0.004.signedHu2 == "0,00" && 0.0.signedHu2 == "0,00")
     }
 
     #if DEBUG

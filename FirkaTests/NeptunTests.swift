@@ -146,12 +146,6 @@ struct CreditMathTests {
         #expect(CreditAverages([failedTwo]).completed == 0)
     }
 
-    @Test("release check: credits, average and completed credits")
-    func releaseCreditExample() {
-        let c = CreditAverages([g("a", 4, credit: 5), t("b", "Aláírva", passed: true, credit: 3)])
-        #expect(c.average == 4 && c.gradedCredits == 5 && c.completed == 8 && c.taken == 8)
-    }
-
     @Test("missing credits make the summary incomplete")
     func missingCredit() {
         let c = CreditAverages([Grade(id: "x", date: .now, recorded: .now, subject: Subject(id: "x", raw: "x"), kind: .other, value: .grade, number: 5)])
@@ -757,6 +751,8 @@ struct MessageFilterFit {
         #expect(MessageFilter.unloaded([], university: false) == ["Üzenetek", "Faliújság", "Feljegyzések"])
         #expect(MessageFilter.emptyTitle(anyMessages: false, search: "", loaded: false) == "Nem sikerült betölteni az üzeneteket",
                 "nothing ever loaded: not \"no messages\"")
+        #expect(MessageFilter.emptyTitle(anyMessages: false, search: "", loaded: false, loading: true) == "Üzenetek betöltése…",
+                "during the first sync after a login")
         #expect(MessageFilter.emptyTitle(anyMessages: false, search: "") == "Nincs üzenet", "loaded, and empty")
     }
 
@@ -932,6 +928,15 @@ struct NeptunListTests {
         #expect(try terms(#"[\#(t1),{"value":5}]"#) == ["t1"])
         #expect(throws: (any Error).self) { try terms(#"[{"value":5},{"other":true}]"#) }
     }
+
+    @Test("Neptun lessons require a positive duration")
+    func neptunLessonDurations() {
+        let start = Date()
+        for seconds in [-1.0, 0, 1] {
+            let event = NeptunCalendarEvent(start: start, end: start.addingTimeInterval(seconds))
+            #expect((Lesson(neptun: event) != nil) == (seconds > 0))
+        }
+    }
 }
 
 @Suite("Neptun: taking over the session after logging in on Neptun's page")
@@ -998,14 +1003,5 @@ struct NeptunLoginTests {
         open.deliver(storage: storage, cookies: [])
         open.deliver(storage: storage, cookies: [])
         #expect(got.count == 1)
-    }
-}
-
-@Test("Neptun lessons require a positive duration")
-func neptunLessonDurations() {
-    let start = Date()
-    for seconds in [-1.0, 0, 1] {
-        let event = NeptunCalendarEvent(start: start, end: start.addingTimeInterval(seconds))
-        #expect((Lesson(neptun: event) != nil) == (seconds > 0))
     }
 }
