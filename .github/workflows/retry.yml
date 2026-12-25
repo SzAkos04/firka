@@ -1,7 +1,8 @@
 # GitHub sometimes has no free macOS runner: it cancels iOS's build job after 15 minutes, before its first step, and the
 # run turns red although nothing was tested. This starts such a run again, up to three times. Real failures stay red,
 # and a run cancelled by hand stays cancelled (its conclusion is "cancelled", not "failure").
-# It waits on a Linux runner, as a workflow_run trigger would only work from the default branch (dev).
+# It watches from a Linux runner instead of using a workflow_run trigger, to be quick: GitHub sends the "run failed"
+# notification about 20 seconds after the end, and a run started again before that seems to send none.
 name: Retry without a runner
 
 on: push
@@ -22,12 +23,15 @@ jobs:
       GH_REPO: ${{ github.repository }}
     steps:
       - run: |
-          reruns=0
-          while sleep 30; do
+          reruns=0 id=
+          # 15 s: under those 20, and one request a look, as all watchers share 1000 an hour.
+          while sleep 15; do
             # A failed request is simply tried again at the next look.
-            run=$(gh run list -w ios.yml -e push -b "$GITHUB_REF_NAME" -c "$GITHUB_SHA" -L 1 \
-              --json databaseId,status,conclusion --jq '.[] | "\(.databaseId) \(.status) \(.conclusion)"') || continue
-            read -r id status conclusion <<< "$run"
+            [ -n "$id" ] || id=$(gh run list -w ios.yml -e push -b "$GITHUB_REF_NAME" -c "$GITHUB_SHA" -L 1 \
+              --json databaseId --jq '.[].databaseId') || continue
+            [ -n "$id" ] || continue
+            run=$(gh api "repos/$GH_REPO/actions/runs/$id" --jq '"\(.status) \(.conclusion)"') || continue
+            read -r status conclusion <<< "$run"
             [ "$status" = completed ] || continue
             [ "$conclusion" = failure ] || { echo "iOS: $conclusion"; exit 0; }
             starved=$(gh api "repos/$GH_REPO/actions/runs/$id/jobs" \

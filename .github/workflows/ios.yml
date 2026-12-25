@@ -14,6 +14,12 @@ on:
         type: boolean
         default: false
 
+# A newer push to the branch cancels the older one's run, as retry.yml stops watching it too (it would stay red without a
+# runner). Runs started by hand are never cancelled: each has a group of its own.
+concurrency:
+  group: ios-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 env:
   XCODE: /Applications/Xcode_27.2.app
 
