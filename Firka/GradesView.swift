@@ -74,6 +74,7 @@ struct GradesView: View {
                         } else if mode == 1 {
                             RecentGradeRows(grades: grades)
                         } else if hasTermGrades {
+                            RecapCard(onHome: false, now: HomeLogic.now(Date()))
                             ReportCardSection(grades: grades)
                         }
                     }

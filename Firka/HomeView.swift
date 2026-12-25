@@ -112,6 +112,8 @@ struct HomeView: View {
                     .accessibilityIdentifier("homeStatus")
                 }
             }
+            // the finished year's recap, until it is opened; then it stays in Jegyek › Bizonyítvány
+            RecapCard(onHome: true, now: now)
             // the timetable's state and the retry are never hidden along with the lesson card
             if !sections.contains(.now) { Section { FreshnessNotes(freshness: freshness) } }
 
