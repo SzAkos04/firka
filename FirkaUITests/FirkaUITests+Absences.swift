@@ -64,12 +64,12 @@ extension FirkaUITests {
         tab("Hiányzások")
         XCTAssertTrue(shows(late) && late.label == "Késések, 2 igazolandó, legalább 5 perc", late.label)
         keepScreenshot("p46-lates-unknown")
-        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"]
+        textSize = "UICTContentSizeCategoryXXXL"
         relaunch(Self.december.merging(["FIRKA_LATE_UNKNOWN": "1"]) { $1 })
         tab("Hiányzások")
         XCTAssertTrue(shows(late))
         keepScreenshot("p46-lates-xxxl")
-        app.launchArguments = app.launchArguments.filter { !$0.contains("ContentSizeCategory") } + Self.largestText
+        textSize = Self.largestText
         relaunch(Self.december.merging(["FIRKA_LATE_UNKNOWN": "1"]) { $1 })
         tab("Hiányzások")
         scrollTo(late)

@@ -188,6 +188,7 @@ final class AppStore {
         if env["FIRKA_FORCE_REFRESH"] != nil { token?.expiry = .distantPast }
         if env["FIRKA_DEMO"] != nil {
             UIView.setAnimationsEnabled(false)  // UI tests: no animations to wait for
+            _ = UIScrollView.withoutFling
             Token.delete()
             NeptunSession.delete()
             token = nil
@@ -634,6 +635,9 @@ final class AppStore {
     }
 
     #if DEBUG
+    /// Before a demo started over in the same process (DemoStart): what the replaced store still downloads is dropped.
+    static func dropRunningWork() { newAccount() }
+
     /// UI tests (firka://debug/switch-account): another account replaces this one, as a reauthentication can.
     func demoSwitchAccount() {
         clearAccountData()

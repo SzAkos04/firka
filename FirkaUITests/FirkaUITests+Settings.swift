@@ -10,7 +10,7 @@ extension FirkaUITests {
         launch()
         openSettings()
         let toggle = app.switches["calendarToggle"]
-        for _ in 0..<6 where !toggle.isHittable { app.swipeUp() }
+        scrollDown(6) { toggle.exists && toggle.isHittable }
         XCTAssertEqual(toggle.value as? String, "0", "opt-in")
         toggle.switches.firstMatch.tap()
         let why = app.alerts["Hozzáférés a naptárhoz"]
@@ -29,7 +29,7 @@ extension FirkaUITests {
         launch()
         openSettings()
         let toggle = app.switches["calendarToggle"]
-        for _ in 0..<6 where !toggle.isHittable { app.swipeUp() }
+        scrollDown(6) { toggle.exists && toggle.isHittable }
         toggle.switches.firstMatch.tap()
         app.alerts["Hozzáférés a naptárhoz"].buttons["Tovább"].tap()
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons
@@ -39,8 +39,8 @@ extension FirkaUITests {
         // takes taps, and again if it's still there
         until(NSPredicate(format: "isHittable == true"), allow, "iOS's prompt settled")
         allow.tap()
-        if !allow.waitForNonExistence(timeout: 3) { allow.tap() }
-        XCTAssertTrue(allow.waitForNonExistence(timeout: 3), "iOS's prompt answered")
+        if !gone(allow) { allow.tap() }
+        XCTAssertTrue(gone(allow), "iOS's prompt answered")
         XCTAssertTrue(shows(app.buttons["calendarRefresh"], timeout: 5))
         XCTAssertEqual(toggle.value as? String, "1")
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'A Firkának nincs teljes hozzáférése'")).firstMatch.exists,
@@ -67,10 +67,10 @@ extension FirkaUITests {
         XCTAssertTrue(shows(field))
         field.tap()
         field.typeText("Matek\n")  // Return puts the on-screen keyboard away: it covers the tab bar where the simulator shows it
-        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(gone(app.keyboards.firstMatch))
         tab("Jegyek")
         let renamed = app.buttons.matching(NSPredicate(format: "label CONTAINS ', Matek,'")).firstMatch
-        for _ in 0..<5 where !renamed.exists { app.swipeUp() }
+        scrollDown(5) { renamed.exists }
         XCTAssertTrue(renamed.exists, "the new name shows up on the grades screen")
     }
 
@@ -78,7 +78,7 @@ extension FirkaUITests {
 
     /// Scrolls until all of `e` is above the tab bar.
     private func bringUp(_ e: XCUIElement) {
-        for _ in 0..<6 where e.frame.maxY > app.tabBars.firstMatch.frame.minY { app.swipeUp(velocity: .slow) }
+        scrollDown(6) { !(e.frame.maxY > app.tabBars.firstMatch.frame.minY) }
     }
 
     /// Settings with the fake server in `state` and its switch on.
@@ -88,7 +88,7 @@ extension FirkaUITests {
         reveal(app.buttons["Beállítások"]).tap()
         let toggle = app.switches["serverPushToggle"]
         XCTAssertTrue(shows(toggle))
-        for _ in 0..<4 where !toggle.isHittable { app.swipeUp(velocity: .slow) }
+        scrollDown(4) { toggle.exists && toggle.isHittable }
         if (toggle.value as? String) != "1" { toggle.switches.firstMatch.tap() }
     }
 
@@ -146,7 +146,7 @@ extension FirkaUITests {
         XCTAssertEqual(any("deliveryMode").label, "Értesítéseket küld, ez a telefon")
         XCTAssertTrue(any("serverLastOk").exists)
         keepScreenshot("server-partial-dark")
-        app.launchArguments += Self.largestText
+        textSize = Self.largestText
         openServerSettings("partial")
         scrollTo(any("serverLastOk"))
         XCTAssertTrue(any("serverNotice").frame.maxX <= app.frame.maxX && any("serverNotice").frame.minX >= 0)
@@ -154,7 +154,7 @@ extension FirkaUITests {
         openServerSettings("old")
         app.switches["serverPushToggle"].switches.firstMatch.tap()
         let warning = app.staticTexts["serverOffWarning"]
-        for _ in 0..<10 where !warning.exists { app.swipeUp(velocity: .slow) }
+        scrollDown(10) { warning.exists }
         XCTAssertTrue(warning.exists && !any("serverPaused").exists, "an older server can't be paused")
         XCTAssertTrue(warning.label.hasPrefix("A szerveres értesítések kikapcsolása csak ezt a telefont érinti"), "and how to stop it there")
         bringUp(warning)
@@ -173,14 +173,14 @@ extension FirkaUITests {
         bringUp(app.staticTexts["serverOffWarning"])
         keepScreenshot("server-signedout-footer")
         XCUIDevice.shared.appearance = .dark
-        app.launchArguments += Self.largestText
+        textSize = Self.largestText
         openServerSettings("loggedOut")
         app.switches["serverPushToggle"].switches.firstMatch.tap()
         let warning = app.staticTexts["serverOffWarning"], notice = any("serverNotice")
         scrollTo(notice)
         bringUp(notice)
         keepScreenshot("server-signedout-largest")
-        for _ in 0..<10 where !warning.exists { app.swipeUp(velocity: .slow) }
+        scrollDown(10) { warning.exists }
         bringUp(warning)
         XCTAssertTrue(warning.frame.minX >= 0 && warning.frame.maxX <= app.frame.maxX)
         keepScreenshot("server-signedout-footer-largest")
@@ -239,7 +239,7 @@ extension FirkaUITests {
 
         app.buttons["neptunAddress"].tap()
         app.alerts.buttons["Mégse"].tap()
-        XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 3), "cancel just closes it")
+        XCTAssertTrue(gone(app.alerts.firstMatch), "cancel just closes it")
 
         type("https://127.0.0.1:9/hallgato/")   // nothing listens there: the lookup fails
         error("A Neptun nem érhető el. Próbáld újra később.")
@@ -253,7 +253,7 @@ extension FirkaUITests {
 
     /// #19: logged out at the largest text: the whole explanation and both login buttons, scrolling if needed.
     func testLargestTextLoginFits() {
-        app.launchArguments += Self.largestText
+        textSize = Self.largestText
         launch(["FIRKA_DEMO": "loggedOut"])
         let kreta = app.buttons["loginKreta"], neptun = app.buttons["loginNeptun"]
         XCTAssertTrue(shows(kreta))
@@ -261,7 +261,7 @@ extension FirkaUITests {
         XCTAssertTrue(intro.exists)
         XCTAssertGreaterThan(intro.frame.height, 300, "wrapped in full at this size, not cut to a few lines: \(intro.frame)")
         keepScreenshot("largest text, login")
-        for _ in 0..<5 where !neptun.isHittable { app.swipeUp() }
+        scrollDown(5) { neptun.exists && app.windows.firstMatch.frame.contains(neptun.frame) }
         XCTAssertTrue(neptun.isHittable && app.windows.firstMatch.frame.contains(neptun.frame), "reachable: \(neptun.frame)")
         XCTAssertGreaterThan(neptun.frame.height, 80, "its label wraps instead of \"…\": \(neptun.frame)")
     }
@@ -282,7 +282,7 @@ extension FirkaUITests {
         launch(["FIRKA_FAIL_KEYCHAIN_DELETE": "1"])
         openSettings()
         let logout = app.buttons["Kijelentkezés"].firstMatch
-        for _ in 0..<6 where !logout.isHittable { app.swipeUp() }
+        scrollDown(6) { logout.exists && logout.isHittable }
         logout.tap()
         app.alerts.buttons["Kijelentkezés"].tap()
         let failed = app.alerts.matching(NSPredicate(format: "label BEGINSWITH 'Nem sikerült kijelentkezni'")).firstMatch
@@ -305,7 +305,7 @@ extension FirkaUITests {
         logout()
         keepScreenshot("reauth-logout-alert")
         app.alerts.buttons["Mégse"].tap()
-        XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 3) && expired.exists && !refused.exists, "taken back: nothing happened")
+        XCTAssertTrue(gone(app.alerts.firstMatch) && expired.exists && !refused.exists, "taken back: nothing happened")
         logout()
         app.alerts.buttons["Kijelentkezés"].tap()
         XCTAssertTrue(shows(refused))

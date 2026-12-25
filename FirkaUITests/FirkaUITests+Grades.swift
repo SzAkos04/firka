@@ -32,7 +32,7 @@ extension FirkaUITests {
         launch()
         tab("Jegyek")
         let picker = app.buttons["Legutóbbiak"]
-        for _ in 0..<4 where !picker.exists { app.swipeUp(velocity: .slow) }
+        scrollDown(4) { picker.exists }
         XCTAssertTrue(picker.exists)
         XCTAssertFalse(app.buttons["Bizonyítvány"].exists, "no term grades in the demo: no report card tab")
         tab("Kezdőlap")
@@ -48,7 +48,7 @@ extension FirkaUITests {
         launch()
         openMath()
         let weight = app.buttons["200%"]
-        for _ in 0..<4 where !weight.isHittable { app.swipeUp() }
+        scrollDown(4) { weight.exists && weight.isHittable }
         let hint = app.staticTexts["whatIfHint"]
         XCTAssertFalse(hint.exists, "#130 nothing added: no word about deleting (a recorded grade can't be)")
         weight.tap()
@@ -66,7 +66,7 @@ extension FirkaUITests {
         XCTAssertTrue(chips.firstMatch.label.contains("300%"))
         XCTAssertTrue(hint.exists, "one left: still said")
         chips.firstMatch.tap()
-        XCTAssertTrue(hint.waitForNonExistence(timeout: 3), "the last one gone: the hint too")
+        XCTAssertTrue(gone(hint), "the last one gone: the hint too")
         XCTAssertTrue(app.buttons["whatIf1"].exists && app.buttons["200%"].exists, "the weights and grades stay")
     }
 
@@ -75,7 +75,7 @@ extension FirkaUITests {
     func testClassAverageSaidOnce() {
         continueAfterFailure = true
         let key = any("classLine"), mark = { (name: String) in self.app.otherElements.matching(NSPredicate(format: "label == %@", name)).firstMatch }
-        func shown(_ number: String) -> [String] { app.staticTexts.allElementsBoundByIndex.map(\.label).filter { $0.contains(number) } }
+        func shown(_ number: String) -> [String] { all(.staticText).map(\.label).filter { $0.contains(number) } }
         func open(_ subject: String) {
             let r = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", ", \(subject),")).firstMatch
             scrollTo(r)
@@ -118,7 +118,7 @@ extension FirkaUITests {
         scrollTo(any("subjectNextGrade"))
         XCTAssertFalse(any("subjectClassAverage").exists || key.exists || difference.exists)
         // the largest text
-        app.launchArguments += Self.largestText
+        textSize = Self.largestText
         relaunch(["FIRKA_DEMO": "stats"])
         tab("Jegyek")
         scrollTo(key, 14)
@@ -152,14 +152,14 @@ extension FirkaUITests {
         launch(["FIRKA_DEMO": "reportCard"])
         tab("Jegyek")
         let card = app.buttons["Bizonyítvány"]
-        for _ in 0..<4 where !card.exists { app.swipeUp(velocity: .slow) }  // the picker sits under the chart
+        scrollDown(4) { card.exists }  // the picker sits under the chart
         card.tap()
         XCTAssertTrue(shows(app.staticTexts["Félév"]))
         XCTAssertTrue(shows(app.staticTexts["Év vége"]))
         // AUD-015 three subjects have their half-year grade, the others still their half-year forecast
         let expected = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'várható '")), half = app.staticTexts["Félév"].frame
         XCTAssertTrue(shows(expected.firstMatch))
-        app.swipeUp(velocity: .slow)
+        scrollDown()
         let columns = Set(expected.allElementsBoundByIndex.filter { $0.exists }.map { abs($0.frame.midX - half.midX) < 12 })
         XCTAssertEqual(columns, [true, false], "forecasts in both columns, each subject's own")
         both("p46-report-card-forecast")
@@ -170,7 +170,7 @@ extension FirkaUITests {
     func testCountersAndReportCardAtLargestText() {
         continueAfterFailure = true
         for size in ["standard", "largest"] {
-            if size == "largest" { app.launchArguments += Self.largestText }
+            if size == "largest" { textSize = Self.largestText }
             relaunch(["FIRKA_DEMO": "reportCard"])
             tab("Hiányzások")
             XCTAssertTrue(shows(any("absenceSummary")) && saying("Igazolandó: 0 óra").exists)
@@ -182,7 +182,7 @@ extension FirkaUITests {
             let card = app.buttons["Bizonyítvány"]
             scrollTo(card, 6)
             card.tap()
-            app.swipeUp(velocity: .slow)
+            scrollDown()
             both("qa-report-card-\(size)")
         }
     }
@@ -200,7 +200,7 @@ extension FirkaUITests {
         }
         XCTAssertLessThan(row("Irodalom").frame.height, 70, "the compact row at ordinary sizes")
         both("p46-graderow-normal")
-        app.launchArguments += Self.largestText
+        textSize = Self.largestText
         relaunch(env)
         for name in ["Irodalom", "Mozgóképkultúra"] {
             let r = row(name)
@@ -213,7 +213,7 @@ extension FirkaUITests {
             if name == "Irodalom" { XCTAssertLessThan(title.frame.height, 90, "one line: \(title.frame)") }
             XCTAssertEqual(r.label, spoken[name], "VoiceOver says the same")
         }
-        for _ in 0..<3 { app.swipeDown(velocity: .slow) }
+        for _ in 0..<3 { scrollUp() }
         row("Irodalom").tap()
         XCTAssertTrue(shows(app.buttons["BackButton"].firstMatch), "opens the grade")
         // a weight, a half-year grade, and the ones still to reveal, which say nothing of their value
@@ -231,8 +231,7 @@ extension FirkaUITests {
         var problems: [String] = []
         func check(_ name: String) {
             let readout = app.descendants(matching: .any)["chartReadout"], chart = app.otherElements["averageChart"].firstMatch
-            var swiped = false
-            for _ in 0..<4 where !(readout.exists && readout.isHittable) { app.swipeUp(velocity: .slow); swiped = true }
+            let swiped = scrollDown(4) { readout.exists && readout.isHittable }
             guard shows(readout) else { return problems.append("\(name): no readout") }
             if swiped { settle(readout) }
             let shot = XCUIScreen.main.screenshot()
@@ -263,7 +262,7 @@ extension FirkaUITests {
             }
         }
         XCUIDevice.shared.appearance = .light
-        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+        textSize = "UICTContentSizeCategoryAccessibilityL"
         relaunch(["FIRKA_CHART_PICK": "last"])
         XCUIDevice.shared.appearance = .light
         tab("Jegyek")
@@ -368,7 +367,7 @@ extension FirkaUITests {
         keepScreenshot("p46-axis-switched")
         tab("Hiányzások")
         app.terminate()
-        app.launch()
+        launch()
         tab("Jegyek")
         scrollTo(any("averageChart"))
         _ = shows(any("chartPlot"))
@@ -393,15 +392,15 @@ extension FirkaUITests {
         let sizes = [("normal", "UICTContentSizeCategoryL"), ("xxxl", "UICTContentSizeCategoryXXXL"), ("ax1", "UICTContentSizeCategoryAccessibilityM"),
                      ("ax5", "UICTContentSizeCategoryAccessibilityXXXL")]
         for (name, size) in sizes {
-            app.launchArguments = app.launchArguments.filter { !$0.contains("ContentSizeCategory") } + ["-UIPreferredContentSizeCategoryName", size]
+            textSize = size
             relaunch(Self.december.merging(["FIRKA_DEMO": "shortSeptember", "FIRKA_CHART_PLOT": "1"]) { $1 })
             tab("Jegyek")
-            let plot = any("chartPlot"), chart = any("averageChart"), dates = app.staticTexts.matching(identifier: "chartDate")
+            let plot = any("chartPlot"), chart = any("averageChart")
             scrollTo(chart)
             guard shows(plot) else { XCTFail("\(name): no chart"); continue }
             settle(plot)
             let ticks = plot.label.split(separator: " ").compactMap { Double($0) }.map { plot.frame.minX + $0 }
-            let labels = dates.allElementsBoundByIndex.map { ($0.label, $0.frame) }.sorted { $0.1.minX < $1.1.minX }
+            let labels = all(.staticText).filter { $0.identifier == "chartDate" }.map { ($0.label, $0.frame) }.sorted { $0.1.minX < $1.1.minX }
             keepScreenshot("p46-short-\(name)")
             if name == "xxxl" { both("p46-short-xxxl") }
             XCTAssertFalse(labels.isEmpty, name)
@@ -412,7 +411,7 @@ extension FirkaUITests {
                 XCTAssertTrue(abs(f.midX - at) < 1.5 || abs(f.maxX - chart.frame.maxX) < 1.5 || abs(f.minX - chart.frame.minX) < 1.5, "\(name): \(text) \(f) under \(at)")
             }
         }
-        app.launchArguments = app.launchArguments.filter { !$0.contains("ContentSizeCategory") } + ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"]
+        textSize = "UICTContentSizeCategoryXXXL"
         for demo in ["december", "manyMonths"] {
             relaunch(["FIRKA_DEMO": demo])
             openStats()
@@ -428,7 +427,7 @@ extension FirkaUITests {
     private func checkLargeChart(_ name: String, legend: Bool) {
         let chart = any("averageChart"), plot = any("chartPlot"), line = any("classLine")
         let bottom = app.tabBars.firstMatch.frame.minY
-        for _ in 0..<14 where !(plot.exists && (legend ? line : chart).exists && (legend ? line : chart).frame.maxY < bottom) { app.swipeUp(velocity: .slow) }
+        scrollDown(14) { plot.exists && (legend ? line : chart).exists && (legend ? line : chart).frame.maxY < bottom }
         guard shows(plot) else { return XCTFail("\(name): no chart") }
         settle(plot)
         for mode in [XCUIDevice.Appearance.light, .dark] {
@@ -458,7 +457,7 @@ extension FirkaUITests {
         func eachRow(_ size: String, _ check: (String, XCUIElement) -> Void) {
             for (i, name) in names.enumerated() {
                 let r = row(name)
-                for _ in 0..<14 where !(r.exists && r.frame.maxY < app.tabBars.firstMatch.frame.minY) { app.swipeUp(velocity: .slow) }
+                scrollDown(14) { r.exists && r.frame.maxY < app.tabBars.firstMatch.frame.minY }
                 guard shows(r) else { XCTFail("\(size): no row \(name)"); continue }
                 settle(r)
                 for mode in [XCUIDevice.Appearance.light, .dark] {
@@ -474,7 +473,7 @@ extension FirkaUITests {
         eachRow("standard") { name, r in (spoken[name], heights[name]) = (r.label, r.frame.height) }
         XCTAssertTrue(heights.values.allSatisfy { $0 < 90 }, "the compact rows: \(heights)")
 
-        app.launchArguments += Self.largestText
+        textSize = Self.largestText
         relaunch(["FIRKA_CHART_PLOT": "1"])
         tab("Jegyek")
         checkLargeChart("overall", legend: true)
@@ -491,7 +490,7 @@ extension FirkaUITests {
         }
         // a subject's page: its own chart, with a class average, then in a school without them
         let math = row("Matematika")
-        for _ in 0..<14 where !(math.exists && math.isHittable) { app.swipeDown(velocity: .slow) }
+        scrollUp(14) { math.exists && math.isHittable }
         math.tap()
         XCTAssertTrue(shows(app.navigationBars["Matematika"]))
         checkLargeChart("subject", legend: true)
@@ -500,7 +499,7 @@ extension FirkaUITests {
         relaunch(["FIRKA_CHART_PLOT": "1", "FIRKA_CHART_PICK": "middle", "FIRKA_DEMO": "noClassAverages"])
         tab("Jegyek")
         let readout = any("chartReadout")
-        for _ in 0..<14 where !(readout.exists && any("chartPlot").frame.maxY < app.tabBars.firstMatch.frame.minY - 90) { app.swipeUp(velocity: .slow) }
+        scrollDown(14) { readout.exists && any("chartPlot").frame.maxY < app.tabBars.firstMatch.frame.minY - 90 }
         XCTAssertTrue(shows(readout))
         settle(readout)
         keepScreenshot("chart-opened-dark")
@@ -606,7 +605,7 @@ extension FirkaUITests {
     }
 
     func testStatisticsLargestText() {
-        app.launchArguments += Self.largestText
+        textSize = Self.largestText
         launch(["FIRKA_DEMO": "stats", "FIRKA_CHART_PLOT": "1"])
         openStats()
         XCTAssertTrue(statsHeader.isHittable && statsHeader.label.contains("Összesített átlag"), statsHeader.label)
@@ -616,7 +615,7 @@ extension FirkaUITests {
         XCTAssertTrue(app.buttons["previousMonth"].isHittable && monthTitle.label.hasPrefix("Kiválasztott hónap:"), monthTitle.label)
         keepScreenshot("stats-months-large")
         let all = app.buttons["statsAllSubjects"]
-        for _ in 0..<16 where !(all.exists && all.isHittable) { app.swipeDown(velocity: .slow) }
+        scrollUp(16) { all.exists && all.isHittable }
         XCTAssertTrue(all.isHittable)
         all.tap()
         XCTAssertTrue(shows(rows("comparisonRow").firstMatch))
@@ -789,7 +788,7 @@ extension FirkaUITests {
         XCTAssertTrue(monthTitle.label.hasSuffix("November"), "a whole month: no dates: \(monthTitle.label)")
         app.buttons["Jegyek száma"].firstMatch.tap()
         both("p46-stats-counts")
-        for _ in 0..<4 { app.swipeUp(velocity: .slow) }
+        for _ in 0..<4 { scrollDown() }
         XCTAssertFalse(saying("Legmagasabb havi átlag").exists, "#236")
         keepScreenshot("p46-stats-bottom")
         relaunch(["FIRKA_DEMO": "manyMonths"])

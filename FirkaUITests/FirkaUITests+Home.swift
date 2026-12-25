@@ -53,7 +53,7 @@ extension FirkaUITests {
     /// the card says what is on and where next; the day's header how many are left and until when; the changes on top;
     /// the finished lessons folded into one row that stays open across the timeline's redraws; the setting turns it off.
     func testHomeDayOverview() {
-        func at(_ iso: String) { launch(["FIRKA_DEMO": "schoolBreak", "FIRKA_HOME_NOW": iso, "FIRKA_TIMETABLE_ENTRY_NOW": iso]) }
+        func at(_ iso: String) { launch(["FIRKA_DEMO": "schoolBreak", "FIRKA_HOME_NOW": iso, "FIRKA_TIMETABLE_ENTRY_NOW": iso, "FIRKA_HOME_REDRAW": "1"]) }
         at("2026-12-16T11:50:00+01:00")  // after lesson 4, lesson 5 (11:40–12:25) cancelled, lesson 6 at 12:35
         let card = app.buttons["nowCard"]
         XCTAssertTrue(shows(card))
@@ -72,7 +72,7 @@ extension FirkaUITests {
         XCUIDevice.shared.appearance = .light
         finished.tap()
         XCTAssertTrue(shows(first), "opened: the finished lessons")
-        sleep(32)  // the timeline redraws every 30 s: opened by hand, it stays open
+        sleep(3)  // the timeline redraws every second here (30 in the app): opened by hand, it stays open
         XCTAssertTrue(first.exists && (finished.value as? String) == "kinyitva", "still open after a redraw")
         keepScreenshot("home-d3-open")
 
@@ -102,8 +102,7 @@ extension FirkaUITests {
         XCTAssertFalse(finished.exists, "off: every lesson listed")
 
         // the largest text: the card and the header wrap, nothing cut
-        app.terminate()
-        app.launchArguments += Self.largestText
+        textSize = Self.largestText
         at("2026-12-16T10:00:00+01:00")
         XCTAssertTrue(shows(card) && card.label.contains("UTÁNA"), card.label)
         keepScreenshot("home-d3-largest")
@@ -119,24 +118,24 @@ extension FirkaUITests {
         XCTAssertTrue(shows(app.buttons["nowCard"]))
         // its row in "Mai órák" (a lesson is still on today, the finished one folded away: opened) marks no test
         let opener = app.buttons["finishedLessons"]
-        XCTAssertTrue(shows(opener) || { app.swipeUp(); return shows(opener) }())
+        XCTAssertTrue(shows(opener) || { scrollDown(); return shows(opener) }())
         opener.tap()
         let lessonRow = app.buttons.matching(NSPredicate(format: "label CONTAINS 'terem: F9'")).firstMatch
-        XCTAssertTrue(shows(lessonRow) || { app.swipeUp(); return shows(lessonRow) }())
+        XCTAssertTrue(shows(lessonRow) || { scrollDown(); return shows(lessonRow) }())
         XCTAssertFalse((lessonRow.value as? String ?? "").contains("számonkérés"), "the finished lesson's row still marks its test")
         app.swipeDown()
         let finished = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '5-ös tétel'"))
         // down to the end of Home's list (its rows appear only on screen)
         for _ in 0..<6 {
             XCTAssertEqual(finished.count, 0, "the test whose lesson ended is still on Home")
-            app.swipeUp()
+            scrollDown()
         }
         XCTAssertEqual(finished.count, 0, "the test whose lesson ended is still on Home")
 
         tab("Órarend")
         XCTAssertTrue(shows(weekTitle))
         let row = app.buttons.matching(identifier: "lessonRow").matching(NSPredicate(format: "label CONTAINS 'Szóbeli felelet · 5-ös tétel'"))
-        if !shows(row.firstMatch) { app.swipeUp() }
+        if !shows(row.firstMatch) { scrollDown() }
         XCTAssertTrue(shows(row.firstMatch), "the timetable keeps the test in its lesson's row")
 
         tab("Egyebek")
@@ -169,7 +168,7 @@ extension FirkaUITests {
         scrollTo(tag)
         XCTAssertTrue(tag.exists, "a section from before says so, quietly")
         keepScreenshot("p4-status-tag")
-        for _ in 0..<6 where !line.isHittable { app.swipeDown(velocity: .fast) }
+        for _ in 0..<6 where !(line.exists && line.isHittable) { app.swipeDown(velocity: .fast) }
         keepScreenshot("p4-status-line")
         line.tap()
         XCTAssertTrue(shows(app.navigationBars["Adatok állapota"]))
@@ -222,7 +221,7 @@ extension FirkaUITests {
         continueAfterFailure = true
         launch(Self.december.merging(["FIRKA_HOME_SECTIONS": "surprise,grades,messages", "FIRKA_HIDE_NEWEST": "2"]) { $1 })
         let all = app.buttons["allGrades"], home = app.tabBars.buttons["Kezdőlap"], page = app.navigationBars["Összes jegy"], row = rows("recentGradeRow")
-        func reach() { for _ in 0..<6 where !(all.exists && all.frame.maxY < app.tabBars.firstMatch.frame.minY) { app.swipeUp(velocity: .slow) } }
+        func reach() { scrollDown(6) { all.exists && all.frame.maxY < app.tabBars.firstMatch.frame.minY } }
         func atHome(_ y: CGFloat, _ message: String) {
             XCTAssertTrue(shows(all) && home.isSelected && !page.exists, message)
             settle(all)
@@ -281,7 +280,7 @@ extension FirkaUITests {
         // revealed on Home: in the list
         home.tap()
         back()
-        for _ in 0..<3 { app.swipeDown(velocity: .slow) }
+        for _ in 0..<3 { scrollUp() }
         app.buttons["Mind felfedése"].tap()
         reach()
         all.tap()
@@ -300,15 +299,15 @@ extension FirkaUITests {
     /// #256 the same page at the largest text.
     func testAllGradesLargestText() {
         continueAfterFailure = true
-        app.launchArguments += Self.largestText
+        textSize = Self.largestText
         launch(Self.december.merging(["FIRKA_HOME_SECTIONS": "grades"]) { $1 })
         let all = app.buttons["allGrades"], row = rows("recentGradeRow").firstMatch
-        for _ in 0..<14 where !(all.exists && all.frame.maxY < app.tabBars.firstMatch.frame.minY) { app.swipeUp(velocity: .slow) }
+        scrollDown(14) { all.exists && all.frame.maxY < app.tabBars.firstMatch.frame.minY }
         all.tap()
         guard shows(app.navigationBars["Összes jegy"]) else { return XCTFail("the page") }
         XCTAssertTrue(shows(row) && row.isHittable && row.label.contains("dec.\u{A0}7."), "the newest grade at once")
         both("p46-all-grades-large")
-        app.swipeUp(velocity: .slow)
+        scrollDown()
         rows("recentGradeRow").allElementsBoundByIndex.first { $0.isHittable }?.tap()
         XCTAssertTrue(shows(app.navigationBars.buttons["BackButton"].firstMatch))
         back()
@@ -324,7 +323,7 @@ extension FirkaUITests {
         let warnings = app.staticTexts.matching(NSPredicate(format: "label == 'Nem sikerült frissíteni. A korábban letöltött jegyek láthatók.'"))
         func pull() { row.press(forDuration: 0.05, thenDragTo: app.tabBars.firstMatch) }
         func open() {
-            for _ in 0..<14 where !(all.exists && all.frame.maxY < app.tabBars.firstMatch.frame.minY) { app.swipeUp(velocity: .slow) }
+            scrollDown(14) { all.exists && all.frame.maxY < app.tabBars.firstMatch.frame.minY }
             all.tap()
             XCTAssertTrue(shows(page))
         }
@@ -371,7 +370,7 @@ extension FirkaUITests {
         both("p46-all-grades-none")
 
         // the largest text
-        app.launchArguments += Self.largestText
+        textSize = Self.largestText
         relaunch([:])
         XCTAssertTrue(shows(app.tabBars.firstMatch))
         open()
@@ -380,7 +379,7 @@ extension FirkaUITests {
         both("p46-all-grades-failed-large")
         let note = warnings.firstMatch.frame
         XCTAssertTrue(note.minX >= 0 && note.maxX <= app.frame.maxX && note.minY >= page.frame.maxY - 1, "whole: \(note)")
-        app.swipeUp(velocity: .slow)
+        scrollDown()
         XCTAssertTrue(rows("recentGradeRow").allElementsBoundByIndex.contains { $0.isHittable }, "the grades reachable under it")
     }
 
@@ -420,7 +419,7 @@ extension FirkaUITests {
     }
 
     func testSearchLargestText() {
-        app.launchArguments += Self.largestText
+        textSize = Self.largestText
         launch(["FIRKA_DEMO": "1"])
         app.buttons["homeSearch"].tap()
         app.searchFields.firstMatch.typeText("matek")
@@ -449,7 +448,7 @@ extension FirkaUITests {
         now.switches.firstMatch.tap()
         XCTAssertEqual(now.value as? String, "0")
         tab("Kezdőlap")
-        XCTAssertTrue(app.buttons["nowCard"].waitForNonExistence(timeout: 3), "hidden at once, no relaunch")
+        XCTAssertTrue(gone(app.buttons["nowCard"]), "hidden at once, no relaunch")
 
         openPersonalization()
         let alert = app.alerts["Személyre szabás visszaállítása?"]
@@ -469,7 +468,7 @@ extension FirkaUITests {
         openAlert("reset-alert-light")
         XCTAssertTrue(noneOfTheRemoved(), "not further down either")
         alert.buttons["Mégse"].tap()
-        XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(gone(alert))
 
         // dark: picked here, which Mégse must keep too
         for _ in 0..<4 { app.swipeDown() }
@@ -514,11 +513,11 @@ extension FirkaUITests {
         XCTAssertFalse(alert.staticTexts.matching(NSPredicate(format: "label CONTAINS 'tantárgy'")).firstMatch.exists, "only what was hidden")
         keepScreenshot("reset-legacy")
         alert.buttons["Mégse"].tap()
-        XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(gone(alert))
         reset.tap()
         XCTAssertTrue(shows(alert) && legacy.exists, "Mégse kept them hidden")
         alert.buttons["confirmResetPersonalization"].firstMatch.tap()
-        XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(gone(alert))
         reset.tap()
         XCTAssertTrue(shows(alert) && !legacy.exists, "shown again: the short text")
         XCTAssertTrue(alert.staticTexts["A kezdőlap és a megjelenés beállításai visszaállnak az alapértékükre. Adataid megmaradnak."].exists)
@@ -587,9 +586,7 @@ extension FirkaUITests {
 
     // MARK: Home section order (#105)
 
-    private var homeSectionRows: [XCUIElement] {
-        app.switches.matching(NSPredicate(format: "identifier BEGINSWITH 'homeSection-'")).allElementsBoundByIndex
-    }
+    private var homeSectionRows: [XCUIElementSnapshot] { all(.switch).filter { $0.identifier.hasPrefix("homeSection-") } }
 
     /// Kezdőlap szakaszai, top to bottom.
     private var homeSectionOrder: [String] {
@@ -598,8 +595,7 @@ extension FirkaUITests {
 
     /// Waits for the list to settle into `want` (rows animate into place), then checks it.
     private func expectHomeSectionOrder(_ want: [String], _ message: String) {
-        let settled = NSPredicate { _, _ in self.homeSectionOrder == want }
-        _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: settled, object: nil)], timeout: 3)
+        _ = poll(3) { homeSectionOrder == want }
         XCTAssertEqual(homeSectionOrder, want, message)
     }
 
@@ -672,7 +668,7 @@ extension FirkaUITests {
         // FIRKA_DEMO starts every launch over (Personalization too): without it, the demo account just opens again
         app.terminate()
         app.launchEnvironment["FIRKA_DEMO"] = nil
-        app.launch()
+        launch()
         homeFollows("after a relaunch")
         openPersonalization()
         app.buttons["homeLayoutLink"].tap()
@@ -690,14 +686,14 @@ extension FirkaUITests {
         _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: settled, object: nil)], timeout: 3)
         keepScreenshot("home-reset-alert")
         alert.buttons["Mégse"].tap()
-        XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(gone(alert))
         for _ in 0..<3 { app.swipeDown() }
         XCTAssertEqual(homeSectionOrder, moved, "Mégse: the order stays")
         switchesKept("Mégse")
         reveal(app.buttons["resetHome"]).tap()
         XCTAssertTrue(shows(alert))
         confirm.tap()
-        XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(gone(alert))
         for _ in 0..<3 { app.swipeDown() }
         expectHomeSectionOrder(["now", "surprise", "today", "tests", "homework", "grades", "messages", "absences"], "the default order")
         XCTAssertEqual(switchedOff(), ["homeSection-absences", "homeSection-messages"], "the default visibility")
@@ -718,7 +714,7 @@ extension FirkaUITests {
             if state == "lesson" { XCTAssertFalse(any("gallery-systemSmall").label.contains("LYUKASÓRA")) }
             keepScreenshot("p4-gallery-\(state)")
             if ["lesson", "free", "last"].contains(state) {
-                app.swipeUp(velocity: .slow)
+                scrollDown()
                 keepScreenshot("p4-gallery-\(state)-large")
             }
             if ["lesson", "free"].contains(state) {
@@ -731,7 +727,7 @@ extension FirkaUITests {
                 XCUIDevice.shared.appearance = .light
             }
         }
-        app.launchArguments += Self.largestText
+        textSize = Self.largestText
         relaunch(["FIRKA_WIDGET_GALLERY": "subst"])
         keepScreenshot("p4-gallery-subst-largest")
     }

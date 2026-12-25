@@ -944,6 +944,15 @@ extension Global {
 
 @Suite("Links into the app")
 struct AppLinkTests {
+    #if DEBUG
+    @Test("the UI tests' start link: the demo's own settings, nothing else; no other link starts one")
+    @MainActor func demoStart() throws {
+        let env = { (s: String) in URL(string: s).flatMap(DemoStart.environment) }
+        #expect(env("firka://debug/start?FIRKA_DEMO=stats&FIRKA_HOME_NOW=2026-12-22T10:00:00%2B01:00&PATH=/x") == ["FIRKA_DEMO": "stats", "FIRKA_HOME_NOW": "2026-12-22T10:00:00+01:00"])
+        #expect(env("firka://debug/start?FIRKA_HOME_NOW=x") == nil && env("firka://debug/switch-account?FIRKA_DEMO=1") == nil && env("firka://more/start?FIRKA_DEMO=1") == nil)
+    }
+    #endif
+
     /// server/push/links.json: where each of the server's alerts opens the app (poll.mjs's tests check its side).
     /// Copied into this test bundle only (FirkaTests' Resources phase), not into the app or the widget.
     struct Contract: Decodable { var alert: String; var url: String; var tab: String; var page: String?; var day: String? }
