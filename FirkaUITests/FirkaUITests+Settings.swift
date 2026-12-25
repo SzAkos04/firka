@@ -356,6 +356,79 @@ extension FirkaUITests {
         XCTAssertTrue(shows(app.buttons["messagesMenu"]), "Egyebek starts at its list, not on the old page")
     }
 
+    /// Several accounts: Egyebek lists them, a tap switches with the data at once, adding one can be cancelled, a logout says
+    /// whose it is and brings the next one, and an expired one's login page says whose it is and leads out.
+    func testSeveralAccounts() throws {
+        launch(["FIRKA_DEMO": "accounts"])
+        let active = any("activeAccount"), rows = app.buttons.matching(identifier: "accountRow"), row = rows.firstMatch
+        let greets = { (name: String) in self.app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", name + "!")).firstMatch }
+        tab("Egyebek")
+        XCTAssertTrue(shows(active) && active.label.contains("Nagy László") && active.isSelected, active.debugDescription)
+        XCTAssertTrue(rows.count == 1 && row.label.contains("Kiss Eszter") && row.label.contains("Minta Általános Iskola"))
+        both("accounts-list")
+        try audit([("Fiókok", {}, {})])
+
+        app.buttons["addAccount"].tap()
+        XCTAssertTrue(shows(app.buttons["loginKreta"]) && app.navigationBars["Fiók hozzáadása"].exists)
+        both("accounts-add")
+        app.buttons["Mégse"].tap()
+        XCTAssertTrue(gone(app.buttons["loginKreta"]) && active.label.contains("Nagy László") && rows.count == 1, "cancelled: as it was")
+
+        row.tap()
+        XCTAssertTrue(shows(greets("Eszter")) && app.tabBars.buttons["Kezdőlap"].isSelected, "the other account's Home")
+        tab("Egyebek")
+        XCTAssertTrue(shows(active) && active.label.contains("Kiss Eszter") && row.label.contains("Nagy László"))
+        app.buttons["Beállítások"].tap()
+        reveal(app.buttons["Kijelentkezés"].firstMatch).tap()
+        XCTAssertTrue(shows(app.alerts.firstMatch))
+        XCTAssertTrue(app.alerts.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Kiss Eszter' AND label CONTAINS 'Nagy László'")).firstMatch.exists)
+        keepScreenshot("accounts-logout")
+        app.alerts.buttons["Kijelentkezés"].tap()
+        XCTAssertTrue(shows(greets("László")), "the next one comes forward")
+        tab("Egyebek")
+        XCTAssertTrue(shows(app.buttons["addAccount"]) && !row.exists && !active.exists, "one account: the list as ever")
+        keepScreenshot("accounts-one")
+        // the login that ends the adding: the sheets go with the screen they were on
+        app.buttons["addAccount"].tap()
+        XCTAssertTrue(shows(app.buttons["loginNeptun"]))
+        app.buttons["loginNeptun"].tap()
+        XCTAssertTrue(shows(app.searchFields.firstMatch))
+        XCTAssertTrue(openLink("firka://debug/switch-account", until: greets("Eszter"), timeout: 10))
+        XCTAssertTrue(gone(app.searchFields.firstMatch) && gone(app.buttons["loginNeptun"]) && app.tabBars.buttons["Kezdőlap"].isHittable)
+
+        textSize = Self.largestText
+        launch(["FIRKA_DEMO": "accountsExpired"])
+        tab("Egyebek")
+        scrollDown(3) { row.exists && row.isHittable }
+        keepScreenshot("accounts-list-largest")
+        row.tap()
+        let whose = any("expiredAccount")
+        XCTAssertTrue(shows(whose, timeout: 5) && whose.label.contains("Kiss Eszter"), "whose login it is")
+        both("accounts-expired-largest")
+        let other = app.buttons["switchAccount"]
+        scrollDown(6) { other.exists && other.isHittable }
+        other.tap()
+        app.buttons["Nagy László, Demó Gimnázium"].tap()
+        XCTAssertTrue(gone(whose) && shows(greets("László")))
+
+        textSize = nil
+        launch(["FIRKA_DEMO": "accountsExpired"])
+        tab("Egyebek")
+        row.tap()
+        XCTAssertTrue(shows(whose, timeout: 5))
+        both("accounts-expired")
+        other.tap()
+        app.buttons["Nagy László, Demó Gimnázium"].tap()
+        XCTAssertTrue(shows(greets("László")))
+        tab("Egyebek")
+        row.swipeLeft()
+        app.buttons["Kijelentkezés"].firstMatch.tap()
+        XCTAssertTrue(shows(app.alerts.firstMatch))
+        XCTAssertTrue(app.alerts.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Kiss Eszter'")).firstMatch.exists)
+        app.alerts.buttons["Kijelentkezés"].tap()
+        XCTAssertTrue(gone(row) && !active.exists, "only the active one is left")
+    }
+
     /// The first-use tutorial (FIRKA_TUTORIAL=1: as after a first login): through its pages to Home, again from
     /// Beállítások, and every button still in reach at the largest text.
     func testTutorialAfterLoginAndAgain() throws {
