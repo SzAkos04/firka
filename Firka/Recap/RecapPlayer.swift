@@ -18,6 +18,7 @@ struct RecapPlayer: View {
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     init(recap: YearRecap, start: RecapPage = .intro, close: @escaping () -> Void) {
         (self.recap, self.close) = (recap, close)
@@ -33,7 +34,7 @@ struct RecapPlayer: View {
         #endif
     }
 
-    private var autoplays: Bool { RecapClock.autoplays(voiceOver: voiceOver, reduceMotion: reduceMotion, still: Self.still) }
+    private var autoplays: Bool { RecapClock.autoplays(voiceOver: voiceOver, reduceMotion: reduceMotion, still: Self.still, largeText: typeSize.isAccessibilitySize) }
 
     var body: some View {
         let page = clock.page, still = reduceMotion || Self.still

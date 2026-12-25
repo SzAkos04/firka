@@ -28,7 +28,8 @@ struct RecapClock: Equatable {
     var progress: Double { elapsed / length }
     var running: Bool { autoplay && pauses.isEmpty && !waiting && left > 0 }
 
-    static func autoplays(voiceOver: Bool, reduceMotion: Bool, still: Bool) -> Bool { !(voiceOver || reduceMotion || still) }
+    /// `largeText`: an accessibility size, where a page is long and has to be scrolled to be read.
+    static func autoplays(voiceOver: Bool, reduceMotion: Bool, still: Bool, largeText: Bool) -> Bool { !(voiceOver || reduceMotion || still || largeText) }
     /// Whether a drag closes the story: clearly downwards, and the page under it had nothing to scroll back to.
     static func closes(dx: Double, dy: Double, atTop: Bool) -> Bool { atTop && dy > 100 && dy > 1.5 * abs(dx) }
 
