@@ -3,8 +3,8 @@ import Foundation
 /// The story player's logic: which page is up, how long it has been, and why it stands. The view draws it and forwards
 /// what happens; time is handed in (`pass`).
 struct RecapClock: Equatable {
-    /// A page's time; for one that asks, the time left after the answer.
-    static let pageTime: TimeInterval = 6, answeredTime: TimeInterval = 4
+    /// A page's time; for one that asks, the time left after the answer (its comment lands some 2 s after the tap).
+    static let pageTime: TimeInterval = 6, answeredTime: TimeInterval = 6
     /// A finger held down, something over the player, the app left.
     enum Pause { case held, covered, background }
 
