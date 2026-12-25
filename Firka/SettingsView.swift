@@ -14,13 +14,15 @@ struct SettingsView: View {
     @State private var testSent: Bool?  // the test button's outcome
     /// The push server polls KRÉTA only: a university account doesn't see it.
     private var server: URL? { store.data.university ? nil : ServerPush.base }
+    /// The switch is on, and there is a server to send.
+    private var usesServer: Bool { serverPush && server != nil }
 
     /// Settings' own blocker check, for whoever sends: the phone, unless the server does right now.
     private var delivery: ServerPush.Delivery? {
         guard let notifStatus else { return nil }
         let blocker = Notifier.blocker(auth: notifStatus, refresh: UIApplication.shared.backgroundRefreshStatus,
                                        lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled)
-        guard serverPush, server != nil else { return .init(byServer: false, blocker: blocker) }
+        guard usesServer else { return .init(byServer: false, blocker: blocker) }
         return ServerPush.delivery(active: ServerPush.active, status: try? serverStatus?.get(), current: ServerPush.currentAccount, blocker: blocker)
     }
 
@@ -65,7 +67,7 @@ struct SettingsView: View {
                         .onChange(of: serverPush) { _, on in ServerPush.switched(on: on, base: server, reader: reader) }
                 }
                 ForEach(Notifier.kinds(university: store.data.university), id: \.key) { k in NotifToggle(key: k.key, label: k.label, changed: settingChanged) }
-                if serverPush, server != nil, let delivery {
+                if usesServer, let delivery {
                     LabeledContent("Értesítéseket küld", value: delivery.mode).accessibilityIdentifier("deliveryMode")
                 }
                 if serverPaused {
@@ -79,7 +81,7 @@ struct SettingsView: View {
                             .accentAction().accessibilityIdentifier("serverRetry")
                     }
                 }
-                if serverPush, server != nil {
+                if usesServer {
                     // a full check only: a failed or partial one isn't called successful
                     let st = try? serverStatus?.get()
                     if serverStatus == nil || st?.polls(ServerPush.currentAccount) == true {
@@ -123,7 +125,7 @@ struct SettingsView: View {
                 Text("Értesítések")
             } footer: {
                 // Package 4: the gist here, the rest a tap away (Hogyan érkeznek az értesítések?)
-                if serverPush, server != nil {
+                if usesServer {
                     Text("A szervered értesít az ntfy appban; ha nem érhető el, a telefon.")
                 } else {
                     VStack(alignment: .leading, spacing: 8) {  // one view: a footer shows only its first (the warning never appeared)
