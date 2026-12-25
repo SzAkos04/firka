@@ -24,7 +24,7 @@ struct WeekLandscape<Empty: View>: View {
     var stale: (() -> Void)?
     /// Upright: a week's lessons with a test, to mark them; nil sideways. Then a block says its short subject and room
     /// however narrow, a lesson alone at its time opens at a tap, and "Ma" is the toolbar's.
-    var upright: ((Date) -> Set<String>)?
+    var upright: ((Date) -> Set<Lesson.Occurrence>)?
     /// A week without lessons (a break, one still loading, or one that didn't load).
     @ViewBuilder let empty: (Date) -> Empty
     @State private var position = ScrollPosition(idType: Date.self)
@@ -137,7 +137,7 @@ private struct WeekPage<Empty: View>: View {
     /// Its weekend days with real lessons, which say "munkanap".
     let working: Set<Date>
     /// Upright only: the lessons with a test.
-    let tests: Set<String>?
+    let tests: Set<Lesson.Occurrence>?
     let open: (Lesson) -> Void
     @ViewBuilder let empty: Empty
     @ScaledMetric(relativeTo: .caption2) private var gutter = 42.0  // the time-now chip fits: a page clips
@@ -211,7 +211,7 @@ private struct WeekPage<Empty: View>: View {
                             let lane = (column - 4) / CGFloat(b.lanes)
                             WeekBlock(block: b, group: layout.group(of: b.lesson.id),
                                       elapsed: d == today && now > b.from && now < b.to ? y(now) - y(b.from) : nil,
-                                      test: tests.map { $0.contains(b.lesson.id) }, open: open)
+                                      test: tests.map { $0.contains(b.lesson.occurrence) }, open: open)
                                 .frame(width: lane - 3, height: max(y(b.to) - y(b.from) - 2, 1))
                                 .offset(x: x(d) + 2 + lane * CGFloat(b.lane), y: y(b.from) + 1)
                         }

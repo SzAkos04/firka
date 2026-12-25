@@ -55,6 +55,7 @@ struct FirkaApp: App {
                 tutorialSeen = true
                 if !store.isDemo { Task { await Notifier.askPermission() } }  // what the last page was about
             }
+            .onOpenURL { NotificationTaps.shared.link = $0 }  // a widget's link waits for the tabs, as a notification's does
             .onAppear { tutorialSeen = false }  // saved as due: it comes back if the app is closed halfway
         } else {
             MainTabs()

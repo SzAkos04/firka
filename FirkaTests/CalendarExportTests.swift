@@ -539,6 +539,23 @@ struct CalendarExportTests {
         #expect(cal.applied == 1 && ours.count == 1 && e.state.notice == nil)
     }
 
+    @Test("after a sync: a further week that didn't download is said though nothing changed, and no more once it's there")
+    func autoWeekMissing() async {
+        let e = export, next = monday.adding(days: 7)
+        e.enabled = true
+        _ = e.refresh([week(0, [math("a")]), week(1, [])])
+        let look = { (hours: Double, missing: Bool) in
+            await e.refreshAfterSync(starts: [self.monday, next], account: { "A" }, load: { _ in },
+                                     current: { .init(start: $0, lessons: $0 == next ? [] : [math("a")], loaded: $0 != next || !missing) },
+                                     now: self.monday.addingTimeInterval(hours * 3600))
+        }
+        await look(1, true)
+        #expect(e.state.notice?.contains("Nem sikerült letölteni, ezért nem változott: dec. 14. – dec. 20.") == true)
+        #expect(ours.map(\.room) == ["107"])
+        await look(2, false)
+        #expect(e.state.notice == nil && ours.count == 1)
+    }
+
     @Test("after a sync: a calendar deleted in the Calendar app isn't made again, and the section says so")
     func autoCalendarGone() async {
         let e = exporting([math("a")])

@@ -663,6 +663,25 @@ extension Global {
             #expect(!s.needsReauth)
         }
 
+        @Test("the timetable and the calendar's refresh want one week at once: one download, and both have its lessons", arguments: [true, false])
+        func weekSharedWithTheExport(_ timetableFirst: Bool) async throws {
+            let s = store(cache: Snapshot()), loader = TimetableLoad()
+            let a = Date().startOfWeek.adding(days: 21)
+            let p = ScriptedWeeks([.success([lesson("a", day: a, from: 480)]), .success([lesson("a", day: a, from: 480)])])
+            s.provider = p
+            let show = { Task { _ = await loader.load({ await s.lessons(week: a) }, stillShown: { true }) } }
+            let export = { Task { _ = await s.lessons(week: a, speculative: true) } }
+            let first = timetableFirst ? show() : export()
+            await p.asked[0].wait()
+            let second = timetableFirst ? export() : show()
+            await until(0.5) { p.requested.count > 1 }
+            p.gates[0].release()
+            _ = await first.value
+            p.gates[1].release()
+            _ = await second.value
+            #expect(p.requested.count == 1 && loader.lessons.map(\.id) == ["a"], "never an empty week")
+        }
+
         /// A → A: the first fails with an expired login while the second is still out.
         @Test("an older expired week download doesn't decide",
               arguments: [true, false])

@@ -239,7 +239,9 @@ struct CalendarSource: Hashable, Identifiable { let id: String; let title: Strin
         guard changed(starts.map(current)) || hourSince(state.looked) else { return }
         state.looked = now
         let out = await bound(starts: starts, account: account, load: load, current: current, hidden: hidden, now: now) { weeks in
-            guard calendar != nil, due(), changed(weeks) else { return false }
+            // unchanged, but a week is missing or was last time: gone through again only for what the section says of it
+            guard calendar != nil, due(),
+                  changed(weeks) || weeks.contains(where: \.loaded) && (state.notice != nil || weeks.contains { !$0.loaded }) else { return false }
             state.tried = now
             return true
         }

@@ -651,6 +651,15 @@ struct ScreenLogicTests {
         }
     }
 
+    @Test("the week's mark: KRÉTA's one id for lessons on several days marks only the one with the test")
+    func testLessonsOfAReusedID() {
+        let monday = lesson("1", day: Self.examDay, from: 645, number: 4), tuesday = lesson("1", day: Self.examDay.adding(days: 1), from: 645, number: 4)
+        #expect(HomeLogic.testLessons([Self.test("t", 4)], lessons: [monday, tuesday]) == [monday.occurrence])
+        var linked = tuesday
+        linked.testID = "t2"
+        #expect(HomeLogic.testLessons([], lessons: [monday, linked]) == [linked.occurrence])
+    }
+
     @Test("#73 home rows: a test only in the row of its certain lesson, as its expiry; an unsure one in no row")
     func testRowsMatchExpiry() {
         let fourth = lesson("4", day: Self.examDay, from: 645, number: 4), fifth = lesson("5", day: Self.examDay, from: 700, number: 5)

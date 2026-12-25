@@ -243,9 +243,8 @@ struct TimetableView: View {
     }
 
     /// A week's lessons with a test, by KRÉTA's link or by the rule every list uses (hidden ones decide too).
-    private func testLessons(week w: Date) -> Set<String> {
-        let all = w == week ? lessons : store.cachedLessons(week: w)
-        return Set(all.filter { $0.testID != nil }.map(\.id) + HomeLogic.rowTests(store.data.tests, lessons: all).keys.map(\.id))
+    private func testLessons(week w: Date) -> Set<Lesson.Occurrence> {
+        HomeLogic.testLessons(store.data.tests, lessons: w == week ? lessons : store.cachedLessons(week: w))
     }
 
     /// Nothing to show: the break's free weekend, a whole week, or one day without lessons, by what the downloaded
