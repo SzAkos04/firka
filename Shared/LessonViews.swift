@@ -185,28 +185,37 @@ struct FirkaWidgetView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
+    private func heading(_ h: WidgetHeadline, rest: (count: Int, end: Date)?) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            label(h.label)
+            Spacer(minLength: 4)
+            if entry.stale { staleMark } else if let rest, h.kind != .laterDay {
+                Text("\(rest.count) óra van hátra · \(rest.end.time)-ig").font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func headlineRow(_ h: WidgetHeadline) -> some View {
+        let l = h.lesson
+        return HStack(alignment: .lastTextBaseline, spacing: 10) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(l.subject).font(.title3.weight(.semibold)).lineLimit(1).foregroundStyle(l.substituted ? Color.substituted : .primary)
+                Text(details(l, kind: h.kind)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            if h.kind != .laterDay {
+                countdown(h).font(.system(.title, design: .rounded).weight(.semibold).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.6)
+                    .frame(maxWidth: 110, alignment: .trailing)
+            }
+        }
+    }
+
     /// The day's progress and what comes after.
     private func medium(_ h: WidgetHeadline) -> some View {
-        let l = h.lesson, rest = WidgetHeadline.rest(entry), after = h.after
+        let rest = WidgetHeadline.rest(entry), after = h.after
         return VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                label(h.label)
-                Spacer(minLength: 4)
-                if entry.stale { staleMark } else if let rest, h.kind != .laterDay {
-                    Text("\(rest.count) óra van hátra · \(rest.end.time)-ig").font(.caption2).foregroundStyle(.secondary)
-                }
-            }
-            HStack(alignment: .lastTextBaseline, spacing: 10) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(l.subject).font(.title3.weight(.semibold)).lineLimit(1).foregroundStyle(l.substituted ? Color.substituted : .primary)
-                    Text(details(l, kind: h.kind)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                }
-                Spacer(minLength: 4)
-                if h.kind != .laterDay {
-                    countdown(h).font(.system(.title, design: .rounded).weight(.semibold).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.6)
-                        .frame(maxWidth: 110, alignment: .trailing)
-                }
-            }
+            heading(h, rest: rest)
+            headlineRow(h)
             Spacer(minLength: 0)
             if h.kind != .laterDay { DayBars(lessons: entry.day, numbers: false) }
             if let after, h.kind != .laterDay {
@@ -228,24 +237,8 @@ struct FirkaWidgetView: View {
         let rows = entry.day.filter { $0.end > entry.date }.prefix(7)
         let cancelled = entry.day.filter { $0.cancelled && $0.end > entry.date }.count, subst = entry.day.filter { $0.substituted && !$0.cancelled && $0.end > entry.date }.count
         return VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                label(h.label)
-                Spacer(minLength: 4)
-                if entry.stale { staleMark } else if let rest, h.kind != .laterDay {
-                    Text("\(rest.count) óra van hátra · \(rest.end.time)-ig").font(.caption2).foregroundStyle(.secondary)
-                }
-            }
-            HStack(alignment: .lastTextBaseline, spacing: 10) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(l.subject).font(.title3.weight(.semibold)).lineLimit(1).foregroundStyle(l.substituted ? Color.substituted : .primary)
-                    Text(details(l, kind: h.kind)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                }
-                Spacer(minLength: 4)
-                if h.kind != .laterDay {
-                    countdown(h).font(.system(.title, design: .rounded).weight(.semibold).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.6)
-                        .frame(maxWidth: 110, alignment: .trailing)
-                }
-            }
+            heading(h, rest: rest)
+            headlineRow(h)
             if h.kind != .laterDay { DayBars(lessons: entry.day, numbers: false).padding(.vertical, 2) }
             if h.kind != .laterDay, cancelled + subst > 0 {
                 Text([cancelled > 0 ? "\(cancelled) elmarad" : nil, subst > 0 ? "\(subst) helyettesítés" : nil].compactMap { $0 }.joined(separator: " · "))
