@@ -357,6 +357,6 @@ néhány beállítást.
 ## Kiadás előtt
 
 - A teljes `scripts/test.sh` hiba nélkül lefut.
-- Növeld a `MARKETING_VERSION`-t (TestFlighthoz a `CURRENT_PROJECT_VERSION`-t is) a projekt build-beállításaiban.
+- Növeld a `MARKETING_VERSION`-t (TestFlighthoz a `CURRENT_PROJECT_VERSION`-t is) a `Config/Base.xcconfig` fájlban.
 - App Store-kiadás teendői és akadályai: [`APP_STORE_PLAN.md`](APP_STORE_PLAN.md). Neptun állapota:
   [`NEPTUN_PLAN.md`](NEPTUN_PLAN.md). Fejlesztési szabályok: [`AGENTS.md`](AGENTS.md).

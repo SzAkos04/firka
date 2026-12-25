@@ -351,6 +351,6 @@ it deletes the saved logins, hidden lessons, renames, personalization and a few 
 ## Before a release
 
 - The complete `scripts/test.sh` passes.
-- Bump `MARKETING_VERSION` (and `CURRENT_PROJECT_VERSION` for TestFlight) in the project's build settings.
+- Bump `MARKETING_VERSION` (and `CURRENT_PROJECT_VERSION` for TestFlight) in `Config/Base.xcconfig`.
 - App Store steps and blockers: [`APP_STORE_PLAN.md`](APP_STORE_PLAN.md). Neptun status:
   [`NEPTUN_PLAN.md`](NEPTUN_PLAN.md). Development rules: [`AGENTS.md`](AGENTS.md).
