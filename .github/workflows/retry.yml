@@ -1,0 +1,41 @@
+# GitHub sometimes has no free macOS runner: it cancels iOS's build job after 15 minutes, before its first step, and the
+# run turns red although nothing was tested. This starts such a run again, up to three times. Real failures stay red,
+# and a run cancelled by hand stays cancelled (its conclusion is "cancelled", not "failure").
+# It waits on a Linux runner, as a workflow_run trigger would only work from the default branch (dev).
+name: Retry without a runner
+
+on: push
+
+permissions:
+  actions: write
+
+concurrency:
+  group: retry-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  retry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          reruns=0
+          while sleep 30; do
+            # A failed request is simply tried again at the next look.
+            run=$(gh run list -w ios.yml -e push -b "$GITHUB_REF_NAME" -c "$GITHUB_SHA" -L 1 \
+              --json databaseId,status,conclusion --jq '.[] | "\(.databaseId) \(.status) \(.conclusion)"') || continue
+            read -r id status conclusion <<< "$run"
+            [ "$status" = completed ] || continue
+            [ "$conclusion" = failure ] || { echo "iOS: $conclusion"; exit 0; }
+            starved=$(gh api "repos/$GH_REPO/actions/runs/$id/jobs" \
+              --jq '[.jobs[] | select(.conclusion == "cancelled" and (.steps | length) == 0)] | length') || continue
+            [ "$starved" -gt 0 ] || { echo "iOS failed on its own: not started again"; exit 0; }
+            [ "$reruns" -lt 3 ] || { echo "Still no runner after $reruns reruns: start it again by hand"; exit 0; }
+            gh run rerun "$id" --failed || continue
+            reruns=$((reruns + 1))
+            echo "No runner for the build: started again ($reruns)"
+            sleep 30   # until the run no longer says "completed"
+          done
