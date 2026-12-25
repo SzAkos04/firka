@@ -272,7 +272,8 @@ run at a time, side by side.
 - **Development runs** (`ONLY`, `FAST`, `ui.sh`) never stand in for the complete `scripts/test.sh`, and say so at the
   end. Which tests a change needs: [`AGENTS.md`](AGENTS.md) › Testing.
 - **CI** (`.github/workflows/ios.yml`, no secrets): on every push, the Node and script tests and an unsigned Release
-  build with Xcode 27.2. The simulator tests are started by hand (Actions › iOS › Run workflow). A fresh clone builds
+  build with Xcode 27.2; when GitHub has no free macOS runner, `retry.yml` starts it again. The simulator
+  tests are started by hand (Actions › iOS › Run workflow). A fresh clone builds
   without `Config/Local.xcconfig`: bundle id `hu.firkaios.app`, no server address.
 - **Demo mode:** on the sign-in screen in debug builds; Release builds have none.
 - The app's log in the simulator:

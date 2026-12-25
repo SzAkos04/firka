@@ -281,7 +281,8 @@ tesztfutás mehet, egymás mellett.
 - **Fejlesztői futás** (`ONLY`, `FAST`, `ui.sh`) nem helyettesíti a teljes `scripts/test.sh`-t, és a végén ki is írja.
   Melyik változáshoz mi kell: [`AGENTS.md`](AGENTS.md) › Testing.
 - **CI** (`.github/workflows/ios.yml`, titkos adatok nélkül): minden pushra Node- és szkripttesztek, aláíratlan
-  Release build Xcode 27.2-vel. A szimulátoros tesztek kézzel indulnak (Actions › iOS › Run workflow). Friss klónból
+  Release build Xcode 27.2-vel; ha a GitHubnak nincs szabad macOS-gépe, a `retry.yml` újraindítja.
+  A szimulátoros tesztek kézzel indulnak (Actions › iOS › Run workflow). Friss klónból
   `Config/Local.xcconfig` nélkül is fordul: `hu.firkaios.app` azonosító, szervercím nélkül.
 - **Demó mód:** debug buildben a bejelentkező képernyőn; Release buildben nincs.
 - Az app naplója a szimulátorban:
