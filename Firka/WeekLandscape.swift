@@ -103,11 +103,9 @@ struct WeekLandscape<Empty: View>: View {
     private var header: some View {
         HStack(spacing: 4) {
             Spacer()
-            Button { turn(to: (pending ?? week).adding(days: -7)) } label: { Image(systemName: "chevron.left").frame(width: 44, height: 44).contentShape(Rectangle()) }
-                .accessibilityLabel("Előző hét").accessibilityIdentifier("previousWeek")
+            WeekArrow(forward: false) { turn(to: (pending ?? week).adding(days: -7)) }
             Text(title).font(.headline).lineLimit(1).accessibilityIdentifier("weekTitle")
-            Button { turn(to: (pending ?? week).adding(days: 7)) } label: { Image(systemName: "chevron.right").frame(width: 44, height: 44).contentShape(Rectangle()) }
-                .accessibilityLabel("Következő hét").accessibilityIdentifier("nextWeek")
+            WeekArrow(forward: true) { turn(to: (pending ?? week).adding(days: 7)) }
             Spacer()
         }
         .font(.title3.weight(.semibold))
@@ -148,14 +146,6 @@ private struct WeekPage<Empty: View>: View {
         }
     }
 
-    /// Now (UI tests and checks: FIRKA_TIMETABLE_ENTRY_NOW, as the rest of Órarend).
-    private static func clock(_ date: Date) -> Date {
-        #if DEBUG
-        if let s = ProcessInfo.processInfo.environment["FIRKA_TIMETABLE_ENTRY_NOW"], let d = ISO8601DateFormatter().date(from: s) { return d }
-        #endif
-        return date
-    }
-
     private var dayHeaders: some View {
         HStack(spacing: 0) {
             ForEach(days, id: \.self) { d in  // labels, not buttons: a lesson is what to tap here
@@ -190,12 +180,12 @@ private struct WeekPage<Empty: View>: View {
         let column = (size.width - gutter) / CGFloat(max(days.count, 1))
         let x = { (d: Date) in gutter + column * CGFloat(days.firstIndex(of: d) ?? 0) }
         // a day longer than the screen opens at the time now (this week) instead of 8:00
-        let opening = DayGrid.minute(Self.clock(Date()))
+        let opening = DayGrid.minute(TimetableNav.entryClock(ProcessInfo.processInfo.environment, now: Date()))
         let start = perHour <= least && days.contains(today) && span.contains(opening)
             ? Double(opening - span.lowerBound) / Double(span.upperBound - span.lowerBound) : 0
         return ScrollView(.vertical) {
             TimelineView(.everyMinute) { ctx in
-                let clock = Self.clock(ctx.date), now = DayGrid.minute(clock)
+                let clock = TimetableNav.entryClock(ProcessInfo.processInfo.environment, now: ctx.date), now = DayGrid.minute(clock)
                 let nowShown = days.contains(today) && span.contains(now) && !lessons.isEmpty
                 ZStack(alignment: .topLeading) {
                     ForEach(Array(stride(from: span.lowerBound, through: span.upperBound, by: 60)), id: \.self) { m in
@@ -289,7 +279,7 @@ private struct WeekBlock: View {
                     Divider()
                     Button { showing = false; open(b.lesson) } label: {
                         HStack(spacing: 12) {
-                            Text("\(b.lesson.start.time)–\(b.lesson.end.time)").font(.subheadline.monospacedDigit())
+                            Text(b.lesson.span).font(.subheadline.monospacedDigit())
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(b.lesson.title).font(.subheadline.weight(.semibold))
                                     .strikethrough(b.lesson.cancelled).foregroundStyle(b.lesson.cancelled ? Color.cancelled : .primary)

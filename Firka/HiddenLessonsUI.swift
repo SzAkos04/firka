@@ -11,7 +11,7 @@ struct HideLessonActions: ViewModifier {
         content
             .swipeActions(edge: .trailing) {
                 if hidden {
-                    Button { set { HiddenLessons.shared.unhide(lesson) } } label: { Label("Visszaállítás", systemImage: "eye") }
+                    Button { store.changeHidden { HiddenLessons.shared.unhide(lesson) } } label: { Label("Visszaállítás", systemImage: "eye") }
                         .tint(Color.accent)
                 } else {
                     Button { asking = true } label: { Label("Elrejtés", systemImage: "eye.slash") }
@@ -20,18 +20,20 @@ struct HideLessonActions: ViewModifier {
             }
             .contextMenu {
                 if hidden {
-                    Button { set { HiddenLessons.shared.unhide(lesson) } } label: { Label("Visszaállítás", systemImage: "eye") }
+                    Button { store.changeHidden { HiddenLessons.shared.unhide(lesson) } } label: { Label("Visszaállítás", systemImage: "eye") }
                 } else {
                     Button { asking = true } label: { Label("Elrejtés…", systemImage: "eye.slash") }
                 }
             }
             .hideLessonDialog(lesson, isPresented: $asking)
     }
+}
 
-    /// Change the rules, then refresh what's built from them outside the app.
-    private func set(_ change: () -> Void) {
+extension AppStore {
+    /// Change the hidden lessons, then what's built from them outside the app.
+    func changeHidden(_ change: () -> Void) {
         withAnimation { change() }
-        store.lessonsChanged()
+        lessonsChanged()
     }
 }
 
@@ -50,20 +52,15 @@ struct HideLessonDialog: ViewModifier {
 
     func body(content: Content) -> some View {
         content.confirmationDialog("\(lesson.title) elrejtése", isPresented: $isPresented, titleVisibility: .visible) {
-            Button("Csak ez az óra (\(lesson.start.hu("MMMd")))") { apply { HiddenLessons.shared.hide(.once, lesson) } }
+            Button("Csak ez az óra (\(lesson.start.hu("MMMd")))") { store.changeHidden { HiddenLessons.shared.hide(.once, lesson) } }
             Button("Minden héten: \(lesson.start.hu("EEEE")) \(lesson.number.map { "\($0). óra" } ?? lesson.start.time)") {
-                apply { HiddenLessons.shared.hide(.weekly, lesson) }
+                store.changeHidden { HiddenLessons.shared.hide(.weekly, lesson) }
             }
-            Button("A tantárgy összes órája") { apply { HiddenLessons.shared.hide(.subject, lesson) } }
+            Button("A tantárgy összes órája") { store.changeHidden { HiddenLessons.shared.hide(.subject, lesson) } }
             Button("Mégse", role: .cancel) {}
         } message: {
             Text("Az elrejtés csak a Firkában érvényes: az óra eltűnik az órarendből, a kezdőlapról, a widgetből és az értesítésekből.")
         }
-    }
-
-    private func apply(_ change: () -> Void) {
-        withAnimation { change() }
-        store.lessonsChanged()
     }
 }
 
@@ -77,12 +74,9 @@ struct UndoHideBanner: View {
             HStack {
                 Text("Óra elrejtve").foregroundStyle(.secondary)
                 Spacer()
-                Button("Visszavonás") {
-                    withAnimation { HiddenLessons.shared.undo(rule) }
-                    store.lessonsChanged()
-                }
-                .accentAction()
-                .bold()
+                Button("Visszavonás") { store.changeHidden { HiddenLessons.shared.undo(rule) } }
+                    .accentAction()
+                    .bold()
             }
             .padding(.horizontal).padding(.vertical, 10)
             .background(.regularMaterial, in: Capsule())
@@ -107,11 +101,8 @@ struct HideLessonButton: View {
 
     var body: some View {
         if HiddenLessons.shared.isHidden(lesson) {
-            Button("Óra visszaállítása az órarendbe") {
-                withAnimation { HiddenLessons.shared.unhide(lesson) }
-                store.lessonsChanged()
-            }
-            .accentAction()
+            Button("Óra visszaállítása az órarendbe") { store.changeHidden { HiddenLessons.shared.unhide(lesson) } }
+                .accentAction()
         } else {
             Button("Óra elrejtése…") { asking = true }.accentAction()
                 .hideLessonDialog(lesson, isPresented: $asking)
@@ -151,10 +142,7 @@ struct HiddenLessonsView: View {
         List {
             Section {
                 ForEach(h.rules) { r in
-                    let restore = Button {
-                        withAnimation { h.undo(r) }
-                        store.lessonsChanged()
-                    } label: { Label("Visszaállítás", systemImage: "eye") }
+                    let restore = Button { store.changeHidden { h.undo(r) } } label: { Label("Visszaállítás", systemImage: "eye") }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(Renames.shared.subject(r.subject))
                         Text(r.summary).font(.caption).foregroundStyle(.secondary)

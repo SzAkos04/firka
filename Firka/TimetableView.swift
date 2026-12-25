@@ -128,14 +128,12 @@ struct TimetableView: View {
             VStack(spacing: 0) {
                 // arrows by the title, not over the edge days (mis-taps); the fixed width keeps them still
                 HStack(spacing: 4) {
-                    Button { move(-1) } label: { Image(systemName: "chevron.left").frame(width: 44, height: 44).contentShape(Rectangle()) }
-                        .accessibilityLabel("Előző hét").accessibilityIdentifier("previousWeek")
+                    WeekArrow(forward: false) { move(-1) }
                     Text(TimetableNav.weekTitle(days.first!, days.last!)).font(.headline)  // the days shown (#106)
                         .lineLimit(2).minimumScaleFactor(0.6).multilineTextAlignment(.center)
                         .frame(minWidth: 0, maxWidth: titleWidth)  // fixed while it fits; never pushes the arrows off screen
                         .accessibilityIdentifier("weekTitle")
-                    Button { move(1) } label: { Image(systemName: "chevron.right").frame(width: 44, height: 44).contentShape(Rectangle()) }
-                        .accessibilityLabel("Következő hét").accessibilityIdentifier("nextWeek")
+                    WeekArrow(forward: true) { move(1) }
                 }
                 .font(.title3.weight(.semibold))
                 .padding(.bottom, 4)
@@ -192,7 +190,7 @@ struct TimetableView: View {
                       move: move, open: { path.append($0) },
                       // #174 a week that didn't load this time, shown from before: said, with the retry
                       stale: !loading && !store.isLoaded(week: week) && lessons.contains { !$0.isEvent && $0.start.startOfWeek == week }
-                        ? { Task { await store.refresh(); await load() } } : nil) { w in
+                        ? { Task { await retry() } } : nil) { w in
                 if w != week || loading { ProgressView() }
                 // #173 lessons there, all hidden: not a free week
                 else if lessons.contains(where: { !$0.isEvent && $0.start.startOfWeek == week }) {
@@ -219,7 +217,7 @@ struct TimetableView: View {
             ContentUnavailableView {
                 Label("Nem sikerült betölteni", systemImage: "wifi.exclamationmark")
             } actions: {
-                Button("Újrapróbálás") { Task { await store.refresh(); await load() } }
+                Button("Újrapróbálás") { Task { await retry() } }
                     .buttonStyle(.bordered).accessibilityIdentifier("timetableRetry")
             }
         }
@@ -250,7 +248,7 @@ struct TimetableView: View {
         let tests = HomeLogic.dayTests(store.data.tests, lessons: real, shown: shown, day: day)  // #155 the hidden ones decide too
         return List {
             if let note = ListState.staleNote(failed: !loading && !store.isLoaded(week: week), isEmpty: real.isEmpty && noEvents && tests.rest.isEmpty) {
-                staleRow(note)
+                TimetableStaleRow(note: note) { Task { await retry() } }
             }
             DayEvents(breaks: events.breaks, others: events.others)
             // #249 the break's free weekend or week, KRÉTA listing nothing on this day: under its card still the next school
@@ -259,12 +257,7 @@ struct TimetableView: View {
                 Section { noLessons().listRowBackground(Color.clear).listRowInsets(EdgeInsets()) }
             }
             ForEach(shown) { l in
-                NavigationLink(value: l) {
-                    TimelineView(.everyMinute) { ctx in LessonRow(lesson: l, active: l.isOn(at: ctx.date), test: tests.inLesson[l.id], hidden: hidden.contains(l)) }
-                }
-                    .accessibilityIdentifier("lessonRow")
-                    .opacity(hidden.contains(l) ? 0.45 : 1)
-                    .hideLessonActions(l)
+                DayLessonRow(lesson: l, test: tests.inLesson[l.id], hidden: hidden.contains(l)).accessibilityIdentifier("lessonRow")
             }
             HiddenFooter(count: hidden.count, showing: $showHidden)
             if !tests.rest.isEmpty {
@@ -277,18 +270,7 @@ struct TimetableView: View {
         }
         .scrollContentBackground(.hidden)  // the strip's grey all the way down, also with nothing in the list
         .onChange(of: day) { showHidden = false }
-        .refreshable { await store.refresh(); await load() }
-    }
-
-    /// Over cached lessons whose week didn't download: the note and a retry.
-    private func staleRow(_ note: String) -> some View {
-        HStack {
-            Label(note, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Color.pending)
-                .accessibilityIdentifier("timetableStale")
-            Spacer()
-            Button("Újrapróbálás") { Task { await store.refresh(); await load() } }
-                .font(.footnote).buttonStyle(.borderless).accentAction().accessibilityIdentifier("timetableStaleRetry")
-        }
+        .refreshable { await retry() }
     }
 
     private func move(_ weeks: Int) {
@@ -304,6 +286,8 @@ struct TimetableView: View {
         steppedBack = dir < 0 && week != from ? (week, day) : nil
     }
 
+    private func retry() async { await store.refresh(); await load() }
+
     private func load() async {
         let asked = week
         // paged to another week meanwhile: its own load sets the list
@@ -311,6 +295,48 @@ struct TimetableView: View {
         guard await loader.load({ await store.lessons(week: asked) }, stillShown: { asked == week }) != nil else { return }
         day = TimetableNav.landing(asked: steppedBack, week: week, day: day, lessonDays: lessonDays)  // a working Saturday found
         steppedBack = nil
+    }
+}
+
+/// The previous or the next week, upright and sideways.
+struct WeekArrow: View {
+    let forward: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) { Image(systemName: forward ? "chevron.right" : "chevron.left").frame(width: 44, height: 44).contentShape(Rectangle()) }
+            .accessibilityLabel(forward ? "Következő hét" : "Előző hét").accessibilityIdentifier(forward ? "nextWeek" : "previousWeek")
+    }
+}
+
+/// Over cached lessons whose week didn't download: the note and a retry.
+private struct TimetableStaleRow: View {
+    let note: String
+    let retry: () -> Void
+
+    var body: some View {
+        HStack {
+            Label(note, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Color.pending)
+                .accessibilityIdentifier("timetableStale")
+            Spacer()
+            Button("Újrapróbálás", action: retry)
+                .font(.footnote).buttonStyle(.borderless).accentAction().accessibilityIdentifier("timetableStaleRetry")
+        }
+    }
+}
+
+/// A day's lesson, in the week and the month alike: a hidden one shown again is faded.
+private struct DayLessonRow: View {
+    let lesson: Lesson
+    let test: AnnouncedTest?
+    let hidden: Bool
+
+    var body: some View {
+        NavigationLink(value: lesson) {
+            TimelineView(.everyMinute) { ctx in LessonRow(lesson: lesson, active: lesson.isOn(at: ctx.date), test: test, hidden: hidden) }
+        }
+        .opacity(hidden ? 0.45 : 1)
+        .hideLessonActions(lesson)
     }
 }
 
@@ -391,36 +417,25 @@ struct MonthTimetable: View {
             Section(selected.hu("MMMMd EEEE").capitalizedFirst) {
                 let events = SchoolBreak.day(selected, events: items.filter(\.isEvent), breaks: breaks)
                 let nothing = items.isEmpty && events.breaks.isEmpty && tests[selected] == nil
-                let weekFailed = !loader.isLoading(week: selected.startOfWeek) && !store.isLoaded(week: selected.startOfWeek)
+                // the selected day's own week: another week still loading doesn't hold it
+                let weekLoading = loader.isLoading(week: selected.startOfWeek)
+                let weekFailed = !weekLoading && !store.isLoaded(week: selected.startOfWeek)
                 if let note = ListState.staleNote(failed: weekFailed, isEmpty: nothing) {
-                    HStack {
-                        Label(note, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Color.pending)
-                            .accessibilityIdentifier("timetableStale")
-                        Spacer()
-                        Button("Újrapróbálás") { Task { await store.refresh(); await load() } }
-                            .font(.footnote).buttonStyle(.borderless).accentAction().accessibilityIdentifier("timetableStaleRetry")
-                    }
+                    TimetableStaleRow(note: note) { Task { await retry() } }
                 }
                 DayEvents(breaks: events.breaks, others: events.others)
                 let shown = showHidden ? real : real.filter { !hidden.contains($0) }
                 let dayTests = HomeLogic.dayTests(tests[selected] ?? [], lessons: real, shown: shown, day: selected)
                 ForEach(shown) { l in
-                    NavigationLink(value: l) {
-                        TimelineView(.everyMinute) { ctx in LessonRow(lesson: l, active: l.isOn(at: ctx.date), test: dayTests.inLesson[l.id], hidden: hidden.contains(l)) }
-                    }
-                        .opacity(hidden.contains(l) ? 0.45 : 1)
-                        .hideLessonActions(l)
+                    DayLessonRow(lesson: l, test: dayTests.inLesson[l.id], hidden: hidden.contains(l))
                 }
                 ForEach(dayTests.rest) { t in NavigationLink(value: t) { TestRow(test: t) } }
                 if nothing {
-                    // the selected day's own week: another week still loading doesn't hold it
-                    let weekLoading = loader.isLoading(week: selected.startOfWeek)
-                    let failed = !weekLoading && !store.isLoaded(week: selected.startOfWeek)
                     HStack {
-                        Text(weekLoading ? "Betöltés…" : failed ? "Nem sikerült betölteni" : "Nincs óra").foregroundStyle(.secondary)
-                        if failed {
+                        Text(weekLoading ? "Betöltés…" : weekFailed ? "Nem sikerült betölteni" : "Nincs óra").foregroundStyle(.secondary)
+                        if weekFailed {
                             Spacer()
-                            Button("Újrapróbálás") { Task { await store.refresh(); await load() } }
+                            Button("Újrapróbálás") { Task { await retry() } }
                                 .accentAction().accessibilityIdentifier("timetableRetry")
                         }
                     }
@@ -435,7 +450,7 @@ struct MonthTimetable: View {
             Button("Ma") { month = opening.startOfMonth; selected = opening; picked = false }
                 .disabled(month == opening.startOfMonth && selected == opening)
         }
-        .refreshable { await store.refresh(); await load() }
+        .refreshable { await retry() }
         .task(id: month) { await load() }
         .onChange(of: store.data.updated) { Task { await load() } }
         .onChange(of: selected) {
@@ -449,6 +464,8 @@ struct MonthTimetable: View {
         selected = month == now.startOfMonth ? now : month
         picked = false
     }
+
+    private func retry() async { await store.refresh(); await load() }
 
     /// The month's weeks through the same per-week cache the week view uses: the cache at once, each download as it
     /// answers (a slow week doesn't hold the others).
