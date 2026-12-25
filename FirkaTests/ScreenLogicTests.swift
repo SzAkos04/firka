@@ -897,6 +897,19 @@ struct ScreenLogicTests {
         #expect(HomeLogic.absenceCounters(s, syncFailed: false), "loaded and empty: real zeros; recovery")
     }
 
+    @Test("a test's lesson is of its own Budapest day, midnight to midnight, also when the clocks change", arguments: [
+        budapest(2026, 11, 26), budapest(2026, 10, 25), budapest(2027, 3, 28)])
+    func testLessonDay(_ day: Date) {
+        let next = day.adding(days: 1), subject = Subject(id: "s-matematika", raw: "matematika")
+        let first = lesson("first", day: day, from: 0), last = lesson("last", day: next, from: -1), after = lesson("after", day: next, from: 0)
+        for date in [day, next.addingTimeInterval(-1)] {
+            let t = AnnouncedTest(id: "t", date: date, announced: day, subject: subject)
+            #expect(HomeLogic.lesson(of: t, in: [first, after])?.id == "first")
+            #expect(HomeLogic.lesson(of: t, in: [last, after])?.id == "last")
+            #expect(HomeLogic.lesson(of: t, in: [after]) == nil)
+        }
+    }
+
     @Test("#155 one test, one place: KRÉTA's link wins over its lesson number; an unsure one is listed apart once")
     func oneTestOnePlace() {
         let day = budapest(2026, 11, 26), math = Subject(id: "s-matematika", raw: "matematika")

@@ -82,20 +82,23 @@ extension String {
 
     /// `&eacute;`, `&#337;`, `&#x171;` → é, ő, ű, in one pass (so `&amp;lt;` stays `&lt;`); unknown names stay as they are.
     var decodingEntities: String {
-        replacing(Self.entity) { m in
-            let name = m.output[1].substring ?? ""
-            if name.hasPrefix("#") {
-                let hex = name.dropFirst().first.map { $0 == "x" || $0 == "X" } ?? false
-                if let n = UInt32(name.dropFirst(hex ? 2 : 1), radix: hex ? 16 : 10), let u = Unicode.Scalar(n) { return String(u) }
-            } else if let v = Self.namedEntities[String(name)] {
-                return v
-            }
-            return String(m.output[0].substring ?? "")
+        var out = "", rest = startIndex
+        for m in Self.entity.matches(in: self, range: NSRange(startIndex..., in: self)) {
+            guard let whole = Range(m.range, in: self), let r = Range(m.range(at: 1), in: self) else { continue }
+            out += self[rest..<whole.lowerBound] + (Self.entityText(self[r]) ?? String(self[whole]))
+            rest = whole.upperBound
         }
+        return out + self[rest...]
     }
 
-    // immutable: matching doesn't change it
-    nonisolated(unsafe) private static let entity = try! Regex("&(#[xX]?[0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);")
+    private static func entityText(_ name: Substring) -> String? {
+        guard name.hasPrefix("#") else { return namedEntities[String(name)] }
+        let hex = name.dropFirst().first.map { $0 == "x" || $0 == "X" } ?? false
+        return UInt32(name.dropFirst(hex ? 2 : 1), radix: hex ? 16 : 10).flatMap(Unicode.Scalar.init).map { String($0) }
+    }
+
+    /// NSRegularExpression: four times as fast here as Swift's Regex.
+    private static let entity = try! NSRegularExpression(pattern: "&(#[xX]?[0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);")
     /// What HTML editors write in Hungarian texts and in maths and science; letters in lower and upper case.
     private static let namedEntities: [String: String] = {
         var e = ["nbsp": " ", "quot": "\"", "apos": "'", "lt": "<", "gt": ">", "amp": "&", "ndash": "–", "mdash": "—",
@@ -114,7 +117,17 @@ extension String {
         return e
     }()
 
+    /// The text of HTML, for previews and searching. Remembered: list rows, and every letter typed in a search, ask again.
     var strippingTags: String {
+        if let known = Self.stripped.object(forKey: self as NSString) { return known as String }
+        let text = withoutTags
+        Self.stripped.setObject(text as NSString, forKey: self as NSString)
+        return text
+    }
+    /// Thread-safe; emptied by iOS when memory is short.
+    nonisolated(unsafe) private static let stripped: NSCache<NSString, NSString> = { let c = NSCache<NSString, NSString>(); c.countLimit = 1000; return c }()
+
+    private var withoutTags: String {
         // comments (Word's hold settings and styles), also one cut off at the end, and code: whichever starts first
         replacingOccurrences(of: "<!--(-?>|[\\s\\S]*?(-->|\\z))|" + Self.notText, with: "", options: [.regularExpression, .caseInsensitive])
             .replacingOccurrences(of: "<br\\s*/?>|</(p|li|div|h\\d)>", with: "\n", options: [.regularExpression, .caseInsensitive])

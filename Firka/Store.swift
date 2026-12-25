@@ -570,9 +570,14 @@ final class AppStore {
 
     /// Every lesson known now, hidden ones too, each week once (this session's copy over the sync's): what a test's lesson
     /// is looked up in (`HomeLogic.lesson(of:in:)`) and what the search finds.
+    /// Worked out once per change of them: every test's row asks.
     var knownLessons: [Lesson] {
-        Set(data.lessons.map(\.start.startOfWeek)).union(weeks.keys).flatMap(cachedLessons(week:))
+        if let known, known.revision == timetableRevision { return known.lessons }
+        let lessons = Set(data.lessons.map(\.start.startOfWeek)).union(weeks.keys).flatMap(cachedLessons(week:))
+        known = (timetableRevision, lessons)
+        return lessons
     }
+    @ObservationIgnored private var known: (revision: Int, lessons: [Lesson])?
 
     /// A week's lessons at hand without a download: this session's copy, or the last sync's (a failed week's cache).
     func cachedLessons(week: Date) -> [Lesson] {
