@@ -132,6 +132,8 @@ struct CalendarSource: Hashable, Identifiable { let id: String; let title: Strin
     struct State: Codable, Equatable {
         /// The last automatic write, tried or done: the next one is an hour later at the earliest.
         var tried: Date?
+        /// The last time the weeks a sync doesn't bring were downloaded to compare: hourly too, a sync comes at every opening.
+        var looked: Date?
         /// The last successful refresh, by hand too.
         var refreshed: Date?
         /// What the last automatic one couldn't do.
@@ -224,13 +226,18 @@ struct CalendarSource: Hashable, Identifiable { let id: String; let title: Strin
     /// running, a week's lessons differing from what was last exported, and at most once an hour.
     func refreshAfterSync(starts: [Date], account: @MainActor () -> String?, load: @MainActor (Date) async -> Void,
                           current: @MainActor (Date) -> Week, hidden: (Lesson) -> Bool = { _ in false }, now: Date = Date()) async {
-        func due() -> Bool { state.tried.map { abs(now.timeIntervalSince($0)) >= 3600 } ?? true }  // a clock set back too
+        func hourSince(_ d: Date?) -> Bool { d.map { abs(now.timeIntervalSince($0)) >= 3600 } ?? true }  // a clock set back too
+        func due() -> Bool { hourSince(state.tried) }
+        func changed(_ weeks: [Week]) -> Bool {
+            let seen = state.weeks
+            return Self.marks(weeks, hidden: hidden).contains { seen[$0.key] != $0.value }
+        }
         guard enabled, backend.access == .full, calendar != nil, Self.byHand[ObjectIdentifier(defaults), default: 0] == 0, due()
         else { return }
+        guard changed(starts.map(current)) || hourSince(state.looked) else { return }
+        state.looked = now
         let out = await bound(starts: starts, account: account, load: load, current: current, hidden: hidden, now: now) { weeks in
-            let seen = state.weeks
-            guard calendar != nil, due(), Self.marks(weeks, hidden: hidden).contains(where: { seen[$0.key] != $0.value })
-            else { return false }
+            guard calendar != nil, due(), changed(weeks) else { return false }
             state.tried = now
             return true
         }

@@ -446,6 +446,15 @@ struct CalendarExportTests {
         #expect(cal.applied == 3 && ours.map(\.room) == ["1"] && e.state.refreshed == monday.addingTimeInterval(7200))
     }
 
+    @Test("after a sync: an unchanged timetable's further weeks are looked for once an hour, a change seen meanwhile is still written")
+    func autoLooksHourly() async {
+        let e = exporting([math("a")])
+        #expect(await synced(e, [math("a")]) == 1 && cal.applied == 1)
+        #expect(await synced(e, [math("a")], hours: 0.2) == 0, "every opening of the app syncs: no download each time")
+        #expect(await synced(e, [math("a", room: "214")], hours: 0.4) == 1 && ours.map(\.room) == ["214"], "a change the sync itself brought")
+        #expect(await synced(e, [math("a", room: "214")], hours: 1.6) == 1 && cal.applied == 2, "an hour later it looks again")
+    }
+
     @Test("after a sync: nothing when off, without full access, or before the button ever made the calendar")
     func autoNotAllowed() async {
         let e = export
