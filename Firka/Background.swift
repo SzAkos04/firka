@@ -40,6 +40,7 @@ enum Background {
     /// - serverSends: whether the owner's server announces the news (its health); the tests hold its answer.
     @MainActor static func run(serverSends: @Sendable () async -> Bool = { await ServerPush.servesNow() }) async -> Bool {
         UserDefaults.standard.set(Date(), forKey: Pref.lastBackgroundRun)
+        guard Accounts.settle() else { return false }  // a change of account cut short, in a process no one has opened yet
         let account = AppStore.account, order = SyncOrder.begin()
         guard let provider = AppStore.savedProvider(), let old = Snapshot.load() else { return false }
         do {

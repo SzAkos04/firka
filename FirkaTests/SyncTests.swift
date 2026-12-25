@@ -1033,7 +1033,10 @@ extension Global {
             #expect(!UserDefaults.standard.bool(forKey: Pref.serverPush), "the server polls the previous account")
             #expect(!s.surpriseGrades && UserDefaults.standard.double(forKey: Pref.rounding(2)) == 0.6, "the device's own settings")
 
-            setUp()
+            Renames.shared.subjects = ["matematika": "Másik"]
+            s.logout()
+            #expect(HiddenLessons.shared.rules.count == 1 && Renames.shared.subjects == ["matematika": "Matek"] && UserDefaults.standard.bool(forKey: Pref.serverPush),
+                    "the first account is back with its own")
             s.logout()
             #expect(HiddenLessons.shared.rules.isEmpty && Renames.shared.subjects.isEmpty && !UserDefaults.standard.bool(forKey: Pref.serverPush))
         }
@@ -1539,7 +1542,9 @@ extension Global {
             #expect(s.data.university && s.data.schoolName == "Teszt" && s.data.courses.count == 3)
             #expect(AppStore.savedProvider() is NeptunProvider, "the next launch and the background task find it")
             s.logout()
-            #expect(NeptunSession.load() == nil && AppStore.savedProvider() == nil)
+            #expect(NeptunSession.load() == nil && AppStore.savedProvider() is KretaProvider && !s.data.university, "the first account comes forward")
+            s.logout()
+            #expect(AppStore.savedProvider() == nil && !s.loggedIn)
         }
 
         // MARK: #117 the next school day past a break: Saturday 19 December 2026, lessons 14–18, the next week empty

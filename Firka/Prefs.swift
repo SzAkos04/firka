@@ -46,6 +46,8 @@ enum Pref {
     static let serverUnsent = "serverUnsent"
     /// Changes on every login (the same account's too) and logout: see AppStore.account.
     static let account = "account"
+    /// Whose the settings in `Accounts.keys` are (Accounts.swift): read and written only there.
+    static let settingsOwner = "settingsOwner"
     /// "Később" on the expired login's page: it isn't shown again by itself.
     static let loginPostponed = "loginPostponed"
     /// This installation has launched (AppStore.forgetLoginsAfterReinstall).

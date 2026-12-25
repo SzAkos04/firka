@@ -191,7 +191,9 @@ struct CalendarSource: Hashable, Identifiable { let id: String; let title: Strin
     /// After the explanation's "Tovább": iOS's question, the switch set by its answer, and Settings' note for a refusal.
     /// The answer itself decides: the switch's stored value reaches the view later.
     func askAndEnable() async -> String? {
+        let account = AppStore.account
         let granted = await backend.requestAccess()
+        guard AppStore.account == account else { return nil }  // the switch is another account's by now
         enabled = granted
         return granted ? nil : Self.noAccess
     }

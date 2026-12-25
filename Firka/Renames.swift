@@ -10,9 +10,14 @@ final class Renames {
     var subjects: [String: String] { didSet { UserDefaults.standard.set(subjects, forKey: Pref.renameSubjects) } }
     var teachers: [String: String] { didSet { UserDefaults.standard.set(teachers, forKey: Pref.renameTeachers) } }
 
-    private init() {
-        subjects = UserDefaults.standard.dictionary(forKey: Pref.renameSubjects) as? [String: String] ?? [:]
-        teachers = UserDefaults.standard.dictionary(forKey: Pref.renameTeachers) as? [String: String] ?? [:]
+    private init() { (subjects, teachers) = (Self.saved(Pref.renameSubjects), Self.saved(Pref.renameTeachers)) }
+    private static func saved(_ key: String) -> [String: String] { UserDefaults.standard.dictionary(forKey: key) as? [String: String] ?? [:] }
+
+    /// Another account's settings are in place (Accounts).
+    func reload() {
+        let (s, t) = (Self.saved(Pref.renameSubjects), Self.saved(Pref.renameTeachers))
+        if s != subjects { subjects = s }
+        if t != teachers { teachers = t }
     }
 
     func subject(_ original: String) -> String { Self.pick(subjects[original], original) }

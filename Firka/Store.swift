@@ -1,6 +1,5 @@
 import SwiftUI
 import BackgroundTasks
-import UserNotifications
 
 /// Foreground and background downloads can finish out of order in the same app process.
 @MainActor enum SyncOrder {
@@ -165,41 +164,49 @@ final class AppStore {
         if seenGrades == nil, data.loadedHistory.contains("grades") { seenGrades = Set(data.grades.map(\.id)) }
     }
 
-    /// The Keychain outlives a deleted app, settings don't: a fresh install forgets old logins, an update keeps them.
+    /// The Keychain outlives a deleted app, settings don't: a fresh install forgets old logins (the parked ones too), an update
+    /// keeps them.
     /// - Returns: false while an old login couldn't be removed: not marked done (tried again next launch), and no one
     ///   may be signed in from the Keychain meanwhile. Also false while a login is locked (launched before the phone's
     ///   first unlock, when UserDefaults answers empty too): that is no fresh install, so nothing is deleted or marked.
     /// - startedLocked: this process began so. Its UserDefaults may stay empty after the unlock: it never deletes, the next launch may.
     @discardableResult nonisolated static func forgetLoginsAfterReinstall(_ defaults: UserDefaults = .standard, startedLocked: Bool = false) -> Bool {
-        if Token.isLocked || NeptunSession.isLocked { return false }
+        if Login.isLocked { return false }
         guard defaults.object(forKey: Pref.installed) == nil else { return true }
         if [Pref.account, Pref.seenGrades, Pref.lastBackgroundRun].contains(where: { defaults.object(forKey: $0) != nil }) {
             defaults.set(true, forKey: Pref.installed)
             return true
         }
-        guard !startedLocked, Token.delete(), NeptunSession.delete() else { return false }
+        guard !startedLocked, Token.delete(), NeptunSession.delete(), Keychain.delete(account: Accounts.key) else { return false }
         defaults.set(true, forKey: Pref.installed)
         return true
     }
 
     /// A login was there but locked: the app was launched before the phone's first unlock (see `FirkaApp`).
     let startedLocked: Bool
+    private let afterLocked: Bool
 
     /// - afterLocked: in place of a store that started locked, in the same process.
     init(afterLocked: Bool = false) {
-        startedLocked = Token.isLocked || NeptunSession.isLocked
+        (startedLocked, self.afterLocked, loggedIn) = (Login.isLocked, afterLocked, false)
         let clean = Self.forgetLoginsAfterReinstall(startedLocked: afterLocked)
-        var token = clean ? Token.load() : nil
-        if !clean { data = Snapshot() }  // the previous install's student isn't shown either
+        if clean {
+            let before = Self.account
+            Accounts.settle()
+            Accounts.reload()  // read while the phone was locked, they are empty
+            if Self.account != before { readAccount() }  // a change of account was finished just now
+        } else {
+            data = Snapshot()  // the previous install's student isn't shown either
+        }
+        var login = clean ? Login.active : nil
         #if DEBUG
         let env = ProcessInfo.processInfo.environment  // the flags: `applyDemo`
-        if env["FIRKA_FORCE_REFRESH"] != nil { token?.expiry = .distantPast }
+        if env["FIRKA_FORCE_REFRESH"] != nil, case .kreta(var t)? = login { t.expiry = .distantPast; login = .kreta(t) }
         if env["FIRKA_DEMO"] != nil {
             UIView.setAnimationsEnabled(false)  // UI tests: no animations to wait for
             _ = UIScrollView.withoutFling
-            Token.delete()
-            NeptunSession.delete()
-            token = nil
+            Accounts.forgetAll()
+            login = nil
             if env["FIRKA_DEMO"] == "loggedOut" { UserDefaults.standard.set(false, forKey: Pref.demo); Snapshot.delete() }
             HiddenLessons.shared.rules = []
             Personalization.shared.resetAll()
@@ -214,14 +221,11 @@ final class AppStore {
             if let hex = env["FIRKA_CUSTOM_ACCENT"].flatMap({ UInt32($0, radix: 16) }) { Personalization.shared.customAccent = hex }
         }
         #endif
-        let saved: SchoolProvider? = token.map(KretaProvider.init(token:)) ?? (clean ? NeptunSession.load().map(NeptunProvider.init(session:)) : nil)
-        provider = saved
-        loggedIn = saved != nil || UserDefaults.standard.bool(forKey: Pref.demo)
-        if saved is NeptunProvider { data.university = true }
-        if let token { data.ownerID = token.loginID }
-        else if clean, let session = NeptunSession.load() { data.ownerID = session.loginID }
+        loggedIn = login != nil || UserDefaults.standard.bool(forKey: Pref.demo)
+        use(login)
+        parked = clean ? Accounts.all() ?? [] : []
         seedSeenGrades()
-        if loginPostponed { if saved == nil { loginPostponed = false } else { sayLoginExpired() } }
+        if loginPostponed, clean { if login == nil { loginPostponed = false } else { sayLoginExpired() } }
         #if DEBUG
         applyDemo(env)
         #endif
@@ -241,35 +245,116 @@ final class AppStore {
         Background.schedule()
     }
 
+    // MARK: Accounts (Accounts.swift has the stored part)
+
+    /// The parked accounts, as the list shows them.
+    private(set) var parked: [Accounts.Parked] = []
+    /// Who the active login is; its tokens may be older than the Keychain's.
+    private(set) var signedInAs: Login?
+    var label: AccountLabel { AccountLabel(name: data.studentName, school: data.schoolName, login: signedInAs) }
+
+    /// Another account of the student's (or a sibling's) is added, the active one parked. One that is there already gets its
+    /// login renewed instead, active or parked: KRÉTA says which school's which user it is.
     @discardableResult func signedIn(_ incoming: Token) async -> Bool {
-        let previous = Token.load()
-        var token = incoming
-        let same = previous?.iss == token.iss && previous?.username == token.username && !token.username.isEmpty
-        token.loginID = same ? previous?.loginID : UUID()
-        guard token.save() else { error = Self.notSaved; return false }  // the previous login stays as it was
-        // one account at a time. A Neptun login that can't go is taken back with this one; if this one can't go either,
-        // it's what every launch restores, and only logout or a reinstall remove it, both of them the Neptun one too
-        if !NeptunSession.delete(), Token.delete() { error = Self.switchFailed; return false }
-        if !same {
-            clearAccountData()  // another account (or none before): don't mix data or "seen" grades
-        } else {
+        if case .kreta(let mine)? = Login.active, Login.kreta(incoming).isAccount(of: .kreta(mine)) {
+            var token = incoming
+            token.loginID = mine.loginID
+            guard loginAllowed, token.save() else { error = Self.notSaved; return false }  // the previous login stays as it was
             let old = Self.account
             Self.newAccount()  // the same account: the previous login's work is still dropped
             Outbox.shared.relogged(from: old)  // ...but not what the student was writing
+            use(.kreta(token))
+            await enter()
+            return true
         }
-        await enter(KretaProvider(token: token), owner: token.loginID)
+        let id = (Accounts.all() ?? []).first { $0.login.isAccount(of: .kreta(incoming)) }?.id ?? UUID()
+        return await enter(.kreta(incoming).with(id: id), keep: true)
+    }
+
+    /// The logins of the last install, or settings that can't be read (a process begun before the phone's first unlock), could
+    /// be mixed up with a new login's: none until that's over, at the next launch at the latest.
+    private var loginAllowed: Bool { Self.forgetLoginsAfterReinstall(startedLocked: afterLocked) }
+
+    private func enter(_ login: Login, keep: Bool) async -> Bool {
+        guard loginAllowed, change(to: login, keep: keep) else { error = Self.notSaved; return false }
+        await enter()
         return true
     }
 
-    /// The end of either login: the new account's first sync.
-    private func enter(_ provider: SchoolProvider, owner: UUID?) async {
-        data.ownerID = owner
+    /// The end of either login: the account's first sync.
+    private func enter() async {
         UserDefaults.standard.set(false, forKey: Pref.demo)
-        self.provider = provider
         needsReauth = false
         loginPostponed = false
         loggedIn = true
         await Task { await refresh() }.value  // not the caller's: the login sheet closing cancels its task
+    }
+
+    /// The active login, for everything the app asks of its school.
+    private func use(_ login: Login?) {
+        (provider, signedInAs) = (login?.provider, login)
+        if case .neptun? = login { data.university = true }  // known from the login: the university tabs even before the first sync lands
+        if let login { data.ownerID = login.id }
+    }
+
+    /// The account's stored part as it is now.
+    private func readAccount() {
+        data = Snapshot.load() ?? Snapshot()
+        seenGrades = (UserDefaults.standard.array(forKey: Pref.seenGrades) as? [String]).map(Set.init)
+        loginPostponed = UserDefaults.standard.bool(forKey: Pref.loginPostponed)
+    }
+
+    /// Another account in the active one's place, or nobody (nil): first what is stored, whole or not at all, then what is in
+    /// memory, in one go: nothing else runs in between. false: everything is as it was.
+    /// - keep: the present one is parked, not logged out.
+    func change(to next: Login?, keep: Bool) -> Bool {
+        let old = Self.account, left = Login.active
+        guard Accounts.change(to: next, keep: keep) else { return false }
+        LessonLive.enqueueEndAll()
+        weeks = [:]
+        otherTerms = [:]
+        accountGeneration += 1
+        (revealedAs, notesAtReveal) = ([], [:])
+        (error, syncFailure, needsReauth) = (nil, nil, false)
+        (refreshing, loading) = (nil, false)
+        UserDefaults.standard.set(false, forKey: Pref.demo)
+        readAccount()
+        use(next)
+        loggedIn = next != nil
+        seedSeenGrades()
+        if loginPostponed { sayLoginExpired() }
+        parked = Accounts.all() ?? []
+        ServerPush.accountChanged()
+        Outbox.shared.switched(from: old, parked: left.flatMap { l in parked.first { $0.login.isAccount(of: l) }?.id }, to: next?.id)
+        if next == nil { BGTaskScheduler.shared.cancelAllTaskRequests() }
+        return true
+    }
+
+    /// A tap on a parked account: it's there at once with what it had, then syncs as when the app comes to the front.
+    /// false: it couldn't be, `error` says so, and the active one stays.
+    @discardableResult func switchAccount(to id: UUID) -> Bool {
+        if signedInAs?.id == id { return true }  // a second tap
+        // from the Keychain, not the list shown: its login may have been renewed since
+        guard let next = Accounts.all()?.first(where: { $0.id == id }), change(to: next.login, keep: true) else {
+            error = Self.switchFailed
+            return false
+        }
+        followUp()
+        return true
+    }
+
+    private func followUp() {
+        Background.schedule()
+        Task { await refreshIfStale() }
+        Task { await ServerPush.sync() }
+    }
+
+    /// A parked account's logout. false: its login couldn't be removed, it stays.
+    @discardableResult func logout(parked id: UUID) -> Bool {
+        guard Accounts.forget(id) else { error = Self.logoutFailed; return false }
+        parked.removeAll { $0.id == id }
+        Outbox.shared.forget(id)
+        return true
     }
 
     static let cacheNotSaved = "Nem sikerült menteni az adatokat a telefonra. Internet nélkül a korábban mentett adatok láthatók."
@@ -280,9 +365,10 @@ final class AppStore {
         return "Nem sikerült frissíteni."
     }
 
-    nonisolated static let notSaved = "A bejelentkezést nem sikerült elmenteni. Próbáld újra."
+    nonisolated static let notSaved = "A bejelentkezést nem sikerült elmenteni. Próbáld újra, vagy zárd be és nyisd meg újra a Firkát."
     static let loginExpired = "A bejelentkezésed lejárt. A korábban letöltött adatok láthatók."
-    static let switchFailed = "A korábbi fiók bejelentkezését nem sikerült törölni, ezért nem történt fiókváltás. Próbáld újra."
+    static let switchFailed = "Nem sikerült fiókot váltani, minden maradt, ahogy volt. Próbáld újra."
+    static let logoutFailed = "Nem sikerült kijelentkezni: a mentett bejelentkezést nem lehetett törölni. Próbáld újra."
 
     /// After hiding/renaming lessons: the widget and the Live Activity read the saved data.
     func lessonsChanged() {
@@ -293,18 +379,17 @@ final class AppStore {
         Task { await ServerPush.sync() }  // the server applies them at its next poll
     }
 
-    @discardableResult func signedIn(neptun incoming: NeptunSession) async -> Bool {
-        var session = incoming
-        session.loginID = UUID()
-        guard session.save() else { error = Self.notSaved; return false }
-        // the KRÉTA token comes first at launch: still there, the switch didn't happen (the new login is taken back)
-        guard Token.delete() else { NeptunSession.delete(); error = Self.switchFailed; return false }
-        // Neptun gives no verified user id, so every login starts clean (two students of one university
-        // share the institution); keep the offline data on a re-login once the session proves the same student
-        clearAccountData()
-        data.university = true  // known from the login: the university tabs even before the first sync lands
-        await enter(NeptunProvider(session: session), owner: session.loginID)
-        return true
+    /// Neptun gives no verified user id, so every login starts clean (two students of one university share the institution);
+    /// keep the offline data on a re-login once the session proves the same student.
+    /// - renewing: from the expired login's page: it takes the place of that login if it's of the same university. Any other
+    ///   login is another account.
+    @discardableResult func signedIn(neptun incoming: NeptunSession, renewing: Bool = false) async -> Bool {
+        let id = UUID()
+        if renewing, case .neptun(let old)? = Login.active, old.institution.api == incoming.institution.api {
+            Accounts.handCalendar(to: id)
+            return await enter(.neptun(incoming).with(id: id), keep: false)
+        }
+        return await enter(.neptun(incoming).with(id: id), keep: true)
     }
 
     /// A university term's courses that isn't the current one (downloaded once per launch); nil: it failed.
@@ -342,53 +427,22 @@ final class AppStore {
     private var termAsked: [String: Int] = [:]
 
     nonisolated static func savedProvider() -> SchoolProvider? {
-        Token.load().map(KretaProvider.init(token:)) ?? NeptunSession.load().map(NeptunProvider.init(session:))
+        Login.active?.provider
     }
 
+    /// The active account's logout: the next parked one comes forward, or the login page.
     /// false: the login couldn't be removed from the Keychain (the next launch would restore it), so nothing changes.
     @discardableResult func logout() -> Bool {
-        guard Token.delete(), NeptunSession.delete() else {
-            error = "Nem sikerült kijelentkezni: a mentett bejelentkezést nem lehetett törölni. Próbáld újra."
-            return false
-        }
-        BGTaskScheduler.shared.cancelAllTaskRequests()
-        UserDefaults.standard.set(false, forKey: Pref.demo)
-        provider = nil
-        clearAccountData()
-        loggedIn = false
+        let next = Accounts.all()?.first?.login
+        guard change(to: next, keep: false) else { error = Self.logoutFailed; return false }
+        if next != nil { followUp() }
         return true
     }
 
-    /// The account the saved data belongs to (new on every login and logout); background work writes only while it matches.
+    /// The account the saved data belongs to (new on every login, logout and change of account); background work writes only
+    /// while it matches.
     nonisolated static var account: String? { UserDefaults.standard.string(forKey: Pref.account) }
-    private static func newAccount() { UserDefaults.standard.set(UUID().uuidString, forKey: Pref.account) }
-
-    private func clearAccountData() {
-        LessonLive.enqueueEndAll()
-        Snapshot.delete()
-        try? FileManager.default.removeItem(at: Attachment.folder)
-        data = Snapshot()
-        weeks = [:]
-        otherTerms = [:]
-        Self.newAccount()
-        accountGeneration += 1
-        // the account's data goes, the device's settings stay
-        HiddenLessons.shared.rules = []
-        Renames.shared.subjects = [:]
-        Renames.shared.teachers = [:]
-        OwnMarks.shared.clear()
-        UserDefaults.standard.set(false, forKey: Pref.serverPush)  // the server polls the previous account
-        UserDefaults.standard.set(false, forKey: Pref.calendarSync)  // its calendar stays until removed in Settings
-        UserDefaults.standard.removeObject(forKey: Pref.serverAccount)
-        ServerPush.toggled(on: false)  // a takeover still pending carries the previous account's names and rules
-        UNUserNotificationCenter.current().removeAllDeliveredNotifications()  // the previous account's grades and messages
-        seenGrades = nil
-        revealedAs = []
-        notesAtReveal = [:]
-        error = nil
-        syncFailure = nil
-        loginPostponed = false
-    }
+    nonisolated static func newAccount() { UserDefaults.standard.set(UUID().uuidString, forKey: Pref.account) }
 
     /// - asked: by the student (a pull, a retry), not by the app coming to the front.
     func refresh(asked: Bool = true) async {
@@ -655,7 +709,7 @@ final class AppStore {
 
     /// UI tests (firka://debug/switch-account): another account replaces this one, as a reauthentication can.
     func demoSwitchAccount() {
-        clearAccountData()
+        _ = change(to: nil, keep: false)
         startDemo()
         data.studentName = "Kiss Eszter"
         data.save()

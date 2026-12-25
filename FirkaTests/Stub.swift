@@ -166,15 +166,16 @@ final class Box<T>: @unchecked Sendable {
 /// nothing saved and no real Live Activity. A suite holds one: Swift Testing makes a new suite for every test, so all of
 /// it is put back as the test ends, whatever failed in it.
 final class SavedAppState {
-    private let keys = [Pref.demo, Pref.seenGrades, Pref.surpriseGrades, Pref.liveActivity, Pref.lastBackgroundRun, Pref.account,
-                        Pref.loginPostponed, Pref.installed, Pref.serverPush, Pref.serverAccount, Pref.serverTakeover,
-                        Pref.serverTakeoverBasis, Pref.serverTakeoverVersion, Pref.serverTakeoverPrefs]
+    private let keys = [Pref.demo, Pref.surpriseGrades, Pref.liveActivity, Pref.lastBackgroundRun, Pref.account, Pref.installed, Pref.settingsOwner]
+        + Accounts.keys
     private let prefs: [String: Any]
-    private let token = Token.load(), neptun = NeptunSession.load()
+    private let token = Token.load(), neptun = NeptunSession.load(), parked = Accounts.all() ?? []
+    private let folder = FileManager.default.temporaryDirectory.appendingPathComponent("accounts-\(UUID())")
     private let cache = try? Data(contentsOf: Snapshot.file)
 
     init() {
         prefs = Dictionary(uniqueKeysWithValues: keys.compactMap { k in UserDefaults.standard.object(forKey: k).map { (k, $0) } })
+        try? FileManager.default.moveItem(at: Accounts.folder, to: folder)
         clear()
         UserDefaults.standard.set(true, forKey: Pref.installed)  // no reinstall clean-up when a store opens
         UserDefaults.standard.set(false, forKey: Pref.liveActivity)
@@ -183,19 +184,24 @@ final class SavedAppState {
     deinit {
         Stub.stop()
         (TestFault.keychainWrites, TestFault.keychainDeletes, TestFault.cacheWrites) = (false, false, false)  // or nothing below works
-        TestFault.failingDeletes = []
-        TestFault.keychainLocked = false
+        (TestFault.failingDeletes, TestFault.failingWrites) = ([], [])
+        (TestFault.keychainLocked, TestFault.steps) = (false, nil)
         clear()
         for (k, v) in prefs { UserDefaults.standard.set(v, forKey: k) }
         token?.save()
         neptun?.save()
+        if !parked.isEmpty { _ = Keychain.save(parked, account: Accounts.key) }
+        try? FileManager.default.moveItem(at: folder, to: Accounts.folder)
         try? cache?.write(to: Snapshot.file)
+        Accounts.reload()  // the settings held in memory too
     }
 
     private func clear() {
         keys.forEach { UserDefaults.standard.removeObject(forKey: $0) }
         Token.delete()
         NeptunSession.delete()
+        Keychain.delete(account: Accounts.key)
+        try? FileManager.default.removeItem(at: Accounts.folder)
         Snapshot.delete()
     }
 }

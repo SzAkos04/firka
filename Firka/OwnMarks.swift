@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 /// What the student marks on this phone and the school never sees: goals, homework ticked off, the recap already opened.
-/// It belongs to the account, like the hidden lessons: another login or a logout clears it.
+/// It belongs to the account, like the hidden lessons: it's parked and comes back with it, a logout clears it.
 @Observable
 final class OwnMarks {
     /// What a subject is aimed at: a grade by the student's own rounding limits, or an average.
@@ -23,6 +23,14 @@ final class OwnMarks {
         goals = Pref.json([String: Goal].self, Pref.goals) ?? [:]
         doneHomework = Pref.json(Set<String>.self, Pref.doneHomework) ?? []
         recapOpened = Pref.json(String.self, Pref.recapOpened)
+    }
+
+    /// Another account's settings are in place (Accounts).
+    func reload() {
+        let now = OwnMarks()
+        if now.goals != goals { goals = now.goals }
+        if now.doneHomework != doneHomework { doneHomework = now.doneHomework }
+        if now.recapOpened != recapOpened { recapOpened = now.recapOpened }
     }
 
     func clear() { (goals, doneHomework, recapOpened) = ([:], [], nil) }

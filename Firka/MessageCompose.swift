@@ -59,8 +59,8 @@ enum MessageError: LocalizedError {
     }
 }
 
-/// The unsent messages. In memory only, and only for the student they were written by (`AppStore.account`): another login or
-/// a logout since, and they are gone.
+/// The unsent messages. In memory only, and only for the student they were written by (`AppStore.account`): another account's
+/// wait with it while it's parked, and a logout drops them.
 @MainActor @Observable final class Outbox {
     static let shared = Outbox()
 
@@ -86,16 +86,36 @@ enum MessageError: LocalizedError {
         set { saved = newValue }
     }
 
-    func reset() { saved = Box() }
+    /// The parked accounts' boxes.
+    private var parked: [UUID: Box] = [:]
 
-    /// The same student logged in again (an expired login): the drafts stay. One on its way under the old login gets no
-    /// answer here any more, so nobody knows whether it went.
-    func relogged(from old: String?) {
-        guard saved.account == old else { return }
+    func reset() { (saved, parked) = (Box(), [:]) }
+
+    /// Another account is active (`AppStore.account` is new already), and has its own box back.
+    /// - parked: the previous one's id; nil: it logged out.
+    func switched(from old: String?, parked id: UUID?, to next: UUID?) {
+        if let id, saved.account == old {
+            interrupt()
+            parked[id] = saved
+        }
+        saved = next.flatMap { parked.removeValue(forKey: $0) } ?? Box()
         saved.account = AppStore.account
+    }
+
+    func forget(_ id: UUID) { parked[id] = nil }
+
+    /// One on its way under the old login gets no answer here any more, so nobody knows whether it went.
+    private func interrupt() {
         for (id, e) in saved.entries where e.sending {
             (saved.entries[id]!.sending, saved.entries[id]!.note) = (false, MessageError.maybeSent.errorDescription)
         }
+    }
+
+    /// The same student logged in again (an expired login): the drafts stay.
+    func relogged(from old: String?) {
+        guard saved.account == old else { return }
+        saved.account = AppStore.account
+        interrupt()
     }
 
     /// Where messages go from this account; nil: nothing of writing shows. The demo's contacts nothing.

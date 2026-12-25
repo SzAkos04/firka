@@ -40,7 +40,7 @@ struct Token: Codable {
     var idToken: String
     var expiry: Date
 
-    private static let account = "kreta-token"
+    static let account = "kreta-token"
 
     static func load() -> Token? { Keychain.load(Token.self, account: account) }
     /// false: not kept (see Keychain.save); callers keep the previous session.
@@ -265,30 +265,37 @@ extension Kreta {
 /// KRÉTA's refresh tokens are single-use: two parallel renewals with the same one would log the user out.
 actor TokenRefresher {
     static let shared = TokenRefresher()
-    /// By account (institute and user): two accounts' renewals are never shared.
-    private struct Key: Hashable { let login: UUID?; let institution: String; let user: String; let refresh: String }
+    /// By account (institute and user): two accounts' renewals are never shared. Not by the login's id: one from before ids
+    /// gets one when it's parked, and its token is still redeemed once.
+    private struct Key: Hashable { let institution: String; let user: String; let refresh: String }
     private var running: [Key: Task<Token, Error>] = [:]
 
     func fresh(_ token: Token, force: Bool) async throws -> Token {
-        // The keychain is the source of truth: another client (e.g. the background task) may have renewed it already.
-        let current = Token.load().flatMap { $0.loginID == token.loginID && $0.iss == token.iss && $0.username == token.username ? $0 : nil } ?? token
+        // The keychain is the source of truth: another client (e.g. the background task) may have renewed it already. Its
+        // account may be parked by now.
+        let current = Self.stored(token) ?? token
         // by the refresh token about to be redeemed, so clients holding older generations share one renewal
-        let key = Key(login: token.loginID, institution: token.iss, user: token.username, refresh: current.refreshToken)
+        let key = Key(institution: token.iss, user: token.username, refresh: current.refreshToken)
         if let running = running[key] { return try await running.value }
         if current.accessToken != token.accessToken, current.expiry > Date() { return current }
         if !force, current.expiry > Date() { return current }
         let task = Task { @MainActor in
             try await Renewal.hold {
-                let renewed = try await Kreta.refresh(current)
-                guard let stored = Token.load(), stored.loginID == current.loginID,
-                      stored.iss == current.iss, stored.username == current.username, stored.refreshToken == current.refreshToken else { throw KretaError.reauth }
-                guard renewed.save() else { throw KretaError.storage }
+                var renewed = try await Kreta.refresh(current)
+                // where the login is now, active or parked meanwhile; logged out or signed in anew: this one is over
+                guard let stored = Self.stored(current), stored.refreshToken == current.refreshToken else { throw KretaError.reauth }
+                renewed.loginID = stored.loginID
+                guard Accounts.keep(.kreta(renewed)) else { throw KretaError.storage }
                 return renewed
             }
         }
         running[key] = task
         defer { running[key] = nil }
         return try await task.value
+    }
+
+    private static func stored(_ token: Token) -> Token? {
+        if case .kreta(let t)? = Accounts.stored(.kreta(token)) { t } else { nil }
     }
 }
 
@@ -455,8 +462,11 @@ enum TestFault {
     nonisolated(unsafe) static var keychainWrites = false
     nonisolated(unsafe) static var cacheWrites = false
     nonisolated(unsafe) static var keychainDeletes = false
-    /// Only these Keychain accounts ("kreta-token", "neptun") refuse deletion.
+    /// Only these Keychain accounts ("kreta-token", "neptun", "parked") refuse deletion, or a write.
     nonisolated(unsafe) static var failingDeletes: Set<String> = []
+    nonisolated(unsafe) static var failingWrites: Set<String> = []
+    /// A change of account goes on for this many steps and stops there, as if the app were killed (Accounts.step).
+    nonisolated(unsafe) static var steps: Int?
     /// As before the first unlock after a restart: saved logins exist but can't be read (deleting still works).
     nonisolated(unsafe) static var keychainLocked = false
     #else
@@ -464,6 +474,7 @@ enum TestFault {
     static let cacheWrites = false
     static let keychainDeletes = false
     static let failingDeletes: Set<String> = []
+    static let failingWrites: Set<String> = []
     static let keychainLocked = false
     #endif
 }

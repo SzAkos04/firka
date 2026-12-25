@@ -49,15 +49,16 @@ renames, hidden lessons); the public build has none.
 
 | Data | Where (code) | Survives |
 |---|---|---|
-| KRÉTA token / Neptun session | Keychain, `AfterFirstUnlockThisDeviceOnly` (`Keychain.swift`) | logout deletes it; a fresh install forgets a deleted copy's (`forgetLoginsAfterReinstall`) |
-| Timetable (this and next week), grades, absences, homework, tests, messages, notes | `snapshot-v2.json` in the App Group container (`Snapshot.file`), protected until first unlock | offline use and failed refreshes (each failed part keeps its last value); same-account re-login keeps it; logout or another account deletes it |
+| KRÉTA token / Neptun session; the parked accounts' logins with their name and school | Keychain, `AfterFirstUnlockThisDeviceOnly` (`Keychain.swift`) | logout deletes it; a fresh install forgets a deleted copy's (`forgetLoginsAfterReinstall`) |
+| Parked accounts' data and settings | `Application Support/accounts/<id>` in the app's container, protected as the snapshot (`Accounts.swift`) | that account's logout deletes it; back in place when it's switched to |
+| Timetable (this and next week), grades, absences, homework, tests, messages, notes | `snapshot-v2.json` in the App Group container (`Snapshot.file`), protected until first unlock | offline use and failed refreshes (each failed part keeps its last value); same-account re-login keeps it; logout deletes it, another account moves it to the parked ones |
 | Widget file | `widget.json` in the App Group (`Snapshot.writeWidgetData`): every cached lesson of both weeks (subject as renamed, room, times, number, cancelled, substituted), the weeks loaded and when; no grades, teachers, hidden lessons or messages; a failed rewrite removes the old file rather than keep what may be hidden by now | rewritten on every save; deleted on logout |
 | Live Activity | built from the widget lessons, filtered to today (`LessonLive.syncNow`) | ended on logout |
 | Apple Calendar export (opt-in) | a calendar named "Firka – Órarend" in the account the user picks (it may sync through iCloud): subject, start, end, room for the current week and the next three, written on a tap and then by itself after a sync that changed them (`CalendarExport`) | **survives logout and app deletion** until removed in the app (its events) or in the Calendar app (the calendar) |
 | Personalization | UserDefaults: appearance, accent (original or a custom colour), Home layout and folding | stays on the device across accounts; reset in Személyre szabás |
-| Attachments opened | `Caches/attachments` | logout deletes them; iOS may purge |
-| Renames, hidden lessons, seen grades, account marker, settings | UserDefaults | renames, hidden lessons, seen grades: logout; display and notification settings stay on the device |
-| Local notifications | text on the lock screen: subject names, grade values (not with surprise grades on), message titles | delivered ones removed on logout |
+| Attachments opened | `Caches/attachments` | logout or another account deletes them; iOS may purge |
+| Renames, hidden lessons, goals, ticked homework, seen grades, account marker, settings | UserDefaults | the account's own (`Accounts.keys`): logout deletes them, another account parks them; display and notification settings stay on the device |
+| Local notifications | text on the lock screen: subject names, grade values (not with surprise grades on), message titles | delivered ones removed on logout or another account |
 | Logs | OSLog on the device: operation, error kind and HTTP status (`logSummary`); message and term ids, request paths private | iOS's own retention |
 
 Deleting the app removes the App Group container, caches and settings; the Keychain item stays until the next
