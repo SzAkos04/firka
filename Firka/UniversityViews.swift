@@ -151,13 +151,6 @@ struct ExamsView: View {
     }
 }
 
-extension AnyLayout {
-    /// A row's words with its badge beside them; under them at the largest text, where the words need the width (AUD-008).
-    static func beside(_ size: DynamicTypeSize) -> AnyLayout {
-        size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 12))
-    }
-}
-
 struct ExamRow: View {
     let exam: Exam
     @Environment(\.dynamicTypeSize) private var typeSize

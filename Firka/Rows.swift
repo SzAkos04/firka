@@ -166,3 +166,73 @@ extension AnnouncedTest {
         [mode, topic].compactMap { $0?.meaningful }.joined(separator: " · ").nilIfEmpty ?? "Számonkérés"
     }
 }
+
+// MARK: - Parts of the lists
+
+/// The first row of a list that shows what an earlier sync downloaded (#257): a row, not a bar over the list, which
+/// smeared the page's large title (AUD-006).
+struct StaleRow: View {
+    let note: String?
+    var id = "listStale"
+
+    var body: some View {
+        if let note {
+            Label(note, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Color.pending).accessibilityIdentifier(id)
+        }
+    }
+}
+
+extension AppStore {
+    func listStatus(_ kind: String) -> ListState.Status { ListState.status(kind, data: data, loading: loading, syncFailed: syncFailed) }
+
+    /// What `StaleRow` says over a list's cached rows; nil when they are the last sync's, or there are none.
+    func staleNote(_ kind: String, isEmpty: Bool, what: String = "adatok") -> String? {
+        ListState.staleNote(failed: listStatus(kind) == .failed, isEmpty: isEmpty, what: what)
+    }
+    var gradesNote: String? { staleNote("grades", isEmpty: data.grades.isEmpty, what: "jegyek") }
+}
+
+/// A list's empty state, or, after a failed download, an error instead of "Nincs…".
+private struct ListStateModifier: ViewModifier {
+    @Environment(AppStore.self) private var store
+    let kind: String, isEmpty: Bool, empty: String, image: String
+
+    func body(content: Content) -> some View {
+        let status = store.listStatus(kind)
+        let failed = status == .failed
+        content
+            .overlay {
+                if isEmpty && status == .loading { ProgressView() }
+                else if isEmpty {
+                    ContentUnavailableView {
+                        Label(ListState.emptyTitle(empty, failed: failed), systemImage: failed ? "exclamationmark.icloud" : image)
+                    } actions: {
+                        if failed {
+                            Button("Újrapróbálás") { Task { await store.refresh() } }
+                                .buttonStyle(.bordered).disabled(store.loading).accessibilityIdentifier("listRetry")
+                        }
+                    }
+                }
+            }
+    }
+}
+
+extension View {
+    func listState(_ kind: String, isEmpty: Bool, empty: String, image: String) -> some View {
+        modifier(ListStateModifier(kind: kind, isEmpty: isEmpty, empty: empty, image: image))
+    }
+}
+
+/// The chevron a List draws after a NavigationLink, for a row that opens something else.
+struct Disclosure: View {
+    var body: some View {
+        Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).accessibilityHidden(true)
+    }
+}
+
+extension AnyLayout {
+    /// A row's words with its badge beside them; under them at the largest text, where the words need the width (AUD-008).
+    static func beside(_ size: DynamicTypeSize) -> AnyLayout {
+        size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 12))
+    }
+}

@@ -306,13 +306,6 @@ struct HomeView: View {
     }
 }
 
-/// The chevron a List draws after a NavigationLink, for a row that opens something else.
-struct Disclosure: View {
-    var body: some View {
-        Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).accessibilityHidden(true)
-    }
-}
-
 /// #232 A message on Home: what about, from whom, when; never its text. Two messages with one title are told apart by their
 /// sender (each has its own id, none is left out).
 private struct MessagePreviewRow: View {
