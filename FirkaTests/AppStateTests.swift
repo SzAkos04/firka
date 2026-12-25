@@ -21,6 +21,33 @@ extension Global {
             #expect(s.accountGeneration != before, "another account: no screen of the previous one stays mounted")
         }
 
+        @Test("a launch before the first unlock: locked, not logged out; the next store signs in")
+        func startedLocked() {
+            testToken().save()
+            TestFault.keychainLocked = true
+            defer { TestFault.keychainLocked = false }
+            let locked = AppStore()
+            #expect(locked.startedLocked && !locked.loggedIn)
+            TestFault.keychainLocked = false
+            let s = AppStore(afterLocked: true)
+            #expect(!s.startedLocked && s.loggedIn && s.provider is KretaProvider)
+        }
+
+        @Test("...and with the settings still empty after the unlock it shows no one, but the login stays for the next launch")
+        func settingsStillEmptyAfterUnlock() {
+            testToken().save()
+            [Pref.installed, Pref.account, Pref.seenGrades, Pref.lastBackgroundRun].forEach { UserDefaults.standard.removeObject(forKey: $0) }
+            #expect(!AppStore(afterLocked: true).loggedIn)
+            #expect(Token.load() != nil && UserDefaults.standard.object(forKey: Pref.installed) == nil)
+        }
+
+        @Test("no login saved: not locked")
+        func notLockedWithoutLogin() {
+            TestFault.keychainLocked = true
+            defer { TestFault.keychainLocked = false }
+            #expect(!AppStore().startedLocked)
+        }
+
         @Test("#43 KRÉTA → Neptun: the old login not removable means the switch fails and the old one stays in charge",
               arguments: [Set<String>(["kreta-token", "neptun"]), ["kreta-token"]])
         func kretaToNeptun(failing: Set<String>) async {

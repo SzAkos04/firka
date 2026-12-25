@@ -25,6 +25,7 @@ struct NeptunSession: Codable, Equatable {
     /// In place, like Token.save. false: the Keychain didn't take it.
     @discardableResult func save() -> Bool { Keychain.save(self, account: Self.account) }
     @discardableResult static func delete() -> Bool { Keychain.delete(account: account) }
+    static var isLocked: Bool { Keychain.isLocked(account: account) }
 }
 
 /// Neptun's API with one session: renews it before it runs out (one renewal at a time) and after a 401.

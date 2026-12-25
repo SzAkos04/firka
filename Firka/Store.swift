@@ -167,20 +167,28 @@ final class AppStore {
 
     /// The Keychain outlives a deleted app, settings don't: a fresh install forgets old logins, an update keeps them.
     /// - Returns: false while an old login couldn't be removed: not marked done (tried again next launch), and no one
-    ///   may be signed in from the Keychain meanwhile.
-    @discardableResult nonisolated static func forgetLoginsAfterReinstall(_ defaults: UserDefaults = .standard) -> Bool {
+    ///   may be signed in from the Keychain meanwhile. Also false while a login is locked (launched before the phone's
+    ///   first unlock, when UserDefaults answers empty too): that is no fresh install, so nothing is deleted or marked.
+    /// - startedLocked: this process began so. Its UserDefaults may stay empty after the unlock: it never deletes, the next launch may.
+    @discardableResult nonisolated static func forgetLoginsAfterReinstall(_ defaults: UserDefaults = .standard, startedLocked: Bool = false) -> Bool {
+        if Token.isLocked || NeptunSession.isLocked { return false }
         guard defaults.object(forKey: Pref.installed) == nil else { return true }
         if [Pref.account, Pref.seenGrades, Pref.lastBackgroundRun].contains(where: { defaults.object(forKey: $0) != nil }) {
             defaults.set(true, forKey: Pref.installed)
             return true
         }
-        guard Token.delete(), NeptunSession.delete() else { return false }
+        guard !startedLocked, Token.delete(), NeptunSession.delete() else { return false }
         defaults.set(true, forKey: Pref.installed)
         return true
     }
 
-    init() {
-        let clean = Self.forgetLoginsAfterReinstall()
+    /// A login was there but locked: the app was launched before the phone's first unlock (see `FirkaApp`).
+    let startedLocked: Bool
+
+    /// - afterLocked: in place of a store that started locked, in the same process.
+    init(afterLocked: Bool = false) {
+        startedLocked = Token.isLocked || NeptunSession.isLocked
+        let clean = Self.forgetLoginsAfterReinstall(startedLocked: afterLocked)
         var token = clean ? Token.load() : nil
         if !clean { data = Snapshot() }  // the previous install's student isn't shown either
         #if DEBUG

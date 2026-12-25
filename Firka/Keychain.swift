@@ -4,12 +4,25 @@ import Security
 /// Where the logins live (the KRÉTA token, the Neptun session): one item per account name, readable after the
 /// phone's first unlock (the background refresh runs while it's locked) and never leaving this device.
 enum Keychain {
-    static func load<T: Decodable>(_ type: T.Type, account: String) -> T? {
+    private static func read(account: String) -> (status: OSStatus, data: Data?) {
         let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrAccount as String: account,
                                 kSecReturnData as String: true]
         var out: CFTypeRef?
-        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
+        let status = SecItemCopyMatching(q as CFDictionary, &out)
+        return (status, out as? Data)
+    }
+
+    static func load<T: Decodable>(_ type: T.Type, account: String) -> T? {
+        if TestFault.keychainLocked { return nil }
+        guard case (errSecSuccess, let data?) = read(account: account) else { return nil }
         return try? JSONDecoder().decode(T.self, from: data)
+    }
+
+    /// true: the item is there but can't be read yet (errSecInteractionNotAllowed: the app was launched before the
+    /// phone's first unlock after a restart). Not the same as missing.
+    static func isLocked(account: String) -> Bool {
+        if TestFault.keychainLocked { return read(account: account).status != errSecItemNotFound }
+        return read(account: account).status == errSecInteractionNotAllowed
     }
 
     /// Replaces the item in place (update, else add): deleting first would leave a moment without one,

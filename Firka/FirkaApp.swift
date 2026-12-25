@@ -75,6 +75,7 @@ struct FirkaApp: App {
         }
         .onChange(of: phase, initial: true) { _, p in
             guard !Self.underUnitTests else { return }
+            if p != .background, store.startedLocked { store = AppStore(afterLocked: true) }  // visible: the phone is unlocked now
             if p == .active, store.loggedIn { Task { await store.refreshIfStale() } }
             if p != .inactive, store.loggedIn, !store.isDemo { Task { await ServerPush.sync() } }  // settings changed meanwhile
             if p == .background, store.loggedIn, !store.isDemo { Background.schedule() }
