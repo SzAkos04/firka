@@ -37,6 +37,7 @@ struct MiscTests {
         ("&amp;lt; &unknown;", "&lt; &unknown;"),  // decoded once; unknown names stay
         ("25&deg;C, x&sup2; &times; 3 &euro; &alpha;", "25°C, x² × 3 € α"),
         ("&Delta;&delta; &frac12; &le; &Auml;&auml; pap&shy;rika &Deg;", "Δδ ½ ≤ Ää paprika &Deg;"),  // names keep their case
+        ("hasz\u{AD}ná\u{AD}la\u{AD}tra hasz&#173;nálatra hasz&#xAD;nálatra", "használatra használatra használatra"),  // no hyphens of the sender's making
         ("<!--[if gte mso 9]><xml><w:View>Normal</w:View><w:Zoom>0</w:Zoom>21false</xml><style>p{}</style><![endif]--><p>42. oldal</p>", "42. oldal"),  // Word
         ("<p>42. oldal</p><!--[if gte mso 9]><xml><w:View>Normal", "42. oldal"),  // a comment cut off
         ("<style><!-- p{} </style>42. oldal<!-->, 3. feladat", "42. oldal, 3. feladat"),  // no comment runs on into the text
@@ -58,6 +59,13 @@ struct MiscTests {
         s.messageList = [Message(kreta: FaliujsagElem(uid: "1", ervenyessegKezdete: .now, cim: "Faliújság")),
                          Message(kreta: Feljegyzes(uid: "1", cim: "Feljegyzés", datum: .now))]
         #expect(Set(s.messages.map(\.id)).count == 2)
+    }
+
+    @Test("a title's invisible hyphens go: with them a line ended in \"használa-\"")
+    func softHyphens() {
+        var s = Snapshot()
+        s.messageList = [Message(id: "p1", title: "Hasz\u{AD}ná\u{AD}la\u{AD}tra kapott notebook", date: .now, html: "")]
+        #expect(s.messages.map(\.title) == ["Használatra kapott notebook"])
     }
 
     // Pure check: other tests run in parallel and read the shared renames, so don't change them here.

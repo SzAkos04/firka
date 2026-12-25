@@ -25,12 +25,13 @@ extension Message {
 
 extension Snapshot {
     /// The messages to show: full texts where downloaded (that counts as read; the school system isn't told),
-    /// senders as the user renamed them.
+    /// senders as the user renamed them, titles without invisible hyphens.
     var messages: [Message] {
         messageList.map { m in
             var m = m
             if let body = messageBodies?[m.id] { m.html = body; m.unread = false }
             if readMessageIDs?.contains(m.id) == true { m.unread = false }
+            m.title = m.title.replacingOccurrences(of: String.softHyphen, with: "")
             m.author = [m.author?.renamedTeacher, m.authorRole].compactMap { $0 }.joined(separator: ", ").nilIfEmpty
             return m
         }
