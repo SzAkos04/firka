@@ -126,7 +126,7 @@ on_exit() {
   local run_status=$?
   rm -f "$LOCK.waiting.$$"
   release_simulator $run_status || CLEANUP_FAILED=1
-  (( run_status == 0 && CLEANUP_FAILED )) && exit 4
+  if (( run_status == 0 && CLEANUP_FAILED )); then exit 4; fi
 }
 # The tests passed and what's left needs no simulator: the next agent gets it now, not when this run ends.
 give_back_simulator() {

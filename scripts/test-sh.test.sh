@@ -476,6 +476,8 @@ setup; run test.sh FAST=1 XCODEBUILD_PID=4711 SIM_STATE=Shutdown
 check "an xcodebuild outside the lock (or left by a killed run) uses the simulator → exit $rc, nothing touched" '(( rc == 5 )) && [[ $out == *4711* && $calls != *simctl* && $calls != *test-without-building* ]]'
 setup; run test.sh FAST=1 "XCODEBUILD_PID=4711 xcodebuild build-for-testing -scheme Firka -destination id=SIMID"
 check "another worktree's build names the simulator but doesn't use it → exit $rc" '(( rc == 0 ))'
+setup; out=$(cd "$T/proj" && env -u SIM_UDID -u KEEP_SIM -u SIM_WAIT STUB_DIR="$T" SIM=test SIM_LOCK="$T/lock" PATH="$T/bin:/usr/bin:/bin" zsh -c 'set -euo pipefail; source scripts/common.sh; true' 2>&1); rc=$? calls=""
+check "the exit handler leaves a passing status alone → exit $rc" '(( rc == 0 ))'
 # builds: one at a time over the worktrees; the complete run's Release build no longer keeps the simulator
 locked() { zsh -c 'zmodload zsh/system; : >> $1; zsystem flock $1; : > $1.held; /bin/sleep $2' - "$1" $2 & BG+=($!); until [[ -e $1.held ]]; do /bin/sleep 0.05; done }
 setup; locked "$T/lock.build" 2; run test.sh FAST=1
