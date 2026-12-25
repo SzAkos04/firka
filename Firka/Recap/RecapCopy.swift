@@ -20,10 +20,9 @@ enum RecapCopy {
         switch page {
         case .intro: [
             "Megtörtént események alapján. A dolgozatokat kaszkadőr nélkül írtad.",
-            "Tíz hónap pár percben. Az iskola is mehetett volna így.",
             "Dőlj hátra: ez az első összefoglalás idén, amelyből nem írsz dolgozatot.",
             "A KRÉTA egész évben jegyzetelt rólad. Most kiderül, mit.",
-        ]
+        ] + (r.fullYear ? ["Tíz hónap pár percben. Az iskola is mehetett volna így."] : [])
         case .numbers: numbers(r)
         // the question's own: nothing here may give the answer away
         case .guess: [
@@ -73,10 +72,9 @@ enum RecapCopy {
             "Takarékos év volt. A naplóban maradt hely a rajzaidnak is.",
         ]
         case ..<140: [
-            "Átlagosan heti \(Int((Double(n) / 36).rounded())) jegy. Van rokon, aki ritkábban jelentkezik.",
             "Mindegyik mögött van egy történet. Némelyik mögött egy otthon felejtett füzet is.",
             "Ennyiszer került szám a neved mellé. Egy focista beéri eggyel.",
-        ]
+        ] + (r.fullYear ? ["Átlagosan heti \(Int((Double(n) / 36).rounded())) jegy. Van rokon, aki ritkábban jelentkezik."] : [])
         default: [
             (n < 200 ? "Szinte minden tanítási napra jut egy." : "Minden tanítási napra jut egy, és még marad is.") + " A menza nem ilyen következetes.",
             "Ekkora mintából már választást is lehetne jósolni.",
@@ -421,7 +419,7 @@ private enum Theme {
         else if has("földrajz") { self = .geography }
         else if has("informatika", "digitális kultúra") { self = .computers }
         else if has("angol", "német", "francia", "olasz", "spanyol", "orosz", "latin", "idegen nyelv") { self = .language }
-        else if has("vizuális", "rajz", "ének") { self = .art }
+        else if has("vizuális") || name.hasPrefix("rajz") || name.hasPrefix("ének") { self = .art }  // not "műszaki rajz"
         else { return nil }
     }
 

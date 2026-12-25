@@ -19,6 +19,7 @@ private func days(_ values: [Int], _ subject: String = "mat", weight: Int = 100,
 private func snapshot(_ grades: [Grade]) -> Snapshot {
     var s = Snapshot()
     s.grades = grades
+    s.updated = budapest(2027, 6, 20)
     return s
 }
 
@@ -54,6 +55,31 @@ struct RecapFactsTests {
         #expect(r.top.isEmpty && r.nemesis == nil && r.streak == nil && r.comeback == nil)
         #expect(r.rhythm == nil && r.pressure == nil && r.duel == nil && r.missed == .init())
         #expect(r.pages == [.intro, .numbers, .missed, .reportCard, .persona, .summary])
+    }
+
+    @Test("absences that never downloaded aren't none: no page and no praise; a list kept from before counts")
+    func unknownAbsences() throws {
+        let unknown = try recap([end()]) { $0.failed = ["absences"] }
+        #expect(!unknown.missedKnown && !unknown.pages.contains(.missed) && unknown.persona != .furniture)
+        let kept = try recap([end()]) { $0.failed = ["absences"]; $0.loadedKinds = ["absences"] }
+        #expect(kept.missedKnown && kept.pages.contains(.missed) && kept.persona == .furniture)
+    }
+
+    @Test("a full year runs from the autumn to May or June; the story counts ten months only then")
+    func fullYear() throws {
+        let from = { (m: Int, d: Int, y: Int) in days([4, 5], on: budapest(y, m, d)) }
+        #expect(try recap(from(9, 20, 2026) + days([4], "tor", on: budapest(2027, 5, 10))).fullYear)
+        let april = try recap(from(9, 20, 2026) + days([4], "tor", on: budapest(2027, 4, 20)))
+        let joined = try recap(from(2, 3, 2027) + days([4], "tor", on: budapest(2027, 5, 10)))
+        for r in [april, joined, try recap([end()])] {
+            #expect(!r.fullYear && !RecapCopy.variants(.intro, r).contains { $0.contains("Tíz hónap") } && !RecapCopy.variants(.intro, r).isEmpty)
+        }
+    }
+
+    @Test("a final grade entered late, in September, leaves the year what it was")
+    func lateFinal() throws {
+        let late = end("tor", 2, on: budapest(2027, 9, 2))
+        #expect(try recap([end(), late]).schoolYear == "2026/27")
     }
 
     // MARK: Grades

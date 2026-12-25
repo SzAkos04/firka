@@ -36,7 +36,7 @@ enum Persona: String, CaseIterable {
     fileprivate func fits(_ r: YearRecap) -> Bool {
         switch self {
         case .machine: r.reportCard.count >= 3 && r.reportCard.allSatisfy { $0.level == 5 }
-        case .furniture: r.missed.lessons == 0 && r.missed.lates == 0
+        case .furniture: r.missedKnown && r.missed.lessons == 0 && r.missed.lates == 0
         case .ghost: r.missed.lessons >= 100
         case .comeback: r.comeback.map { ($0.to - $0.from).hundredths >= 100 } ?? false
         case .late: r.missed.lateMinutes >= 60

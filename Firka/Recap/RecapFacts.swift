@@ -7,8 +7,9 @@ extension YearRecap {
     static func make(_ data: Snapshot, visible: [Grade]) -> YearRecap? {
         // one order whatever the data's, so ties always fall the same way
         let grades = visible.sorted { ($0.date, $0.recorded, $0.id) < ($1.date, $1.recorded, $1.id) }
-        guard !data.university, let newest = grades.last(where: { $0.kind == .yearEnd }) else { return nil }
-        let year = StatsLogic.schoolYearStart(newest.date), y = Calendar.hu.component(.year, from: year)
+        guard !data.university, let final = grades.first(where: { $0.kind == .yearEnd }) else { return nil }
+        // of the first final grade: one entered in September is still the old year's
+        let year = StatsLogic.schoolYearStart(final.date), y = Calendar.hu.component(.year, from: year)
         let counted = grades.filter(StatsLogic.eligible)
         // the subjects with a counted grade, in KRÉTA's order; each with the average Jegyek shows for it
         let subjects = GradesLogic.subjects(grades).filter { $0.grades.contains(where: StatsLogic.eligible) }
@@ -18,7 +19,7 @@ extension YearRecap {
         // newest first: of two final grades of one day the card takes the one entered later
         let finals = Array(grades.reversed()).reportCard(Rounding()).compactMap { row in
             row.end.map { end in
-                Final(subject: row.subject, shown: end.level == nil ? end.shortText ?? end.text ?? "–" : end.display, level: end.level,
+                Final(subject: row.subject, shown: end.level == nil ? end.shortText?.meaningful ?? end.text?.meaningful ?? "–" : end.display, level: end.level,
                       half: row.half?.level)
             }
         }
@@ -40,6 +41,8 @@ extension YearRecap {
             pressure: pressure(counted),
             duel: StatsLogic.classAveragesCurrent(data) ? duel(subjects.flatMap(\.grades), classAverages: data.classAverages) : nil,
             missed: missed(data.absences),
+            missedKnown: data.loadedHistory.contains("absences"),
+            fullYear: fullYear(counted),
             reportCard: finals,
             reportAverage: levels.isEmpty ? nil : Double(levels.reduce(0, +)) / Double(levels.count))
     }
@@ -102,6 +105,13 @@ extension YearRecap {
         return Missed(lessons: a.missed, unexcused: a.unjustified, lates: a.lates, lateMinutes: a.lateMinutes)
     }
 
+    /// From September or October to May or June; `counted`: in time order.
+    private static func fullYear(_ counted: [Grade]) -> Bool {
+        guard let first = counted.first, let last = counted.last else { return false }
+        let month = { (g: Grade) in Calendar.hu.component(.month, from: g.date) }
+        return [9, 10].contains(month(first)) && [5, 6].contains(month(last))
+    }
+
     /// The pages with enough data, in the story's order.
     var pages: [RecapPage] {
         RecapPage.allCases.filter {
@@ -114,7 +124,8 @@ extension YearRecap {
             case .pressure: pressure != nil
             case .duel: duel != nil
             case .nemesis: nemesis != nil
-            case .intro, .numbers, .missed, .reportCard, .persona, .summary: true
+            case .missed: missedKnown
+            case .intro, .numbers, .reportCard, .persona, .summary: true
             }
         }
     }
