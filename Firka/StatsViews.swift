@@ -59,10 +59,10 @@ private struct PeriodSection: View {
     var body: some View {
         Section {
             PeriodPicker(period: $period)
-            .pickerStyle(.segmented)
-            .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets())
-            .accessibilityIdentifier("statsPeriod")
+                .pickerStyle(.segmented)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+                .accessibilityIdentifier("statsPeriod")
         } header: {
             if let u = store.data.updated, StatsLogic.isStale(updated: u, now: Date()) {
                 Label("Utoljára frissítve: \(u.hu("MMMd"))", systemImage: "clock.arrow.circlepath")
@@ -427,8 +427,8 @@ struct MonthsSection: View {
             .accessibilityIdentifier("monthsMode")
             if !slots.isEmpty {
                 MonthSlotChart(slots: slots, averages: mode == 1, selected: selected).frame(height: chartHeight)
-                .padding(.vertical, 8)
-                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+                    .padding(.vertical, 8)
+                    .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                 MonthHeader(slots: slots, selected: selected)
                 MonthDetail(month: months[selected.wrappedValue], subject: subject, scope: scope)
             }
@@ -496,8 +496,8 @@ struct SubjectComparisonView: View {
                 // the averages are today's: no period to pick for them
                 if sort != .average {
                     PeriodPicker(period: $period)
-                    .pickerStyle(.segmented)
-                    .accessibilityIdentifier("statsPeriod")
+                        .pickerStyle(.segmented)
+                        .accessibilityIdentifier("statsPeriod")
                 }
             } footer: {
                 switch sort {

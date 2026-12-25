@@ -212,7 +212,10 @@ struct StatsTests {
         #expect(ms[1].stats.lates == 2 && ms[1].stats.lateMinutes == 15)
         #expect(ms.flatMap(\.items).count == 5, "December's is outside")
         let s = StatsLogic.absenceSubjects(all, in: r)
-        #expect(s.map(\.subject.id) == ["mat", "bio"] && s[0].stats.lates == 2 && s[0].items.count == 4)
+        #expect(s.map(\.subject.id) == ["mat", "bio"] && s[0].stats.lates == 2 && s[0].stats.missed == 2)
+        // Hiányzások' list by subject is the same one, over everything; equally many missed: the later one first
+        #expect(StatsLogic.absenceSubjects(all).map(\.stats.missed) == [2, 2])
+        #expect(StatsLogic.absenceSubjects(all).map(\.subject.id) == ["mat", "bio"], "mat has the lateness")
     }
 
     @Test("#140 month slots: 1–12 months, cut first and last months, across the new year; labels that fit")

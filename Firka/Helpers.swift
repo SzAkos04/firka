@@ -16,12 +16,10 @@ extension Absence {
     var stateLabel: String {
         // a lateness without its minutes is of unknown length, not 0
         let kind = late ? Absence.validLateMinutes(lateMinutes).map { "késés (\($0) perc)" } ?? "késés" : "hiányzás"
-        return "\(stateShort) \(kind)"
+        return "\(state.name) \(kind)"
     }
     /// "5 perc késés", or "késés, ismeretlen időtartam" when KRÉTA gave no minutes.
     var lateText: String { Absence.validLateMinutes(lateMinutes).map { "\($0) perc késés" } ?? "késés, ismeretlen időtartam" }
-    var stateShort: String { state.name }
-    var stateColor: Color { state.color }
 }
 
 extension Absence.State {

@@ -180,12 +180,12 @@ private struct WeekPage<Empty: View>: View {
         let column = (size.width - gutter) / CGFloat(max(days.count, 1))
         let x = { (d: Date) in gutter + column * CGFloat(days.firstIndex(of: d) ?? 0) }
         // a day longer than the screen opens at the time now (this week) instead of 8:00
-        let opening = DayGrid.minute(TimetableNav.entryClock(ProcessInfo.processInfo.environment, now: Date()))
+        let opening = DayGrid.minute(TimetableNav.entryClock(now: Date()))
         let start = perHour <= least && days.contains(today) && span.contains(opening)
             ? Double(opening - span.lowerBound) / Double(span.upperBound - span.lowerBound) : 0
         return ScrollView(.vertical) {
             TimelineView(.everyMinute) { ctx in
-                let clock = TimetableNav.entryClock(ProcessInfo.processInfo.environment, now: ctx.date), now = DayGrid.minute(clock)
+                let clock = TimetableNav.entryClock(now: ctx.date), now = DayGrid.minute(clock)
                 let nowShown = days.contains(today) && span.contains(now) && !lessons.isEmpty
                 ZStack(alignment: .topLeading) {
                     ForEach(Array(stride(from: span.lowerBound, through: span.upperBound, by: 60)), id: \.self) { m in

@@ -17,112 +17,98 @@ struct GradesView: View {
         let hasTermGrades = grades.contains { $0.term != nil }
 
         NavigationStack(path: $path) {
-          ScrollViewReader { proxy in
-            List {
-                StaleRow(note: store.gradesNote, id: "gradesStale")
-                NewGradesSection { path.append($0) }
+            ScrollViewReader { proxy in
+                List {
+                    StaleRow(note: store.gradesNote, id: "gradesStale")
+                    NewGradesSection { path.append($0) }
 
-                // no grades at all: an empty summary would only sit under the overlay's message
-                if !store.data.grades.isEmpty {
-                    Section {
-                        HStack(spacing: 12) {
-                            AverageBadge(value: grades.overallAverage, size: 56, corner: Concentric.header)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Összesített átlag").font(.headline)
-                                if let basis = GradesLogic.basis(grades) { Text(basis).font(.subheadline).foregroundStyle(.secondary) }
+                    // no grades at all: an empty summary would only sit under the overlay's message
+                    if !store.data.grades.isEmpty {
+                        Section {
+                            HStack(spacing: 12) {
+                                AverageBadge(value: grades.overallAverage, size: 56, corner: Concentric.header)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Összesített átlag").font(.headline)
+                                    if let basis = GradesLogic.basis(grades) { Text(basis).font(.subheadline).foregroundStyle(.secondary) }
+                                }
                             }
-                        }
-                        .headerBadgeRow()
-                        if let r = grades.reportCardAverage(store.rounding) {
-                            LabeledContent("Várható bizonyítvány", value: r.hu2)
-                        }
-                        if let c = classes {
-                            // an earlier sync's, when this one couldn't download them; its subjects when not all yours
-                            LabeledContent {
-                                Text(c.theirs.hu2)
-                            } label: {
-                                Text(StatsLogic.classAverageTitle(current: StatsLogic.classAveragesCurrent(store.data)))
-                                if c.rows.count < c.subjects { Text(c.scope) }
+                            .headerBadgeRow()
+                            if let r = grades.reportCardAverage(store.rounding) {
+                                LabeledContent("Várható bizonyítvány", value: r.hu2)
                             }
-                            .accessibilityIdentifier("gradesClassAverage")
+                            if let c = classes {
+                                // an earlier sync's, when this one couldn't download them; its subjects when not all yours
+                                LabeledContent {
+                                    Text(c.theirs.hu2)
+                                } label: {
+                                    Text(StatsLogic.classAverageTitle(current: StatsLogic.classAveragesCurrent(store.data)))
+                                    if c.rows.count < c.subjects { Text(c.scope) }
+                                }
+                                .accessibilityIdentifier("gradesClassAverage")
+                            }
+                            Distribution(grades: grades)
+                            // the same average as the badge above it (the mean of the subject averages), not all grades pooled
+                            AverageChart(points: grades.overallRunning, classAverage: classes?.theirs)
                         }
-                        Distribution(grades: grades)
-                        // the same average as the badge above it (the mean of the subject averages), not all grades pooled
-                        AverageChart(points: grades.overallRunning, classAverage: classes?.theirs)
-                    }
 
-                    // its own section: the subjects' card keeps its rounded top corners, no separator above it
-                    Section {
-                        Picker("Nézet", selection: $mode) {
-                            Text("Tantárgyak").tag(0)
-                            Text("Legutóbbiak").tag(1)
-                            if hasTermGrades { Text("Bizonyítvány").tag(2) }
-                        }
-                        .pickerStyle(.segmented)
-                        .listRowBackground(Color.clear)
-                        .listRowInsets(EdgeInsets())
-                    }
-                    .listSectionSpacing(.compact)
-                    .id("views")
-
-                    if mode == 0 {
-                        ForEach(subjects) { s in
-                            NavigationLink(value: s.subject) {
-                                SubjectAverageRow(subject: s.subject, grades: s.grades, classAverage: store.data.classAverages?[s.subject.id])
+                        // its own section: the subjects' card keeps its rounded top corners, no separator above it
+                        Section {
+                            Picker("Nézet", selection: $mode) {
+                                Text("Tantárgyak").tag(0)
+                                Text("Legutóbbiak").tag(1)
+                                if hasTermGrades { Text("Bizonyítvány").tag(2) }
                             }
+                            .pickerStyle(.segmented)
+                            .listRowBackground(Color.clear)
+                            .listRowInsets(EdgeInsets())
                         }
-                    } else if mode == 1 {
-                        RecentGradeRows(grades: grades)
-                    } else if hasTermGrades {
-                        ReportCardSection(grades: grades)
-                    }
-                }
-            }
-            // hidden grades aren't "no grades": their rows to flip are in the list
-            .overlay {
-                if store.data.grades.isEmpty {
-                    switch store.listStatus("grades") {
-                    case .loaded: ContentUnavailableView("Még nincs jegyed", systemImage: "star")
-                    case .loading: ProgressView()
-                    // nothing there and the last sync failed: not "no grades", and the way to try again
-                    case .failed:
-                        ContentUnavailableView {
-                            Label("Nem sikerült betölteni", systemImage: "wifi.exclamationmark")
-                        } actions: {
-                            Button("Újrapróbálás") { Task { await store.refresh() } }.buttonStyle(.bordered).accessibilityIdentifier("gradesRetry")
+                        .listSectionSpacing(.compact)
+                        .id("views")
+
+                        if mode == 0 {
+                            ForEach(subjects) { s in
+                                NavigationLink(value: s.subject) {
+                                    SubjectAverageRow(subject: s.subject, grades: s.grades, classAverage: store.data.classAverages?[s.subject.id])
+                                }
+                            }
+                        } else if mode == 1 {
+                            RecentGradeRows(grades: grades)
+                        } else if hasTermGrades {
+                            ReportCardSection(grades: grades)
                         }
                     }
                 }
-            }
-            .navigationTitle("Jegyek")
-            .toolbar {
-                // the statistics, once a grade counts in them
-                if grades.contains(where: StatsLogic.eligible) {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        NavigationLink(value: StatsRoute.overview) { Image(systemName: "chart.bar.xaxis") }
-                            .accessibilityLabel("Statisztikák")
-                            .accessibilityIdentifier("statsButton")
+                // hidden grades aren't "no grades": their rows to flip are in the list
+                .listState("grades", isEmpty: store.data.grades.isEmpty, empty: "Még nincs jegyed", image: "star")
+                .navigationTitle("Jegyek")
+                .toolbar {
+                    // the statistics, once a grade counts in them
+                    if grades.contains(where: StatsLogic.eligible) {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            NavigationLink(value: StatsRoute.overview) { Image(systemName: "chart.bar.xaxis") }
+                                .accessibilityLabel("Statisztikák")
+                                .accessibilityIdentifier("statsButton")
+                        }
                     }
                 }
+                .onChange(of: hasTermGrades, initial: true) { _, has in if !has && mode == 2 { mode = 0 } }
+                .refreshable { await store.refresh() }
+                .navigationDestination(for: Grade.self) { GradeDetail(grade: $0) }
+                .navigationDestination(for: Subject.self) { SubjectView(subject: $0) }
+                .navigationDestination(for: StatsRoute.self) { StatsDestination(route: $0) }
+                .onChange(of: showList, initial: true) { _, show in
+                    guard show else { return }
+                    showList = false
+                    path = NavigationPath()
+                }
+                .onChange(of: showRecent, initial: true) { _, show in
+                    guard show else { return }
+                    showRecent = false
+                    mode = 1
+                    path = NavigationPath()
+                    Task { proxy.scrollTo("views", anchor: .top) }  // after the list has its rows
+                }
             }
-            .onChange(of: hasTermGrades, initial: true) { _, has in if !has && mode == 2 { mode = 0 } }
-            .refreshable { await store.refresh() }
-            .navigationDestination(for: Grade.self) { GradeDetail(grade: $0) }
-            .navigationDestination(for: Subject.self) { SubjectView(subject: $0) }
-            .navigationDestination(for: StatsRoute.self) { StatsDestination(route: $0) }
-            .onChange(of: showList, initial: true) { _, show in
-                guard show else { return }
-                showList = false
-                path = NavigationPath()
-            }
-            .onChange(of: showRecent, initial: true) { _, show in
-                guard show else { return }
-                showRecent = false
-                mode = 1
-                path = NavigationPath()
-                Task { proxy.scrollTo("views", anchor: .top) }  // after the list has its rows
-            }
-          }
         }
     }
 }
@@ -148,10 +134,8 @@ struct AllGradesList: View {
             StaleRow(note: store.staleNote("grades", isEmpty: grades.isEmpty, what: "jegyek"), id: "gradesStale")
             Section { RecentGradeRows(grades: grades) }
         }
-        .overlay {
-            // it may be that only grades still to reveal are left: neither "no grades" nor a word about them
-            if grades.isEmpty { ContentUnavailableView(ListState.emptyTitle("Nincs megjeleníthető jegy", failed: store.listStatus("grades") == .failed), systemImage: "star") }
-        }
+        // it may be that only grades still to reveal are left: neither "no grades" nor a word about them
+        .listState("grades", isEmpty: grades.isEmpty, empty: "Nincs megjeleníthető jegy", image: "star")
         .navigationTitle("Összes jegy")
         .refreshable { await store.refresh() }
     }

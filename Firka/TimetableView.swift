@@ -46,7 +46,7 @@ struct TimetableView: View {
         !loading && store.isLoaded(week: week) && !lessons.contains { $0.start.startOfWeek == week }
             && !store.data.tests.contains { $0.date.startOfWeek == week }
     }
-    private var clock: Date { TimetableNav.entryClock(ProcessInfo.processInfo.environment, now: Date()) }
+    private var clock: Date { TimetableNav.entryClock(now: Date()) }
     /// Today, for "Ma", the strip and the notes.
     private var today: Date { clock.startOfDay }
 
@@ -59,14 +59,7 @@ struct TimetableView: View {
     /// Opens on the asked day, else by the day's rules, unless a day was picked.
     private func openTimetable() {
         if opening != nil { openAsked(); return }
-        var now = Date()
-        #if DEBUG
-        // UI tests: the clock at the first opening, and (FIRKA_TIMETABLE_RETURN_NOW) at any later one
-        let env = ProcessInfo.processInfo.environment
-        if let date = (opened ? env["FIRKA_TIMETABLE_RETURN_NOW"] : nil) ?? env["FIRKA_TIMETABLE_ENTRY_NOW"] {
-            now = ISO8601DateFormatter().date(from: date) ?? now
-        }
-        #endif
+        let now = TimetableNav.entryClock(now: Date(), returning: opened)
         guard !opened || TimetableNav.reopensAutomatically(day: day, autoSelected: autoSelected, picked: picked) else {
             if day <= now.startOfDay { entryNote = nil }  // its day has come: nothing left to explain
             return
@@ -126,53 +119,53 @@ struct TimetableView: View {
     }
 
     private var weekView: some View {
-            VStack(spacing: 0) {
-                // arrows by the title, not over the edge days (mis-taps); the fixed width keeps them still
-                HStack(spacing: 4) {
-                    WeekArrow(forward: false) { move(-1) }
-                    Text(TimetableNav.weekTitle(days.first!, days.last!)).font(.headline)  // the days shown
-                        .lineLimit(2).minimumScaleFactor(0.6).multilineTextAlignment(.center)
-                        .frame(minWidth: 0, maxWidth: titleWidth)  // fixed while it fits; never pushes the arrows off screen
-                        .accessibilityIdentifier("weekTitle")
-                    WeekArrow(forward: true) { move(1) }
-                }
-                .font(.title3.weight(.semibold))
-                .padding(.bottom, 4)
+        VStack(spacing: 0) {
+            // arrows by the title, not over the edge days (mis-taps); the fixed width keeps them still
+            HStack(spacing: 4) {
+                WeekArrow(forward: false) { move(-1) }
+                Text(TimetableNav.weekTitle(days.first!, days.last!)).font(.headline)  // the days shown
+                    .lineLimit(2).minimumScaleFactor(0.6).multilineTextAlignment(.center)
+                    .frame(minWidth: 0, maxWidth: titleWidth)  // fixed while it fits; never pushes the arrows off screen
+                    .accessibilityIdentifier("weekTitle")
+                WeekArrow(forward: true) { move(1) }
+            }
+            .font(.title3.weight(.semibold))
+            .padding(.bottom, 4)
 
-                if let note = (day == autoSelected ? entryNote : nil)
-                    ?? TimetableNav.weekendNote(today: today, shown: day, lessonDays: lessonDays, synced: store.data.syncedWeeks) {
-                    Text(note).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                        .padding(.horizontal).padding(.bottom, 4).accessibilityIdentifier("entryNote")
-                }
+            if let note = (day == autoSelected ? entryNote : nil)
+                ?? TimetableNav.weekendNote(today: today, shown: day, lessonDays: lessonDays, synced: store.data.syncedWeeks) {
+                Text(note).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .padding(.horizontal).padding(.bottom, 4).accessibilityIdentifier("entryNote")
+            }
 
-                let testDays = Set(store.data.tests.map { $0.date.startOfDay })
-                HStack(spacing: 0) {
-                    ForEach(days, id: \.self) { d in
-                        DayButton(date: d, selected: d == day && (picked || !weekEmpty), today: d == today, hasTest: testDays.contains(d)) {
-                            day = d
-                            picked = true
-                        }
+            let testDays = Set(store.data.tests.map { $0.date.startOfDay })
+            HStack(spacing: 0) {
+                ForEach(days, id: \.self) { d in
+                    DayButton(date: d, selected: d == day && (picked || !weekEmpty), today: d == today, hasTest: testDays.contains(d)) {
+                        day = d
+                        picked = true
                     }
                 }
-                .padding(.horizontal)
-                .padding(.bottom, 10)  // room under the test dots before the strip's edge
-                // swiping here changes the day; on the lesson rows it's the hide action
-                .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 30).onEnded { v in
-                    guard abs(v.translation.width) > abs(v.translation.height) else { return }
-                    step(v.translation.width < 0 ? 1 : -1)
-                })
+            }
+            .padding(.horizontal)
+            .padding(.bottom, 10)  // room under the test dots before the strip's edge
+            // swiping here changes the day; on the lesson rows it's the hide action
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 30).onEnded { v in
+                guard abs(v.translation.width) > abs(v.translation.height) else { return }
+                step(v.translation.width < 0 ? 1 : -1)
+            })
 
-                dayList
-                    .contentMargins(.top, 8, for: .scrollContent)  // the strip is the header: no empty band under it
-            }
-            .background(Color(.systemGroupedBackground))  // one surface with the list
-            .toolbar {
-                Button("Ma") { show(today) }
-                    .disabled(atOverview)
-            }
-            .task(id: week) { await load() }
-            .onChange(of: store.data.updated) { Task { await load() } }
+            dayList
+                .contentMargins(.top, 8, for: .scrollContent)  // the strip is the header: no empty band under it
+        }
+        .background(Color(.systemGroupedBackground))  // one surface with the list
+        .toolbar {
+            Button("Ma") { show(today) }
+                .disabled(atOverview)
+        }
+        .task(id: week) { await load() }
+        .onChange(of: store.data.updated) { Task { await load() } }
     }
 
     private var landscapeWeek: some View {
@@ -216,7 +209,7 @@ struct TimetableView: View {
             }
         } else {
             ContentUnavailableView {
-                Label("Nem sikerült betölteni", systemImage: "wifi.exclamationmark")
+                Label("Nem sikerült betölteni", systemImage: ListState.failedSymbol)
             } actions: {
                 Button("Újrapróbálás") { Task { await retry() } }
                     .buttonStyle(.bordered).accessibilityIdentifier("timetableRetry")
@@ -347,9 +340,12 @@ struct MonthTimetable: View {
     @Binding var selected: Date
     /// A day tapped here is chosen on purpose (the week view keeps its column); "Ma" and another month aren't.
     @Binding var picked: Bool
-    @State private var month: Date
-
     @Binding var lessonDays: Set<Date>
+    @State private var month: Date
+    @State private var loader = MonthLoad()
+    private var lessons: [Lesson] { loader.lessons }
+    private var loading: Bool { loader.loading }
+    @State private var showHidden = false
 
     init(selected: Binding<Date>, picked: Binding<Bool>, lessonDays: Binding<Set<Date>>) {
         _lessonDays = lessonDays
@@ -357,13 +353,9 @@ struct MonthTimetable: View {
         _picked = picked
         _month = State(initialValue: selected.wrappedValue.startOfMonth)
     }
-    @State private var loader = MonthLoad()
-    private var lessons: [Lesson] { loader.lessons }
-    private var loading: Bool { loader.loading }
-    @State private var showHidden = false
 
     /// The same today as the week view's.
-    private var now: Date { TimetableNav.entryClock(ProcessInfo.processInfo.environment, now: Date()).startOfDay }
+    private var now: Date { TimetableNav.entryClock(now: Date()).startOfDay }
     private var days: [Date] { TimetableNav.monthDays(month) }
     private var leadingBlanks: Int { TimetableNav.leadingBlanks(month: month) }
 
@@ -388,8 +380,8 @@ struct MonthTimetable: View {
 
                 VStack(spacing: 10) {
                     HStack(spacing: 0) {
-                        ForEach(Array(["H", "K", "Sz", "Cs", "P", "Szo", "V"].enumerated()), id: \.offset) { _, d in
-                            Text(d).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                        ForEach(0..<7, id: \.self) { i in
+                            Text(month.startOfWeek.adding(days: i).dayLetter).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity)
                         }
                     }
                     .dynamicTypeSize(...DynamicTypeSize.accessibility1)  // seven to a line
@@ -516,7 +508,7 @@ private struct DayCell: View {
         .frame(maxWidth: .infinity, minHeight: 44)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(["\(date.hu("MMMMd"))", today ? "ma" : nil, "\(real.count) óra", hasTest ? "dolgozat" : nil, changed ? "változás" : nil, schoolBreak?.title]
+        .accessibilityLabel(["\(date.hu("MMMMd"))", today ? "ma" : nil, "\(real.count) óra", hasTest ? "számonkérés" : nil, changed ? "változás" : nil, schoolBreak?.title]
             .compactMap { $0 }.joined(separator: ", ") + events.map { ", " + $0.eventTitle }.joined())
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("monthDay")
@@ -540,7 +532,7 @@ private struct Dot: View {
 /// The month's dots, centred in the calendar's card; two by two or one under the other when larger text needs it.
 private struct MonthLegend: View {
     @ScaledMetric(relativeTo: .caption) private var dot = 5.0
-    private let items: [(Color, String)] = [(.accent, "Óra"), (.red, "Dolgozat"), (.orange, "Változás"), (.purple, "Esemény")]
+    private let items: [(Color, String)] = [(.accent, "Óra"), (.red, "Számonkérés"), (.orange, "Változás"), (.purple, "Esemény")]
 
     var body: some View {
         let item = { (i: Int) in HStack(spacing: 5) { Dot(color: items[i].0, size: dot); Text(items[i].1).lineLimit(1) }.fixedSize() }

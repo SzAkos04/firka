@@ -8,11 +8,11 @@ struct HideLessonActions: ViewModifier {
 
     func body(content: Content) -> some View {
         let hidden = HiddenLessons.shared.isHidden(lesson)
+        let restore = Button { store.changeHidden { HiddenLessons.shared.unhide(lesson) } } label: { Label("Visszaállítás", systemImage: "eye") }
         content
             .swipeActions(edge: .trailing) {
                 if hidden {
-                    Button { store.changeHidden { HiddenLessons.shared.unhide(lesson) } } label: { Label("Visszaállítás", systemImage: "eye") }
-                        .tint(Color.accent)
+                    restore.tint(Color.accent)
                 } else {
                     Button { asking = true } label: { Label("Elrejtés", systemImage: "eye.slash") }
                         .tint(.gray)
@@ -20,7 +20,7 @@ struct HideLessonActions: ViewModifier {
             }
             .contextMenu {
                 if hidden {
-                    Button { store.changeHidden { HiddenLessons.shared.unhide(lesson) } } label: { Label("Visszaállítás", systemImage: "eye") }
+                    restore
                 } else {
                     Button { asking = true } label: { Label("Elrejtés…", systemImage: "eye.slash") }
                 }

@@ -98,7 +98,7 @@ struct TestDetail: View {
 
     var body: some View {
         // its lesson only when certain and current (`HomeLogic.confirmedLesson`); otherwise KRÉTA's number, not a guess
-        let lesson = HomeLogic.confirmedLesson(of: test, in: store.knownLessons, verified: store.trustedWeeks(at: Date()))
+        let lesson = HomeLogic.confirmedLesson(of: test, in: store.knownLessons, verified: store.trustedWeeks(at: HomeLogic.now(Date())))
         List {
             LabeledContent("Dátum", value: test.date.hu("MMMMd EEEE"))
             if let l = lesson {

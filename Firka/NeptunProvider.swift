@@ -128,7 +128,6 @@ final class NeptunProvider: SchoolProvider {
             .init(name: "displayPeriods", value: "false"), .init(name: "displayTasks", value: "false"),
             .init(name: "displayOnlineMeetings", value: "false"), .init(name: "displayOtherEvents", value: "false"),
         ])
-        // only the week's own days, like KRÉTA's (a server that answers more doesn't double them)
         // all or nothing, like KRÉTA's weeks: an unreadable row, or a class without both times or of no length, may be
         // one of the week's lessons. Only a row that is no class at all (no id, no times) is left out.
         var lessons: [Lesson] = []
@@ -139,8 +138,9 @@ final class NeptunProvider: SchoolProvider {
             lessons.append(lesson)
         }
         guard list.items.isEmpty || !lessons.isEmpty else { throw KretaError.badAnswer }
-        return lessons.filter { $0.isIn(week: start) }
+        return lessons.filter { $0.isIn(week: start) }  // only its own days, like KRÉTA's (a server that answers more doesn't double them)
     }
+
     func fullMessage(_ id: String) async throws -> String? { nil }
     func download(_ a: Attachment) async throws -> Data { throw KretaError.http(404) }
 }

@@ -49,13 +49,7 @@ struct HomeView: View {
             .navigationDestination(for: Absence.self) { AbsenceDetail(absence: $0) }
             .navigationDestination(for: StatsRoute.self) { StatsDestination(route: $0) }
             .sheet(isPresented: $statusOpen) { StatusDetails().presentationDetents([.medium, .large]) }
-            .navigationDestination(for: MoreView.Page.self) { page in
-                switch page {
-                case .tests: TestsList()
-                case .messages: MessagesList()
-                default: HomeworkList()
-                }
-            }
+            .navigationDestination(for: MoreView.Page.self) { $0.screen }
         }
     }
 
@@ -178,7 +172,7 @@ struct HomeView: View {
         Section {
             if let card {
                 NavigationLink(value: card.lesson) { NowCard(card: card, now: now) }
-                .accessibilityIdentifier("nowCard")
+                    .accessibilityIdentifier("nowCard")
             } else if let free {
                 FreeRow(free: free)
             } else if freshness == .neverLoaded && !store.loading {
@@ -294,13 +288,12 @@ struct HomeView: View {
     @ViewBuilder
     private func absencesSection() -> some View {
         if !store.data.absences.isEmpty {
-            let stats = AbsenceStats(store.data.absences)
             Section {
-                Button { openURL(URL(string: "firka://absences")!) } label: {
+                Button { openURL(AppTab.absences.url) } label: {
                     LabeledContent {
                         Disclosure()
                     } label: {
-                        Text(AbsenceStats.summary(stats)).foregroundStyle(.primary)
+                        Text(AbsenceStats(store.data.absences).summary).foregroundStyle(.primary)
                     }
                 }
                 .accessibilityIdentifier("homeAbsences")

@@ -59,4 +59,13 @@ enum Pref {
 
     /// A Bool setting that defaults to on.
     static func on(_ key: String) -> Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
+
+    /// A setting kept as JSON; nil when it's missing or unreadable.
+    static func json<T: Decodable>(_ type: T.Type, _ key: String) -> T? {
+        UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(type, from: $0) }
+    }
+    /// nil removes it.
+    static func setJSON(_ value: (some Encodable)?, _ key: String) {
+        UserDefaults.standard.set(value.flatMap { try? JSONEncoder().encode($0) }, forKey: key)
+    }
 }

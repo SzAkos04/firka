@@ -28,7 +28,7 @@ extension FirkaUITests {
             ("Órarend, hónap", { self.tab("Órarend"); self.app.buttons["Hónap"].tap() }, { self.app.buttons["Hét"].tap() }),
             ("Jegyek", { self.tab("Jegyek") }, {}),
             // audited where the picker leaves it: the report card's rows under it; Tantárgyak (and Matematika) right there
-            ("Bizonyítvány", { self.tab("Jegyek"); gradesPicker(); self.app.buttons["Bizonyítvány"].tap() },
+            ("Bizonyítvány", { self.tab("Jegyek"); _ = gradesPicker(); self.app.buttons["Bizonyítvány"].tap() },
              { self.app.buttons["Tantárgyak"].firstMatch.tap() }),
             ("Matematika", { self.openMath() }, { self.tab("Jegyek") }),
             ("Hiányzások", { self.tab("Hiányzások") }, {}),

@@ -8,7 +8,7 @@ extension FirkaUITests {
         let failed = app.staticTexts["Nem sikerült betölteni"]
         XCTAssertTrue(shows(failed, timeout: 10), "nothing has loaded yet: not \"no grades\"")
         XCTAssertFalse(app.staticTexts["Még nincs jegyed"].exists)
-        app.buttons["gradesRetry"].tap()
+        app.buttons["listRetry"].tap()
         XCTAssertTrue(shows(failed, timeout: 10), "still offline")
     }
 

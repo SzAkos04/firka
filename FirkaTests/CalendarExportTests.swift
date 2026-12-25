@@ -467,13 +467,18 @@ struct CalendarExportTests {
 /// never on a phone, never in the owner's calendars.
 @MainActor @Suite("EventKit adapter", .enabled(if: EKEventStore.authorizationStatus(for: .event) == .fullAccess))
 struct EventKitCalendarsTests {
+    /// The disposable calendar goes; the app itself never removes one (`CalendarExport.remove`).
+    private func remove(_ id: String, from ek: EventKitCalendars) {
+        if let c = ek.store.calendar(withIdentifier: id) { try? ek.store.removeCalendar(c, commit: true) }
+    }
+
     @Test("add, read back, update, remove, and nothing outside its calendar")
     func roundTrip() throws {
         let ek = EventKitCalendars()
         let source = try #require(ek.sources.first?.id)
         let title = "Firka teszt \(UUID().uuidString.prefix(8))"
         let id = try ek.createCalendar(title: title, source: source)
-        defer { try? ek.removeCalendar(id) }
+        defer { remove(id, from: ek) }
         #expect(ek.calendars(titled: title) == [id])
 
         let monday = Date().startOfWeek, verified = [DateInterval(start: monday, end: monday.adding(days: 7))]
@@ -511,7 +516,7 @@ struct EventKitCalendarsTests {
         let source = try #require(ek.sources.first?.id)
         let id = try ek.createCalendar(title: "Firka teszt \(UUID().uuidString.prefix(8))", source: source)
         let other = try ek.createCalendar(title: "Firka teszt másik \(UUID().uuidString.prefix(8))", source: source)
-        defer { try? ek.removeCalendar(id); try? ek.removeCalendar(other) }
+        defer { remove(id, from: ek); remove(other, from: ek) }
         let monday = Date().startOfWeek, end = monday.adding(days: 7), verified = [DateInterval(start: monday, end: end)]
         let lessons = ["a", "b", "c"].enumerated().map { i, n in
             var l = lesson(n, day: monday.adding(days: 1), from: 480 + 60 * i)
@@ -540,7 +545,8 @@ struct EventKitCalendarsTests {
 
         // between the read and the write: a moved to the other calendar, b re-marked by the user
         let a = try #require(store.event(withIdentifier: plan.update[0].event))
-        a.calendar = try #require(store.calendar(withIdentifier: other))
+        let elsewhere: EKCalendar = try #require(store.calendar(withIdentifier: other))
+        a.calendar = elsewhere
         try store.save(a, span: .thisEvent, commit: true)
         let b = try #require(have.first { $0.key == CalendarPlan.key(lessons[1]) }.flatMap { store.event(withIdentifier: $0.id) })
         b.url = CalendarPlan.marker("f" + String(repeating: "0", count: 31))

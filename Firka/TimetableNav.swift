@@ -102,10 +102,12 @@ enum TimetableNav {
     }
 
     /// Órarend's clock, the instant: from midnight, today's finished lessons would still count as ahead and the
-    /// search past a break wouldn't start. UI tests: FIRKA_TIMETABLE_ENTRY_NOW.
-    static func entryClock(_ env: [String: String], now: Date) -> Date {
+    /// search past a break wouldn't start. UI tests: FIRKA_TIMETABLE_ENTRY_NOW, and coming back (`returning`)
+    /// FIRKA_TIMETABLE_RETURN_NOW.
+    static func entryClock(_ env: [String: String] = ProcessInfo.processInfo.environment, now: Date, returning: Bool = false) -> Date {
         #if DEBUG
-        if let s = env["FIRKA_TIMETABLE_ENTRY_NOW"], let d = ISO8601DateFormatter().date(from: s) { return d }
+        let iso = (returning ? env["FIRKA_TIMETABLE_RETURN_NOW"] : nil) ?? env["FIRKA_TIMETABLE_ENTRY_NOW"]
+        if let iso, let d = ISO8601DateFormatter().date(from: iso) { return d }
         #endif
         return now
     }
@@ -148,13 +150,15 @@ enum TimetableNav {
         return openingDay(today: today, lessonDays: days, synced: synced)
     }
 
+    private static let weekendText = "Hétvége van, ezért a jövő hetet látod."
+
     /// Why it opened on `shown` instead of today (a free weekend or weekday); nil for today or the usual evening move.
     static func entryNote(now: Date, shown: Date, lessons: [Lesson]) -> String? {
         let today = now.startOfDay
         guard shown != today, !lessons.contains(where: { !$0.isEvent && $0.start < $0.end && $0.start.startOfDay == today }) else { return nil }
         // the week it's on says which: a working Sunday is this week's, not the next one
         return Calendar.hu.isDateInWeekend(today) && shown.startOfWeek != today.startOfWeek
-            ? "Hétvége van, ezért a jövő hetet látod." : "Ma nincs órád, ezért a következő órákat látod."
+            ? weekendText : "Ma nincs órád, ezért a következő órákat látod."
     }
 
     /// `weeks` weeks forward or back: Monday is selected, or on the week "Ma" leads to, that day.
@@ -212,7 +216,7 @@ enum TimetableNav {
     /// On a free weekend the timetable shows the next school day: says so, so "Ma" leading there isn't a surprise.
     static func weekendNote(today: Date, shown: Date, lessonDays: Set<Date>, synced: Set<Date> = []) -> String? {
         guard isFreeWeekend(today, lessonDays), shown != today, shown == openingDay(today: today, lessonDays: lessonDays, synced: synced) else { return nil }
-        return "Hétvége van, ezért a jövő hetet látod."
+        return weekendText
     }
 
     /// "munkanap" on a weekend day: only with real lessons on it (a cancelled one counts, a school-calendar event alone

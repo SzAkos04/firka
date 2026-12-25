@@ -107,10 +107,9 @@ enum MessageFilter: String, CaseIterable {
     }
 
     func apply(_ all: [Message], search: String) -> [Message] {
-        let prefix = source
         let q = search.trimmingCharacters(in: .whitespaces)
         return all.filter { m in
-            (prefix == nil || m.id.hasPrefix(prefix!))
+            (source == nil || m.source == source)
                 && (q.isEmpty || [m.title, m.author ?? "", m.html.strippingTags].contains { $0.localizedStandardContains(q) })
         }
     }
@@ -120,10 +119,9 @@ extension Message {
     /// The sender picker's order: the names as shown (renamed), in Hungarian order (Cukor before Csizmadia); two
     /// shown alike by KRÉTA's name, which stays the one picked and filtered by.
     static func senderOrder(_ names: Set<String>) -> [String] {
-        let hu = Locale(identifier: "hu_HU")
-        return names.map { ($0, $0.renamedTeacher) }.sorted { a, b in
-            let shown = a.1.compare(b.1, options: .caseInsensitive, locale: hu)
-            return shown == .orderedSame ? a.0.compare(b.0, locale: hu) == .orderedAscending : shown == .orderedAscending
+        names.map { ($0, $0.renamedTeacher) }.sorted { a, b in
+            let shown = a.1.compare(b.1, options: .caseInsensitive, locale: .hu)
+            return shown == .orderedSame ? a.0.compare(b.0, locale: .hu) == .orderedAscending : shown == .orderedAscending
         }.map(\.0)
     }
 }

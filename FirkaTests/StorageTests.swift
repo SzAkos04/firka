@@ -128,7 +128,7 @@ struct TextTests {
     func absenceLabel(_ state: String, _ late: Int?, _ label: String) throws {
         let a = try absences(#"[{"Uid":"1","Tantargy":\#(subjectJSON),"Datum":"2025-11-09T23:00:00Z","IgazolasAllapota":"\#(state)","KesesPercben":\#(late.map(String.init) ?? "null")}]"#)
         #expect(a[0].stateLabel == label)
-        #expect(a[0].stateShort == String(label.split(separator: " ")[0]))
+        #expect(a[0].state.name == String(label.split(separator: " ")[0]))
     }
 
     @Test("grade text: number, percent, text grade, short text grade")

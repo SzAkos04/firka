@@ -1042,7 +1042,7 @@ struct AppLinkTests {
     func tabs() {
         #expect(AppTab(url: URL(string: "firka://grades")!) == .grades)
         #expect(AppTab(url: URL(string: "firka://timetable")!) == .timetable)
-        #expect(AppTab(url: URL(string: "firka://absences")!) == .absences)
+        #expect(AppTab(url: URL(string: "firka://absences")!) == .absences && AppTab(url: AppTab.absences.url) == .absences)
         #expect(AppTab(url: URL(string: "firka://more")!) == .more)
         #expect(AppTab(url: URL(string: "firka://home")!) == .home)
         #expect(AppTab(url: URL(string: "firka://nope")!) == nil)

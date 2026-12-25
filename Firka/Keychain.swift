@@ -14,8 +14,15 @@ enum Keychain {
 
     static func load<T: Decodable>(_ type: T.Type, account: String) -> T? {
         if TestFault.keychainLocked { return nil }
-        guard case (errSecSuccess, let data?) = read(account: account) else { return nil }
-        return try? JSONDecoder().decode(T.self, from: data)
+        let (status, data) = read(account: account)
+        guard status == errSecSuccess, let data else {
+            if status != errSecItemNotFound { log.error("keychain load (\(account, privacy: .public)) failed: \(status, privacy: .public)") }
+            return nil
+        }
+        do { return try JSONDecoder().decode(T.self, from: data) } catch {
+            log.error("keychain load (\(account, privacy: .public)): \(logSummary(error), privacy: .public)")
+            return nil
+        }
     }
 
     /// true: the item is there but can't be read yet (errSecInteractionNotAllowed: the app was launched before the

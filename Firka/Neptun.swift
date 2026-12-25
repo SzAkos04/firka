@@ -169,7 +169,7 @@ enum NeptunError: Error, Equatable {
     case notNeptun
 }
 
-/// Taking the session over from Neptun's own page after the user logged in there (NeptunLoginSheet).
+/// Taking the session over from Neptun's own page after the user logged in there (NeptunLoginPage).
 enum NeptunLogin {
     /// Only the token's key (BME's client keeps it in sessionStorage), not the page's whole storage.
     static let script = "JSON.stringify({access_token: sessionStorage.getItem('access_token') || localStorage.getItem('access_token') || ''})"

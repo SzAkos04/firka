@@ -74,7 +74,7 @@ struct SettingsView: View {
                     LabeledContent("Szerveres értesítések", value: "szünetelnek").accessibilityIdentifier("serverPaused")
                 }
                 if let notice = serverNotice {
-                    Label { Text(notice.text) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
+                    WarningLabel(text: notice.text)
                         .accessibilityIdentifier("serverNotice")
                     if let action = notice.action {
                         Button(action == .retry ? "Újrapróbálás" : "Kikapcsolás a szerveren", action: retryServer)
@@ -85,7 +85,7 @@ struct SettingsView: View {
                     // a full check only: a failed or partial one isn't called successful
                     let st = try? serverStatus?.get()
                     if serverStatus == nil || st?.polls(ServerPush.currentAccount) == true {
-                        LabeledContent("Utolsó sikeres ellenőrzés", value: serverStatus == nil ? "…" : st?.lastOk?.hu("MMMd. HH:mm") ?? "még nem volt")
+                        LabeledContent("Utolsó sikeres ellenőrzés", value: serverStatus == nil ? "…" : st?.lastOk?.hu("MMMd HH:mm") ?? "még nem volt")
                             .accessibilityIdentifier("serverLastOk")
                     }
                     Button("Tesztértesítés küldése") {
@@ -101,7 +101,7 @@ struct SettingsView: View {
                     }
                 }
                 if let notifStatus, let why = delivery?.blocker {
-                    Label { Text(why) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
+                    WarningLabel(text: why)
                         .accessibilityIdentifier("notificationBlocker")
                     Button(notifStatus == .notDetermined ? "Értesítések engedélyezése" : "Megnyitás a Beállításokban") {
                         Task {
@@ -119,7 +119,7 @@ struct SettingsView: View {
                     .accessibilityIdentifier("notificationHelp")
                 if delivery?.byServer != true {
                     LabeledContent("Utolsó háttérfrissítés",
-                                   value: (UserDefaults.standard.object(forKey: Pref.lastBackgroundRun) as? Date)?.hu("MMMd. HH:mm") ?? "még nem volt")
+                                   value: (UserDefaults.standard.object(forKey: Pref.lastBackgroundRun) as? Date)?.hu("MMMd HH:mm") ?? "még nem volt")
                 }
             } header: {
                 Text("Értesítések")
@@ -216,6 +216,15 @@ extension View {
         } message: {
             Text("A letöltött adatok törlődnek erről a telefonról.")
         }
+    }
+}
+
+/// What keeps a setting from working, in its section.
+struct WarningLabel: View {
+    let text: String
+
+    var body: some View {
+        Label { Text(text) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
     }
 }
 
