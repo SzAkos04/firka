@@ -3314,7 +3314,7 @@ final class FirkaUITests: XCTestCase {
         day(16).tap()
         settle(day(16))
         both("month-lessons")
-        XCTAssertTrue(shows(saying("terem: F9")), "spoken as before (the words on screen: Package46Tests.rooms)")
+        XCTAssertTrue(shows(saying("terem: F9")), "spoken as before (the words on screen: ScreenLogicTests.rooms)")
         app.swipeUp()
         both("month-rows")
         relaunch(Self.december)

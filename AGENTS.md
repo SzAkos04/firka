@@ -74,8 +74,8 @@ Every change starts with a test, so anything that breaks shows up as a failing t
 The Mac (Apple M5 Pro, 24 GB) overheats under long simulator runs. Choose the tests yourself for every change; the
 owner doesn't name them.
 
-- Run only what the change can break: its suites, the relevant `AuditRegressionTests.swift` suites, and a UI test only when
-  what a screen shows changes. Widen only when the change's reach justifies it (shared code, many callers).
+- Run only what the change can break: its suites, and a UI test only when what a screen shows changes. Widen only when
+  the change's reach justifies it (shared code, many callers).
 - Never run the whole suite after each edit. The complete `scripts/test.sh` runs before a commit, a release or a phone
   install, or when the owner asks: not otherwise.
 - Batch the chosen tests into one invocation. Date-sensitive change: add `LA=1` (the same selection again in
@@ -130,7 +130,8 @@ later, never lower the bar to push on.
 
 ### What to run for a change
 
-Candidates, not a checklist: take the ones the change touches. Audit suites live in `AuditRegressionTests.swift`.
+Candidates, not a checklist: take the ones the change touches. An audit's regression tests are in their
+feature's suite, named with their finding (#nnn, AUD-nnn).
 
 | Change | Tests |
 |---|---|
@@ -141,27 +142,27 @@ Candidates, not a checklist: take the ones the change touches. Audit suites live
 | Home screen logic | `ScreenLogicTests` |
 | Home assessment visibility | `ScreenLogicTests` + `testFinishedTestLeavesHome` |
 | Assessment matching | the above + `testAnnouncedTestInTheDayList` |
-| Timetable navigation | `TimetableNavTests`, `AuditTimetableNavTests` + the affected navigation UI test |
+| Timetable navigation | `TimetableNavTests` + the affected navigation UI test |
 | Timetable layout | `DayGridTests`, `MonthGridTests` + the affected UI test (`testLessonsSitUnderTheDayStrip`, landscape ones) |
-| School breaks, free days, coverage | `TimetableNavTests`, `ScreenLogicTests`, `Audit2LogicTests/emptyWeekend` with `LA=1` + `testSchoolBreakOverview`, `testSchoolBreakHome` |
-| Weekend visibility, swiping | `TimetableNavTests`, `AuditTimetableNavTests` + `testWeekendPreferenceNavigation`, `testSwipeBackFindsAWorkingSaturday`, `testLinkedSaturdaySurvivesViewModes` |
+| School breaks, free days, coverage | `TimetableNavTests`, `ScreenLogicTests`, `SchoolBreakTests` with `LA=1` + `testSchoolBreakOverview`, `testSchoolBreakHome` |
+| Weekend visibility, swiping | `TimetableNavTests` + `testSchoolBreakOverview`, `testSwipeBackFindsAWorkingSaturday`, `testLinkedSaturdaySurvivesViewModes` |
 | Timetable loading | `TimetableLoadTests`, `MonthLoadTests` + the relevant `Global.Sync` tests |
-| Grades and averages | `GradesTests`, `AuditGradeTests` |
+| Grades and averages | `GradesTests` |
 | Grade reveal | `RevealNoteTests`, `RevealFeelTests`, `SurpriseTests` |
 | Charts | `ChartReadoutTests` + `testChartReadoutReadable` |
 | KRÉTA parsing | `DecodingTests`, `KretaMappingTests` |
-| Networking, authentication | `Global.Network` + the relevant `Global.AuditAppState` / `Global.Audit2AppState` tests |
+| Networking, authentication | `Global.Network` + the relevant `Global.AppState` tests |
 | Keychain, persistence | `Global.Storage`, `Global.KeychainSave`, `Global.Reinstall` |
-| Sync, caching | `Global.Sync`, `AuditSnapshotTests` |
-| Notifications | `NotifierTests`, `NotifierKindsTests`, `AuditNotifierTests` |
+| Sync, caching | `Global.Sync`, `SnapshotTests` |
+| Notifications | `NotifierTests`, `NotifierKindsTests` |
 | Server push client | `ServerPushTests`, `Global.ServerPushNetwork` |
 | Deep links | `AppLinkTests` + the affected link UI test (`testTimetableNotificationOpensItsDay`, …) |
-| Calendar export | `CalendarPlanTests`, `CalendarExportTests`, `AuditCalendarTests` |
+| Calendar export | `CalendarPlanTests`, `CalendarExportTests` |
 | EventKit integration | `EventKitCalendarsTests` (skipped without calendar access: grant it with `simctl privacy`, a skip is no pass) |
 | Widgets, Live Activity | `WidgetScheduleTests`, `WidgetEdgeTests` |
 | Neptun networking | `Global.NeptunClientTests`, `Global.NeptunProviderTests`, `NeptunListTests` |
 | Neptun grades | `CreditMathTests`, `TermStateTests` |
-| Attachments | `AttachmentTests` + the relevant `Global.Audit2AppState` tests |
+| Attachments | `AttachmentTests` + the relevant `Global.AppState` tests |
 | Dates, time zones | `SchoolDayTests` + the affected suites, with `LA=1` |
 | Colours, contrast | `ColorTests` + `testContrastInLightAndDarkMode` (and the university one if it's affected) |
 | Personalization, Home sections | `PersonalizationTests` + `testPersonalizationHomeSections`, `testHomeSectionReordering` (accent: `testPersonalizationAccent`) |
@@ -175,7 +176,7 @@ Candidates, not a checklist: take the ones the change touches. Audit suites live
 
 Example, a change like #71–#74 (Home's assessments): `ONLY="ScreenLogicTests" LA=1`, then
 `scripts/ui.sh testFinishedTestLeavesHome testAnnouncedTestInTheDayList` (the second only when timetable matching
-could be affected). Not the other ~470 unit tests, the other UI journeys, Node or a Release build.
+could be affected). Not the other ~660 unit tests, the other UI journeys, Node or a Release build.
 
 ### Simulator
 
