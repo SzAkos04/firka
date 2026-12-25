@@ -142,6 +142,10 @@ Neptunban érhetők el.
 **Üzenetek és a többi**
 - Tanári üzenetek, faliújság és feljegyzések egy listában: keresés, szűrők (olvasottság, csillagozottak, küldő),
   olvasatlan jelölés, csillagok, mellékletek megnyitása és megosztása.
+- Üzenetírás tanároknak és az igazgatóságnak, válasz a tanári üzenetekre, az elküldöttek külön listában (csak KRÉTA-fiókkal,
+  melléklet nélkül; valódi fiókkal **még nem ellenőrzött**). Egy üzenet csak a Küldés gombra megy el, és magától soha nem
+  megy el újra; ha nem jön rá válasz, az app szól, hogy előbb nézd meg az elküldöttek között. A piszkozat az elküldésig vagy a
+  törlésig megmarad, de az app bezárása, a kijelentkezés és az újbóli bejelentkezés törli.
 - Házi feladatok, számonkérések, hiányzások és késések (szűrő a jobb felső sarokban: igazolatlan, igazolandó,
   tantárgyanként), tantárgyak és tanárok átnevezése.
 - A hiányzások statisztikája (a Hiányzások jobb felső gombja): mulasztott órák havonta és tantárgyanként, igazolt,
@@ -183,6 +187,7 @@ Neptunban érhetők el.
 | Órarend, jegyek | igen | igen (kreditek, kreditindexek, félévválasztó) |
 | Üzenetek | tanári üzenetek, faliújság, feljegyzések, mellékletek | a legutóbbi 50 üzenet címe; a teljes szöveg a Neptunban olvasható |
 | Vizsgák | – | még nem töltődnek le (csak a demóban látszanak) |
+| Üzenetírás | igen, még nem ellenőrzött | nem |
 | Szerveres értesítések | igen | nem |
 | Valódi fiókkal ellenőrizve | igen | **nem**: a részleteket a [`NEPTUN_PLAN.md`](NEPTUN_PLAN.md) táblázata mutatja |
 
@@ -342,6 +347,7 @@ néhány beállítást.
 | `Firka/CalendarExport.swift`, `CalendarSection.swift`, `EventKitCalendars.swift` | Export az Apple Naptárba: a terv, a beállítás, az EventKit-illesztő |
 | `Firka/HiddenLessons.swift`, `HiddenLessonsUI.swift`, `Renames.swift` | Elrejtett órák; saját nevek tantárgyaknak és tanároknak |
 | `Firka/Stats.swift`, `StatsViews.swift` | A statisztikák számításai SwiftUI nélkül; a képernyőik |
+| `Firka/MessageCompose.swift` | Üzenetírás: piszkozatok, küldés, címzettek, elküldöttek, a képernyőikkel |
 | `Firka/Search.swift`, `SearchView.swift` | A keresés helyi indexe és rangsora SwiftUI nélkül; a képernyője |
 | `Shared/LessonViews.swift`, `Firka/WidgetGallery.swift` | A widget és az Élő tevékenység nézetei; az app hibakereső galériája, amely ugyanezeket rajzolja (csak debug) |
 | `Firka/SurpriseGrades.swift` | Meglepetésjegyek a kezdőlapon és a Jegyek fülön |
