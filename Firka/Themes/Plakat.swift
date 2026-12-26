@@ -43,18 +43,10 @@ enum Plakat {
                     if let line = c.line { Text(line).themeFont(18, .semibold, as: .body).padding(.top, 4) }
                     sticker.padding(.top, 12)
                 } else {
-                    (stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 16))) {
-                        HStack(spacing: 6) {
-                            ForEach(flips.indices, id: \.self) { i in FlipCard(text: flips[i], width: flips.count < 3 ? 80 : flips.count == 3 ? 66 : 54) }
-                        }
-                        .accessibilityElement()
-                        .accessibilityLabel(flips.joined())
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(c.minutesLeft != nil ? "perc van hátra" : "terem").themeFont(22, .black, as: .title3)
-                                .lineLimit(stacked ? nil : 1).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true)
-                            Text(c.line ?? c.end).themeFont(16, .semibold, as: .callout).monospacedDigit()
-                            sticker.padding(.top, 9)
-                        }
+                    ViewThatFits(in: .horizontal) {
+                        // the sticker beside the cards, if need be a little smaller; else under them
+                        if c.substitute != nil, !stacked { ForEach(Self.stickers, id: \.self) { lead(flips, sticker: $0) } }
+                        VStack(alignment: .leading, spacing: 12) { lead(flips); sticker }
                     }
                     .padding(.top, 12)
                 }
@@ -89,24 +81,43 @@ enum Plakat {
             }
         }
 
-        @ViewBuilder private var sticker: some View {
-            if let sub = c.substitute {
-                let label = { (size: CGFloat) in
-                    HStack(spacing: 6) {
-                        Image(systemName: "person.2.fill").themeFont(12, .bold, as: .subheadline)
-                        Text(sub).kerning(-0.2).themeFont(size, .heavy, as: .subheadline)
-                    }
+        /// The cards, and what they count beside them.
+        private func lead(_ flips: [String], sticker size: CGFloat? = nil) -> some View {
+            (type > .xLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 16))) {
+                HStack(spacing: 6) {
+                    ForEach(flips.indices, id: \.self) { i in FlipCard(text: flips[i], width: flips.count < 3 ? 80 : flips.count == 3 ? 66 : 54) }
                 }
-                ViewThatFits(in: .horizontal) {  // a little smaller before it takes two lines
-                    ForEach([14.5, 13.8, 13.2, 12.6], id: \.self) { label($0).lineLimit(1).fixedSize() }
-                    label(14.5).fixedSize(horizontal: false, vertical: true)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(flips.joined())
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(c.minutesLeft != nil ? "perc van hátra" : "terem").themeFont(22, .black, as: .title3)
+                        .lineLimit(flips.count < 3 && type <= .xLarge ? 1 : 2).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true)
+                    Text(c.line ?? c.end).themeFont(16, .semibold, as: .callout).monospacedDigit().minimumScaleFactor(0.8).fixedSize(horizontal: false, vertical: true)
+                    if let size, let sub = c.substitute { Sticker(text: sub, size: size).lineLimit(1).fixedSize().padding(.top, 9) }
                 }
-                .foregroundStyle(theme.style.onChip)
-                .padding(.leading, 9).padding(.trailing, 10).padding(.vertical, 6)
-                .background(theme.style.chip, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                .rotationEffect(.degrees(-2.5))
-                .padding(.leading, -3)
             }
+        }
+
+        private static let stickers: [CGFloat] = [14.5, 13.8, 13.2, 12.6]
+        @ViewBuilder private var sticker: some View {
+            if let sub = c.substitute { Sticker(text: sub, size: 14.5).fixedSize(horizontal: false, vertical: true) }
+        }
+    }
+
+    private struct Sticker: View {
+        let text: String, size: CGFloat
+        @Environment(\.theme) private var theme
+
+        var body: some View {
+            HStack(spacing: 6) {
+                Image(systemName: "person.2.fill").themeFont(12, .bold, as: .subheadline)
+                Text(text).kerning(-0.2).themeFont(size, .heavy, as: .subheadline)
+            }
+            .foregroundStyle(theme.style.onChip)
+            .padding(.leading, 9).padding(.trailing, 10).padding(.vertical, 6)
+            .background(theme.style.chip, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .rotationEffect(.degrees(-2.5))
+            .padding(.leading, -3)
         }
     }
 
@@ -168,11 +179,18 @@ enum Plakat {
                 .foregroundStyle(theme.style.hero)
             }
             .frame(width: width, height: 100)
+            .accessibilityHidden(true)  // the card says them together
         }
 
         private func half(_ text: String, upper: Bool) -> some View {
-            Text(text).font(.system(size: 84, weight: .black, design: .rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.4)
-                .foregroundStyle(onYellow)
+            // drawn, not a Text: a contrast audit takes the halves lying over each other for texts, hidden from VoiceOver or not
+            Canvas { ctx, size in
+                let character = ctx.resolve(Text(text).font(.system(size: 84, weight: .black, design: .rounded)).monospacedDigit().foregroundStyle(onYellow))
+                let fit = min(1, (size.width - 6) / max(character.measure(in: CGSize(width: 500, height: 500)).width, 1))
+                ctx.translateBy(x: size.width / 2, y: size.height / 2)
+                ctx.scaleBy(x: fit, y: fit)
+                ctx.draw(character, at: .zero)
+            }
                 .frame(width: width, height: 100)
                 .background(yellow, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .mask(alignment: upper ? .top : .bottom) { Rectangle().frame(height: 50) }
@@ -226,7 +244,8 @@ enum Plakat {
                     HStack(spacing: type > .xLarge ? 9 : 13) {
                         number
                         words.alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
-                        ForEach(c.marks) { Image(systemName: $0.id).foregroundStyle(c.active ? secondOnYellow : $0.color) }
+                        // under each other: beside each other two take a long name's width
+                        if !c.marks.isEmpty { VStack(spacing: 4) { ForEach(c.marks) { Image(systemName: $0.id).foregroundStyle(c.active ? secondOnYellow : $0.color) } } }
                         VStack(alignment: .trailing, spacing: 0) {
                             Text(c.start).fontWeight(.bold).foregroundStyle(c.active ? onYellow : .primary)
                             Text(c.end).fontWeight(.medium).foregroundStyle(second)
@@ -370,7 +389,7 @@ enum Plakat {
 
         private var poster: some View {
             VStack(alignment: .leading, spacing: 0) {
-                (type > .xLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .top, spacing: 0))) {
+                (type > .xLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .top, spacing: 8))) {
                     let size: CGFloat = subject ? 138 : 112
                     Text(c.summary.badge.text).kerning(-size / 19).themeFont(size, .black, as: .largeTitle, limit: 1.1).monospacedDigit()
                         .lineLimit(1).minimumScaleFactor(0.5).fixedSize(horizontal: false, vertical: true)
@@ -384,7 +403,7 @@ enum Plakat {
                 }
                 Text([c.summary.title, c.summary.note].compactMap { $0 }.joined(separator: ", ")).themeFont(17, .bold, as: .headline)
                     .padding(.top, subject ? 14 : 9).padding(.bottom, subject ? 16 : 12)
-                AverageChart(points: c.points, classAverage: c.classAverage, height: subject ? 168 : 127, grades: c.grades).fontWeight(.semibold)
+                AverageChart(points: c.points, classAverage: c.classAverage, height: c.points.count < 2 ? 36 : subject ? 168 : 127, grades: c.grades).fontWeight(.semibold)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

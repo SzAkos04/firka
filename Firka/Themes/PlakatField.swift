@@ -135,11 +135,11 @@ extension Plakat {
                     page.navigationItem[keyPath: key] = a
                 }
                 guard let bar = page.navigationController?.navigationBar else { return }
-                // the buttons' colour, always said: `.unspecified` leaves the bar in the last one. The bar is all pages' own: a swipe
-                // back that is given up gives it back
-                let style: UIUserInterfaceStyle = onField || scheme == .dark ? .dark : .light, before = bar.overrideUserInterfaceStyle
+                // the buttons' colour, always said: taken back it would stay the last one. The bar is all pages' own: a swipe back
+                // that is given up gives it back
                 if let nav = page.navigationController { Self.colorsStatusBar(nav) }
                 defer { page.setNeedsStatusBarAppearanceUpdate() }
+                let style: UIUserInterfaceStyle = onField || scheme == .dark ? .dark : .light, before = bar.overrideUserInterfaceStyle
                 guard before != style else { return }
                 bar.overrideUserInterfaceStyle = style
                 page.transitionCoordinator?.animate(alongsideTransition: nil) { if $0.isCancelled { bar.overrideUserInterfaceStyle = before } }
@@ -152,9 +152,7 @@ extension Plakat {
         /// under them, is seconds late or doesn't: SwiftUI's own navigation controller gets the answer it leaves to UIKit's.
         private static func colorsStatusBar(_ nav: UINavigationController) {
             guard let own = object_getClass(nav), own != UINavigationController.self else { return }
-            let style: @convention(block) (UINavigationController) -> Int = {
-                ($0.navigationBar.overrideUserInterfaceStyle == .dark ? UIStatusBarStyle.lightContent : .default).rawValue
-            }
+            let style: @convention(block) (UINavigationController) -> Int = { ($0.navigationBar.overrideUserInterfaceStyle == .dark ? UIStatusBarStyle.lightContent : .default).rawValue }
             // adds nothing the second time
             class_addMethod(own, #selector(getter: UIViewController.preferredStatusBarStyle), imp_implementationWithBlock(style), "q@:")
         }
@@ -171,7 +169,7 @@ extension Plakat {
             }
 
             func apply() {
-                guard window != nil else { return }
+                guard window != nil, Personalization.shared.theme == .plakat else { return }
                 page = sequence(first: self as UIResponder, next: \.next).lazy.compactMap { $0 as? UIViewController }.first { $0.parent is UINavigationController }
                 if let page { look?(page) }
             }
@@ -180,10 +178,13 @@ extension Plakat {
             func reset() {
                 guard let page, Personalization.shared.theme != .plakat else { return }
                 (page.navigationItem.scrollEdgeAppearance, page.navigationItem.standardAppearance) = (nil, nil)
-                guard let bar = page.navigationController?.navigationBar else { return }
-                // left in the last one by `.unspecified`: that is the app's own first
-                bar.overrideUserInterfaceStyle = bar.window?.traitCollection.userInterfaceStyle ?? .unspecified
-                DispatchQueue.main.async { bar.overrideUserInterfaceStyle = .unspecified }
+                guard let nav = page.navigationController else { return }
+                // the app's own first, seen by the bar, then none: straight to none it would stay as it was. The page may be on a tab
+                // that isn't shown, so the app's is the window's, whichever is there
+                let window = nav.view.window ?? UIApplication.shared.connectedScenes.lazy.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+                nav.navigationBar.overrideUserInterfaceStyle = window?.traitCollection.userInterfaceStyle ?? .light
+                nav.setNeedsStatusBarAppearanceUpdate()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { if Personalization.shared.theme != .plakat { nav.navigationBar.overrideUserInterfaceStyle = .unspecified } }
             }
         }
     }

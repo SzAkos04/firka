@@ -81,10 +81,13 @@ struct PlakatTests {
 
 extension Global {
     @MainActor @Suite("Plakát's field in a list", .serialized) struct PosterFieldTests {
+        @MainActor @Observable final class Shown { var theme = AppTheme.plakat; var tab = 0 }
         struct Page: View {
+            @Bindable var shown: Shown
             var body: some View {
-                TabView {
-                    Tab("A", systemImage: "house") {
+                TabView(selection: $shown.tab) {
+                    Tab("B", systemImage: "gear", value: 1) { Text("B") }
+                    Tab("A", systemImage: "house", value: 0) {
                         NavigationStack {
                             ThemeList {
                                 Section { Color.clear.frame(height: 300).listRowBackground(NowGroundSlot()) }
@@ -97,7 +100,7 @@ extension Global {
                         }
                     }
                 }
-                .environment(\.theme, .plakat)
+                .environment(\.theme, shown.theme)
             }
         }
         func all<T: UIView>(_ v: UIView, _ t: T.Type) -> [T] { ((v as? T).map { [$0] } ?? []) + v.subviews.flatMap { all($0, t) } }
@@ -106,9 +109,10 @@ extension Global {
         func bar() async throws {
             let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
             let window = try #require(scene.windows.first { $0.isKeyWindow }), root = window.rootViewController
+            let shown = Shown()
             Personalization.shared.theme = .plakat
             defer { Personalization.shared.theme = .kihegyezve; window.rootViewController = root }
-            window.rootViewController = UIHostingController(rootView: Page())
+            window.rootViewController = UIHostingController(rootView: Page(shown: shown))
             try await Task.sleep(for: .seconds(1.2))
             let bar = try #require(all(window, UINavigationBar.self).first), list = try #require(all(window, UICollectionView.self).first)
             #expect(bar.traitCollection.userInterfaceStyle == .dark && scene.statusBarManager?.statusBarStyle == .lightContent)
@@ -121,6 +125,20 @@ extension Global {
             list.contentOffset.y = -list.adjustedContentInset.top
             try await Task.sleep(for: .seconds(0.4))
             #expect(bar.traitCollection.userInterfaceStyle == .dark && scene.statusBarManager?.statusBarStyle == .lightContent)
+
+            // another theme, picked on another tab: the bar is iOS's own again
+            shown.tab = 1
+            try await Task.sleep(for: .seconds(0.4))
+            (Personalization.shared.theme, shown.theme) = (.kockas, .kockas)
+            try await Task.sleep(for: .seconds(0.4))
+            shown.tab = 0
+            try await Task.sleep(for: .seconds(0.8))
+            #expect(bar.traitCollection.userInterfaceStyle == .light && scene.statusBarManager?.statusBarStyle == .default, "after it")
+            #expect(bar.topItem?.scrollEdgeAppearance == nil)
+            window.overrideUserInterfaceStyle = .dark
+            defer { window.overrideUserInterfaceStyle = .unspecified }
+            try await Task.sleep(for: .seconds(0.8))
+            #expect(bar.traitCollection.userInterfaceStyle == .dark, "it follows the app again")
         }
     }
 }
