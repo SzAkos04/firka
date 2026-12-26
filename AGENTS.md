@@ -80,7 +80,8 @@ Only an audit done by a subagent gets a prompt (at the end).
 ```text
 Audit Firka, the owner's own iPhone app for school data. Repository: <path>. Read its AGENTS.md first; its "Code Review
 Rules" say what to look for, what not to do, and how to report.
-Scope: git diff <base>..<head>. What changed and why: <a line for each part>. Reviewed or known already: <…>.
+Scope: git diff <base>...<head> <and the uncommitted files>. What changed and why: <a line for each part>. Reviewed or
+known already: <…>.
 Your report goes to the agent that fixes the findings; it sees nothing else of your work.
 ```
 ```text
