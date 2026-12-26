@@ -147,8 +147,8 @@ enum Negyvenot {
     struct Bezel: View, Animatable {
         static let corner: CGFloat = 46
         let dial: Dial
-        var shown: Double
-        var animatableData: Double {
+        nonisolated var shown: Double
+        nonisolated var animatableData: Double {
             get { shown }
             set { shown = newValue }
         }

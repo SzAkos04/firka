@@ -446,6 +446,10 @@ enum ThemeBars {
         for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
             for bar in scene.windows.flatMap(bars) {
                 (bar.largeTitleTextAttributes, bar.titleTextAttributes) = (large, small)
+                // a bar that Plakát's pages have dressed (`Plakat.Bar`) reads only this from then on
+                let own = bar.standardAppearance
+                (own.largeTitleTextAttributes, own.titleTextAttributes) = (large, small)
+                bar.standardAppearance = own
                 bar.setNeedsLayout()
             }
         }

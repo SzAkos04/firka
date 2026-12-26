@@ -140,6 +140,25 @@ extension Global {
             try await Task.sleep(for: .seconds(0.8))
             #expect(bar.traitCollection.userInterfaceStyle == .dark, "it follows the app again")
         }
+
+        @Test("an open page's title is in the theme's typeface, also in the themes picked after Plakát")
+        func title() async throws {
+            let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+            let window = try #require(scene.windows.first { $0.isKeyWindow }), root = window.rootViewController
+            let shown = Shown()
+            defer { Personalization.shared.theme = .kihegyezve; ThemeBars.apply(.kihegyezve, .large); window.rootViewController = root }
+            (Personalization.shared.theme, shown.theme) = (.negyvenot, .negyvenot)
+            ThemeBars.apply(.negyvenot, .large)
+            window.rootViewController = UIHostingController(rootView: Page(shown: shown))
+            for t in [AppTheme.negyvenot, .plakat, .negyvenot, .kockas, .plakat, .kihegyezve] {
+                (Personalization.shared.theme, shown.theme) = (t, t)
+                ThemeBars.apply(t, .large)
+                try await Task.sleep(for: .seconds(1))
+                let bar = try #require(all(window, UINavigationBar.self).first)
+                let title = try #require(all(bar, UILabel.self).first { $0.text == "Cím" && !$0.isHidden && $0.font.pointSize > 25 })
+                #expect(title.font.fontName == t.style.largeTitle(.large).fontName, "\(t)")
+            }
+        }
     }
 }
 
