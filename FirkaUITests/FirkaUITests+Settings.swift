@@ -433,8 +433,8 @@ extension FirkaUITests {
     /// Beállítások, and every button still in reach at the largest text.
     func testTutorialAfterLoginAndAgain() throws {
         let next = app.buttons["tutorialNext"], skip = app.buttons["tutorialSkip"]
-        let through = {
-            for page in 1...6 {
+        let through = { (first: Int) in
+            for page in first...6 {
                 XCTAssertTrue(skip.isHittable && next.isHittable, "page \(page)")
                 XCTAssertEqual(next.label, page == 6 ? "Kezdjük" : "Tovább")
                 next.tap()
@@ -451,16 +451,18 @@ extension FirkaUITests {
             try app.performAccessibilityAudit(for: .contrast) { $0.compactDescription.contains("nearly") }  // as `audit`: not iOS's own greys
         }
         XCUIDevice.shared.appearance = .light
-        // the look first: picked here, the rest is in it, and so is the app
-        XCTAssertTrue(app.buttons["theme-kihegyezve"].isSelected)
+        // the look once the app is known: picked here, the last page is in it, and so is the app
+        XCTAssertTrue(shows(app.staticTexts["Kezdőlap"]))
+        for _ in 1...4 { next.tap() }
+        XCTAssertTrue(shows(app.buttons["theme-kihegyezve"]) && app.buttons["theme-kihegyezve"].isSelected)
         app.buttons["theme-plakat"].tap()
         XCTAssertTrue(poll(3) { self.app.buttons["theme-plakat"].isSelected })
         next.tap()
-        XCTAssertTrue(shows(app.staticTexts["Meglepetésjegyek"]) == false && shows(app.staticTexts["Kezdőlap"]))
+        XCTAssertTrue(shows(app.staticTexts["Értesítések"]))
         keepScreenshot("tutorial-plakat")
         app.swipeRight()
-        XCTAssertTrue(shows(app.buttons["theme-plakat"]) && app.buttons["theme-plakat"].isHittable, "a swipe leads back")
-        through()
+        XCTAssertTrue(shows(app.buttons["theme-plakat"]) && poll(3) { self.app.buttons["theme-plakat"].isHittable }, "a swipe leads back")
+        through(5)
         XCTAssertTrue(app.tabBars.buttons["Kezdőlap"].isSelected)
         openPersonalization()
         XCTAssertTrue(app.buttons["themeLink"].label.contains("Plakát"), app.buttons["themeLink"].label)

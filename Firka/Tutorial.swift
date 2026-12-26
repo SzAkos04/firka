@@ -29,10 +29,10 @@ enum Tutorial {
     static func finish(_ defaults: UserDefaults = .standard) { defaults.set(true, forKey: Pref.tutorial) }
 }
 
-/// The look first, so that the rest is in it; then one thing worth knowing each. Every account has all of these features; a
-/// university's Home and notifications have less.
+/// One thing worth knowing each; the look once the app is known, and the notifications last, as iOS's question about them
+/// comes next. Every account has all of these features; a university's Home and notifications have less.
 enum TutorialPage: CaseIterable {
-    case theme, home, surprise, hide, widgets, notifications
+    case home, surprise, hide, widgets, theme, notifications
 
     var title: String {
         switch self {
