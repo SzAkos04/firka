@@ -520,6 +520,47 @@ extension FirkaUITests {
         XCTAssertLessThanOrEqual(app.buttons.matching(identifier: "day").count, 6, "no free weekend columns")
     }
 
+    /// In every theme: a lesson still swipes open to be hidden, the week still pages by its strip, and a message's page stands
+    /// on the theme's ground.
+    func testListsWorkInEveryTheme() {
+        continueAfterFailure = true
+        let now = iso(Self.monday.addingTimeInterval(34 * 3600))
+        for theme in ["kihegyezve", "kockas", "plakat", "negyvenot"] {
+            launch(["FIRKA_THEME": theme, "FIRKA_HOME_NOW": now, "FIRKA_TIMETABLE_ENTRY_NOW": now])
+            tab("Órarend")
+            let row = rows("lessonRow").element(boundBy: 3)
+            XCTAssertTrue(shows(row), theme)
+            row.swipeLeft()
+            let hide = app.buttons["Elrejtés"].firstMatch
+            XCTAssertTrue(shows(hide), "\(theme): the swipe's action")
+            keepScreenshot("\(theme)-huzas")
+            row.swipeRight()
+            let before = rows("day").matching(NSPredicate(format: "isSelected == true")).firstMatch.label
+            rows("day").element(boundBy: 2).swipeLeft()
+            XCTAssertTrue(poll(3) { self.rows("day").matching(NSPredicate(format: "isSelected == true")).firstMatch.label != before }, "\(theme): the strip's swipe")
+            rows("lessonRow").element(boundBy: 1).tap()
+            XCTAssertTrue(shows(app.staticTexts["Időpont"]), "\(theme): a tap opens the lesson")
+            sleep(1)  // the bar's colours come with the page
+            let clock = clockContrast()
+            XCTAssertGreaterThan(clock, 0.4, "\(theme): the status bar's clock reads on the page")
+            keepScreenshot("\(theme)-ora")
+            back()
+            tab("Egyebek")
+            app.buttons["Üzenetek, feljegyzések"].tap()
+            keepScreenshot("\(theme)-uzenetek")
+            app.descendants(matching: .any).matching(identifier: "messageRow").firstMatch.tap()
+            XCTAssertTrue(shows(app.buttons["messageStar"]), theme)
+            sleep(1)
+            keepScreenshot("\(theme)-uzenet")
+        }
+    }
+
+    /// How far the status bar's clock stands out from the ground beside it (luminance, 0…1).
+    private func clockContrast() -> Double {
+        let shot = XCUIScreen.main.screenshot(), ground = luminance(pixel(shot, CGPoint(x: 100, y: 22)))
+        return stride(from: 34.0, to: 76, by: 0.7).map { abs(luminance(pixel(shot, CGPoint(x: $0, y: 22))) - ground) }.max() ?? 0
+    }
+
     /// Téma: the four of them, each applied at once to the page's own bar, the lists and the tabs behind it, and kept.
     func testThemePicker() {
         launch()

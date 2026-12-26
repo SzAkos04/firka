@@ -307,6 +307,11 @@ private struct ThemedRows<Content: View>: View {
     }
 }
 
+extension View {
+    /// A page that is a `ScrollView`, on the theme's ground as the lists are.
+    func themedPage() -> some View { background { GroundSlot().ignoresSafeArea() }.modifier(Plakat.Page(list: false)) }
+}
+
 /// Bare rows have no card: no lines round their sections, and those between them from edge to edge. The others' stay iOS's.
 private struct BareLines: ViewModifier {
     let bare: Bool

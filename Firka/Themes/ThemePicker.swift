@@ -30,8 +30,7 @@ struct ThemePicker: View {
             }
             .padding(20)
         }
-        .background { GroundSlot().ignoresSafeArea() }
-        .modifier(Plakat.Page(list: false))
+        .themedPage()
         .navigationTitle("Téma")
     }
 }

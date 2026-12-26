@@ -243,7 +243,7 @@ struct MessageDetail: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text(message.title).font(.title2.bold())
+                Text(message.title).themeFont(22, .bold, as: .title2)
                 Text([sent ? "Elküldve" : message.author, message.date.hu("yMMMMd")].compactMap { $0 }.joined(separator: " · "))
                     .font(.subheadline).foregroundStyle(.second)
                 Divider()
@@ -260,6 +260,7 @@ struct MessageDetail: View {
             .padding()
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .themedPage()
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if !sent {

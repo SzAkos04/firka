@@ -20,6 +20,7 @@ enum Kihegyezve {
     struct NowCard: View {
         let c: NowContent
         @Environment(\.theme) private var theme
+        @Environment(\.accessibilityReduceMotion) private var still
         @Environment(\.dynamicTypeSize) private var type
 
         /// The subject's size: its longest word whole on a 375 pt phone, beside the minutes or on a line of its own.
@@ -79,8 +80,8 @@ enum Kihegyezve {
                 VStack(alignment: side, spacing: 0) {
                     Text(lead).themeFont(minutes ? 62 : 42, .heavy, as: .largeTitle, limit: 1.4).monospacedDigit().tracking(minutes ? -3 : -1.5)
                         .padding(.vertical, stackedNumber ? 0 : minutes ? -8 : -4)  // its line is higher than its digits
-                        .contentTransition(.numericText(countsDown: true))
-                        .animation(.snappy, value: lead)
+                        .contentTransition(still ? .identity : .numericText(countsDown: true))
+                        .animation(still ? nil : .snappy, value: lead)
                     Text(minutes ? "perc van hátra" : "terem").font(.subheadline.weight(.semibold))
                 }
                 .fixedSize()
