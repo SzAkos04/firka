@@ -217,7 +217,8 @@ extension Plakat {
             override func layoutSubviews() { super.layoutSubviews(); place() }
 
             private func attach() {
-                let found = window == nil || !leads ? nil : sequence(first: self as UIView, next: \.superview).lazy.compactMap { $0 as? UICollectionView }.first
+                // with another theme picked on another tab, the list still has this row when it is shown again
+                let found = window == nil || !leads || Personalization.shared.theme != .plakat ? nil : sequence(first: self as UIView, next: \.superview).lazy.compactMap { $0 as? UICollectionView }.first
                 // not first in its list, or in the theme picker's preview: a card of its own
                 backgroundColor = found == nil ? color : .clear
                 field.backgroundColor = color

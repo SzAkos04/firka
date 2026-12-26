@@ -141,6 +141,53 @@ extension Global {
             #expect(bar.traitCollection.userInterfaceStyle == .dark, "it follows the app again")
         }
 
+        /// As Jegyek: only Plakát has the poster's row.
+        struct Averages: View {
+            @Bindable var shown: Shown
+            var body: some View {
+                TabView(selection: $shown.tab) {
+                    Tab("B", systemImage: "gear", value: 1) { Text("B") }
+                    Tab("A", systemImage: "house", value: 0) {
+                        NavigationStack {
+                            ThemeList {
+                                if shown.theme == .plakat {
+                                    Section { Color.clear.frame(height: 300).listRowBackground(Plakat.PosterGround(color: Color.grade(4), ink: .black)) }
+                                } else {
+                                    Section { Text("A").frame(height: 200) }
+                                }
+                                Section("B") { ForEach(0..<60, id: \.self) { Text("\($0)") } }
+                            }
+                            .environment(\.posterTop, PosterTop(poster: true, title: 29))
+                            .navigationTitle("Cím")
+                        }
+                    }
+                }
+                .environment(\.theme, shown.theme)
+            }
+        }
+
+        @Test("another theme picked on another tab: the poster's field is gone from the list, and back once with Plakát")
+        func field() async throws {
+            let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+            let window = try #require(scene.windows.first { $0.isKeyWindow }), root = window.rootViewController
+            let shown = Shown()
+            Personalization.shared.theme = .plakat
+            defer { Personalization.shared.theme = .kihegyezve; window.rootViewController = root }
+            window.rootViewController = UIHostingController(rootView: Averages(shown: shown))
+            try await Task.sleep(for: .seconds(1))
+            func fields() throws -> Int { try #require(all(window, UICollectionView.self).first).subviews.count { $0.layer.zPosition == -1 && $0.layer.cornerRadius == 40 } }
+            #expect(try fields() == 1)
+            for (t, count) in [(AppTheme.kockas, 0), (.kihegyezve, 0), (.plakat, 1), (.negyvenot, 0)] {
+                shown.tab = 1
+                try await Task.sleep(for: .seconds(0.4))
+                (Personalization.shared.theme, shown.theme) = (t, t)
+                try await Task.sleep(for: .seconds(0.4))
+                shown.tab = 0
+                try await Task.sleep(for: .seconds(0.8))
+                #expect(try fields() == count, "\(t)")
+            }
+        }
+
         @Test("an open page's title is in the theme's typeface, also in the themes picked after Plakát")
         func title() async throws {
             let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
