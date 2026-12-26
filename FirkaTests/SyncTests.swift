@@ -199,6 +199,29 @@ extension Global {
                     "homework from the start of the school year")
         }
 
+        @Test("Jegyek's numbers are kept, and worked out again when a grade, a class average or what is revealed changes")
+        func gradesPage() {
+            let s = store(cache: cachedSnapshot("Friss", age: 60))
+            func grade(_ id: String, _ n: Int) -> Grade {
+                Grade(id: id, date: budapest(2026, 12, 1), recorded: budapest(2026, 12, 1), subject: Subject(id: "m", raw: "matematika"), kind: .midYear, value: .grade, number: n, weight: 100)
+            }
+            s.data.grades = [grade("a", 5)]
+            s.seenGrades = ["a"]
+            #expect(s.gradesPage.average == 5 && s.visibleGrades.count == 1)
+            s.data.grades.append(grade("b", 2))
+            #expect(s.gradesPage.average == 5 && s.hiddenGrades.map(\.id) == ["b"], "not given away")
+            s.reveal(grade("b", 2))
+            #expect(s.gradesPage.average == 3.5 && s.gradesPage.running.last?.value == 3.5 && s.gradesPage.subjects.map(\.grades.count) == [2])
+            s.data.classAverages = ["m": 4]
+            #expect(s.gradesPage.classes?.theirs == 4)
+            s.data.grades[1].number = 4
+            #expect(s.gradesPage.average == 4.5, "corrected")
+            s.data.grades.append(grade("c", 1))
+            s.surpriseGrades = false
+            #expect(s.visibleGrades.count == 3, "no surprises: all of them")
+            s.surpriseGrades = true
+        }
+
         @Test("the first sync doesn't make every existing grade a surprise; later ones are")
         func surpriseSeeding() async {
             let s = store()
@@ -1483,6 +1506,22 @@ extension Global {
             #expect(s.data.studentName == "Háttérben frissült" && Stub.requests.isEmpty)
         }
 
+        @Test("back in the app, the saved file is read only if it is another one than the last time")
+        func unchangedFileNotRead() async {
+            let c = cachedSnapshot("Friss", age: 60)
+            let s = store(cache: c)
+            let before = Snapshot.loads
+            await s.refreshIfStale()
+            await s.refreshIfStale()
+            #expect(Snapshot.loads == before, "read at the launch already")
+            var newer = c
+            newer.updated = Date()
+            newer.save(widget: false)
+            await s.refreshIfStale()
+            await s.refreshIfStale()
+            #expect(Snapshot.loads == before + 1)
+        }
+
         @Test("#195a a background sync saved after a failed one in front: its data, no failed sync left; an unrelated error stays")
         func backgroundSuccessClearsFailure() async {
             let c = cachedSnapshot("Régi")
@@ -1641,14 +1680,15 @@ extension Global {
             p.weeks[jan4] = [lesson("j", day: jan4, from: 480)]
             let s = await breakStore(p)  // Friday 18 December's last lesson 8:00–8:45, the next week empty
             let friday = budapest(2026, 12, 18), after = friday.addingTimeInterval(14 * 3600)
-            let env = ["FIRKA_TIMETABLE_ENTRY_NOW": ISO8601DateFormatter().string(from: after)]
-            #expect(TimetableNav.entryClock(env, now: Date()) == after, "Órarend's clock is the instant, its day the day")
+            setenv("FIRKA_TIMETABLE_ENTRY_NOW", ISO8601DateFormatter().string(from: after), 1)
+            defer { unsetenv("FIRKA_TIMETABLE_ENTRY_NOW") }
+            #expect(TimetableNav.entryClock(now: Date()) == after, "Órarend's clock is the instant, its day the day")
             s.searchAhead(from: friday)
             s.searchAhead(from: friday.addingTimeInterval(524 * 60))
             #expect(s.aheadSearch == nil, "from midnight or 8:44 the morning's lesson is still ahead: nothing to search")
             #expect(TimetableNav.weekToSearch(now: friday.addingTimeInterval(525 * 60), ahead: s.ahead(after: friday.addingTimeInterval(525 * 60), search: false))
                     == dec28, "at its end exactly: the week after the empty one")
-            s.searchAhead(from: TimetableNav.entryClock(env, now: Date()))
+            s.searchAhead(from: TimetableNav.entryClock(now: Date()))
             await s.aheadTask?.value
             let next = TimetableNav.Ahead.lesson(budapest(2027, 1, 4, 8))
             #expect(s.ahead(after: after) == next, "the teaching day found")

@@ -89,8 +89,9 @@ extension Plakat {
 
         var body: some View {
             ZStack(alignment: .top) {
-                theme.style.background
-                if let color = top?.color, top?.fixed == false, let scroll { Strip(color: color, scroll: scroll) }
+                // nothing under a field: while the timetable's views fade into each other it would shine through
+                if let color = top?.color, top?.fixed == false, let scroll { Strip(color: color, scroll: scroll, ground: theme.style.background) }
+                else { theme.style.background.padding(.top, top?.fixed == true ? 150 : 0) }
                 if let top { Bar(top: top, covered: scroll?.covered != false) }
             }
             .preference(key: BarCovered.self, value: top?.color != nil && scroll?.covered != false)
@@ -98,8 +99,13 @@ extension Plakat {
 
         /// A view of its own: it alone is drawn again while the list scrolls.
         private struct Strip: View {
-            let color: Color, scroll: Scroll
-            var body: some View { Edge().fill(color).frame(height: scroll.strip) }
+            let color: Color, scroll: Scroll, ground: Color
+            var body: some View {
+                ZStack(alignment: .top) {
+                    ground.padding(.top, max(0, scroll.strip - 40))  // the field's round corners stand on it
+                    Edge().fill(color).frame(height: scroll.strip)
+                }
+            }
         }
     }
 
@@ -152,6 +158,13 @@ extension Plakat {
             v.apply()
         }
         static func dismantleUIView(_ v: Probe, coordinator: ()) { v.reset() }
+
+        /// Another theme is picked: its bars at once, also on the tabs that aren't shown. Left to their next visit, they'd
+        /// show Plakát's colours there for a moment.
+        static func undress(_ stack: UINavigationController) {
+            for page in stack.viewControllers where page.navigationItem.standardAppearance != nil { (page.navigationItem.scrollEdgeAppearance, page.navigationItem.standardAppearance) = (nil, nil) }
+            if stack.navigationBar.window == nil { stack.navigationBar.overrideUserInterfaceStyle = .unspecified }  // on the screen: `reset`, in steps
+        }
 
         /// White status bar texts with a bar made dark. SwiftUI has no way to say so, and iOS, which picks the colour by what is
         /// under them, is seconds late or doesn't: SwiftUI's own navigation controller gets the answer it leaves to UIKit's.

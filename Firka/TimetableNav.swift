@@ -104,12 +104,12 @@ enum TimetableNav {
     /// Órarend's clock, the instant: from midnight, today's finished lessons would still count as ahead and the
     /// search past a break wouldn't start. UI tests: FIRKA_TIMETABLE_ENTRY_NOW, and coming back (`returning`)
     /// FIRKA_TIMETABLE_RETURN_NOW.
-    static func entryClock(_ env: [String: String] = ProcessInfo.processInfo.environment, now: Date, returning: Bool = false) -> Date {
+    static func entryClock(now: Date, returning: Bool = false) -> Date {
         #if DEBUG
-        let iso = (returning ? env["FIRKA_TIMETABLE_RETURN_NOW"] : nil) ?? env["FIRKA_TIMETABLE_ENTRY_NOW"]
-        if let iso, let d = ISO8601DateFormatter().date(from: iso) { return d }
-        #endif
+        return (returning ? TestClock.at("FIRKA_TIMETABLE_RETURN_NOW") : nil) ?? TestClock.at("FIRKA_TIMETABLE_ENTRY_NOW") ?? now
+        #else
         return now
+        #endif
     }
 
     /// "január 4., hétfő".

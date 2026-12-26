@@ -271,6 +271,17 @@ struct SchoolDayTests {
         #expect(TimetableNav.leadingBlanks(month: budapest(2026, 12, 1)) == 1, "December 2026 starts on a Tuesday")
     }
 
+    @Test("the starts kept for each hour are the calendar's own, on both sides of every hour, asked in any order and twice")
+    func keptStarts() {
+        let first = budapest(2024, 1, 1).timeIntervalSince1970
+        var dates = (0..<26_304).flatMap { h in [-0.001, 0, 1799.5].map { Date(timeIntervalSince1970: first + Double(h) * 3600 + $0) } }  // three years
+        dates += [Date(timeIntervalSince1970: 0), .distantPast, .distantFuture, budapest(1990, 7, 1, 23, 59), budapest(2099, 12, 31, 23)]
+        for round in [dates, dates.reversed()] {
+            let wrong = round.first { $0.startOfDay != Calendar.hu.startOfDay(for: $0) || $0.startOfWeek != Calendar.hu.dateInterval(of: .weekOfYear, for: $0)!.start }
+            #expect(wrong == nil)
+        }
+    }
+
     @Test("the clock change days are whole days", arguments: [(2027, 3, 28), (2026, 10, 25)])
     func daylightSaving(_ y: Int, _ m: Int, _ d: Int) {
         #expect(budapest(y, m, d, 12).startOfDay == budapest(y, m, d))

@@ -504,6 +504,19 @@ struct GradeCurveTests {
         #expect(GradeCurve.runs(GradeCurve.sample([P(x: 0, y: 2.74), P(x: 1, y: 2.75)]), rounding: Rounding(t: [0.5, 0.75, 0.5, 0.5])).map(\.grade) == [2, 3])
     }
 
+    @Test("the plot's own scale: the first day at its start, the last one short of its end, 5 on top and 1 at the bottom")
+    func plotScale() {
+        let a = budapest(2026, 10, 1), scale = PlotScale(from: a, to: a.adding(days: 10), pad: 9), size = CGSize(width: 309, height: 120)
+        #expect(scale.x(a, 309) == 0 && scale.x(a.adding(days: 10), 309) == 300 && scale.x(a.adding(days: 5), 309) == 150)
+        #expect(scale.y(5, 120) == 0 && scale.y(1, 120) == 120 && scale.point(P(x: a.timeIntervalSinceReferenceDate, y: 3), size) == CGPoint(x: 0, y: 60))
+        #expect(PlotScale(from: a, to: a, pad: 9).x(a, 309) == 0, "one moment")
+    }
+
+    @Test("a year of grades is drawn in as many steps as a phone can show, a few grades in 12 each")
+    func steps() {
+        #expect([2, 10, 16, 31, 100, 300].map(GradeCurve.steps) == [12, 12, 12, 6, 2, 2] && GradeCurve.steps(1) == 12)
+    }
+
     @Test("#127 a constant 3,00 is grade 3 all the way: no other colour under or along it")
     func constant() {
         let runs = GradeCurve.runs(GradeCurve.sample([P(x: 0, y: 3), P(x: 0.5, y: 3), P(x: 1, y: 3)]), rounding: Rounding())

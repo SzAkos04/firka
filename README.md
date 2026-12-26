@@ -196,8 +196,8 @@ Neptunban érhetők el.
   látszik.
 
 **Első használat**
-- Az első bejelentkezés után legfeljebb hatoldalas bemutató, az elején a téma választásával (kezdőlap, meglepetésjegyek, elmaradó óra elrejtése,
-  widgetek, értesítések), átugorható; az értesítési engedélyt ezután kéri. A Beállításokból újra megnyitható.
+- Az első bejelentkezés után hatoldalas bemutató (kezdőlap, meglepetésjegyek, elmaradó óra elrejtése, widgetek,
+  téma választása, értesítések), átugorható; az értesítési engedélyt ezután kéri. A Beállításokból újra megnyitható.
 - Kezdő fül (Beállítások › Kezdő fül): melyik fülön nyíljon meg a Firka. Egy koppintott értesítés vagy widget a sajátját
   nyitja meg.
 
@@ -350,6 +350,8 @@ néhány beállítást.
 | `FIRKA_DEMO=freeDays`, `finishedTest`, `reportCard`, `noClassAverages` | szabad napok és munkanapos szombat; lezajlott számonkérés; félévi jegyek; osztályátlag nélkül |
 | `FIRKA_DEMO=offline`, `offlineFirst`, `slowWeeks`, `noMessages`, `manyMessages`, `partialMessages`, `reauth`, `loggedOut` | hálózati és betöltési állapotok, lejárt bejelentkezés, kijelentkezett állapot |
 | `FIRKA_HOME_NOW`, `FIRKA_TIMETABLE_ENTRY_NOW`, `FIRKA_TIMETABLE_RETURN_NOW` | a kezdőlap és az órarend órája (ISO 8601) |
+| `FIRKA_HOME_TICKS=<másodperc 1970 óta>` | a kezdőlap órája ettől az időponttól másodpercenként egy percet lép |
+| `FIRKA_ANIMATIONS=1`, `FIRKA_MOTION=<mappa>` | az iOS animációi demó módban is mennek; a képernyő mozgását képkockánként figyeli és méri a mappába (`testMotion…`) |
 | `FIRKA_TAPPED_NOTIFICATION` | indítás egy koppintott értesítés hivatkozásával |
 | `FIRKA_PUSH_SERVER=<cím>`, `FIRKA_SERVER=<állapot>` | a push szerver a Beállításokban, hálózat nélkül (`ok`, `old`, `partial`, `undelivered`, `expired`, `stale`, `loggedOut`, `other`, `installation`, `busy`, `down`) |
 | `FIRKA_FORCE_REFRESH=1` | lejártnak veszi a tokent |

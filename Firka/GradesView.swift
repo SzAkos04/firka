@@ -12,11 +12,8 @@ struct GradesView: View {
     @Binding var showList: Bool
 
     var body: some View {
-        let grades = store.visibleGrades
-        let subjects = GradesLogic.subjects(grades)
-        // the class's over the subjects with both averages, as the comparison counts it
-        let classes = StatsLogic.classComparison(grades, classAverages: store.data.classAverages)
-        let hasTermGrades = grades.contains { $0.term != nil }
+        let page = store.gradesPage, grades = page.grades, subjects = page.subjects, classes = page.classes
+        let hasTermGrades = page.hasTermGrades
 
         // Plakát's poster is the page's top: the new grades come under it
         let posterFirst = theme == .plakat
@@ -29,10 +26,10 @@ struct GradesView: View {
 
                     // no grades at all: an empty summary would only sit under the overlay's message
                     if !store.data.grades.isEmpty {
-                        AverageTop(average: grades.overallAverage, title: "Összesített átlag", note: GradesLogic.basis(grades), size: 56,
+                        AverageTop(average: page.average, title: "Összesített átlag", note: GradesLogic.basis(grades), size: 56,
                                    facts: facts(grades, classes),
                                    // the same average as the badge's (the mean of the subject averages), not all grades pooled
-                                   classAverage: classes?.theirs, counted: grades, points: grades.overallRunning)
+                                   classAverage: classes?.theirs, counted: grades, points: page.running)
                     }
                     if posterFirst { NewGradesSection { path.append($0) } }
                     if !store.data.grades.isEmpty {
@@ -65,7 +62,7 @@ struct GradesView: View {
                         }
                     }
                 }
-                .environment(\.posterTop, store.data.grades.isEmpty ? PosterTop(title: 29) : PosterTop(poster: true, ink: ink(grades.overallAverage), title: 29))
+                .environment(\.posterTop, store.data.grades.isEmpty ? PosterTop(title: 29) : PosterTop(poster: true, ink: ink(page.average), title: 29))
                 // hidden grades aren't "no grades": their rows to flip are in the list
                 .listState("grades", isEmpty: store.data.grades.isEmpty, empty: "Még nincs jegyed", image: "star")
                 .recapCover($recap)
@@ -327,17 +324,23 @@ struct GradeStrip: View {
     }
 
     private func chips(_ scale: CGFloat) -> some View {
-        HStack(spacing: 3) {
-            ForEach(grades.filter { $0.level != nil }.sorted { $0.date < $1.date }.suffix(8)) { g in
-                let chip = Self.chip(g)
-                Text(chip.text)
-                    .font(Font(theme.style.face.ui(chip.font * scale, .bold)))
-                    .foregroundStyle(Color.onGrade(g.level!))
-                    .frame(width: chip.width * scale, height: 17 * scale)
-                    .background(Color.grade(g.level!), in: RoundedRectangle(cornerRadius: theme.style.chipCorner))
-                    .accessibilityLabel(g.display)
+        // one drawing: as eight texts in each row they were most of the list's work while it scrolls
+        let shown = Array(grades.filter { $0.level != nil }.sorted { $0.date < $1.date }.suffix(8)), chips = shown.map(Self.chip), gap: CGFloat = 3
+        let style = theme.style
+        return Canvas { ctx, size in
+            var x: CGFloat = 0
+            for (g, chip) in zip(shown, chips) {
+                let box = CGRect(x: x, y: 0, width: chip.width * scale, height: size.height)
+                ctx.fill(RoundedRectangle(cornerRadius: style.chipCorner).path(in: box), with: .color(.grade(g.level!)))
+                let text = ctx.resolve(Text(chip.text).font(Font(style.face.ui(chip.font * scale, .bold))).foregroundStyle(Color.onGrade(g.level!)))
+                ctx.draw(text, at: CGPoint(x: box.midX, y: box.midY))
+                x = box.maxX + gap
             }
         }
+        .frame(width: chips.reduce(0) { $0 + $1.width * scale } + gap * CGFloat(max(chips.count - 1, 0)), height: 17 * scale)
+        .accessibilityElement()
+        .accessibilityLabel(shown.map(\.display).joined(separator: ", "))
+        .accessibilityHidden(shown.isEmpty)
     }
 }
 

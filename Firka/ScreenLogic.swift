@@ -63,7 +63,10 @@ enum HomeLogic {
     /// Home's now: the timeline's; in debug builds FIRKA_HOME_NOW (UI tests), fixed, which the finishedTest demo uses too.
     static func now(_ timeline: Date) -> Date {
         #if DEBUG
-        if let s = ProcessInfo.processInfo.environment["FIRKA_HOME_NOW"], let d = ISO8601DateFormatter().date(from: s) { return d }
+        if let d = TestClock.at("FIRKA_HOME_NOW") {
+            let since = getenv("FIRKA_HOME_TICKS").flatMap { Double(String(cString: $0)) }.map { Date().timeIntervalSince1970 - $0 } ?? 0
+            return d + (since * 60).rounded(.down)
+        }
         #endif
         return timeline
     }
@@ -531,3 +534,18 @@ extension Grade {
         return [topic, mode, weight].compactMap { $0 }.joined(separator: " · ")
     }
 }
+
+#if DEBUG
+/// A clock of the UI tests, from the environment (which `DemoStart` changes): asked at every redraw, so each text is read once.
+enum TestClock {
+    nonisolated(unsafe) private static var read: [String: Date] = [:]  // the views', so the main thread's
+    static func at(_ name: String) -> Date? {
+        guard let c = getenv(name) else { return nil }
+        let text = String(cString: c)
+        if let d = read[text] { return d }
+        let d = ISO8601DateFormatter().date(from: text)
+        read[text] = d
+        return d
+    }
+}
+#endif

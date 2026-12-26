@@ -40,6 +40,9 @@ extension AppStore {
     //   FIRKA_LATE_UNKNOWN=1        one more lateness, to excuse, without its minutes
     //   FIRKA_FAIL_KEYCHAIN_DELETE=1  the Keychain refuses deletions (a failed logout)
     //   FIRKA_THEME=<raw value>     that theme (AppTheme), chosen
+    //   FIRKA_MOTION=<folder>       records what the screen does (MotionRecorder)
+    //   FIRKA_HOME_TICKS=<seconds since 1970>  FIRKA_HOME_NOW was at that moment, and a minute has passed with every second since
+    //   FIRKA_ANIMATIONS=1          with iOS's animations, which the demo is without (testMotion)
     /// The demo and the other flags that need the finished store, at the end of its `init`.
     func applyDemo(_ env: [String: String]) {
         if let t = env["FIRKA_THEME"].flatMap(AppTheme.init) { Personalization.shared.theme = t }

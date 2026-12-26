@@ -161,7 +161,22 @@ enum ThemeFont {
         }
     }
 
+    private struct Key: Hashable { let face: ThemeFont, size: CGFloat, weight: CGFloat }
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var made: [Key: UIFont] = [:]  // only under `lock`; a few dozen, one for each text style
+
+    /// Made once: every text on every redraw asks for its font, and a descriptor with a width or a design is slow to resolve.
     func ui(_ size: CGFloat, _ weight: UIFont.Weight) -> UIFont {
+        let key = Key(face: self, size: size, weight: weight.rawValue)
+        Self.lock.lock()
+        defer { Self.lock.unlock() }
+        if let f = Self.made[key] { return f }
+        let f = make(size, weight)
+        Self.made[key] = f
+        return f
+    }
+
+    private func make(_ size: CGFloat, _ weight: UIFont.Weight) -> UIFont {
         if let f = file(weight).flatMap({ UIFont(name: $0, size: size) }) { return f }
         if self == .expanded { return .systemFont(ofSize: size, weight: weight, width: .expanded) }
         let system = UIFont.systemFont(ofSize: size, weight: weight)
@@ -443,12 +458,14 @@ enum ThemeBars {
         let new = UINavigationBar.appearance()
         (new.largeTitleTextAttributes, new.titleTextAttributes) = (large, small)
         // by the pages, not the views: a tab that isn't shown is in no window
-        func bars(_ page: UIViewController) -> [UINavigationBar] {
+        func stacks(_ page: UIViewController) -> [UINavigationController] {
             let above = page.presentedViewController.map { $0.presentingViewController == page ? [$0] : [] } ?? []
-            return ((page as? UINavigationController).map { [$0.navigationBar] } ?? []) + (page.children + above).flatMap(bars)
+            return ((page as? UINavigationController).map { [$0] } ?? []) + (page.children + above).flatMap(stacks)
         }
         for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
-            for bar in scene.windows.compactMap(\.rootViewController).flatMap(bars) {
+            for stack in scene.windows.compactMap(\.rootViewController).flatMap(stacks) {
+                let bar = stack.navigationBar
+                if theme != .plakat { Plakat.Bar.undress(stack) }
                 (bar.largeTitleTextAttributes, bar.titleTextAttributes) = (large, small)
                 // a bar that Plakát's pages have dressed (`Plakat.Bar`) reads only this from then on
                 let own = bar.standardAppearance

@@ -12,7 +12,17 @@ struct ThemePicker: View {
 /// Each theme as it looks, a small lesson card and row drawn by the theme itself; a tap picks it. The tutorial's first page too.
 struct ThemeGrid: View {
     @Environment(\.dynamicTypeSize) private var type
-    @Environment(\.accessibilityReduceMotion) private var still
+
+    /// The whole screen fades into the new look at once. Animated as a change of the views, it would be a cut here, and the
+    /// other tabs would go through it at their next visit.
+    private func pick(_ t: AppTheme) {
+        let window = UIApplication.shared.connectedScenes.lazy.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+        guard let window, t != Personalization.shared.theme else { return }
+        UIView.transition(with: window, duration: 0.3, options: [.transitionCrossDissolve, .allowUserInteraction]) {
+            Personalization.shared.theme = t
+            window.layoutIfNeeded()
+        }
+    }
 
     var body: some View {
         let p = Personalization.shared
@@ -20,7 +30,7 @@ struct ThemeGrid: View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .top), count: type.isAccessibilitySize ? 1 : 2), spacing: 20) {
             ForEach(AppTheme.allCases) { t in
                 let on = p.theme == t
-                Button { withAnimation(still ? nil : .snappy) { p.theme = t } } label: {
+                Button { pick(t) } label: {
                     VStack(spacing: 8) {
                         ThemePreview(theme: t)
                             .overlay { RoundedRectangle(cornerRadius: 24).strokeBorder(on ? Color.accent : .primary.opacity(0.15), lineWidth: on ? 3 : 1) }

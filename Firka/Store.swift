@@ -12,7 +12,14 @@ import BackgroundTasks
 
 @MainActor @Observable
 final class AppStore {
-    var data = Snapshot.load() ?? Snapshot() { didSet { if data.lessons != oldValue.lessons { timetableRevision += 1 } } }
+    /// The saved file as it was last looked at (`Snapshot.stamp`), before `data` reads it at a launch.
+    @ObservationIgnored private var seenFile = Snapshot.stamp
+    var data = Snapshot.load() ?? Snapshot() {
+        didSet {
+            if data.lessons != oldValue.lessons { timetableRevision += 1 }
+            if data.grades != oldValue.grades || data.classAverages != oldValue.classAverages { madeGradesPage = nil }
+        }
+    }
     var loggedIn: Bool
     var needsReauth = false
     /// The expired login's page was put off ("Később"): what the app does by itself doesn't bring it back, also after
@@ -97,6 +104,7 @@ final class AppStore {
     var surpriseGrades = Pref.on(Pref.surpriseGrades) {
         didSet {
             UserDefaults.standard.set(surpriseGrades, forKey: Pref.surpriseGrades)
+            madeGradesPage = nil
             // only grades from now on are surprises; none loaded yet: the first download is the baseline
             if surpriseGrades { seenGrades = data.loadedHistory.contains("grades") ? Set(data.grades.map(\.id)) : nil }
         }
@@ -104,7 +112,7 @@ final class AppStore {
 
     /// Grade UIDs already seen. nil until the first sync, which is seeded silently.
     var seenGrades = (UserDefaults.standard.array(forKey: Pref.seenGrades) as? [String]).map(Set.init) {
-        didSet { UserDefaults.standard.set(seenGrades.map(Array.init), forKey: Pref.seenGrades) }
+        didSet { UserDefaults.standard.set(seenGrades.map(Array.init), forKey: Pref.seenGrades); madeGradesPage = nil }
     }
 
     var hiddenGrades: [Grade] { Self.surprises(data.grades, seen: seenGrades, on: surpriseGrades) }
@@ -115,10 +123,29 @@ final class AppStore {
         return grades.filter { !seen.contains($0.id) }.sorted { $0.date < $1.date }
     }
 
-    var visibleGrades: [Grade] {
-        let hidden = Set(hiddenGrades.map(\.id))
-        return data.grades.filter { !hidden.contains($0.id) }
+    var visibleGrades: [Grade] { gradesPage.grades }
+
+    /// Jegyek's numbers.
+    struct GradesPage {
+        /// Without the ones still to flip.
+        var grades: [Grade]
+        var subjects: [GradesLogic.SubjectGrades]
+        /// The class's over the subjects with both averages, as the comparison counts it.
+        var classes: StatsLogic.ClassComparison?
+        var hasTermGrades: Bool
+        var average: Double?, running: [(date: Date, value: Double)]
     }
+    /// Kept until a grade, the class averages or what is revealed changes: the page asks at every visit and redraw.
+    var gradesPage: GradesPage {
+        let (data, _, _) = (data, seenGrades, surpriseGrades)  // read, so that a view showing it follows them
+        if let madeGradesPage { return madeGradesPage }
+        let hidden = Set(hiddenGrades.map(\.id)), grades = data.grades.filter { !hidden.contains($0.id) }
+        let page = GradesPage(grades: grades, subjects: GradesLogic.subjects(grades), classes: StatsLogic.classComparison(grades, classAverages: data.classAverages),
+                              hasTermGrades: grades.contains { $0.term != nil }, average: grades.overallAverage, running: grades.overallRunning)
+        madeGradesPage = page
+        return page
+    }
+    @ObservationIgnored private var madeGradesPage: GradesPage?
 
     /// University summaries: a hidden grade counts as no result yet, so the averages don't give it away.
     func forSummary(_ courses: [Grade]) -> [Grade] {
@@ -203,8 +230,9 @@ final class AppStore {
         let env = ProcessInfo.processInfo.environment  // the flags: `applyDemo`
         if env["FIRKA_FORCE_REFRESH"] != nil, case .kreta(var t)? = login { t.expiry = .distantPast; login = .kreta(t) }
         if env["FIRKA_DEMO"] != nil {
-            UIView.setAnimationsEnabled(false)  // UI tests: no animations to wait for
+            UIView.setAnimationsEnabled(env["FIRKA_ANIMATIONS"] != nil)  // UI tests: no animations to wait for, but in the one that looks at them
             _ = UIScrollView.withoutFling
+            MotionRecorder.prepare()
             Accounts.forgetAll()
             login = nil
             if env["FIRKA_DEMO"] == "loggedOut" { UserDefaults.standard.set(false, forKey: Pref.demo); Snapshot.delete() }
@@ -305,6 +333,7 @@ final class AppStore {
 
     /// The account's stored part as it is now.
     private func readAccount() {
+        seenFile = Snapshot.stamp
         data = Snapshot.load() ?? Accounts.unmoved ?? Snapshot()
         seenGrades = (UserDefaults.standard.array(forKey: Pref.seenGrades) as? [String]).map(Set.init)
         loginPostponed = UserDefaults.standard.bool(forKey: Pref.loginPostponed)
@@ -493,6 +522,10 @@ final class AppStore {
     }
 
     private func adoptBackgroundSnapshot() {
+        // the same file as the last time has nothing new; reading it takes a moment, at every return to the app
+        let file = Snapshot.stamp
+        guard file != seenFile else { return }
+        seenFile = file
         guard let disk = Snapshot.load(), disk.updated != nil,
               SyncOrder.committed > appliedOrder || disk.isNewer(than: data) else { return }
         data = disk

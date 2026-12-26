@@ -254,10 +254,37 @@ extension Date {
     var time: String { hu("HH:mm") }
     /// H, K, Sz, Cs, P, Szo, V: the system's one letter is "Sz" for both Wednesday and Saturday.
     var dayLetter: String { Calendar.hu.component(.weekday, from: self) == 7 ? "Szo" : hu("EEEEE") }
-    var startOfDay: Date { Calendar.hu.startOfDay(for: self) }
-    var startOfWeek: Date { Calendar.hu.dateInterval(of: .weekOfYear, for: self)!.start }
+    var startOfDay: Date { HourStarts.days.start(self) }
+    var startOfWeek: Date { HourStarts.weeks.start(self) }
     var startOfMonth: Date { Calendar.hu.dateInterval(of: .month, for: self)!.start }
     func adding(days: Int) -> Date { Calendar.hu.date(byAdding: .day, value: days, to: self)! }
+}
+
+/// The start of the day and of the week, worked out once for every hour: a list asks for its lessons' over and over, and the
+/// calendar needs 2 and 6 µs each time (four times that on an older phone). Budapest's days change on a whole hour of UTC, so
+/// all of an hour is in one day and one week.
+final class HourStarts: @unchecked Sendable {
+    static let days = HourStarts { Calendar.hu.startOfDay(for: $0) }
+    static let weeks = HourStarts { Calendar.hu.dateInterval(of: .weekOfYear, for: $0)!.start }
+
+    private let work: @Sendable (Date) -> Date
+    private let lock = NSLock()
+    private var known: [Int: Date] = [:]  // only under `lock`
+    private init(_ work: @escaping @Sendable (Date) -> Date) { self.work = work }
+
+    func start(_ d: Date) -> Date {
+        let t = d.timeIntervalSince1970
+        // from 1985 on (whole hours for sure) to 2100; anything else is the calendar's
+        guard t > 473_385_600, t < 4_102_444_800 else { return work(d) }
+        let hour = Int(t / 3600)
+        lock.lock()
+        defer { lock.unlock() }
+        if let s = known[hour] { return s }
+        if known.count > 20_000 { known.removeAll() }  // years of hours: never in a day's use
+        let s = work(d)
+        known[hour] = s
+        return s
+    }
 }
 
 /// One DateFormatter per template; creating them is slow and `hu` runs in every list row.
