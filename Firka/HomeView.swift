@@ -205,6 +205,7 @@ struct HomeView: View {
                 if fresh {
                     ForEach(HomeLogic.dayChanges(lessons), id: \.text) { c in
                         Label(c.text, systemImage: c.cancelled ? "xmark.circle" : "person.2.fill")
+                            .labelStyle(RowLabelStyle())
                             .font(.subheadline).foregroundStyle(c.cancelled ? Color.cancelled : Color.substituted)
                             .accessibilityIdentifier("dayChange")
                     }
@@ -215,6 +216,7 @@ struct HomeView: View {
                             Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.second)
                                 .rotationEffect(.degrees(finishedOpen ? 90 : 0))
                         }
+                        .labelStyle(RowLabelStyle())
                     }
                     .accessibilityLabel("\(finished.count) befejezett óra")
                     .accessibilityValue(finishedOpen ? "kinyitva" : "összecsukva")
@@ -226,6 +228,7 @@ struct HomeView: View {
                     NavigationLink(value: l) {
                         LessonRow(lesson: l, active: l.id == current?.id, test: over ? nil : rowTests[l], over: over)
                     }
+                    .navigationLinkIndicatorVisibility(theme.style.bare ? .hidden : .automatic)
                 }
             } header: {
                 HStack(alignment: .firstTextBaseline) {

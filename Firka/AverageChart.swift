@@ -90,7 +90,7 @@ struct AverageChart: View {
         if classAverage != nil {
             HStack(spacing: 5) {
                 Path { p in p.move(to: CGPoint(x: 0, y: 4)); p.addLine(to: CGPoint(x: 16, y: 4)) }
-                    .stroke(quiet, style: StrokeStyle(lineWidth: 1, dash: [4, 3])).frame(width: 16, height: 8)
+                    .stroke(quiet, style: theme.style.chart.average).frame(width: 16, height: 8)
                 Text(StatsLogic.classAverageName(current: StatsLogic.classAveragesCurrent(store.data)).capitalizedFirst)
             }
             .font(.caption2).foregroundStyle(quiet)
@@ -113,6 +113,7 @@ struct AverageChart: View {
             let curve = GradeCurve.sample(points.map { .init(x: $0.date.timeIntervalSinceReferenceDate, y: $0.value) })
             let runs = GradeCurve.runs(curve, rounding: store.rounding)
             let look = theme.style.chart, ink = groundInk ?? look.ink
+            let core = look.core && grades.isEmpty
             let large = typeSize.isAccessibilitySize
             let ticks = Self.xTicks(from: points.first!.date, to: points.last!.date, count: Self.xLabelCount(large: large))
             Chart {
@@ -143,13 +144,24 @@ struct AverageChart: View {
                                  series: .value("Szakasz", "\(i)"))
                             .interpolationMethod(.linear)  // the curve is already monotone and dense
                             .foregroundStyle(ink ?? Color.onGrade(run.grade))
-                            .lineStyle(StrokeStyle(lineWidth: look.line, lineCap: .round, lineJoin: .round))
+                            .lineStyle(StrokeStyle(lineWidth: core ? 7 : look.line, lineCap: .round, lineJoin: .round))
                             .accessibilityHidden(true)  // drawn between the averages, not one of them
+                    }
+                }
+                if core {
+                    ForEach(Array(runs.enumerated()), id: \.offset) { i, run in
+                        ForEach(Array(run.points.enumerated()), id: \.offset) { _, p in
+                            LineMark(x: .value("Dátum", Date(timeIntervalSinceReferenceDate: p.x)), y: .value("Átlag", p.y), series: .value("Szakasz", "core\(i)"))
+                                .interpolationMethod(.linear)
+                                .foregroundStyle(Color.grade(run.grade))
+                                .lineStyle(StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round))
+                                .accessibilityHidden(true)
+                        }
                     }
                 }
                 if let last = points.last, let grade = runs.last?.grade {
                     PointMark(x: .value("Dátum", last.date), y: .value("Átlag", last.value))
-                        .symbol { Circle().fill(ink ?? Color.onGrade(grade)).frame(width: 11, height: 11).padding(3).background(groundInk == nil ? theme.style.card : .clear, in: Circle()) }
+                        .symbol { Circle().fill(ink ?? Color.onGrade(grade)).frame(width: 11, height: 11).padding(3).background(groundInk == nil ? theme.style.rows : .clear, in: Circle()) }
                         .accessibilityHidden(true)  // the point below says it
                 }
                 // what VoiceOver reads: the averages themselves, by their day
@@ -167,7 +179,7 @@ struct AverageChart: View {
                     // named under the chart, so nothing covers the curve
                     RuleMark(y: .value("Osztályátlag", classAverage))
                         .foregroundStyle(quiet)
-                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                        .lineStyle(look.average)
                         .accessibilityLabel(StatsLogic.classAverageName(current: StatsLogic.classAveragesCurrent(store.data)).capitalizedFirst)
                         .accessibilityValue(classAverage.hu2)
                 }

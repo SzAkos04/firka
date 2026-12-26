@@ -77,7 +77,7 @@ struct GoalSection: View {
                         Text("\(w.count) db \(gradeNames[w.grade])").monospacedDigit().accessibilityIdentifier("goalRow")
                     }
                 }
-                Button("Cél törlése", role: .destructive) { set(nil) }.accessibilityIdentifier("goalRemove")
+                Button(role: .destructive) { set(nil) } label: { DestructiveLabel("Cél törlése") }.accessibilityIdentifier("goalRemove")
             } else {
                 Button("Cél kitűzése") { set(.suggested(for: grades, rounding: r)) }
                     .accentAction()

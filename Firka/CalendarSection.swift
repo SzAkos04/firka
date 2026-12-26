@@ -42,7 +42,7 @@ struct CalendarSection: View {
             }
             if let note { Text(note).font(.footnote).foregroundStyle(.second).accessibilityIdentifier("calendarNote") }
             if calendar != nil {
-                Button("A Firka óráinak törlése a naptárból", role: .destructive) { confirmRemove = true }
+                Button(role: .destructive) { confirmRemove = true } label: { DestructiveLabel("A Firka óráinak törlése a naptárból") }
             }
         } header: {
             SectionTitle("Naptár")

@@ -46,11 +46,11 @@ private struct ThemePreview: View {
             Lesson(id: name, start: now.addingTimeInterval(from * 60), end: now.addingTimeInterval((from + 45) * 60), name: name, number: number, teacher: "Kiss Dóra", room: room)
         }
         let current = lesson(3, "Informatika", "121", -10), next = lesson(4, "Testnevelés", "128", 45)
-        let row = { (l: Lesson, active: Bool) in LessonRow(lesson: l, active: active).padding(.horizontal, 18).padding(.vertical, 11) }
-        VStack(spacing: 14) {
+        let row = { (l: Lesson, active: Bool) in LessonRow(lesson: l, active: active).padding(.horizontal, 18).padding(.vertical, s.bare ? 7 : 11) }
+        VStack(spacing: s.bare ? 6 : 14) {
             NowCard(card: .init(kind: .lesson, lesson: current, then: next), now: now)
-                .padding(.horizontal, 18).padding(.vertical, 10)
-                .background { NowGroundSlot() }.clipShape(RoundedRectangle(cornerRadius: 26))
+                .padding(.horizontal, s.bare ? 8 : 18).padding(.vertical, 10)  // a bare theme's card reaches over its row
+                .background { NowGroundSlot() }.clipShape(RoundedRectangle(cornerRadius: s.bare ? 0 : 26))
             VStack(spacing: 0) { row(current, true); row(next, false) }
                 .background { CardSlot() }.clipShape(RoundedRectangle(cornerRadius: 26))
         }

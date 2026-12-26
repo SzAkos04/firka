@@ -191,7 +191,7 @@ struct SettingsView: View {
             } }
 
             Section {
-                Button("Kijelentkezés", role: .destructive) { confirmLogout = true }
+                Button(role: .destructive) { confirmLogout = true } label: { DestructiveLabel("Kijelentkezés") }
             }
 
             Section("Névjegy") {

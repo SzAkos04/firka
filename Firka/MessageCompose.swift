@@ -260,7 +260,7 @@ struct ComposeView: View {
             }
             if outbox.drafts.contains(where: { $0.id == id }) {
                 Section {
-                    Button("Piszkozat törlése", role: .destructive) { confirmDiscard = true }.accessibilityIdentifier("composeDiscard")
+                    Button(role: .destructive) { confirmDiscard = true } label: { DestructiveLabel("Piszkozat törlése") }.accessibilityIdentifier("composeDiscard")
                 }
             }
         }

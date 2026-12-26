@@ -40,9 +40,9 @@ struct GradesView: View {
                             }
                             .pickerStyle(.segmented)
                             .listRowBackground(Color.clear)
-                            .listRowInsets(EdgeInsets())
+                            .listRowInsets(EdgeInsets(top: 0, leading: theme.style.edge, bottom: 0, trailing: theme.style.edge))
                         }
-                        .listSectionSpacing(14)
+                        .listSectionSpacing(theme.style.bare ? 0 : 14)
                         .id("views")
 
                         if mode == 0 {
@@ -50,6 +50,7 @@ struct GradesView: View {
                                 NavigationLink(value: s.subject) {
                                     SubjectAverageRow(subject: s.subject, grades: s.grades, classAverage: store.data.classAverages?[s.subject.id])
                                 }
+                                .navigationLinkIndicatorVisibility(theme.style.bare ? .hidden : .automatic)
                             }
                         } else if mode == 1 {
                             RecentGradeRows(grades: grades)
@@ -110,10 +111,11 @@ struct GradesView: View {
 /// Every grade given, newest first, each opening its detail.
 private struct RecentGradeRows: View {
     let grades: [Grade]
+    @Environment(\.theme) private var theme
 
     var body: some View {
         ForEach(GradesLogic.newestFirst(grades)) { g in
-            NavigationLink(value: g) { GradeRow(grade: g) }.accessibilityIdentifier("recentGradeRow")
+            NavigationLink(value: g) { GradeRow(grade: g) }.navigationLinkIndicatorVisibility(theme.style.bare ? .hidden : .automatic).accessibilityIdentifier("recentGradeRow")
         }
     }
 }
@@ -192,7 +194,7 @@ struct SubjectView: View {
                         AverageBadge(value: grades.average(adding: whatIf))
                     }
                     .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
-                    Button("Mind törlése", role: .destructive) { whatIf = [] }
+                    Button(role: .destructive) { whatIf = [] } label: { DestructiveLabel("Mind törlése") }
                 }
             } header: { SectionTitle("Mi lenne, ha…") } footer: { Note {
                 // only about the grades added here: never as if a recorded one could be deleted
@@ -230,6 +232,7 @@ struct SubjectAverageRow: View {
     let grades: [Grade]
     let classAverage: Double?
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.theme) private var theme
 
     var body: some View {
         if typeSize.isAccessibilitySize {
@@ -247,7 +250,7 @@ struct SubjectAverageRow: View {
             HStack(spacing: 12) {
                 AverageBadge(value: grades.average, size: 42)
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(subject.name).fontWeight(.medium)
+                    Text(subject.name).fontWeight(theme.style.name)
                     GradeStrip(grades: grades)
                 }
                 Spacer(minLength: 0)
@@ -306,11 +309,11 @@ struct GradeStrip: View {
     var body: some View {
         HStack(spacing: 3) {
             ForEach(grades.filter { $0.level != nil }.sorted { $0.date < $1.date }.suffix(8)) { g in
-                let chip = Self.chip(g)
+                let chip = Self.chip(g), scale: CGFloat = theme.style.bare ? 1.1 : 1
                 Text(chip.text)
-                    .font(Font(theme.style.face.ui(chip.font, .bold)))
+                    .font(Font(theme.style.face.ui(chip.font * scale, .bold)))
                     .foregroundStyle(Color.onGrade(g.level!))
-                    .frame(width: chip.width, height: 17)
+                    .frame(width: chip.width * scale, height: 17 * scale)
                     .background(Color.grade(g.level!), in: RoundedRectangle(cornerRadius: 5))
                     .accessibilityLabel(g.display)
             }

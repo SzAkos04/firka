@@ -55,13 +55,14 @@ private struct PeriodPicker: View {
 private struct PeriodSection: View {
     @Binding var period: StatsPeriod
     @Environment(AppStore.self) private var store
+    @Environment(\.theme) private var theme
 
     var body: some View {
         Section {
             PeriodPicker(period: $period)
                 .pickerStyle(.segmented)
                 .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets())
+                .listRowInsets(EdgeInsets(top: 0, leading: theme.style.edge, bottom: 0, trailing: theme.style.edge))
                 .accessibilityIdentifier("statsPeriod")
         } header: {
             if let u = store.data.updated, StatsLogic.isStale(updated: u, now: Date()) {
@@ -130,6 +131,7 @@ struct ValueRow: View {
     var subtitle: String?
     let value: String?
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.theme) private var theme
 
     var body: some View {
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
@@ -140,7 +142,7 @@ struct ValueRow: View {
                 if let subtitle { Text(subtitle).font(.subheadline).foregroundStyle(.second).fixedSize(horizontal: false, vertical: true) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let value { Text(value).themeFont(16, .bold, as: .body).monospacedDigit().foregroundStyle(Color.primary).fixedSize() }
+            if let value { Text(value).themeFont(theme.style.value, .bold, as: .body).monospacedDigit().foregroundStyle(Color.primary).fixedSize() }
         }
         .accessibilityElement(children: .combine)
     }

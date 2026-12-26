@@ -142,7 +142,7 @@ struct TimetableView: View {
                 // arrows by the title, not over the edge days (mis-taps); the fixed width keeps them still
                 HStack(spacing: 4) {
                     WeekArrow(forward: false) { move(-1) }
-                    Text(TimetableNav.weekTitle(days.first!, days.last!)).themeFont(16.5, .bold, as: .headline)  // the days shown
+                    Text(TimetableNav.weekTitle(days.first!, days.last!)).themeFont(theme.style.week.size, theme.style.week.weight, as: .headline)  // the days shown
                         .lineLimit(2).minimumScaleFactor(0.6).multilineTextAlignment(.center)
                         .frame(minWidth: 0, maxWidth: titleWidth)  // fixed while it fits; never pushes the arrows off screen
                         .accessibilityIdentifier("weekTitle")
@@ -313,9 +313,12 @@ struct TimetableView: View {
                 Section { noLessons().listRowBackground(Color.clear).listRowInsets(EdgeInsets()) }
             }
             ForEach(shown) { l in
-                if l.id == at, let pause { BreakRow(pause: pause, now: now) }
+                if l.id == at, let pause {
+                    BreakRow(pause: pause, now: now, rail: shown.last { $0.end <= now }.map { .init($0, next: l, now: now) })
+                }
                 DayLessonRow(lesson: l, next: shown.after(l), test: tests.inLesson[l.id], hidden: hidden.contains(l)).accessibilityIdentifier("lessonRow")
             }
+            .rulerRows()
             HiddenFooter(count: hidden.count, showing: $showHidden)
             if !tests.rest.isEmpty {
                 Section("Számonkérés") { ForEach(tests.rest) { t in NavigationLink(value: t) { TestRow(test: t) } } }
@@ -385,16 +388,26 @@ private struct TimetableStaleRow: View {
 private struct BreakRow: View {
     let pause: HomeLogic.Card
     let now: Date
+    /// The lesson before it, with the time to the next one.
+    let rail: LessonContent.Rail?
+    @Environment(\.theme) private var theme
     /// The lesson rows' number circle: the text starts where their names do.
     @ScaledMetric(relativeTo: .headline) private var circle = 28.0
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        Text("\(pause.kind == .free ? "Lyukasóra" : "Szünet") · még \(HomeLogic.duration(until: pause.lesson.start, now: now))")
-            .font(.subheadline.monospacedDigit()).foregroundStyle(.second)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.leading, typeSize.isAccessibilitySize ? 0 : circle + 12)
-            .accessibilityIdentifier("breakRow")
+        let text = "\(pause.kind == .free ? "Lyukasóra" : "Szünet") · még \(HomeLogic.duration(until: pause.lesson.start, now: now))"
+        Group {
+            if theme == .negyvenot {
+                Negyvenot.BreakRow(text: text, rail: rail)
+            } else {
+                Text(text)
+                    .font(.subheadline.monospacedDigit()).foregroundStyle(.second)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, typeSize.isAccessibilitySize ? 0 : circle + 12)
+            }
+        }
+        .accessibilityIdentifier("breakRow")
     }
 }
 
@@ -405,6 +418,7 @@ private struct DayLessonRow: View {
     var next: Lesson?
     let test: AnnouncedTest?
     let hidden: Bool
+    @Environment(\.theme) private var theme
 
     var body: some View {
         NavigationLink(value: lesson) {
@@ -413,6 +427,7 @@ private struct DayLessonRow: View {
                 LessonRow(lesson: lesson, active: lesson.isOn(at: now), test: test, hidden: hidden, rail: .init(lesson, next: next, now: now))
             }
         }
+        .navigationLinkIndicatorVisibility(theme.style.bare ? .hidden : .automatic)
         .opacity(hidden ? 0.45 : 1)
         .hideLessonActions(lesson)
     }
@@ -510,6 +525,7 @@ struct MonthTimetable: View {
                 ForEach(shown) { l in
                     DayLessonRow(lesson: l, next: shown.after(l), test: dayTests.inLesson[l.id], hidden: hidden.contains(l))
                 }
+                .rulerRows()
                 ForEach(dayTests.rest) { t in NavigationLink(value: t) { TestRow(test: t) } }
                 if nothing {
                     HStack {

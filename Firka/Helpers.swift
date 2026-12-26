@@ -80,10 +80,16 @@ extension View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    Text(title).themeFont(17, .bold, as: .headline, limit: 1.4).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
+                    BarTitle(title: title)
                 }
             }
     }
+}
+
+private struct BarTitle: View {
+    let title: String
+    @Environment(\.theme) private var theme
+    var body: some View { Text(title).themeFont(theme.style.bar, .bold, as: .headline, limit: 1.4).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8) }
 }
 
 extension View {
