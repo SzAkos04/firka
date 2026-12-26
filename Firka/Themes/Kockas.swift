@@ -47,7 +47,7 @@ enum Kockas {
         var body: some View {
             VStack(spacing: Tile.gap) {
                 // the subject as large as its longest word allows, whole on a narrow phone too
-                ViewThatFits(in: .horizontal) { lesson(27); lesson(24); lesson(21); lesson(19); lesson(17) }
+                ViewThatFits(in: .horizontal) { lesson(27); lesson(24); lesson(21); lesson(19); lesson(17); lesson(21, broken: true) }
                     .padding(.horizontal, 18).padding(.top, 15).padding(.bottom, 17)
                     .background { Tile(bottom: c.substitute == nil && c.then == nil) }
                 if let sub = c.substitute {
@@ -70,10 +70,12 @@ enum Kockas {
             .foregroundStyle(Kockas.ink)
         }
 
-        private func lesson(_ size: CGFloat) -> some View {
+        /// `broken`: for a word too long for all of them, under each other, the word on two lines.
+        private func lesson(_ size: CGFloat, broken: Bool = false) -> some View {
+            let stacked = stacked || broken
             // the name's longest word sets what this needs; the rest wraps
             let font = theme.style.face.ui(ThemeStyle.scaled(size, .title1, type, limit: 1.5), .heavy)
-            let word = c.subject.split(separator: " ").map { (String($0) as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+            let word = broken ? 0 : c.subject.split(separator: " ").map { (String($0) as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
             let name = Text(c.subject).themeFont(size, .heavy, as: .title1, limit: 1.5).tracking(-0.8).fixedSize(horizontal: false, vertical: true)
             let words = VStack(alignment: .leading, spacing: 4) {
                 // on now: "Most, 121-es terem"; before it the room is large on the right, or a line of its own when it's a word

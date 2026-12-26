@@ -65,6 +65,28 @@ extension Global {
             }
         }
 
+        @Test("a subject of one very long word stays inside the lesson card, beside or over its room", arguments: AppTheme.allCases)
+        func cardWidth(theme: AppTheme) {
+            var l = lesson("l", day: day, from: 590, subject: "villamosenergia-rendszerek")
+            l.room = "B204"
+            for (kind, now) in [(HomeLogic.Card.Kind.before, 570.0), (.lesson, 600)] {
+                let card = NowCard(card: .init(kind: kind, lesson: l), now: day.addingTimeInterval(now * 60)).environment(\.theme, theme).environment(store)
+                let size = UIHostingController(rootView: card).sizeThatFits(in: CGSize(width: 343, height: 10_000))
+                #expect(size.width <= 343, "\(theme) \(kind): \(size.width)")
+            }
+        }
+
+        @Test("what an average is made of is never cut", arguments: AppTheme.allCases)
+        func averageBasis(theme: AppTheme) {
+            func top(_ note: String) -> CGFloat {
+                height(VStack { AverageTopSlot(content: AverageTopContent(
+                    summary: .init(badge: .init(text: "4,16", grade: 4, size: 56, kind: .average), title: "Összesített átlag", note: note),
+                    average: 4.16, classAverage: nil, facts: [], counts: [], points: [], grades: [], chartHeight: 150)) }, 343, .large, theme)
+            }
+            // several times over: longer than the badge beside it is high
+            #expect(top(String(repeating: "19 súlyozott és 1 súly nélküli jegy alapján ", count: 5)) > top("20 jegy alapján") + 20, "\(theme): on more lines")
+        }
+
         @Test("AUD-008 AUD-013 a subject's full name, a message's sender and title, a new grade's type: whole, however long", arguments: widths)
         func nothingCut(width: CGFloat) {
             func taller(_ what: String, _ a: some View, _ b: some View, _ size: DynamicTypeSize) {

@@ -44,7 +44,8 @@ extension Plakat {
             if strip != seen { strip = seen }
             look()
         }
-        func poster(endsAt end: CGFloat) { if poster != end { poster = end; look() } }
+        /// nil: the list has none any more.
+        func poster(endsAt end: CGFloat?) { if poster != end { poster = end; look() } }
         private func look() {
             let now = Plakat.covers(top: top, poster: poster)
             if covered != now { covered = now }
@@ -73,6 +74,7 @@ extension Plakat {
                 .onScrollGeometryChange(for: CGFloat.self) { colored ? -$0.contentOffset.y - (list ? 0 : 12) : 0 } action: { _, y in
                     if colored { scroll.moved(to: y) }
                 }
+                .onChange(of: poster) { if !poster { scroll.poster(endsAt: nil) } }
                 .environment(\.posterScroll, scroll)
         }
     }
@@ -153,8 +155,8 @@ extension Plakat {
         private static func colorsStatusBar(_ nav: UINavigationController) {
             guard let own = object_getClass(nav), own != UINavigationController.self else { return }
             let style: @convention(block) (UINavigationController) -> Int = { ($0.navigationBar.overrideUserInterfaceStyle == .dark ? UIStatusBarStyle.lightContent : .default).rawValue }
-            // adds nothing the second time
-            class_addMethod(own, #selector(getter: UIViewController.preferredStatusBarStyle), imp_implementationWithBlock(style), "q@:")
+            let answer = imp_implementationWithBlock(style)
+            if !class_addMethod(own, #selector(getter: UIViewController.preferredStatusBarStyle), answer, "q@:") { imp_removeBlock(answer) }  // it has one: the first time's
         }
 
         final class Probe: UIView {

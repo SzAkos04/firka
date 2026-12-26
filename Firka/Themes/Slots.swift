@@ -97,6 +97,9 @@ struct LessonContent {
             pause = next.map { max(whole(l.end, $0.start), 0) }
             pausePassed = min(max(whole(l.end, now), 0), pause ?? 0)
         }
+
+        /// A break's own row, between the lessons listed: from the last one over to the one it lasts until, past a cancelled one.
+        static func rest(in shown: [Lesson], until next: Lesson, now: Date) -> Rail? { shown.last { $0.end <= now }.map { Rail($0, next: next, now: now) } }
     }
 
     struct Mark: Identifiable { var id: String; var color: Color }

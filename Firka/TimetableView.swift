@@ -318,7 +318,7 @@ struct TimetableView: View {
             }
             ForEach(shown) { l in
                 if l.id == at, let pause {
-                    BreakRow(pause: pause, now: now, rail: shown.last { $0.end <= now }.map { .init($0, next: l, now: now) })
+                    BreakRow(pause: pause, now: now, rail: .rest(in: shown, until: pause.lesson, now: now))
                 }
                 DayLessonRow(lesson: l, next: shown.after(l), test: tests.inLesson[l.id], hidden: hidden.contains(l)).accessibilityIdentifier("lessonRow")
             }

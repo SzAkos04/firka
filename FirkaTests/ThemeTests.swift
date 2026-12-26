@@ -134,4 +134,12 @@ struct RailTests {
         #expect(rail(480, next: nil, now: 900).pause == nil)
         #expect(rail(480, 90, next: 535, now: 490).pause == 0)
     }
+
+    @Test("a break's own row counts to the lesson that is held, whatever is listed before it")
+    func rest() {
+        let first = lesson("a", day: day, from: 645), gone = lesson("b", day: day, from: 700, cancelled: true), next = lesson("c", day: day, from: 755)
+        let r = LessonContent.Rail.rest(in: [first, gone, next], until: next, now: day.addingTimeInterval(695 * 60))
+        #expect(r.map { ($0.pause ?? 0) - $0.pausePassed } == 60, "12:35, not the cancelled lesson's 11:40")
+        #expect(LessonContent.Rail.rest(in: [next], until: next, now: day.addingTimeInterval(695 * 60)) == nil, "nothing before it")
+    }
 }

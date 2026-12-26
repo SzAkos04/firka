@@ -3,6 +3,7 @@ import SwiftUI
 /// Személyre szabás › Téma: each theme as it looks, a small lesson card and row drawn by the theme itself.
 struct ThemePicker: View {
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
         let p = Personalization.shared
@@ -11,7 +12,7 @@ struct ThemePicker: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .top), count: type.isAccessibilitySize ? 1 : 2), spacing: 20) {
                 ForEach(AppTheme.allCases) { t in
                     let on = p.theme == t
-                    Button { withAnimation(.snappy) { p.theme = t } } label: {
+                    Button { withAnimation(still ? nil : .snappy) { p.theme = t } } label: {
                         VStack(spacing: 8) {
                             ThemePreview(theme: t)
                                 .overlay { RoundedRectangle(cornerRadius: 24).strokeBorder(on ? Color.accent : .primary.opacity(0.15), lineWidth: on ? 3 : 1) }

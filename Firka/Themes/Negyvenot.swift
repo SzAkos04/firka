@@ -410,7 +410,11 @@ enum Negyvenot {
                         VStack(alignment: .leading, spacing: 16) { VStack(alignment: .leading, spacing: 2) { title; note }; number }
                     } else {
                         VStack(alignment: .leading, spacing: 17) {
-                            HStack(alignment: .firstTextBaseline, spacing: 12) { title.fixedSize(); Spacer(minLength: 0); note?.lineLimit(1).minimumScaleFactor(0.7) }
+                            // a long note under the title, whole
+                            ViewThatFits(in: .horizontal) {
+                                HStack(alignment: .firstTextBaseline, spacing: 12) { title.fixedSize(); Spacer(minLength: 0); note?.lineLimit(1) }
+                                VStack(alignment: .leading, spacing: 2) { title; note?.fixedSize(horizontal: false, vertical: true) }.frame(maxWidth: .infinity, alignment: .leading)
+                            }
                             number
                         }
                     }

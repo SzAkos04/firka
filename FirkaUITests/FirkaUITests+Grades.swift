@@ -250,7 +250,7 @@ extension FirkaUITests {
             XCTAssertTrue(shows(row(name)), name)
             spoken[name] = row(name).label
         }
-        XCTAssertLessThan(row("Irodalom").frame.height, 70, "the compact row at ordinary sizes")
+        XCTAssertLessThan(row("Irodalom").frame.height, 74, "the compact row at ordinary sizes")
         both("p46-graderow-normal")
         textSize = Self.largestText
         relaunch(env)

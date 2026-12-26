@@ -142,3 +142,16 @@ extension Global {
         }
     }
 }
+
+@Suite("Plakát's field after its poster is gone")
+struct PosterGoneTests {
+    @Test("moved down or hidden, the lesson card's poster leaves nothing behind: the bar is dark on the list again")
+    func gone() {
+        let scroll = Plakat.Scroll()
+        scroll.poster(endsAt: 300)
+        scroll.moved(to: -100)
+        #expect(scroll.covered, "still behind the bar")
+        scroll.poster(endsAt: nil)
+        #expect(!scroll.covered)
+    }
+}
