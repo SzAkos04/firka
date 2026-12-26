@@ -17,7 +17,7 @@ extension FirkaUITests {
         for _ in 0..<14 {
             let now = page.value as? String ?? ""
             seen.append(now)
-            Thread.sleep(forTimeInterval: 0.4)  // the cross-fade
+            if Self.pictures { Thread.sleep(forTimeInterval: 0.4) }  // the cross-fade
             keepScreenshot("recap-\(now)")
             guard next.isEnabled else { break }
             next.tap()

@@ -25,11 +25,11 @@ extension FirkaUITests {
         let screens: [(String, () -> Void, () -> Void)] = [
             ("Kezdőlap", { self.tab("Kezdőlap") }, {}),
             ("Órarend", { self.tab("Órarend") }, {}),
-            ("Órarend, egész hét", { self.tab("Órarend"); self.app.navigationBars.buttons["weekOverview"].tap() },
+            ("Órarend, egész hét", { self.tab("Órarend"); self.app.navigationBars.buttons["weekOverview"].tap(); self.still() },
              { self.app.navigationBars.buttons["weekOverview"].tap() }),
-            ("Órarend, hónap", { self.tab("Órarend"); self.app.buttons["Hónap"].tap() }, { self.app.buttons["Hét"].tap() }),
+            ("Órarend, hónap", { self.tab("Órarend"); self.app.buttons["Hónap"].tap(); self.still() }, { self.app.buttons["Hét"].tap() }),
             // from its top: where Matematika left it, iOS's audit never came to an end in dark mode
-            ("Jegyek", { self.tab("Jegyek"); for _ in 0..<3 { self.scrollUp() } }, {}),
+            ("Jegyek", { self.tab("Jegyek"); if self.dark { for _ in 0..<3 { self.scrollUp() } } }, {}),
             // audited where the picker leaves it: the report card's rows under it; Tantárgyak (and Matematika) right there
             ("Bizonyítvány", { self.tab("Jegyek"); _ = gradesPicker(); self.app.buttons["Bizonyítvány"].tap() },
              { self.app.buttons["Tantárgyak"].firstMatch.tap() }),
@@ -60,11 +60,13 @@ extension FirkaUITests {
         try audit([
             ("Kezdőlap", { self.tab("Kezdőlap") }, {}),
             ("Hiányzások szűrve", { self.tab("Hiányzások"); self.filterAbsences("Igazolandó") }, { self.app.buttons["absenceFilterOff"].tap() }),
-            ("Órarend, hónap a szünettel", { self.tab("Órarend"); self.app.buttons["Hónap"].tap(); self.app.buttons["Ma"].tap(); self.app.buttons["Előző hónap"].tap() },
+            ("Órarend, hónap a szünettel", { self.tab("Órarend"); self.app.buttons["Hónap"].tap(); self.app.buttons["Ma"].tap(); self.app.buttons["Előző hónap"].tap(); self.still() },
              { self.app.buttons["Hét"].tap() }),
             ("Statisztikák", { self.tab("Jegyek"); self.openStats() }, { self.back() }),
         ])
     }
+
+    private var dark: Bool { XCUIDevice.shared.appearance == .dark }
 
     /// iOS's contrast audit of the other themes, on the screens a theme changes most (the default's are all of them, above).
     func testThemesContrast() throws {
@@ -73,8 +75,10 @@ extension FirkaUITests {
             try audit([
                 ("\(theme): Kezdőlap", { self.tab("Kezdőlap") }, {}),
                 ("\(theme): Órarend", { self.tab("Órarend") }, {}),
-                ("\(theme): Órarend, egész hét", { self.app.navigationBars.buttons["weekOverview"].tap() }, { self.app.navigationBars.buttons["weekOverview"].tap() }),
-                ("\(theme): Jegyek", { self.tab("Jegyek") }, {}),
+                ("\(theme): Órarend, egész hét", { self.app.navigationBars.buttons["weekOverview"].tap(); self.still() }, { self.app.navigationBars.buttons["weekOverview"].tap() }),
+                // Jegyek's top in light mode, its end in dark: not where Matematika leaves it, as in `testContrastInLightAndDarkMode`
+                ("\(theme): Jegyek", { self.tab("Jegyek"); if self.dark { self.scrollDown(); self.scrollDown() } },
+                 { if self.dark { for _ in 0..<3 { self.scrollUp() } } }),
                 ("\(theme): Matematika", { self.openMath() }, { self.back() }),
                 ("\(theme): Hiányzások", { self.tab("Hiányzások") }, {}),
                 ("\(theme): Személyre szabás", { self.openPersonalization() }, { self.back(); self.back() }),
@@ -116,6 +120,8 @@ extension FirkaUITests {
         scrollDown()
         both("p46-large-month-2")
         app.buttons["Hét"].tap()
+        XCTAssertTrue(shows(weekTitle))
+        still()  // the month faded out over it: it would take the tap
         both("p46-large-week")
         app.buttons["nextWeek"].tap()
         app.buttons["nextWeek"].tap()
@@ -189,9 +195,6 @@ extension FirkaUITests {
     func testFailedRefreshIsSaidOnEveryList() {
         continueAfterFailure = true
         launch(Self.december.merging(["FIRKA_DEMO": "gradeSyncs"]) { $1 })
-        func pull() {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)))
-        }
         func note(_ id: String) -> XCUIElement { app.cells.descendants(matching: .any).matching(identifier: id).firstMatch }
         func stale(_ page: String, _ id: String) {
             XCTAssertTrue(shows(note(id)), "\(page): says it, in a row of its list")
@@ -199,7 +202,7 @@ extension FirkaUITests {
         }
         tab("Jegyek")
         XCTAssertTrue(shows(any("averageChart")) && !any("gradesStale").exists, "nothing failed yet")
-        pull()
+        pullDown()
         stale("grades", "gradesStale")
         app.buttons["statsButton"].tap()
         stale("grade-statistics", "gradeStatsStale")
@@ -221,13 +224,13 @@ extension FirkaUITests {
         back()
         // the grades came, the absences didn't
         tab("Jegyek")
-        pull()
+        pullDown()
         XCTAssertTrue(gone(note("gradesStale"), timeout: 5), "the grades are this sync's")
         tab("Hiányzások")
         XCTAssertTrue(shows(note("listStale")), "the absences still aren't")
-        pull()
+        pullDown()
         XCTAssertTrue(shows(note("listStale")), "failed as a whole again")
-        pull()
+        pullDown()
         XCTAssertTrue(gone(note("listStale"), timeout: 5), "a whole sync")
     }
 }

@@ -104,6 +104,19 @@ extension Global {
             }
         }
         func all<T: UIView>(_ v: UIView, _ t: T.Type) -> [T] { ((v as? T).map { [$0] } ?? []) + v.subviews.flatMap { all($0, t) } }
+        /// Until `ok`, at most 2 s; then a moment more, as it must stay so.
+        func comes(_ ok: () -> Bool) async throws {
+            await until(2, ok)
+            try await Task.sleep(for: .seconds(0.2))
+        }
+        /// The tab with the list, or the other one, on screen.
+        func open(_ tab: Int, _ shown: Shown, in window: UIWindow) async throws {
+            shown.tab = tab
+            let there = { all(window, UICollectionView.self).isEmpty == (tab == 1) }
+            await until(2, there)
+            try #require(there(), "tab \(tab) on screen")
+            try await Task.sleep(for: .seconds(0.1))
+        }
 
         @Test("the bar's and the status bar's texts are white on the poster, dark once it is scrolled away, white again back at the top")
         func bar() async throws {
@@ -113,31 +126,30 @@ extension Global {
             Personalization.shared.theme = .plakat
             defer { Personalization.shared.theme = .kihegyezve; window.rootViewController = root }
             window.rootViewController = UIHostingController(rootView: Page(shown: shown))
-            try await Task.sleep(for: .seconds(1.2))
+            let style = { all(window, UINavigationBar.self).first?.traitCollection.userInterfaceStyle }
+            try await comes { style() == .dark && scene.statusBarManager?.statusBarStyle == .lightContent }
             let bar = try #require(all(window, UINavigationBar.self).first), list = try #require(all(window, UICollectionView.self).first)
             #expect(bar.traitCollection.userInterfaceStyle == .dark && scene.statusBarManager?.statusBarStyle == .lightContent)
             for y in stride(from: 0.0, through: 700, by: 35) {  // as a finger does it: the poster's cell is given to other rows
                 list.contentOffset.y = y
                 try await Task.sleep(for: .milliseconds(16))
             }
-            try await Task.sleep(for: .seconds(0.4))
+            try await comes { style() == .light && scene.statusBarManager?.statusBarStyle == .default }
             #expect(bar.traitCollection.userInterfaceStyle == .light && scene.statusBarManager?.statusBarStyle == .default)
             list.contentOffset.y = -list.adjustedContentInset.top
-            try await Task.sleep(for: .seconds(0.4))
+            try await comes { style() == .dark && scene.statusBarManager?.statusBarStyle == .lightContent }
             #expect(bar.traitCollection.userInterfaceStyle == .dark && scene.statusBarManager?.statusBarStyle == .lightContent)
 
             // another theme, picked on another tab: the bar is iOS's own again
-            shown.tab = 1
-            try await Task.sleep(for: .seconds(0.4))
+            try await open(1, shown, in: window)
             (Personalization.shared.theme, shown.theme) = (.kockas, .kockas)
-            try await Task.sleep(for: .seconds(0.4))
-            shown.tab = 0
-            try await Task.sleep(for: .seconds(0.8))
+            try await open(0, shown, in: window)
+            try await comes { bar.window != nil && style() == .light && scene.statusBarManager?.statusBarStyle == .default && bar.topItem?.scrollEdgeAppearance == nil }
             #expect(bar.traitCollection.userInterfaceStyle == .light && scene.statusBarManager?.statusBarStyle == .default, "after it")
             #expect(bar.topItem?.scrollEdgeAppearance == nil)
             window.overrideUserInterfaceStyle = .dark
             defer { window.overrideUserInterfaceStyle = .unspecified }
-            try await Task.sleep(for: .seconds(0.8))
+            try await comes { style() == .dark }
             #expect(bar.traitCollection.userInterfaceStyle == .dark, "it follows the app again")
         }
 
@@ -174,17 +186,15 @@ extension Global {
             Personalization.shared.theme = .plakat
             defer { Personalization.shared.theme = .kihegyezve; window.rootViewController = root }
             window.rootViewController = UIHostingController(rootView: Averages(shown: shown))
-            try await Task.sleep(for: .seconds(1))
-            func fields() throws -> Int { try #require(all(window, UICollectionView.self).first).subviews.count { $0.layer.zPosition == -1 && $0.layer.cornerRadius == 40 } }
-            #expect(try fields() == 1)
+            func fields() -> Int? { all(window, UICollectionView.self).first?.subviews.count { $0.layer.zPosition == -1 && $0.layer.cornerRadius == 40 } }
+            try await comes { fields() == 1 }
+            #expect(fields() == 1)
             for (t, count) in [(AppTheme.kockas, 0), (.kihegyezve, 0), (.plakat, 1), (.negyvenot, 0)] {
-                shown.tab = 1
-                try await Task.sleep(for: .seconds(0.4))
+                try await open(1, shown, in: window)
                 (Personalization.shared.theme, shown.theme) = (t, t)
-                try await Task.sleep(for: .seconds(0.4))
-                shown.tab = 0
-                try await Task.sleep(for: .seconds(0.8))
-                #expect(try fields() == count, "\(t)")
+                try await open(0, shown, in: window)
+                try await comes { fields() == count }
+                #expect(fields() == count, "\(t)")
             }
         }
 
@@ -197,28 +207,25 @@ extension Global {
             (Personalization.shared.theme, shown.theme) = (.negyvenot, .negyvenot)
             ThemeBars.apply(.negyvenot, .large)
             window.rootViewController = UIHostingController(rootView: Page(shown: shown))
+            func title() -> UILabel? { all(window, UINavigationBar.self).first.flatMap { all($0, UILabel.self).first { $0.text == "Cím" && !$0.isHidden && $0.font.pointSize > 25 } } }
+            func font(_ t: AppTheme) -> String { t.style.largeTitle(.large).fontName }
             for t in [AppTheme.negyvenot, .plakat, .negyvenot, .kockas, .plakat, .kihegyezve] {
                 (Personalization.shared.theme, shown.theme) = (t, t)
                 ThemeBars.apply(t, .large)
-                try await Task.sleep(for: .seconds(1))
-                let bar = try #require(all(window, UINavigationBar.self).first)
-                let title = try #require(all(bar, UILabel.self).first { $0.text == "Cím" && !$0.isHidden && $0.font.pointSize > 25 })
-                #expect(title.font.fontName == t.style.largeTitle(.large).fontName, "\(t)")
+                try await comes { title()?.font.fontName == font(t) }
+                #expect(try #require(title()).font.fontName == font(t), "\(t)")
             }
 
             // picked on another tab: this one's bar isn't in the window then
             for t in [AppTheme.plakat, .kockas, .kihegyezve] {
                 (Personalization.shared.theme, shown.theme) = (t, t)
                 ThemeBars.apply(t, .large)
-                try await Task.sleep(for: .seconds(0.8))
-                shown.tab = 1
-                try await Task.sleep(for: .seconds(0.4))
+                if shown.tab == 0 { try await comes { title()?.font.fontName == font(t) } } else { try await Task.sleep(for: .seconds(0.3)) }
+                try await open(1, shown, in: window)
             }
-            shown.tab = 0
-            try await Task.sleep(for: .seconds(0.8))
-            let bar = try #require(all(window, UINavigationBar.self).first)
-            let title = try #require(all(bar, UILabel.self).first { $0.text == "Cím" && !$0.isHidden && $0.font.pointSize > 25 })
-            #expect(title.font.fontName == AppTheme.kihegyezve.style.largeTitle(.large).fontName, "from another tab")
+            try await open(0, shown, in: window)
+            try await comes { title()?.font.fontName == font(.kihegyezve) }
+            #expect(try #require(title()).font.fontName == font(.kihegyezve), "from another tab")
         }
     }
 }

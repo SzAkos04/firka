@@ -98,8 +98,7 @@ extension FirkaUITests {
     }
 
     func testUnreadBadgeInTheMenu() {
-        launch()
-        tab("Egyebek")
+        launch(on: "Egyebek")
         let row = app.buttons["messagesMenu"]
         XCTAssertTrue(shows(row))
         XCTAssertEqual(row.label, "Üzenetek, feljegyzések", "the row still says what it is")
@@ -119,8 +118,7 @@ extension FirkaUITests {
     }
 
     func testNeptunUnreadBadgeInTheMenu() {
-        launch(["FIRKA_DEMO": "neptun"])
-        tab("Egyebek")
+        launch(["FIRKA_DEMO": "neptun"], on: "Egyebek")
         let row = app.buttons["messagesMenu"]
         XCTAssertTrue(shows(row))
         XCTAssertEqual(row.label, "Üzenetek")
@@ -163,8 +161,7 @@ extension FirkaUITests {
     /// A university's mailbox: no KRÉTA sources to pick, both messages from the menu and by search, and a search
     /// with no result cleared in one tap.
     func testUniversityMessages() {
-        launch(["FIRKA_DEMO": "neptun"])
-        tab("Egyebek")
+        launch(["FIRKA_DEMO": "neptun"], on: "Egyebek")
         app.buttons["Üzenetek"].tap()
         XCTAssertTrue(shows(app.staticTexts["Megnyílt a vizsgajelentkezés"]))
         XCTAssertTrue(app.staticTexts["Órarendváltozás"].exists)
@@ -196,8 +193,7 @@ extension FirkaUITests {
     }
 
     func testLessonHomeworkAndTestDetails() {
-        launch()
-        tab("Órarend")
+        launch(on: "Órarend")
         let row = app.buttons.matching(identifier: "lessonRow").firstMatch
         if !shows(row) { app.buttons["nextWeek"].tap() }
         row.tap()
@@ -246,13 +242,15 @@ extension FirkaUITests {
     func testRowsReachableAboveTheKeyboard() {
         continueAfterFailure = true
         let search = app.searchFields.firstMatch, list = app.collectionViews.firstMatch, keyboard = app.keyboards.firstMatch
+        /// It has slid in, not only begun to.
+        func up() -> Bool { poll(3) { keyboard.exists && keyboard.frame.maxY <= app.frame.maxY } }
         launch(["FIRKA_DEMO": "manyMessages"])
         openMessages()
         search.tap()
+        XCTAssertTrue(up())  // typed at sooner, it stays away: iOS takes the keys for a real keyboard's
         search.typeText("Értesítés 3")  // 3 and 30…39
-        XCTAssertTrue(shows(keyboard))
-        let at = { list.coordinate(withNormalizedOffset: CGVector(dx: 0.985, dy: $0)) }
-        for _ in 0..<4 { at(0.5).press(forDuration: 0, thenDragTo: at(0.15), withVelocity: 2000, thenHoldForDuration: 0) }
+        XCTAssertTrue(up())
+        for _ in 0..<4 { drag(from: CGVector(dx: 0.985, dy: 0.5), to: CGVector(dx: 0.985, dy: 0.15)) }
         let last = app.staticTexts["Értesítés 39"]
         XCTAssertTrue(shows(last))
         settle(last)
@@ -260,15 +258,14 @@ extension FirkaUITests {
         XCTAssertGreaterThan(last.frame.maxY, keyboard.frame.minY - 150, "right above it, no empty band between")
         keepScreenshot("messages-keyboard-end")
 
-        launch(["FIRKA_DEMO": "manyMessages"])
-        tab("Egyebek")
+        launch(["FIRKA_DEMO": "manyMessages"], on: "Egyebek")
         app.buttons["Tantárgyak, tanárok átnevezése"].tap()
         XCTAssertTrue(shows(search))
         let bar = app.tabBars.firstMatch.frame.minY
         let field = list.textFields.allElementsBoundByIndex.filter { $0.frame.maxY < bar }.max { $0.frame.minY < $1.frame.minY }!
         let name = field.placeholderValue!
         field.tap()
-        XCTAssertTrue(shows(keyboard))
+        XCTAssertTrue(up())
         let edited = list.textFields.matching(NSPredicate(format: "placeholderValue == %@", name)).firstMatch
         settle(edited)
         XCTAssertLessThanOrEqual(edited.frame.maxY, keyboard.frame.minY, "the field being edited isn't under the keyboard")
@@ -342,8 +339,7 @@ extension FirkaUITests {
         app.buttons["Törlés"].firstMatch.tap()
         XCTAssertTrue(shows(app.buttons["messageReply"]), "thrown away: back on the message")
 
-        launch(["FIRKA_DEMO": "neptun"])
-        tab("Egyebek")
+        launch(["FIRKA_DEMO": "neptun"], on: "Egyebek")
         app.buttons["Üzenetek"].tap()
         XCTAssertTrue(shows(app.staticTexts["Megnyílt a vizsgajelentkezés"]))
         XCTAssertFalse(app.buttons["composeMessage"].exists || app.buttons["sentMessages"].exists)

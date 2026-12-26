@@ -84,7 +84,11 @@ extension FirkaUITests {
             }
             free(methods)
         }
-        defer { undo.forEach { $0() } }
+        defer {
+            // ended before XCTest waits again: a turn has left an animation that never ends, and each wait took its whole minute
+            app.terminate()
+            undo.forEach { $0() }
+        }
         work()
     }
 
@@ -169,8 +173,9 @@ extension FirkaUITests {
         move("Keresés, back", .slide, at: "Kezdőlap") { app.buttons["BackButton"].firstMatch.tap() }
         move("finished lessons opened", .slide) { app.buttons["finishedLessons"].tap() }
         move("finished lessons closed", .slide, at: "Kezdőlap") { app.buttons["finishedLessons"].tap() }
-        move("Kezdőlap scrolled", .slide) { scrollDown() }
-        move("Kezdőlap scrolled back", .slide) { scrollUp() }
+        // slowly: `scrollDown()` covers half a screen between two frames
+        move("Kezdőlap scrolled", .slide) { drag(from: CGVector(dx: 0.985, dy: 0.8), to: CGVector(dx: 0.985, dy: 0.25), seconds: 0.7) }
+        move("Kezdőlap scrolled back", .slide) { drag(from: CGVector(dx: 0.985, dy: 0.3), to: CGVector(dx: 0.985, dy: 0.85), seconds: 0.7) }
 
         // Órarend
         move("Órarend", .jump, at: "Órarend") { tab("Órarend") }
@@ -208,6 +213,7 @@ extension FirkaUITests {
         scrollTo(app.buttons["previousMonth"])
         move("the previous month", .jump) { app.buttons["previousMonth"].tap() }
         scrollTo(app.buttons["statsDistribution"])
+        settle(app.buttons["statsDistribution"])  // a list still moving takes a tap as a stop
         there("Jegyek megoszlása", "Jegyek megoszlása", "Statisztikák, its end", app.buttons["statsDistribution"])
 
         // Hiányzások
@@ -231,8 +237,8 @@ extension FirkaUITests {
         there("Kezdőlap szakaszai", "sections", "Személyre szabás", app.buttons["homeLayoutLink"])
         there("Téma", "themes", "Személyre szabás", app.buttons["themeLink"])
         let fold = app.switches["collapseFinished"].switches.firstMatch
-        move("a switch off", .fade) { fold.tap() }
-        move("a switch on", .fade, at: "Személyre szabás") { fold.tap() }
+        move("a switch off", .fade) { fold.flip() }
+        move("a switch on", .fade, at: "Személyre szabás") { fold.flip() }
         move("a question", .jump) { app.buttons["resetPersonalization"].tap() }
         move("a question, no", .jump, at: "Személyre szabás") { app.alerts.buttons["Mégse"].tap() }
 

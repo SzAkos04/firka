@@ -4,7 +4,7 @@ import UserNotifications
 @main
 struct FirkaApp: App {
     @UIApplicationDelegateAdaptor(Orientation.self) private var orientation
-    @State private var store = AppStore()
+    @State private var store: AppStore
     @Environment(\.scenePhase) private var phase
     @AppStorage(Pref.tutorial) private var tutorialSeen = false
     #if DEBUG
@@ -21,7 +21,17 @@ struct FirkaApp: App {
     /// Unit tests run inside the app: it stays idle so it doesn't sync or touch the data the tests use.
     nonisolated static let underUnitTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
+    /// FIRKA_ settings left in the simulator (its launchd, for a demo) aren't the unit tests': a demo would start and wipe the logins.
+    /// A test sets its own.
+    static func forgetLeftSettings() {
+        #if DEBUG
+        if underUnitTests { DemoStart.dropSettings() }
+        #endif
+    }
+
     init() {
+        Self.forgetLeftSettings()  // before the first store
+        store = AppStore()
         // iOS keeps no answer of the school systems on disk: it would outlive a logout, and another account asking
         // the same address could be given it. What an earlier version left goes.
         URLCache.shared.removeAllCachedResponses()
@@ -32,6 +42,7 @@ struct FirkaApp: App {
             Renames.shared.teachers = [:]
             HiddenLessons.shared.rules = []
             Personalization.shared.resetAll()  // ...nor their personalization (a reordered Home)
+            Accounts.keys.forEach(UserDefaults.standard.removeObject)  // ...nor what a run that crashed left of an account's settings
         } else {
             Tutorial.atLaunch(loggedIn: store.loggedIn && !store.isDemo)  // before anyone can sign in
         }
@@ -88,7 +99,8 @@ struct FirkaApp: App {
             .id(demoStarts)
             .onOpenURL { url in
                 // only a process launched as a demo: a link never touches a real login
-                guard ProcessInfo.processInfo.environment["FIRKA_DEMO"] != nil, let env = DemoStart.environment(url) else { return }
+                let own = ProcessInfo.processInfo.environment
+                guard own["FIRKA_DEMO"] != nil || own["FIRKA_STILL"] != nil && store.isDemo, let env = DemoStart.environment(url) else { return }
                 DemoStart.prepare(env)
                 store = AppStore()
                 Tutorial.atLaunch(loggedIn: false)  // FIRKA_TUTORIAL, as at a launch

@@ -311,7 +311,7 @@ struct RecapFactsTests {
     func tiedFinals() throws {
         var a = end("mat", 2), b = end("mat", 5)
         (a.id, b.id) = ("a", "b")
-        for g in [[a, b], [b, a]] { #expect(try recap(g).reportCard.map(\.level) == [g.reportCard(Rounding())[0].end?.level]) }
+        for g in [[a, b], [b, a]] { #expect(try recap(g).reportCard.map(\.level) == [g.reportCard(Rounding()).at(0).end?.level]) }
     }
 
     @Test("a subject still without its final grade: no perfect year, but the card's own average")

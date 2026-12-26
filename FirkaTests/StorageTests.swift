@@ -60,7 +60,7 @@ extension Global {
             r.subjects = ["Matematika": "Matek"]
             r.teachers = ["Kovács Anna": "Anna néni"]
             #expect(UserDefaults.standard.dictionary(forKey: Pref.renameSubjects) as? [String: String] == ["Matematika": "Matek"])
-            #expect(try grades(gradeJSON("a", 5, 100))[0].subject.name == "Matek")
+            #expect(try grades(gradeJSON("a", 5, 100)).at(0).subject.name == "Matek")
             #expect(lesson("l", day: monday, from: 480).title == "Matek")
             #expect("Kovács Anna".renamedTeacher == "Anna néni" && "Más Tanár".renamedTeacher == "Más Tanár")
             r.subjects = [:]
@@ -68,7 +68,7 @@ extension Global {
         }
 
         @Test("the widget gets real lessons in time order, without events or hidden ones")
-        func widgetLessons() {
+        func widgetLessons() throws {
             HiddenLessons.shared.rules = []
             var s = Snapshot()
             s.lessons = [lesson("2", day: monday, from: 535, subject: "fizika", cancelled: true), lesson("1", day: monday, from: 480, substitute: "X Y"),
@@ -76,7 +76,7 @@ extension Global {
             HiddenLessons.shared.hide(.subject, s.lessons[3])
             let w = s.widgetLessons
             #expect(w.map(\.subject) == ["Matematika", "Fizika"])
-            #expect(w[0].substituted && !w[0].cancelled && w[1].cancelled && w[0].number == 1)
+            #expect(try w.at(0).substituted && !w.at(0).cancelled && w.at(1).cancelled && w.at(0).number == 1)
         }
 
         @Test("the cache on disk round-trips and feeds the widget file")
@@ -117,8 +117,8 @@ struct TextTests {
     ] as [(String, Int?, String)])
     func absenceLabel(_ state: String, _ late: Int?, _ label: String) throws {
         let a = try absences(#"[{"Uid":"1","Tantargy":\#(subjectJSON),"Datum":"2025-11-09T23:00:00Z","IgazolasAllapota":"\#(state)","KesesPercben":\#(late.map(String.init) ?? "null")}]"#)
-        #expect(a[0].stateLabel == label)
-        #expect(a[0].state.name == String(label.split(separator: " ")[0]))
+        #expect(try a.at(0).stateLabel == label)
+        #expect(try a.at(0).state.name == String(label.split(separator: " ").at(0)))
     }
 
     @Test("grade text: number, percent, text grade, short text grade")
@@ -154,9 +154,9 @@ struct TextTests {
         s.messageBodies = ["p5": "teljes"]
         let m = s.messages
         #expect(m.map(\.id) == ["p5", "f1", "n1"])
-        #expect(m[1].title == "Dicséret" && m[1].html == "<b>formázott</b>", "a note without a title is named by its type")
-        #expect(m[0].html == "teljes" && m[0].author == "Varga Szabolcs")
-        #expect(m[2].title == "Kirándulás" && m[2].author == "Kovács Anna")
+        #expect(try m.at(1).title == "Dicséret" && m.at(1).html == "<b>formázott</b>", "a note without a title is named by its type")
+        #expect(try m.at(0).html == "teljes" && m.at(0).author == "Varga Szabolcs")
+        #expect(try m.at(2).title == "Kirándulás" && m.at(2).author == "Kovács Anna")
     }
 
     @Test("a sync keeps message texts downloaded meanwhile")

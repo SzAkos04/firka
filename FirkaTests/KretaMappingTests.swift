@@ -34,22 +34,22 @@ struct KretaMappingTests {
         let g = try grades(gradeJSON("a", 4, 200), gradeJSON("b", 80, 100, valueType: "Szazalekos"),
                                  gradeJSON("c", nil, nil, valueType: "Szoveges", text: "Kiválóan teljesített", short: "Kiváló"),
                                  gradeJSON("d", 5, nil, kind: "felevi_jegy_ertekeles"), gradeJSON("e", 4, nil, kind: "evvegi_jegy_ertekeles"))
-        #expect(g[0].kind == .midYear && g[0].value == .grade && g[0].number == 4 && g[0].weight == 200)
-        #expect(g[0].subject == math && g[0].topic == "Törtek" && g[0].mode == "Írásbeli röpdolgozat" && g[0].teacher == "Kovács Anna")
-        #expect(g[0].date == g[0].recorded && g[0].credit == nil)
-        #expect(g[1].value == .percent && g[1].number == 80)
-        #expect(g[2].value == .text && g[2].text == "Kiválóan teljesített" && g[2].shortText == "Kiváló")
-        #expect(g[3].kind == .halfYear && g[4].kind == .yearEnd)
+        #expect(try g.at(0).kind == .midYear && g.at(0).value == .grade && g.at(0).number == 4 && g.at(0).weight == 200)
+        #expect(try g.at(0).subject == math && g.at(0).topic == "Törtek" && g.at(0).mode == "Írásbeli röpdolgozat" && g.at(0).teacher == "Kovács Anna")
+        #expect(try g.at(0).date == g.at(0).recorded && g.at(0).credit == nil)
+        #expect(try g.at(1).value == .percent && g.at(1).number == 80)
+        #expect(try g.at(2).value == .text && g.at(2).text == "Kiválóan teljesített" && g.at(2).shortText == "Kiváló")
+        #expect(try g.at(3).kind == .halfYear && g.at(4).kind == .yearEnd)
     }
 
     @Test("absences: lateness, excuse state, lesson times")
     func absences() throws {
         let a: [Mulasztas] = try decode(#"[{"Uid":"1","Tantargy":\#(subjectJSON),"Ora":{"KezdoDatum":"2026-11-23T07:00:00Z","VegDatum":"2026-11-23T07:45:00Z","Oraszam":1},"Datum":"2026-11-22T23:00:00Z","RogzitoTanarNeve":"Kovács Anna","Tipus":{"Nev":"hianyzas"},"IgazolasAllapota":"Igazolt","IgazolasTipusa":{"Leiras":"Orvosi igazolás"}},{"Uid":"2","Tantargy":\#(subjectJSON),"Datum":"2026-11-22T23:00:00Z","Tipus":{"Nev":"keses"},"KesesPercben":7,"IgazolasAllapota":"Igazolando"},{"Uid":"3","Tantargy":\#(subjectJSON),"Datum":"2026-11-22T23:00:00Z","KesesPercben":3,"IgazolasAllapota":"Igazolatlan"}]"#)
         let m = a.map(Absence.init(kreta:))
-        #expect(!m[0].late && m[0].state == .excused && m[0].excuse == "Orvosi igazolás" && m[0].recordedBy == "Kovács Anna")
-        #expect(m[0].lessonNumber == 1 && m[0].lessonStart == a[0].ora?.kezdoDatum && m[0].lessonEnd == a[0].ora?.vegDatum)
-        #expect(m[1].late && m[1].lateMinutes == 7 && m[1].state == .pending)
-        #expect(m[2].late && m[2].state == .unexcused, "minutes alone make it a lateness")
+        #expect(try !m.at(0).late && m.at(0).state == .excused && m.at(0).excuse == "Orvosi igazolás" && m.at(0).recordedBy == "Kovács Anna")
+        #expect(try m.at(0).lessonNumber == 1 && m.at(0).lessonStart == a.at(0).ora?.kezdoDatum && m.at(0).lessonEnd == a.at(0).ora?.vegDatum)
+        #expect(try m.at(1).late && m.at(1).lateMinutes == 7 && m.at(1).state == .pending)
+        #expect(try m.at(2).late && m.at(2).state == .unexcused, "minutes alone make it a lateness")
     }
 
     @Test("homework and announced tests")

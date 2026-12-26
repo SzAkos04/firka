@@ -626,7 +626,7 @@ extension Global {
             #expect(s.courses.map(\.subject.raw) == ["Analízis 1", "Programozás alapjai", "Fizika 1"])
             #expect(s.courses.map(\.credit) == [6, 5, 4])
             #expect(s.grades.map(\.id) == ["t2/s1", "t2/s2"], "Fizika has no result yet")
-            #expect(s.grades[0].number == 4 && s.grades[0].text == "Jó" && s.grades[0].credit == 6 && s.grades[0].weight == nil)
+            #expect(try s.grades.at(0).number == 4 && s.grades.at(0).text == "Jó" && s.grades.at(0).credit == 6 && s.grades.at(0).weight == nil)
             #expect(CreditAverages(s.courses).taken == 15 && CreditAverages(s.courses).completed == 6)
             #expect(s.schoolName == "Teszt Egyetem")
         }
@@ -647,8 +647,8 @@ extension Global {
             #expect(s.messageList.map(\.id) == ["m1"] && s.messageList[0].title == "Vizsgajelentkezés" && s.messageList[0].unread)
             #expect(s.messageSources == ["m"])
             #expect(s.lessons.map(\.id) == ["c1"], "once, though the fake answers every week with it")
-            #expect(s.lessons[0].name == "Analízis 1 (EA)" && s.lessons[0].room == "K.287")
-            #expect(s.lessons[0].end.timeIntervalSince(s.lessons[0].start) == 105 * 60)
+            #expect(try s.lessons.at(0).name == "Analízis 1 (EA)" && s.lessons.at(0).room == "K.287")
+            #expect(try s.lessons.at(0).end.timeIntervalSince(s.lessons.at(0).start) == 105 * 60)
         }
 
         @Test("calendar or messages failing keep data; terms failing fails")
@@ -933,7 +933,7 @@ struct NeptunCreditDecoding {
         ("0", 0.0), ("3", 3), ("2.5", 2.5), ("null", nil), (nil, nil), (#""abc""#, nil), ("{}", nil),
     ] as [(String?, Double?)])
     func creditValue(credit: String?, value: Double?) throws {
-        #expect(try subjects(credit)[1].subjectCredit == value)
+        #expect(try subjects(credit).at(1).subjectCredit == value)
     }
 
     @Test("an unreadable term id makes the row unreadable")
@@ -958,13 +958,13 @@ struct NeptunCreditDecoding {
     }
 
     @Test("half credits count; unknown ones mark it incomplete")
-    func halfCredits() {
+    func halfCredits() throws {
         let g = { (n: Int, c: Double?) in
             Grade(id: "\(n)", date: .now, recorded: .now, subject: Subject(id: "\(n)", raw: "x"), kind: .other, value: .grade, number: n, credit: c)
         }
         let c = CreditAverages([g(4, 2.5), g(5, 3)])
         #expect(c.gradedCredits == 5.5 && c.completed == 5.5 && c.taken == 5.5)
-        #expect(abs(c.average! - 25 / 5.5) < 1e-9, "(4·2.5 + 5·3) / 5.5")
+        #expect(abs(try #require(c.average) - 25 / 5.5) < 1e-9, "(4·2.5 + 5·3) / 5.5")
         #expect(abs(c.creditIndex - 25 / 30) < 1e-9 && !c.incomplete)
         #expect(CreditAverages([g(4, 2.5), g(5, nil)]).incomplete)
         #expect(2.5.creditText == "2,5" && 3.0.creditText == "3" && 0.0.creditText == "0")

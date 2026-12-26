@@ -24,9 +24,9 @@ struct NegyvenotTests {
     }
 
     @Test("the ticks run clockwise from the top's middle, inside the card, evenly", arguments: [CGSize(width: 390, height: 236), CGSize(width: 351, height: 700)])
-    func bezel(_ size: CGSize) {
+    func bezel(_ size: CGSize) throws {
         let ticks = (0..<45).map { Dial.tick($0, of: 45, in: size, corner: 46) }
-        #expect(ticks[0].outer.x > size.width / 2 && abs(ticks[0].outer.y - 9) < 0.01 && abs(ticks[0].inner.y - 22) < 0.01)
+        #expect(try ticks.at(0).outer.x > size.width / 2 && abs(ticks.at(0).outer.y - 9) < 0.01 && abs(ticks.at(0).inner.y - 22) < 0.01)
         #expect(abs(ticks[22].outer.x - size.width / 2) < 0.01 && abs(ticks[22].outer.y - (size.height - 9)) < 0.01, "the middle one at the bottom")
         for (i, t) in ticks.enumerated() {
             #expect(CGRect(origin: .zero, size: size).insetBy(dx: 8.99, dy: 8.99).contains(t.outer), "\(i)")
@@ -35,7 +35,7 @@ struct NegyvenotTests {
             #expect(abs(t.outer.x + mirror.outer.x - size.width) < 0.01 && abs(t.outer.y - mirror.outer.y) < 0.01, "\(i) and its mirror")
         }
         let gaps = zip(ticks, ticks.dropFirst()).map { hypot($1.outer.x - $0.outer.x, $1.outer.y - $0.outer.y) }
-        #expect(gaps.min()! > gaps.max()! * 0.9, "a corner's chord is a little shorter than its arc")
+        #expect(try #require(gaps.min()) > #require(gaps.max()) * 0.9, "a corner's chord is a little shorter than its arc")
     }
 
     private let day = budapest(2026, 12, 14)

@@ -60,7 +60,7 @@ import UIKit
         next.room = "112"
         let room = try #require(SearchLogic.search("112", in: index(lessons: [early, off, next]), now: now).first)
         #expect(room.kind == .room)
-        guard case .lesson(let l) = room.items[0].target else { Issue.record("no lesson"); return }
+        guard case .lesson(let l) = try room.items.at(0).target else { Issue.record("no lesson"); return }
         #expect(l.id == "c", "the 4th tomorrow, not today's finished 2nd or tomorrow's cancelled 1st")
         #expect("128".roomName == "128-as terem" && "305".roomName == "305-ös terem" && "Tornaterem".roomName == "Tornaterem")
     }
@@ -189,7 +189,7 @@ import UIKit
             SearchLogic.index(s, visibleGrades: [grade("1", math), grade("2", lit)], lessons: lessons, verified: weeks(lessons), isHidden: { _ in false }, now: now)
         }
         func found(_ q: String) -> Set<String> {
-            Set(SearchLogic.search(q, in: index(), now: now).flatMap { g in g.items.map { "\(g.kind) \($0.id.split(separator: "|")[0].dropFirst(2))" } })
+            Set(SearchLogic.search(q, in: index(), now: now).flatMap { g in g.items.map { "\(g.kind) \(($0.id.split(separator: "|").first ?? "").dropFirst(2))" } })
         }
         for q in ["jegy", "jegyek", "Jegy "] { #expect(found(q) == ["grade 1", "grade 2"], "\(q): \(found(q))") }
         for q in ["számonkérés", "szamonkeresek"] { #expect(found(q) == ["test 1"], "\(q): \(found(q))") }

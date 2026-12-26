@@ -164,9 +164,9 @@ struct RecapShareTests {
     }
 
     @Test("the report card has landed within 3 seconds, however many subjects", arguments: [1, 2, 10, 20, 40])
-    func landing(_ count: Int) {
+    func landing(_ count: Int) throws {
         let delays = (0..<count).map { RecapReportCardPage.delay($0, of: count) }
-        #expect(delays == delays.sorted() && delays[0] <= 0.5 && RecapReportCardPage.delay(count, of: count) <= 2.2)
+        #expect(try delays == delays.sorted() && delays.at(0) <= 0.5 && RecapReportCardPage.delay(count, of: count) <= 2.2)
     }
 
     @Test("the report card read out: every grade, the half-year one where it differs, the average, then the line")

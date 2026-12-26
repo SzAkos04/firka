@@ -67,9 +67,7 @@ extension FirkaUITests {
         let first = app.buttons.matching(NSPredicate(format: "label CONTAINS '08:00–08:45' OR label CONTAINS '8:00–8:45'")).firstMatch
         XCTAssertFalse(first.exists, "folded: the first lesson's row isn't there")
         keepScreenshot("home-d3-free-light")
-        XCUIDevice.shared.appearance = .dark
-        keepScreenshot("home-d3-free-dark")
-        XCUIDevice.shared.appearance = .light
+        keepDark("home-d3-free-dark")
         finished.tap()
         XCTAssertTrue(shows(first), "opened: the finished lessons")
         sleep(3)  // the timeline redraws every second here (30 in the app): opened by hand, it stays open
@@ -92,10 +90,7 @@ extension FirkaUITests {
         XCTAssertTrue(shows(app.staticTexts["Időpont"]) && time("9:50–10:35").exists, "the lesson on now")
         back()
         XCTAssertTrue(shows(card))
-        XCUIDevice.shared.appearance = .dark
-        sleep(1)  // the status bar's time is redrawn a moment after the switch (README's screenshot)
-        keepScreenshot("home-d3-lesson-dark")
-        XCUIDevice.shared.appearance = .light
+        keepDark("home-d3-lesson-dark", fade: 1)  // the status bar's time is redrawn a moment later (README's screenshot)
 
         at("2026-12-15T10:00:00+01:00")  // Tuesday's lesson 3: a substitute
         XCTAssertTrue(shows(change) && change.label.contains("Fekete Lili helyettesít:") && change.label.contains("9:50"), change.label)
@@ -105,7 +100,7 @@ extension FirkaUITests {
         openPersonalization()
         let collapse = app.switches["collapseFinished"]
         XCTAssertTrue(shows(collapse) && collapse.value as? String == "1", "on by default")
-        collapse.switches.firstMatch.tap()
+        collapse.switches.firstMatch.flip()
         keepScreenshot("personalization-simplified")
         tab("Kezdőlap")
         XCTAssertTrue(shows(card))
@@ -179,7 +174,7 @@ extension FirkaUITests {
         scrollTo(tag)
         XCTAssertTrue(tag.exists, "a section from before says so, quietly")
         keepScreenshot("p4-status-tag")
-        for _ in 0..<6 where !(line.exists && line.isHittable) { app.swipeDown(velocity: .fast) }
+        scrollUp(6) { reachable(line) }
         keepScreenshot("p4-status-line")
         line.tap()
         XCTAssertTrue(shows(app.navigationBars["Adatok állapota"]))
@@ -263,7 +258,7 @@ extension FirkaUITests {
         for i in 1...3 {
             all.tap()
             XCTAssertTrue(shows(page) && shows(row.firstMatch), "opened \(i)")
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+            drag(from: CGVector(dx: 0, dy: 0.5), to: CGVector(dx: 0.9, dy: 0.5))
             atHome(y, "swiped back \(i)")
         }
 
@@ -332,7 +327,10 @@ extension FirkaUITests {
         launch(Self.december.merging(["FIRKA_DEMO": "gradeSyncs", "FIRKA_HOME_SECTIONS": "grades", "FIRKA_HIDE_NEWEST": "2"]) { $1 })
         let all = app.buttons["allGrades"], page = app.navigationBars["Összes jegy"], row = rows("recentGradeRow").firstMatch
         let warnings = app.staticTexts.matching(NSPredicate(format: "label == 'Nem sikerült frissíteni. A korábban letöltött jegyek láthatók.'"))
-        func pull() { row.press(forDuration: 0.05, thenDragTo: app.tabBars.firstMatch) }
+        func pull() {
+            drag(row, to: app.tabBars.firstMatch, seconds: 0.6)
+            idle()  // the refresh is over
+        }
         func open() {
             scrollDown(14) { all.exists && all.frame.maxY < app.tabBars.firstMatch.frame.minY }
             all.tap()
@@ -409,9 +407,7 @@ extension FirkaUITests {
         let first = app.buttons.matching(identifier: "searchResult").firstMatch
         XCTAssertTrue(shows(first) && first.label.contains("Matematika"), first.label)
         keepScreenshot("p4-search-matek")
-        XCUIDevice.shared.appearance = .dark
-        keepScreenshot("p4-search-matek-dark")
-        XCUIDevice.shared.appearance = .light
+        keepDark("p4-search-matek-dark")
         first.tap()
         XCTAssertTrue(shows(app.staticTexts["Várható jegy"]), "the subject's own page")
         app.buttons["BackButton"].firstMatch.tap()
@@ -456,7 +452,7 @@ extension FirkaUITests {
         app.buttons["homeLayoutLink"].tap()
         let now = app.switches["homeSection-now"]
         XCTAssertTrue(shows(now))
-        now.switches.firstMatch.tap()
+        now.switches.firstMatch.flip()
         XCTAssertEqual(now.value as? String, "0")
         tab("Kezdőlap")
         XCTAssertTrue(gone(app.buttons["nowCard"]), "hidden at once, no relaunch")
@@ -471,8 +467,7 @@ extension FirkaUITests {
             XCTAssertTrue(alert.staticTexts["A kezdőlap és a megjelenés beállításai visszaállnak az alapértékükre. Adataid megmaradnak."].exists)
             // both actions, once the alert has settled (its buttons animate in after it appears)
             let cancel = alert.buttons["Mégse"]
-            let settled = NSPredicate { _, _ in cancel.isHittable && confirm.isHittable }
-            _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: settled, object: nil)], timeout: 3)
+            _ = poll(3) { cancel.isHittable && confirm.isHittable }
             XCTAssertTrue(cancel.isHittable && confirm.isHittable && confirm.label == "Visszaállítás", "both actions")
             keepScreenshot(shot)
         }
@@ -482,8 +477,9 @@ extension FirkaUITests {
         XCTAssertTrue(gone(alert))
 
         // dark: picked here, which Mégse must keep too
-        for _ in 0..<4 { app.swipeDown() }
-        app.buttons["appearancePicker"].tap()
+        let picker = app.buttons["appearancePicker"]
+        scrollUp(4) { reachable(picker) }
+        picker.tap()
         app.buttons["Sötét"].tap()
         openAlert("reset-alert-dark")
         alert.buttons["Mégse"].tap()
@@ -536,8 +532,7 @@ extension FirkaUITests {
         continueAfterFailure = true
         let now = iso(Self.monday.addingTimeInterval(34 * 3600))
         for theme in ["kihegyezve", "kockas", "plakat", "negyvenot"] {
-            launch(["FIRKA_THEME": theme, "FIRKA_HOME_NOW": now, "FIRKA_TIMETABLE_ENTRY_NOW": now])
-            tab("Órarend")
+            launch(["FIRKA_THEME": theme, "FIRKA_HOME_NOW": now, "FIRKA_TIMETABLE_ENTRY_NOW": now], on: "Órarend")
             let row = rows("lessonRow").element(boundBy: 3)
             XCTAssertTrue(shows(row), theme)
             row.swipeLeft()
@@ -550,9 +545,8 @@ extension FirkaUITests {
             XCTAssertTrue(poll(3) { self.rows("day").matching(NSPredicate(format: "isSelected == true")).firstMatch.label != before }, "\(theme): the strip's swipe")
             rows("lessonRow").element(boundBy: 1).tap()
             XCTAssertTrue(shows(app.staticTexts["Időpont"]), "\(theme): a tap opens the lesson")
-            sleep(1)  // the bar's colours come with the page
-            let clock = clockContrast()
-            XCTAssertGreaterThan(clock, 0.4, "\(theme): the status bar's clock reads on the page")
+            _ = poll(2) { clockContrast() > 0.4 }  // the bar's colours come with the page
+            XCTAssertGreaterThan(clockContrast(), 0.4, "\(theme): the status bar's clock reads on the page")
             keepScreenshot("\(theme)-ora")
             back()
             tab("Egyebek")
@@ -560,7 +554,7 @@ extension FirkaUITests {
             keepScreenshot("\(theme)-uzenetek")
             app.descendants(matching: .any).matching(identifier: "messageRow").firstMatch.tap()
             XCTAssertTrue(shows(app.buttons["messageStar"]), theme)
-            sleep(1)
+            if Self.pictures { sleep(1) }  // its text
             keepScreenshot("\(theme)-uzenet")
         }
     }
@@ -623,6 +617,7 @@ extension FirkaUITests {
             self.launch(["FIRKA_THEME": theme, "FIRKA_HOME_NOW": at(minute), "FIRKA_TIMETABLE_ENTRY_NOW": at(minute)].merging(more) { $1 })
         }
         let keep = { (name: String) in
+            guard Self.pictures else { return }
             for dark in [false, true] {
                 XCUIDevice.shared.appearance = dark ? .dark : .light
                 Thread.sleep(forTimeInterval: 0.4)  // the switch's fade
@@ -672,8 +667,7 @@ extension FirkaUITests {
         tab("Órarend")
         keep("orarend-szunet")
         textSize = Self.largestText
-        relaunch(["FIRKA_THEME": theme, "FIRKA_HOME_NOW": at(600), "FIRKA_TIMETABLE_ENTRY_NOW": at(600)])
-        tab("Kezdőlap")
+        relaunch(["FIRKA_THEME": theme, "FIRKA_HOME_NOW": at(600), "FIRKA_TIMETABLE_ENTRY_NOW": at(600)], on: "Kezdőlap")
         keep("nagy-home")
         tab("Órarend")
         keep("nagy-orarend")
@@ -722,7 +716,7 @@ extension FirkaUITests {
         XCTAssertTrue(shows(app.switches["homeSection-tests"]))
         XCTAssertEqual(homeSectionOrder, ["now", "surprise", "today", "tests", "homework", "grades", "messages", "absences"])
         // Home down to sections the demo always has, whatever the date (grades, absences, and any homework); one preview at 3
-        for id in ["now", "surprise", "today", "tests", "absences"] { app.switches["homeSection-\(id)"].switches.firstMatch.tap() }
+        for id in ["now", "surprise", "today", "tests", "absences"] { app.switches["homeSection-\(id)"].switches.firstMatch.flip() }
         let limit = app.buttons["homeLimit-tests"]
         limit.tap()
         app.buttons["3"].firstMatch.tap()
@@ -766,7 +760,7 @@ extension FirkaUITests {
         // FIRKA_DEMO starts every launch over (Personalization too): without it, the demo account just opens again
         app.terminate()
         app.launchEnvironment["FIRKA_DEMO"] = nil
-        launch()
+        launch(["FIRKA_STILL": "1"])
         homeFollows("after a relaunch")
         openPersonalization()
         app.buttons["homeLayoutLink"].tap()
@@ -780,19 +774,18 @@ extension FirkaUITests {
         XCTAssertTrue(shows(alert))
         XCTAssertTrue(alert.staticTexts["A szakaszok sorrendje, láthatósága és az előnézetek hossza visszaáll az alapértékekre."].exists)
         let confirm = alert.buttons["confirmResetHome"].firstMatch
-        let settled = NSPredicate { _, _ in alert.buttons["Mégse"].isHittable && confirm.isHittable }
-        _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: settled, object: nil)], timeout: 3)
+        _ = poll(3) { alert.buttons["Mégse"].isHittable && confirm.isHittable }
         keepScreenshot("home-reset-alert")
         alert.buttons["Mégse"].tap()
         XCTAssertTrue(gone(alert))
-        for _ in 0..<3 { app.swipeDown() }
+        for _ in 0..<3 { scrollUp() }
         XCTAssertEqual(homeSectionOrder, moved, "Mégse: the order stays")
         switchesKept("Mégse")
         reveal(app.buttons["resetHome"]).tap()
         XCTAssertTrue(shows(alert))
         confirm.tap()
         XCTAssertTrue(gone(alert))
-        for _ in 0..<3 { app.swipeDown() }
+        for _ in 0..<3 { scrollUp() }
         expectHomeSectionOrder(["now", "surprise", "today", "tests", "homework", "grades", "messages", "absences"], "the default order")
         XCTAssertEqual(switchedOff(), ["homeSection-absences", "homeSection-messages"], "the default visibility")
     }

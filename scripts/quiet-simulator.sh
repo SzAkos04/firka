@@ -4,6 +4,7 @@
 # And XCTest's own log: six lines for every element a test looks at, a third of the CPU time while tests run.
 #   scripts/quiet-simulator.sh          once per simulator (and iOS version): it keeps the setting over boots
 #   scripts/quiet-simulator.sh enable   all of it on again
+# It also keeps the on-screen keyboard, which two UI tests measure, from staying away.
 # Never add these, something waits for them: sleepd (SpringBoard asks for it without a pause), nanoregistryd (the boot
 # is never reported as finished), gamed (xcodebuild waits 10 s for it at every launch).
 set -euo pipefail
@@ -38,5 +39,8 @@ take_simulator
 xcrun simctl bootstatus "$SIM_ID" >/dev/null
 for job in $JOBS_OFF; do xcrun simctl spawn "$SIM_ID" launchctl $what system/com.apple.$job 2>/dev/null; done
 xcrun simctl spawn "$SIM_ID" log config --subsystem com.apple.dt.xctest --mode "level:${${what/disable/off}/enable/default}"
+# The on-screen keyboard always comes up, as on a phone: iOS keeps it away for good once anything typed on a real one here
+[[ $what == enable ]] && minimize=YES || minimize=NO
+xcrun simctl spawn "$SIM_ID" defaults write com.apple.keyboard.preferences AutomaticMinimizationEnabled -bool $minimize
 off=$(xcrun simctl spawn "$SIM_ID" launchctl print-disabled system | grep -c '=> disabled') || true
 echo "== $off services off, from the next boot on; $(xcrun simctl spawn "$SIM_ID" log config --subsystem com.apple.dt.xctest --status)"

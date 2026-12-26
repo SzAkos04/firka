@@ -11,6 +11,14 @@ func decode<T: Decodable>(_ json: String) throws -> T {
     try Kreta.apiDecoder.decode(T.self, from: Data(json.utf8))
 }
 
+extension Collection {
+    /// Its `n`th, in place of `[n]` and `first!` wherever a fault in the app could leave fewer: the test then fails. A crash would
+    /// end the whole run, and put macOS's "quit unexpectedly" on the owner's screen.
+    func at(_ n: Int, _ location: SourceLocation = #_sourceLocation) throws -> Element {
+        try #require(dropFirst(n).first, "no [\(n)] among \(count)", sourceLocation: location)
+    }
+}
+
 /// A grade as KRÉTA sends it. `kind`: "evkozi_jegy_ertekeles", "felevi_jegy_ertekeles", "evvegi_jegy_ertekeles".
 func gradeJSON(_ uid: String, _ value: Int?, _ weight: Int?, valueType: String = "Osztalyzat",
                kind: String = "evkozi_jegy_ertekeles", date: String = "2025-10-01T08:00:00Z",
