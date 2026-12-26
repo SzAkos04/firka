@@ -73,7 +73,7 @@ Only an audit done by a subagent gets a prompt (at the end).
   smallest fix, and no existing safeguard prevents it. Style, optional refactors and the owner's decisions are none. "No
   actionable defects found" is a valid result; never invent one to justify another cycle.
 - **Report**: DONE or NEEDS FIXES, the commit audited, every finding (worst first), one line on what was found sound, what
-  couldn't be checked; then the findings again in one plain-text code block, to paste to the developer.
+  couldn't be checked.
 
 **An audit subagent's prompt**: this, filled in, then its model's lines. The verification goes to the same thread.
 
@@ -361,7 +361,6 @@ could be affected). Not the other ~660 unit tests, the other UI journeys, Node o
 Completion reports are short: what changed; what was verified (which tests and why); passed, failed and skipped
 counts; expensive checks left out and why; remaining meaningful risks; whether the complete `scripts/test.sh` is still
 outstanding (it is, until it has passed for the current changes); and a status: DONE, NEEDS FIXES or BLOCKED.
-After work from an audit, the summary also goes in one plain-text code block, ready to paste to the reviewer.
 
 ## Working here
 
