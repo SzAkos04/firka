@@ -48,6 +48,9 @@ final class Stub: URLProtocol {
         if let location = reply.location, let to = URL(string: location, relativeTo: r.url) {
             let resp = HTTPURLResponse(url: r.url!, statusCode: reply.status, httpVersion: nil, headerFields: ["Location": to.absoluteString])!
             client?.urlProtocol(self, wasRedirectedTo: URLRequest(url: to.absoluteURL), redirectResponse: resp)
+            // not followed: the redirect is the answer
+            client?.urlProtocol(self, didReceive: resp, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocolDidFinishLoading(self)
             return
         }
         nonisolated(unsafe) let answer = { [self] in
