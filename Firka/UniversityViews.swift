@@ -15,7 +15,7 @@ struct UniversityGradesView: View {
         let shown = picked == current
             ? TermScreen.current(data, loading: store.loading, syncFailed: store.syncFailed)
             : loads.screen(picked?.id ?? "")
-        let courses = shown.courses
+        let courses = shown.loading ? Skeleton.sample.courses : shown.courses
         let avg = CreditAverages(store.forSummary(courses))
         // a course without its credits, or every result still to reveal: no confident numbers from what's left
         let unknown = avg.incomplete || avg.average == nil && courses.contains(where: store.isHidden)
@@ -28,10 +28,10 @@ struct UniversityGradesView: View {
                         // like the KRÉTA grades screen: the average as a badge, the rest as rows
                         // "?": there is one, behind the hidden grades
                         AverageSummary(value: avg.average, title: "Súlyozott átlag", note: "\(avg.gradedCredits.creditText) kredit alapján", size: 56,
-                                       hidden: avg.average == nil && courses.contains(where: store.isHidden))
-                        LabeledContent("Kreditindex", value: unknown ? "–" : avg.creditIndex.hu2)
-                        LabeledContent("Korrigált kreditindex", value: unknown ? "–" : avg.correctedCreditIndex.hu2)
-                        LabeledContent("Teljesített kredit", value: unknown ? "–" : "\(avg.completed.creditText) / \(avg.taken.creditText)")
+                                       hidden: avg.average == nil && courses.contains(where: store.isHidden)).skeletonRow(shown.loading)
+                        LabeledContent("Kreditindex", value: unknown ? "–" : avg.creditIndex.hu2).skeletonRow(shown.loading, spoken: false)
+                        LabeledContent("Korrigált kreditindex", value: unknown ? "–" : avg.correctedCreditIndex.hu2).skeletonRow(shown.loading, spoken: false)
+                        LabeledContent("Teljesített kredit", value: unknown ? "–" : "\(avg.completed.creditText) / \(avg.taken.creditText)").skeletonRow(shown.loading, spoken: false)
                     }
                 } header: {
                     if data.semesters.count > 1, let picked {
@@ -50,12 +50,11 @@ struct UniversityGradesView: View {
                         if avg.unverified { Text("Egy vagy több tárgy eredményét nem sikerült frissíteni, ezért az összesítés a korábban letöltött eredményekkel számol.") }
                         if avg.incomplete { Text("Egy vagy több tárgy kreditszáma hiányzik, ezért az összesítés nem teljes.") }
                         else if courses.contains(where: store.isHidden) { Text("A rejtett jegyek a felfedésük után számítanak bele.") }
-                        else if avg.awaiting > 0 { Text("\(avg.awaiting.creditText) kredit eredménye még nincs beírva, ezért az indexek csak a már beírt eredményekkel számolnak.") }
+                        else if avg.awaiting > 0, !shown.loading { Text("\(avg.awaiting.creditText) kredit eredménye még nincs beírva, ezért az indexek csak a már beírt eredményekkel számolnak.") }
                     }
                 } }
                 Section("Tárgyak") {
                     // in the list, not over it: the term picker stays usable
-                    if shown.loading { ProgressView().frame(maxWidth: .infinity) }
                     if let problem = shown.problem {
                         VStack(spacing: 8) {
                             Text(problem).foregroundStyle(.second).multilineTextAlignment(.center)
@@ -68,7 +67,7 @@ struct UniversityGradesView: View {
                         .frame(maxWidth: .infinity)
                     }
                     if let empty = shown.empty { Text(empty).foregroundStyle(.second) }
-                    ForEach(courses) { CourseRow(course: $0, hidden: store.isHidden($0)) }
+                    ForEach(courses) { CourseRow(course: $0, hidden: store.isHidden($0)).skeletonRow(shown.loading, spoken: false) }
                 }
             }
             .navigationTitle("Jegyek")

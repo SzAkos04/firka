@@ -173,8 +173,7 @@ private struct ListStateModifier: ViewModifier {
         let failed = status == .failed
         content
             .overlay {
-                if isEmpty && status == .loading { ProgressView() }
-                else if isEmpty {
+                if isEmpty && status != .loading {  // loading: the list is a skeleton
                     ContentUnavailableView {
                         Label(ListState.emptyTitle(empty, failed: failed), systemImage: failed ? ListState.failedSymbol : image)
                     } actions: {

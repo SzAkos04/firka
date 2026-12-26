@@ -12,7 +12,7 @@ struct GradesView: View {
     @Binding var showList: Bool
 
     var body: some View {
-        let page = store.gradesPage, grades = page.grades, subjects = page.subjects, classes = page.classes
+        let page = store.shownGradesPage, grades = page.grades, subjects = page.subjects, classes = page.classes
         let hasTermGrades = page.hasTermGrades
 
         // Plakát's poster is the page's top: the new grades come under it
@@ -25,14 +25,14 @@ struct GradesView: View {
                     if !posterFirst { NewGradesSection { path.append($0) } }
 
                     // no grades at all: an empty summary would only sit under the overlay's message
-                    if !store.data.grades.isEmpty {
+                    if !store.shown.grades.isEmpty {
                         AverageTop(average: page.average, title: "Összesített átlag", note: GradesLogic.basis(grades), size: 56,
                                    facts: facts(grades, classes),
                                    // the same average as the badge's (the mean of the subject averages), not all grades pooled
                                    classAverage: classes?.theirs, counted: grades, points: page.running)
                     }
                     if posterFirst { NewGradesSection { path.append($0) } }
-                    if !store.data.grades.isEmpty {
+                    if !store.shown.grades.isEmpty {
                         // its own section: the subjects' card keeps its rounded top corners, no separator above it
                         Section {
                             Picker("Nézet", selection: $mode) {
@@ -41,6 +41,7 @@ struct GradesView: View {
                                 if hasTermGrades { Text("Bizonyítvány").tag(2) }
                             }
                             .pickerStyle(.segmented)
+                            .unredacted()  // its words are known
                             .listRowBackground(Color.clear)
                             .listRowInsets(EdgeInsets(top: 0, leading: theme.style.edge, bottom: 0, trailing: theme.style.edge))
                         }
@@ -50,7 +51,7 @@ struct GradesView: View {
                         if mode == 0 {
                             ForEach(subjects) { s in
                                 NavigationLink(value: s.subject) {
-                                    SubjectAverageRow(subject: s.subject, grades: s.grades, classAverage: store.data.classAverages?[s.subject.id])
+                                    SubjectAverageRow(subject: s.subject, grades: s.grades, classAverage: store.shown.classAverages?[s.subject.id])
                                 }
                                 .plainRowLink()
                             }
@@ -62,7 +63,8 @@ struct GradesView: View {
                         }
                     }
                 }
-                .environment(\.posterTop, store.data.grades.isEmpty ? PosterTop(title: 29) : PosterTop(poster: true, ink: ink(page.average), title: 29))
+                .skeleton(store.firstSync, grey: true)
+                .environment(\.posterTop, store.shown.grades.isEmpty ? PosterTop(title: 29) : PosterTop(poster: true, ink: ink(page.average), title: 29))
                 // hidden grades aren't "no grades": their rows to flip are in the list
                 .listState("grades", isEmpty: store.data.grades.isEmpty, empty: "Még nincs jegyed", image: "star")
                 .recapCover($recap)
@@ -70,7 +72,7 @@ struct GradesView: View {
                 .navigationTitle("Jegyek")
                 .toolbar {
                     // the statistics, once a grade counts in them
-                    if grades.contains(where: StatsLogic.eligible) {
+                    if !store.firstSync, grades.contains(where: StatsLogic.eligible) {
                         ToolbarItem(placement: .topBarTrailing) {
                             NavigationLink(value: StatsRoute.overview) { Image(systemName: "chart.bar.xaxis") }
                                 .accessibilityLabel("Statisztikák")
@@ -134,11 +136,12 @@ struct AllGradesList: View {
     @Environment(AppStore.self) private var store
 
     var body: some View {
-        let grades = store.visibleGrades
+        let grades = store.shownGrades
         ThemeList {
             StaleRow(note: store.staleNote("grades", isEmpty: grades.isEmpty, what: "jegyek"), id: "gradesStale")
             Section { RecentGradeRows(grades: grades) }
         }
+        .skeleton(store.firstSync, grey: true)
         // it may be that only grades still to reveal are left: neither "no grades" nor a word about them
         .listState("grades", isEmpty: grades.isEmpty, empty: "Nincs megjeleníthető jegy", image: "star")
         .navigationTitle("Összes jegy")

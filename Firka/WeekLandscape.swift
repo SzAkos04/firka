@@ -20,12 +20,14 @@ struct WeekLandscape<Empty: View>: View {
     let todayWeek: Date
     let move: (Int) -> Void
     let open: (Lesson) -> Void
+    /// What a week still loading is drawn as (`Skeleton`); empty for any other.
+    var skeleton: (Date) -> [Lesson] = { _ in [] }
     /// The shown week is the cache's, its download failed: the retry; nil when it's current.
     var stale: (() -> Void)?
     /// Upright: a week's lessons with a test, to mark them; nil sideways. Then a block says its short subject and room
     /// however narrow, a lesson alone at its time opens at a tap, and "Ma" is the toolbar's.
     var upright: ((Date) -> Set<Lesson.Occurrence>)?
-    /// A week without lessons (a break, one still loading, or one that didn't load).
+    /// A week without lessons (a break, or one that didn't load).
     @ViewBuilder let empty: (Date) -> Empty
     @State private var position = ScrollPosition(idType: Date.self)
     /// A swipe or a turn is under way: only its rest picks the week, not the layout settling (it rests at the first page).
@@ -65,7 +67,7 @@ struct WeekLandscape<Empty: View>: View {
                         // a size of its own, the week drawn in it: to open on the shown week iOS measures every page before it,
                         // and with their lessons that took over a second, while the phone was already turned
                         Color.clear.containerRelativeFrame(.horizontal).overlay {
-                            WeekPage(days: days(w), lessons: lessons(w), today: today, working: Set(days(w).filter(workingWeekend)), tests: upright?(w), insets: insets, open: open) { empty(w) }
+                            WeekPage(days: days(w), lessons: lessons(w), skeleton: skeleton(w), today: today, working: Set(days(w).filter(workingWeekend)), tests: upright?(w), insets: insets, open: open) { empty(w) }
                                 .padding(.leading, insets.leading).padding(.trailing, insets.trailing)
                         }
                     }
@@ -150,6 +152,7 @@ struct WeekLandscape<Empty: View>: View {
 private struct WeekPage<Empty: View>: View {
     let days: [Date]
     let lessons: [Lesson]
+    let skeleton: [Lesson]
     let today: Date
     /// Its weekend days with real lessons, which say "munkanap".
     let working: Set<Date>
@@ -167,8 +170,12 @@ private struct WeekPage<Empty: View>: View {
         VStack(spacing: 0) {
             dayHeaders
                 .background { StripGroundSlot().padding(.leading, -insets.leading).padding(.trailing, -insets.trailing) }
-            if lessons.isEmpty { empty.frame(maxHeight: .infinity) }
-            else { GeometryReader { geo in grid(size: geo.size) } }
+            ZStack {
+                if !lessons.isEmpty { GeometryReader { geo in grid(lessons, size: geo.size) } }
+                else if !skeleton.isEmpty { GeometryReader { geo in grid(skeleton, size: geo.size, known: false) }.skeleton() }
+                else { empty.frame(maxHeight: .infinity) }
+            }
+            .animation(.easeOut(duration: 0.2), value: lessons.isEmpty)  // the lessons fade in over their shapes
         }
     }
 
@@ -195,7 +202,8 @@ private struct WeekPage<Empty: View>: View {
         .foregroundStyle(theme.style.onStrip ?? .primary)
     }
 
-    private func grid(size: CGSize) -> some View {
+    /// `known`: false for the shapes of a week still loading, which nothing is on or over in.
+    private func grid(_ lessons: [Lesson], size: CGSize, known: Bool = true) -> some View {
         let byDay = Dictionary(grouping: lessons) { $0.start.startOfDay }
         let span = DayGrid.layout(lessons).span
         let perHour = DayGrid.perHour(height: size.height - 18, span: span, least: least)
@@ -204,18 +212,18 @@ private struct WeekPage<Empty: View>: View {
         let x = { (d: Date) in gutter + column * CGFloat(days.firstIndex(of: d) ?? 0) }
         // a day longer than the screen opens at the time now (this week) instead of 8:00, unless that is in sight from there
         let opening = DayGrid.minute(TimetableNav.entryClock(now: Date()))
-        let start = perHour <= least && days.contains(today) && span.contains(opening) && y(opening) > size.height / 2
+        let start = known && perHour <= least && days.contains(today) && span.contains(opening) && y(opening) > size.height / 2
             ? Double(opening - span.lowerBound) / Double(span.upperBound - span.lowerBound) : 0
         let look = theme.week
         return ScrollView(.vertical) {
             TimelineView(.everyMinute) { ctx in
                 let clock = TimetableNav.entryClock(now: ctx.date), now = DayGrid.minute(clock)
-                let nowShown = days.contains(today) && span.contains(now) && !lessons.isEmpty
+                let nowShown = known && days.contains(today) && span.contains(now) && !lessons.isEmpty
                 ZStack(alignment: .topLeading) {
                     if let tint = look.today, days.contains(today) {
                         RoundedRectangle(cornerRadius: 14).fill(tint).frame(width: column, height: y(span.upperBound) + 4).offset(x: x(today), y: -2)
                     }
-                    if look.ruler { ruler(span, y: y, now: days.contains(today) ? now : nil) }
+                    if look.ruler { ruler(span, y: y, now: known && days.contains(today) ? now : nil) }
                     ForEach(Array(stride(from: span.lowerBound, through: span.upperBound, by: 60)), id: \.self) { m in
                         Rectangle().fill(look.line).frame(width: size.width - gutter, height: theme == .plakat ? 2 : 0.5).offset(x: gutter, y: y(m))
                         if !nowShown || abs(y(m) - y(now)) > 14 {
@@ -232,8 +240,8 @@ private struct WeekPage<Empty: View>: View {
                         let layout = DayGrid.layout(byDay[d] ?? [])
                         ForEach(layout.blocks, id: \.lesson.id) { b in
                             let lane = (column - 4) / CGFloat(b.lanes)
-                            WeekBlock(block: b, group: layout.group(of: b.lesson.id), over: d < today || d == today && now >= b.to,
-                                      elapsed: (d == today ? b.elapsed(at: now) : nil).map { y(b.from + $0) - y(b.from) },
+                            WeekBlock(block: b, group: layout.group(of: b.lesson.id), over: known && (d < today || d == today && now >= b.to),
+                                      elapsed: (known && d == today ? b.elapsed(at: now) : nil).map { y(b.from + $0) - y(b.from) },
                                       test: tests.map { $0.contains(b.lesson.occurrence) }, open: open)
                                 .frame(width: lane - 3, height: max(y(b.to) - y(b.from) - 2, 1))
                                 .offset(x: x(d) + 2 + lane * CGFloat(b.lane), y: y(b.from) + 1)

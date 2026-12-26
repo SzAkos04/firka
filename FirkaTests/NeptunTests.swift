@@ -829,8 +829,6 @@ struct MessageFilterFit {
         #expect(MessageFilter.unloaded([], university: false) == ["Üzenetek", "Faliújság", "Feljegyzések"])
         #expect(MessageFilter.emptyTitle(anyMessages: false, search: "", loaded: false) == "Nem sikerült betölteni az üzeneteket",
                 "nothing ever loaded: not \"no messages\"")
-        #expect(MessageFilter.emptyTitle(anyMessages: false, search: "", loaded: false, loading: true) == "Üzenetek betöltése…",
-                "during the first sync after a login")
         #expect(MessageFilter.emptyTitle(anyMessages: false, search: "") == "Nincs üzenet", "loaded, and empty")
     }
 

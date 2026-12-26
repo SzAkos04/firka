@@ -311,13 +311,15 @@ struct RecipientPicker: View {
     private var outbox: Outbox { .shared }
 
     var body: some View {
-        let all = outbox.recipients ?? [], found = Recipient.search(search, in: all), draft = outbox.entry(id, store.data).draft
+        let loading = outbox.recipients == nil && failure == nil
+        let all = loading ? Skeleton.recipients : outbox.recipients ?? [], found = Recipient.search(search, in: all), draft = outbox.entry(id, store.data).draft
         ThemeList {
             ForEach(CimzettTipus.writable, id: \.kod) { kind in
                 let rows = found.filter { $0.kind.kod == kind.kod }
                 if !rows.isEmpty { Section(kind.title) { ForEach(rows) { row($0, draft) } } }
             }
         }
+        .skeleton(loading)
         .overlay {
             if let failure, all.isEmpty {
                 ContentUnavailableView {
@@ -325,9 +327,7 @@ struct RecipientPicker: View {
                 } description: { Text(failure) } actions: {
                     Button("Újrapróbálás") { Task { await load() } }.buttonStyle(.bordered).accessibilityIdentifier("recipientsRetry")
                 }
-            } else if outbox.recipients == nil {
-                ProgressView()
-            } else if found.isEmpty {
+            } else if !loading && found.isEmpty {
                 ContentUnavailableView(all.isEmpty ? "Nincs választható címzett" : "Nincs találat", systemImage: "person.slash")
             }
         }
@@ -375,13 +375,15 @@ struct SentList: View {
     @State private var failed = false
 
     var body: some View {
+        let loading = messages == nil && !failed
         ThemeList {
             if failed, messages != nil { StaleRow(note: "Nem sikerült frissíteni az elküldött üzeneteket.", id: "sentStale") }
-            ForEach(messages ?? []) { m in
+            ForEach(loading ? Skeleton.sample.messageList : messages ?? []) { m in
                 NavigationLink(value: MessagePage.sentMessage(m)) { MessageRow(message: m, sender: nil, starred: false) }
                     .accessibilityIdentifier("sentRow")
             }
         }
+        .skeleton(loading)
         .overlay {
             if messages == nil, failed {
                 ContentUnavailableView {
@@ -389,8 +391,6 @@ struct SentList: View {
                 } actions: {
                     Button("Újrapróbálás") { Task { await load() } }.buttonStyle(.bordered).accessibilityIdentifier("sentRetry")
                 }
-            } else if messages == nil {
-                ProgressView()
             } else if messages?.isEmpty == true, !failed {
                 ContentUnavailableView("Nincs elküldött üzenet", systemImage: "paperplane")
             }
