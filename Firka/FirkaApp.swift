@@ -77,6 +77,8 @@ struct FirkaApp: App {
                 #endif
             }
             .environment(store)
+            // not as the tabs disappear: after a change of account the old ones go when the new ones may already show Órarend
+            .onChange(of: store.loggedIn) { if !store.loggedIn { Orientation.sideways(false) } }
             .fullScreenCover(isPresented: Binding(get: { store.needsReauth }, set: { store.needsReauth = $0 })) {
                 LoginScreen(reauth: true).environment(store)
             }
@@ -146,7 +148,6 @@ struct MainTabs: View {
             (tab, morePath, timetableDay, recentGrades, gradesList, absencesList) = (.home, NavigationPath(), nil, false, false, false)
         }
         .onChange(of: tab, initial: true) { Orientation.sideways(tab == .timetable) }
-        .onDisappear { Orientation.sideways(false) }  // logged out
         .onOpenURL(perform: open)  // a tapped server notification, the widget, the Live Activity
         .onChange(of: NotificationTaps.shared.link, initial: true) { _, url in  // a tapped local one, also the one that launched the app
             guard let url else { return }

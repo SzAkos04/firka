@@ -662,6 +662,9 @@ extension FirkaUITests {
         // the tab bar slides back in after the turn: tapping it mid-slide fails to scroll it into view
         until(NSPredicate(format: "isHittable == true"), app.tabBars.buttons["Jegyek"].firstMatch, "the tab bar is back")
         tab("Jegyek")
+        let grades = app.tabBars.buttons["Jegyek"].firstMatch
+        if !poll(1, { grades.isSelected }) { grades.tap() }  // the first one came while the bar was still on its way
+        XCTAssertTrue(poll(3) { grades.isSelected })
         XCUIDevice.shared.orientation = .landscapeLeft
         sleep(1)  // time to turn, if it wrongly would: nothing to wait for when it doesn't
         XCTAssertEqual(app.windows.firstMatch.verticalSizeClass, .regular, "other tabs stay upright")
