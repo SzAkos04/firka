@@ -93,7 +93,7 @@ private struct ChangeRow: View {
 
     var body: some View {
         let words = StatsLogic.changeWords(change)
-        ValueRow(title: title, subtitle: words.note, value: words.value, prominent: true)
+        ValueRow(title: title, subtitle: words.note, value: words.value)
             .accessibilityIdentifier("statsChange")
     }
 }
@@ -129,7 +129,6 @@ struct ValueRow: View {
     let title: String
     var subtitle: String?
     let value: String?
-    var prominent = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -141,7 +140,7 @@ struct ValueRow: View {
                 if let subtitle { Text(subtitle).font(.subheadline).foregroundStyle(.second).fixedSize(horizontal: false, vertical: true) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let value { Text(value).font(.body.monospacedDigit()).foregroundStyle(prominent ? .primary : .secondary).fixedSize() }
+            if let value { Text(value).themeFont(16, .bold, as: .body).monospacedDigit().foregroundStyle(Color.primary).fixedSize() }
         }
         .accessibilityElement(children: .combine)
     }
@@ -609,7 +608,7 @@ struct ClassComparisonView: View {
                 Section {
                     ForEach(c.rows, id: \.subject.id) { r in
                         NavigationLink(value: r.subject) {
-                            ValueRow(title: r.subject.name, subtitle: "\(r.mine.hu2) · osztály \(r.theirs.hu2)", value: (r.mine - r.theirs).signedHu2, prominent: true)
+                            ValueRow(title: r.subject.name, subtitle: "\(r.mine.hu2) · osztály \(r.theirs.hu2)", value: (r.mine - r.theirs).signedHu2)
                         }
                         .accessibilityIdentifier("classRow")
                     }
@@ -637,7 +636,7 @@ struct SubjectStatsSection: View {
             StaleRow(note: store.gradesNote, id: "gradeStatsStale")
             ValueRow(title: "Változás",
                      subtitle: StatsLogic.subjectChangeNote(change, in: r),
-                     value: change.delta.map(\.signedHu2) ?? "–", prominent: change.delta != nil)
+                     value: change.delta.map(\.signedHu2) ?? "–")
                 .accessibilityIdentifier("subjectChange")
             if let c = store.data.classAverages?[subject.id], let a = grades.average {
                 // the class average itself is in the page's summary; an earlier sync's is said here too
@@ -648,7 +647,7 @@ struct SubjectStatsSection: View {
             }
             if let next = StatsLogic.nextGrade(grades, rounding: store.rounding) {
                 // the target itself; a distance only where the shown average would hide it
-                ValueRow(title: next.title, subtitle: next.justBelow ? "Az átlagod még épp a határ alatt van." : nil, value: next.threshold.hu2, prominent: true)
+                ValueRow(title: next.title, subtitle: next.justBelow ? "Az átlagod még épp a határ alatt van." : nil, value: next.threshold.hu2)
                     .accessibilityIdentifier("subjectNextGrade")
             }
             NavigationLink("Részletek", value: StatsRoute.subject(subject)).accessibilityIdentifier("subjectStatsDetails")

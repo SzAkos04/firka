@@ -85,7 +85,7 @@ struct WeekLandscape<Empty: View>: View {
             .ignoresSafeArea(.container, edges: .horizontal)
         }
         .onGeometryChange(for: EdgeInsets.self, of: \.safeAreaInsets) { insets = $0 }
-        .background(theme.style.background)
+        .background { GroundSlot().ignoresSafeArea() }
         .onAppear { anchor = week }
         .onChange(of: week) {
             // shown from elsewhere (upright, a notification), or at an edge: re-centred, then put in place at once

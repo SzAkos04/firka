@@ -116,3 +116,22 @@ struct NowContentTests {
         #expect(content(.lesson, now: 600).then == nil)
     }
 }
+
+@Suite("A lesson's time to scale")
+struct RailTests {
+    let day = budapest(2026, 12, 14)
+    func rail(_ from: Int, _ minutes: Int = 45, next: Int?, now: Int) -> LessonContent.Rail {
+        LessonContent.Rail(lesson("l", day: day, from: from, minutes: minutes), next: next.map { lesson("n", day: day, from: $0) }, now: day.addingTimeInterval(Double(now) * 60))
+    }
+
+    @Test("before, during and after it; the break to the next one; none after the last or into an overlapping one")
+    func parts() {
+        let before = rail(480, next: 535, now: 470), on = rail(480, next: 535, now: 490), pause = rail(480, next: 535, now: 529)
+        #expect(before.minutes == 45 && before.passed == 0 && before.pause == 10 && before.pausePassed == 0)
+        #expect(on.passed == 10 && on.pausePassed == 0)
+        #expect(pause.passed == 45 && pause.pausePassed == 4)
+        #expect(rail(480, next: 535, now: 900).pausePassed == 10)
+        #expect(rail(480, next: nil, now: 900).pause == nil)
+        #expect(rail(480, 90, next: 535, now: 490).pause == 0)
+    }
+}

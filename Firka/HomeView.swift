@@ -20,6 +20,7 @@ struct HomeView: View {
             TimelineView(.periodic(from: .now, by: HomeLogic.redraw)) { ctx in
                 let now = HomeLogic.now(ctx.date)
                 list(now: now)
+                    .toolbarTitleDisplayMode(theme.style.inlineTitle ? .inlineLarge : .automatic)
                     .navigationTitle(HomeLogic.greeting(name: store.data.studentName, hour: Calendar.hu.component(.hour, from: now)))
                     .toolbar {
                         // KRÉTA's: its results open the school's pages (a university's come with Neptun)
@@ -178,7 +179,7 @@ struct HomeView: View {
             if let card {
                 NavigationLink(value: card.lesson) { NowCard(card: card, now: now) }
                     .navigationLinkIndicatorVisibility(.hidden)  // iOS's grey one would be lost on the card's colour
-                    .listRowBackground(theme.style.hero)
+                    .listRowBackground(NowGroundSlot())
                     .accessibilityIdentifier("nowCard")
             } else if let free {
                 FreeRow(free: free)
@@ -223,7 +224,7 @@ struct HomeView: View {
                 ForEach(shown) { l in
                     let over = l.end <= now
                     NavigationLink(value: l) {
-                        LessonRow(lesson: l, active: l.id == current?.id, test: over ? nil : rowTests[l], testOver: over)
+                        LessonRow(lesson: l, active: l.id == current?.id, test: over ? nil : rowTests[l], over: over)
                     }
                 }
             } header: {

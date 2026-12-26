@@ -55,7 +55,7 @@ struct SettingsView: View {
         ThemeForm {
             Section {
                 NavigationLink(value: MoreView.Page.personalization) {
-                    Label("Személyre szabás", systemImage: "paintbrush.pointed")
+                    RowLabel("Személyre szabás", systemImage: "paintbrush.pointed")
                 }
                 .accessibilityIdentifier("personalizationLink")
             } footer: { Note {

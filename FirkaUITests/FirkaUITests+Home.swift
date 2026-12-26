@@ -558,30 +558,77 @@ extension FirkaUITests {
         if let during { XCTAssertLessThan(luminance(pixel(during, at)), before - 0.05) } else { XCTFail("no picture while pressed") }
     }
 
-    /// Every theme's main screens, light and dark, to look at (docs, and a theme's work against its design).
-    func testThemeScreens() {
-        for theme in ["kihegyezve", "kockas", "plakat", "negyvenot"] {
-            launch(["FIRKA_THEME": theme, "FIRKA_HOME_NOW": iso(Self.monday.addingTimeInterval(34 * 3600))])  // Tuesday, 10:00: a lesson is on
+    // A theme's screens to put beside its design, light and dark: the design's own day and moment, then what it doesn't show.
+    func testScreensKihegyezve() { themeScreens("kihegyezve") }
+    func testScreensKockas() { themeScreens("kockas") }
+    func testScreensPlakat() { themeScreens("plakat") }
+    func testScreensNegyvenot() { themeScreens("negyvenot") }
+
+    private func themeScreens(_ theme: String) {
+        continueAfterFailure = true
+        let tuesday = Self.monday.addingTimeInterval(24 * 3600)
+        let at = { (minute: Double) in self.iso(tuesday.addingTimeInterval(minute * 60)) }
+        let start = { (minute: Double, more: [String: String]) in
+            self.launch(["FIRKA_THEME": theme, "FIRKA_HOME_NOW": at(minute), "FIRKA_TIMETABLE_ENTRY_NOW": at(minute)].merging(more) { $1 })
+        }
+        let keep = { (name: String) in
             for dark in [false, true] {
                 XCUIDevice.shared.appearance = dark ? .dark : .light
-                let keep = { (name: String) in self.keepScreenshot("\(theme)-\(name)-\(dark ? "dark" : "light")") }
-                tab("Kezdőlap")
-                XCTAssertTrue(shows(app.buttons["nowCard"]), theme)
-                keep("home")
-                tab("Órarend")
-                XCTAssertTrue(shows(weekTitle), theme)
-                keep("orarend")
-                tab("Jegyek")
-                keep("jegyek")
-                openMath()
-                keep("tantargy")
-                back()
-                openPersonalization()
-                keep("beallitas")
-                back()
-                back()
+                Thread.sleep(forTimeInterval: 0.4)  // the switch's fade
+                self.keepScreenshot("\(theme)-\(name)-\(dark ? "dark" : "light")")
             }
+            XCUIDevice.shared.appearance = .light
         }
+        // the design's five, at 10:00 in the third lesson
+        start(600, [:])
+        tab("Kezdőlap")
+        XCTAssertTrue(shows(app.buttons["nowCard"]))
+        keep("home")
+        scrollDown()
+        keep("home-lejjebb")
+        tab("Órarend")
+        XCTAssertTrue(shows(weekTitle))
+        keep("orarend")
+        start(600, ["FIRKA_HIDE_NEWEST": "0"])
+        tab("Jegyek")
+        keep("jegyek")
+        openMath()
+        keep("biologia")
+        scrollDown()
+        keep("biologia-lejjebb")
+        back()
+        openPersonalization()
+        keep("beallitas")
+        back()
+        keep("beallitasok")
+        // the rest
+        tab("Hiányzások")
+        keep("hianyzasok")
+        tab("Egyebek")
+        tab("Egyebek")
+        keep("egyebek")
+        tab("Órarend")
+        app.buttons["Hónap"].tap()
+        keep("honap")
+        app.buttons["Hét"].tap()
+        for (name, minute) in [("szunet", 530.0), ("elotte", 450), ("utana", 900)] {  // a break, before school, after it
+            start(minute, [:])
+            tab("Kezdőlap")
+            XCTAssertTrue(shows(app.buttons["nowCard"]), name)
+            keep("home-\(name)")
+        }
+        start(530, [:])
+        tab("Órarend")
+        keep("orarend-szunet")
+        textSize = Self.largestText
+        relaunch(["FIRKA_THEME": theme, "FIRKA_HOME_NOW": at(600), "FIRKA_TIMETABLE_ENTRY_NOW": at(600)])
+        tab("Kezdőlap")
+        keep("nagy-home")
+        tab("Órarend")
+        keep("nagy-orarend")
+        tab("Jegyek")
+        scrollDown()
+        keep("nagy-jegyek")
     }
 
     // MARK: Home section order (#105)

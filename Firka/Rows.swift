@@ -7,18 +7,20 @@ struct LessonRow: View {
     var active = false
     /// The test announced for it, shown as a line of its own.
     var test: AnnouncedTest?
-    /// Home: the lesson is over, so is its test; no mark for it.
-    var testOver = false
+    /// The lesson is over, so is its test; no mark for it.
+    var over = false
     /// Hidden by the student, shown by "Mutasd".
     var hidden = false
+    /// Órarend: its time to scale.
+    var rail: LessonContent.Rail?
 
     var body: some View {
         // a test is linked but not loaded (and not over): a mark of its own
-        let bareTestMark: Bool = test == nil && lesson.testID != nil && !testOver
+        let bareTestMark: Bool = test == nil && lesson.testID != nil && !over
         LessonRowSlot(content: LessonContent(
             number: lesson.number, name: lesson.title, details: lesson.rowDetails, start: lesson.start.time, end: lesson.end.time, test: test?.line,
             marks: [bareTestMark ? .init(id: "exclamationmark.bubble.fill", color: .red) : nil, lesson.homeworkID != nil ? .init(id: "house.fill", color: .blue) : nil].compactMap { $0 },
-            active: active, cancelled: lesson.cancelled, substituted: lesson.substitute != nil))
+            active: active, over: over, rail: rail, cancelled: lesson.cancelled, substituted: lesson.substitute != nil))
         .accessibilityElement(children: .combine)
         // subject, state, time, room, then the test shown in the row; the icons as their own words
         .accessibilityLabel(lesson.spokenRow(hidden: hidden, test: test))
@@ -56,8 +58,8 @@ struct GradeRow: View {
             HStack(spacing: 12) {
                 badge
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(grade.subject.name).font(.body)
-                    Text(details).font(.caption).foregroundStyle(.second).lineLimit(1)
+                    Text(grade.subject.name).fontWeight(.medium)
+                    Text(details).font(.subheadline).foregroundStyle(.second).lineLimit(1)
                 }
                 .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }  // from the name, as in a lesson's row
                 Spacer()

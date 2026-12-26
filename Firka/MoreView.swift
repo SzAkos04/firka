@@ -11,8 +11,8 @@ struct MoreView: View {
                 AccountsSection()
                 Section {
                     if !store.data.university {  // Neptun has no homework or announced tests
-                        NavigationLink(value: Page.homework) { Label("Házi feladatok", systemImage: "house") }
-                        NavigationLink(value: Page.tests) { Label("Számonkérések", systemImage: "exclamationmark.bubble") }
+                        NavigationLink(value: Page.homework) { RowLabel("Házi feladatok", systemImage: "house") }
+                        NavigationLink(value: Page.tests) { RowLabel("Számonkérések", systemImage: "exclamationmark.bubble") }
                     }
                     // the unread count before the chevron, like Mail's mailboxes (.badge would draw it after)
                     let unread = store.data.unreadCount, title = MessageFilter.menuTitle(university: store.data.university)
@@ -20,7 +20,7 @@ struct MoreView: View {
                         LabeledContent {
                             if unread > 0 { Text(unread, format: .number) }
                         } label: {
-                            Label(title, systemImage: "envelope")
+                            RowLabel(title, systemImage: "envelope")
                         }
                     }
                     .accessibilityLabel(title)  // the number once, in words: "3 olvasatlan üzenet"
@@ -28,9 +28,9 @@ struct MoreView: View {
                     .accessibilityIdentifier("messagesMenu")
                 }
                 Section {
-                    NavigationLink(value: Page.rename) { Label("Tantárgyak, tanárok átnevezése", systemImage: "pencil") }
-                    NavigationLink(value: Page.hidden) { Label("Elrejtett órák", systemImage: "eye.slash") }
-                    NavigationLink(value: Page.settings) { Label("Beállítások", systemImage: "gear") }
+                    NavigationLink(value: Page.rename) { RowLabel("Tantárgyak, tanárok átnevezése", systemImage: "pencil") }
+                    NavigationLink(value: Page.hidden) { RowLabel("Elrejtett órák", systemImage: "eye.slash") }
+                    NavigationLink(value: Page.settings) { RowLabel("Beállítások", systemImage: "gear") }
                 }
             }
             .navigationTitle("Egyebek")

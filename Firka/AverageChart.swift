@@ -6,12 +6,16 @@ struct AverageChart: View {
     var classAverage: Double?
     /// All of it, axis and legend included, at ordinary text sizes.
     var height: CGFloat = 150
+    /// Single grades, for a theme that shows them (`ChartLook.grades`).
+    var grades: [(date: Date, grade: Int)] = []
     @Environment(AppStore.self) private var store
     @State private var selected: Date?
     @State private var readoutSize = CGSize.zero
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorScheme) private var scheme
     @Environment(\.theme) private var theme
+    /// Set where the chart stands on a colour of its own.
+    @Environment(\.chartInk) private var groundInk
     /// Under the line, for the dates (accessibility sizes).
     @ScaledMetric(relativeTo: .caption) private var axisRoom = 20.0
 
@@ -86,15 +90,18 @@ struct AverageChart: View {
         if classAverage != nil {
             HStack(spacing: 5) {
                 Path { p in p.move(to: CGPoint(x: 0, y: 4)); p.addLine(to: CGPoint(x: 16, y: 4)) }
-                    .stroke(.secondary, style: StrokeStyle(lineWidth: 1, dash: [4, 3])).frame(width: 16, height: 8)
+                    .stroke(quiet, style: StrokeStyle(lineWidth: 1, dash: [4, 3])).frame(width: 16, height: 8)
                 Text(StatsLogic.classAverageName(current: StatsLogic.classAveragesCurrent(store.data)).capitalizedFirst)
             }
-            .font(.caption2).foregroundStyle(.second)
+            .font(.caption2).foregroundStyle(quiet)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("classLine")
         }
     }
+
+    /// Numbers, dates and the class average's line.
+    private var quiet: Color { groundInk ?? theme.style.second }
 
     @ViewBuilder private var chart: some View {
         // dragging along the chart: the point nearest the finger
@@ -105,22 +112,44 @@ struct AverageChart: View {
             // coloured by its value at the student's own thresholds: one section per grade, cut where the curve crosses
             let curve = GradeCurve.sample(points.map { .init(x: $0.date.timeIntervalSinceReferenceDate, y: $0.value) })
             let runs = GradeCurve.runs(curve, rounding: store.rounding)
+            let look = theme.style.chart, ink = groundInk ?? look.ink
             let large = typeSize.isAccessibilitySize
             let ticks = Self.xTicks(from: points.first!.date, to: points.last!.date, count: Self.xLabelCount(large: large))
             Chart {
+                if look.halo > 0 {
+                    ForEach(Array(runs.enumerated()), id: \.offset) { i, run in
+                        ForEach(Array(run.points.enumerated()), id: \.offset) { _, p in
+                            LineMark(x: .value("Dátum", Date(timeIntervalSinceReferenceDate: p.x)), y: .value("Átlag", p.y), series: .value("Szakasz", "halo\(i)"))
+                                .interpolationMethod(.linear)
+                                .foregroundStyle(Color.grade(run.grade).opacity(0.75))
+                                .lineStyle(StrokeStyle(lineWidth: look.halo, lineCap: .round, lineJoin: .round))
+                                .accessibilityHidden(true)
+                        }
+                    }
+                }
+                if look.grades {
+                    ForEach(grades.indices, id: \.self) { i in
+                        PointMark(x: .value("Dátum", grades[i].date), y: .value("Átlag", Double(grades[i].grade)))
+                            .symbol {
+                                RoundedRectangle(cornerRadius: 3).fill(Color.grade(grades[i].grade))
+                                    .strokeBorder(Color.onGrade(grades[i].grade), lineWidth: 1.3).frame(width: 11, height: 11)
+                            }
+                            .accessibilityHidden(true)  // each is a row of the page's Jegyek
+                    }
+                }
                 ForEach(Array(runs.enumerated()), id: \.offset) { i, run in
                     ForEach(Array(run.points.enumerated()), id: \.offset) { _, p in
                         LineMark(x: .value("Dátum", Date(timeIntervalSinceReferenceDate: p.x)), y: .value("Átlag", p.y),
-                                 series: .value("Szakasz", i))
+                                 series: .value("Szakasz", "\(i)"))
                             .interpolationMethod(.linear)  // the curve is already monotone and dense
-                            .foregroundStyle(Color.onGrade(run.grade))
-                            .lineStyle(StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round))
+                            .foregroundStyle(ink ?? Color.onGrade(run.grade))
+                            .lineStyle(StrokeStyle(lineWidth: look.line, lineCap: .round, lineJoin: .round))
                             .accessibilityHidden(true)  // drawn between the averages, not one of them
                     }
                 }
                 if let last = points.last, let grade = runs.last?.grade {
                     PointMark(x: .value("Dátum", last.date), y: .value("Átlag", last.value))
-                        .symbol { Circle().fill(Color.onGrade(grade)).frame(width: 11, height: 11).padding(3).background(theme.style.card, in: Circle()) }
+                        .symbol { Circle().fill(ink ?? Color.onGrade(grade)).frame(width: 11, height: 11).padding(3).background(groundInk == nil ? theme.style.card : .clear, in: Circle()) }
                         .accessibilityHidden(true)  // the point below says it
                 }
                 // what VoiceOver reads: the averages themselves, by their day
@@ -137,7 +166,7 @@ struct AverageChart: View {
                     // today's class average: a reference line, not its history
                     // named under the chart, so nothing covers the curve
                     RuleMark(y: .value("Osztályátlag", classAverage))
-                        .foregroundStyle(.second)
+                        .foregroundStyle(quiet)
                         .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
                         .accessibilityLabel(StatsLogic.classAverageName(current: StatsLogic.classAveragesCurrent(store.data)).capitalizedFirst)
                         .accessibilityValue(classAverage.hu2)
@@ -146,7 +175,10 @@ struct AverageChart: View {
             .chartBackground { proxy in
                 // the fill under the curve in each section's colour, blended only around a crossing, fading down
                 GeometryReader { geo in
-                    if let plot = proxy.plotFrame.map({ geo[$0] }), let base = proxy.position(forY: 1.0) {
+                    if let plot = proxy.plotFrame.map({ geo[$0] }) {
+                        ChartPaper(look: look).frame(width: plot.width, height: plot.height).offset(x: plot.minX, y: plot.minY)
+                    }
+                    if look.fill, let plot = proxy.plotFrame.map({ geo[$0] }), let base = proxy.position(forY: 1.0) {
                         let at = curve.compactMap { p in
                             proxy.position(for: (x: Date(timeIntervalSinceReferenceDate: p.x), y: p.y))
                                 .map { CGPoint(x: plot.minX + $0.x, y: plot.minY + $0.y) }
@@ -198,7 +230,7 @@ struct AverageChart: View {
                     if let plot = proxy.plotFrame.map({ geo[$0] }) {
                         let marks = ticks.compactMap { d in proxy.position(forX: d).map { (text: Self.xLabel(d), x: plot.minX + $0) } }
                         ForEach(Self.labelled(at: marks.map(\.x), widths: marks.map { $0.text.width(.caption2, typeSize) }, in: geo.size.width), id: \.self) { i in
-                            AxisDate(text: marks[i].text, x: marks[i].x, width: geo.size.width)
+                            AxisDate(text: marks[i].text, x: marks[i].x, width: geo.size.width, color: quiet)
                                 // at the large sizes below the y axis' 1, which reaches under the line's bottom
                                 .offset(y: plot.maxY + (large ? axisRoom * 0.5 : 5))
                         }
@@ -238,10 +270,15 @@ struct AverageChart: View {
             #endif
             .chartYScale(domain: 1...5)
             .chartXScale(range: .plotDimension(endPadding: 9))  // the last average's dot, clear of the axis' numbers
-            .chartYAxis { AxisMarks(values: Self.yLabels(large: typeSize.isAccessibilitySize)) }
+            .chartYAxis {
+                AxisMarks(values: Self.yLabels(large: typeSize.isAccessibilitySize)) { _ in
+                    if look.squares == nil { AxisGridLine().foregroundStyle(groundInk?.opacity(0.2) ?? Color(.separator)) }
+                    AxisValueLabel().foregroundStyle(quiet)
+                }
+            }
             .chartXAxis {
                 AxisMarks(values: ticks) { mark in
-                    AxisGridLine()
+                    if look.squares == nil, look.ruler == nil, groundInk == nil { AxisGridLine() }
                     AxisValueLabel { if let d = mark.as(Date.self) { Text(Self.xLabel(d)).padding(.top, large ? axisRoom * 0.4 : 0).hidden() } }
                 }
             }
@@ -252,14 +289,41 @@ struct AverageChart: View {
     }
 }
 
+/// Behind a chart's plot: the theme's squared paper, or its ruler along the bottom.
+private struct ChartPaper: View {
+    let look: ChartLook
+
+    var body: some View {
+        Canvas { ctx, size in
+            if let c = look.squares {
+                let step = size.height / 12  // three squares to a grade
+                var p = Path()
+                for x in stride(from: 0, through: size.width, by: step) { p.move(to: CGPoint(x: x, y: 0)); p.addLine(to: CGPoint(x: x, y: size.height)) }
+                for i in 0...12 { p.move(to: CGPoint(x: 0, y: CGFloat(i) * step)); p.addLine(to: CGPoint(x: size.width, y: CGFloat(i) * step)) }
+                ctx.stroke(p, with: .color(c), lineWidth: 1)
+            }
+            if let c = look.ruler {
+                var p = Path()
+                for (i, x) in stride(from: 0, through: size.width, by: 3.2).enumerated() {
+                    p.move(to: CGPoint(x: x, y: size.height)); p.addLine(to: CGPoint(x: x, y: size.height - (i % 7 == 0 ? 8 : 4)))
+                }
+                ctx.stroke(p, with: .color(c), lineWidth: 1.2)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 /// A date under the chart, its middle at `x`, inside `width`.
 private struct AxisDate: View {
     let text: String
     let x: CGFloat, width: CGFloat
+    let color: Color
     @State private var own: CGFloat = 0
 
     var body: some View {
-        Text(text).font(.caption2).foregroundStyle(.second).fixedSize()
+        Text(text).font(.caption2).foregroundStyle(color).fixedSize()
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { own = $0 }
             .offset(x: min(max(0, x - own / 2), max(0, width - own)))
             .allowsHitTesting(false)

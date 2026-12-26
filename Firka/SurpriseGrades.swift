@@ -99,7 +99,7 @@ struct NewGradeRow: View {
     var body: some View {
         let large = typeSize.isAccessibilitySize
         // hidden: neutral "?" so neither the number nor the color gives it away
-        let badge = GradeBadge(text: hidden ? "?" : grade.display, grade: hidden ? nil : grade.level)
+        let badge = BadgeSlot(content: .init(text: hidden ? "?" : grade.display, grade: hidden ? nil : grade.level, size: 42, kind: hidden ? .hidden : .grade))
             .accessibilityHidden(hidden)
             // a short pop when revealed, bigger for good grades; none with Reduce Motion
             .keyframeAnimator(initialValue: 1.0, trigger: reduceMotion ? false : hidden) { view, scale in
@@ -112,7 +112,7 @@ struct NewGradeRow: View {
             }
         let words = VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 4) {
-                Text(grade.subject.name)
+                Text(grade.subject.name).fontWeight(.medium)
                 if !hidden && good {
                     Image(systemName: "sparkle")
                         .font(.footnote)
@@ -120,7 +120,7 @@ struct NewGradeRow: View {
                         .transition(.scale.combined(with: .opacity))
                 }
             }
-            if !grade.details.isEmpty { Text(grade.details).font(.caption).foregroundStyle(.second).lineLimit(large ? nil : 1) }
+            if !grade.details.isEmpty { Text(grade.details).font(.subheadline).foregroundStyle(.second).lineLimit(large ? nil : 1) }
             if !hidden, let note {
                 Text(note.text)
                     .font(.caption)
@@ -130,7 +130,7 @@ struct NewGradeRow: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
-        let action = Text("Felfedés").font(.caption).foregroundStyle(.second)
+        let action = Text("Felfedés").font(.subheadline).foregroundStyle(.second)
         let opens = !hidden && onOpen != nil
         HStack(spacing: 12) {
             if large {

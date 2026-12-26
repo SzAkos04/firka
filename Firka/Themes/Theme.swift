@@ -40,6 +40,15 @@ struct ThemeStyle {
     var hero: Color, onHero: Color
     var chip: Color, onChip: Color
     var face: ThemeFont
+    /// The lines between a list's rows.
+    var separators = true
+    /// Rows' own typeface, where they don't name one; nil: iOS's.
+    var row: (size: CGFloat, weight: UIFont.Weight)?
+    /// The text on the week strip's own ground (`StripGroundSlot`); nil: it stands on the list's.
+    var onStrip: Color?
+    /// Home's and Jegyek's large title in the toolbar's line instead of under it.
+    var inlineTitle = false
+    var chart = ChartLook()
 
     static let kihegyezve = ThemeStyle(
         background: Color(.systemGroupedBackground), card: Color(.secondarySystemGroupedBackground), second: Color(light: 0x5F5F66, dark: 0xA3A3AA),
@@ -61,6 +70,23 @@ struct ThemeStyle {
         accent: Color(light: 0x2F6B0A, dark: 0xB9F227), now: Color(light: 0xDDEBCB, dark: 0x27331A), tile: Color(light: 0xE0E5E1, dark: 0x2A312C),
         hero: Color(light: 0x0B0E0C, dark: 0x1B211D), onHero: Color(hex: 0xF5F8F5), chip: Color(hex: 0x3A2A10), onChip: Color(hex: 0xFFB04A),
         face: .geologica)
+}
+
+/// How an average's chart is drawn.
+struct ChartLook {
+    var line: CGFloat = 3.5
+    /// A wide stroke in the grade's colour under the line; 0: none.
+    var halo: CGFloat = 0
+    /// The area under the line in the grades' colours, fading down.
+    var fill = true
+    /// One colour for the line; nil: by the grade it is at.
+    var ink: Color?
+    /// Squared paper behind it, in place of the plot's grid lines.
+    var squares: Color?
+    /// Ticks along the bottom, as on a ruler.
+    var ruler: Color?
+    /// Each grade as a small tile at its value (a subject's chart).
+    var grades = false
 }
 
 /// The typeface of titles, names and numbers. Second lines stay San Francisco.
@@ -107,6 +133,8 @@ extension ThemeStyle {
 extension EnvironmentValues {
     /// The theme drawn: the chosen one, set at the root (`personalized`); its own in the picker's previews.
     @Entry var theme = AppTheme.kihegyezve
+    /// A chart on a coloured ground: its line, numbers and grid in this colour.
+    @Entry var chartInk: Color?
 }
 
 private struct ThemeFontModifier: ViewModifier {
@@ -168,29 +196,43 @@ struct ThemedLabeledContent: LabeledContentStyle {
 /// `List` in the theme's look, for every list: its ground, cards and typeface. Rows with a background of their own keep it.
 struct ThemeList<Content: View>: View {
     @ViewBuilder let content: Content
-    var body: some View { List { Group { content }.listRowBackground(CardBackground()) }.modifier(ThemedGround()) }
+    var body: some View { List { ThemedRows { content } }.modifier(ThemedGround()) }
 }
 
 /// `Form`, the same way.
 struct ThemeForm<Content: View>: View {
     @ViewBuilder let content: Content
-    var body: some View { Form { Group { content }.listRowBackground(CardBackground()) }.modifier(ThemedGround()) }
+    var body: some View { Form { ThemedRows { content } }.modifier(ThemedGround()) }
+}
+
+// Values, not a `switch`, in these two: another branch would make the lists new when the theme changes, and lose what is
+// open on them.
+private struct ThemedRows<Content: View>: View {
+    @Environment(\.theme) private var theme
+    @ViewBuilder let content: Content
+    var body: some View {
+        Group { content }
+            .listRowBackground(CardSlot())
+            .listRowSeparator(theme.style.separators ? .automatic : .hidden)
+    }
 }
 
 private struct ThemedGround: ViewModifier {
     @Environment(\.theme) private var theme
+    @Environment(\.dynamicTypeSize) private var type
 
     func body(content: Content) -> some View {
         content
             .scrollContentBackground(.hidden)
-            .background { theme.style.background.ignoresSafeArea() }
+            .background { GroundSlot().ignoresSafeArea() }
             .fontDesign(theme.style.face == .rounded ? .rounded : nil)
+            .font(theme.style.row.map { Font(theme.style.face.ui(ThemeStyle.scaled($0.size, .body, type, limit: 4), $0.weight)) })
     }
 }
 
 /// A row's card. A colour alone would lose iOS's highlight under the finger (it is the default background's): this one
 /// follows its cell's.
-private struct CardBackground: UIViewRepresentable {
+struct CardBackground: UIViewRepresentable {
     @Environment(\.theme) private var theme
 
     func makeUIView(context: Context) -> Card { Card() }

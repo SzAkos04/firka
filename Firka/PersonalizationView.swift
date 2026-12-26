@@ -11,11 +11,11 @@ struct PersonalizationView: View {
             Section {
                 NavigationLink { HomeLayoutView() } label: {
                     LabeledContent { Text("\(p.home.visible(university: store.data.university).count) szakasz") } label: {
-                        Label("Kezdőlap szakaszai", systemImage: "rectangle.grid.1x2")
+                        RowLabel("Kezdőlap szakaszai", systemImage: "rectangle.grid.1x2")
                     }
                 }
                 .accessibilityIdentifier("homeLayoutLink")
-                Toggle(isOn: $p.collapseFinished) { Label("Befejezett órák összecsukása", systemImage: "rectangle.compress.vertical") }
+                Toggle(isOn: $p.collapseFinished) { RowLabel("Befejezett órák összecsukása", systemImage: "rectangle.compress.vertical") }
                     .accessibilityIdentifier("collapseFinished")
             } header: {
                 SectionTitle("Kezdőlap")
@@ -26,10 +26,10 @@ struct PersonalizationView: View {
             Section {
                 Picker(selection: $p.appearance) {
                     ForEach(AppearanceChoice.allCases) { Text($0.title).tag($0) }
-                } label: { Label("Megjelenés", systemImage: "circle.lefthalf.filled") }
+                } label: { RowLabel("Megjelenés", systemImage: "circle.lefthalf.filled") }
                     .accessibilityIdentifier("appearancePicker")
                 NavigationLink { ThemePicker() } label: {
-                    LabeledContent { Text(p.theme.title) } label: { Label("Téma", systemImage: "paintpalette") }
+                    LabeledContent { Text(p.theme.title) } label: { RowLabel("Téma", systemImage: "paintpalette") }
                 }
                 .accessibilityIdentifier("themeLink")
             } header: {
@@ -136,7 +136,7 @@ struct HomeLayoutView: View {
         return HStack(spacing: 8) {
             Toggle(isOn: Binding(get: { p.home.shows(s) }, set: { on in
                 if on { p.home.hidden.remove(s) } else { p.home.hidden.insert(s) }
-            })) { Label(s.title, systemImage: s.symbol) }
+            })) { RowLabel(s.title, systemImage: s.symbol) }
                 .accessibilityIdentifier("homeSection-\(s.rawValue)")
                 .accessibilityAction(named: "Mozgatás feljebb") { if i > 0 { move(-1) } }
                 .accessibilityAction(named: "Mozgatás lejjebb") { if i < count - 1 { move(1) } }

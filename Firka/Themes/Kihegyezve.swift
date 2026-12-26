@@ -2,6 +2,21 @@ import SwiftUI
 
 /// Kihegyezve: iOS's own lists with a wide typeface, and the lesson that is on in the whole accent colour.
 enum Kihegyezve {
+    struct Ground: View {
+        @Environment(\.theme) private var theme
+        var body: some View { theme.style.background }
+    }
+
+    struct Card: View { var body: some View { CardBackground() } }
+
+    struct NowGround: View {
+        @Environment(\.theme) private var theme
+        var body: some View { theme.style.hero }
+    }
+
+    /// None of its own: one surface with the list.
+    struct StripGround: View { var body: some View { Color.clear } }
+
     struct NowCard: View {
         let c: NowContent
         @Environment(\.theme) private var theme
@@ -200,6 +215,33 @@ enum Kihegyezve {
             .frame(maxWidth: .infinity, alignment: .leading)
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         }
+    }
+
+    struct AverageTop: View {
+        let c: AverageTopContent
+
+        var body: some View {
+            Section {
+                SummarySlot(content: c.summary).headerBadgeRow()
+                ForEach(c.facts) { f in
+                    LabeledContent {
+                        Text(f.value).themeFont(16, .bold, as: .body).monospacedDigit().foregroundStyle(Color.primary)
+                    } label: {
+                        Text(f.title)
+                        if let d = f.detail { Text(d) }
+                    }
+                    .accessibilityIdentifier(f.id)
+                }
+                if !c.counts.isEmpty { CountsSlot(counts: c.counts).alignmentGuide(.listRowSeparatorLeading) { $0[.leading] } }  // the line from the row's edge
+                AverageChart(points: c.points, classAverage: c.classAverage, height: c.chartHeight, grades: c.grades)
+            }
+        }
+    }
+
+    struct Setting: View {
+        let title: String, symbol: String
+        @Environment(\.theme) private var theme
+        var body: some View { Label { Text(title) } icon: { Image(systemName: symbol).foregroundStyle(theme.style.accent) } }
     }
 
     struct Counts: View {

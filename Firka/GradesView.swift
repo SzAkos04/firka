@@ -2,6 +2,7 @@ import SwiftUI
 
 struct GradesView: View {
     @Environment(AppStore.self) private var store
+    @Environment(\.theme) private var theme
     @State private var mode = 0
     @State private var path = NavigationPath()
     @State private var recap: YearRecap?
@@ -25,25 +26,10 @@ struct GradesView: View {
 
                     // no grades at all: an empty summary would only sit under the overlay's message
                     if !store.data.grades.isEmpty {
-                        Section {
-                            AverageSummary(value: grades.overallAverage, title: "Összesített átlag", note: GradesLogic.basis(grades), size: 56)
-                            if let r = grades.reportCardAverage(store.rounding) {
-                                LabeledContent("Várható bizonyítvány", value: r.hu2)
-                            }
-                            if let c = classes {
-                                // an earlier sync's, when this one couldn't download them; its subjects when not all yours
-                                LabeledContent {
-                                    Text(c.theirs.hu2)
-                                } label: {
-                                    Text(StatsLogic.classAverageTitle(current: StatsLogic.classAveragesCurrent(store.data)))
-                                    if c.rows.count < c.subjects { Text(c.scope) }
-                                }
-                                .accessibilityIdentifier("gradesClassAverage")
-                            }
-                            Distribution(grades: grades)
-                            // the same average as the badge above it (the mean of the subject averages), not all grades pooled
-                            AverageChart(points: grades.overallRunning, classAverage: classes?.theirs)
-                        }
+                        AverageTop(average: grades.overallAverage, title: "Összesített átlag", note: GradesLogic.basis(grades), size: 56,
+                                   facts: facts(grades, classes),
+                                   // the same average as the badge's (the mean of the subject averages), not all grades pooled
+                                   classAverage: classes?.theirs, counted: grades, points: grades.overallRunning)
 
                         // its own section: the subjects' card keeps its rounded top corners, no separator above it
                         Section {
@@ -76,7 +62,8 @@ struct GradesView: View {
                 // hidden grades aren't "no grades": their rows to flip are in the list
                 .listState("grades", isEmpty: store.data.grades.isEmpty, empty: "Még nincs jegyed", image: "star")
                 .recapCover($recap)
-                .navigationTitle("Jegyek")
+                .toolbarTitleDisplayMode(theme.style.inlineTitle ? .inlineLarge : .automatic)
+            .navigationTitle("Jegyek")
                 .toolbar {
                     // the statistics, once a grade counts in them
                     if grades.contains(where: StatsLogic.eligible) {
@@ -106,6 +93,17 @@ struct GradesView: View {
                 }
             }
         }
+    }
+
+    private func facts(_ grades: [Grade], _ classes: StatsLogic.ClassComparison?) -> [AverageTopContent.Fact] {
+        var out: [AverageTopContent.Fact] = []
+        if let r = grades.reportCardAverage(store.rounding) { out.append(.init(kind: .expected, title: "Várható bizonyítvány", value: r.hu2, id: "gradesExpected")) }
+        if let c = classes {
+            // an earlier sync's, when this one couldn't download them; its subjects when not all yours
+            out.append(.init(kind: .classAverage, title: StatsLogic.classAverageTitle(current: StatsLogic.classAveragesCurrent(store.data)),
+                             detail: c.rows.count < c.subjects ? c.scope : nil, value: c.theirs.hu2, id: "gradesClassAverage"))
+        }
+        return out
     }
 }
 
@@ -149,22 +147,9 @@ struct SubjectView: View {
         let classAverage = store.data.classAverages?[subject.id]
         let sorted = GradesLogic.newestFirst(grades)
         ThemeList {
-            Section {
-                AverageSummary(value: grades.average, title: "Átlag", note: grades.teacher?.renamedTeacher, size: 64)
-                if let a = grades.average {
-                    LabeledContent("Várható jegy", value: "\(store.rounding.grade(a))").accessibilityIdentifier("subjectExpectedGrade")
-                }
-                if grades.countedInAverage == 0, grades.average != nil {
-                    LabeledContent("Az átlag alapja", value: "súly nélküli jegy")  // its 0% or half-year grade, not "0"
-                } else {
-                    LabeledContent("Átlagba számító jegyek", value: "\(grades.countedInAverage)")  // a 0% one isn't
-                }
-                if let c = classAverage {
-                    LabeledContent(StatsLogic.classAverageTitle(current: StatsLogic.classAveragesCurrent(store.data)), value: c.hu2)
-                        .accessibilityIdentifier("subjectClassAverage")
-                }
-                AverageChart(points: grades.runningAverage, classAverage: classAverage, height: 160)
-            }
+            AverageTop(average: grades.average, title: "Átlag", note: grades.teacher?.renamedTeacher, size: 64,
+                       facts: facts(grades, classAverage: classAverage),
+                       classAverage: classAverage, single: grades, points: grades.runningAverage, chartHeight: 160)
 
             if grades.contains(where: StatsLogic.eligible) { SubjectStatsSection(subject: subject, grades: grades) }
 
@@ -222,6 +207,20 @@ struct SubjectView: View {
         }
         .fullTitle(subject.name)
     }
+
+    private func facts(_ grades: [Grade], classAverage: Double?) -> [AverageTopContent.Fact] {
+        var out: [AverageTopContent.Fact] = []
+        if let a = grades.average { out.append(.init(kind: .expected, title: "Várható jegy", value: "\(store.rounding.grade(a))", id: "subjectExpectedGrade")) }
+        if grades.countedInAverage == 0, grades.average != nil {
+            out.append(.init(kind: .counted, title: "Az átlag alapja", value: "súly nélküli jegy", id: "subjectCounted"))  // its 0% or half-year grade, not "0"
+        } else {
+            out.append(.init(kind: .counted, title: "Átlagba számító jegyek", value: "\(grades.countedInAverage)", id: "subjectCounted"))  // a 0% one isn't
+        }
+        if let c = classAverage {
+            out.append(.init(kind: .classAverage, title: StatsLogic.classAverageTitle(current: StatsLogic.classAveragesCurrent(store.data)), value: c.hu2, id: "subjectClassAverage"))
+        }
+        return out
+    }
 }
 
 /// Jegyek's subject row: your average, the name and the last grades, the class average.
@@ -247,7 +246,7 @@ struct SubjectAverageRow: View {
             HStack(spacing: 12) {
                 AverageBadge(value: grades.average, size: 42)
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(subject.name)
+                    Text(subject.name).fontWeight(.medium)
                     GradeStrip(grades: grades)
                 }
                 Spacer(minLength: 0)
@@ -265,13 +264,29 @@ struct SubjectAverageRow: View {
     }
 }
 
-struct Distribution: View {
-    let grades: [Grade]
+/// The top of Jegyek and of a subject's page: its average, facts, counts and chart, laid out by the theme.
+private struct AverageTop: View {
+    let average: Double?
+    let title: String
+    let note: String?
+    let size: CGFloat
+    let facts: [AverageTopContent.Fact]
+    let classAverage: Double?
+    /// Jegyek: the grades to count, one by one.
+    var counted: [Grade] = []
+    /// A subject's page: its grades, for a chart that shows them.
+    var single: [Grade] = []
+    let points: [(date: Date, value: Double)]
+    var chartHeight: CGFloat = 150
+    @Environment(AppStore.self) private var store
 
     var body: some View {
-        let counted = grades.filter(\.isWeighted)  // the grades "N jegy alapján" counts
-        CountsSlot(counts: (1...5).map { n in CountContent(grade: n, name: gradeNames[n], count: counted.filter { $0.number == n }.count) })
-            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }  // the line from the row's edge, not the first label
+        let weighted = counted.filter(\.isWeighted)  // the grades "N jegy alapján" counts
+        AverageTopSlot(content: AverageTopContent(
+            summary: .init(badge: .init(text: average?.hu2 ?? "–", grade: average.map(store.rounding.grade), size: size, kind: .average), title: title, note: note),
+            average: average, classAverage: classAverage, facts: facts,
+            counts: counted.isEmpty ? [] : (1...5).map { n in .init(grade: n, name: gradeNames[n], count: weighted.filter { $0.number == n }.count) },
+            points: points, grades: single.filter(\.isWeighted).compactMap { g in g.level.map { (g.date, $0) } }.sorted { $0.0 < $1.0 }, chartHeight: chartHeight))
     }
 }
 

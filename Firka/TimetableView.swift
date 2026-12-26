@@ -138,46 +138,50 @@ struct TimetableView: View {
 
     private var weekView: some View {
         VStack(spacing: 0) {
-            // arrows by the title, not over the edge days (mis-taps); the fixed width keeps them still
-            HStack(spacing: 4) {
-                WeekArrow(forward: false) { move(-1) }
-                Text(TimetableNav.weekTitle(days.first!, days.last!)).themeFont(16.5, .bold, as: .headline)  // the days shown
-                    .lineLimit(2).minimumScaleFactor(0.6).multilineTextAlignment(.center)
-                    .frame(minWidth: 0, maxWidth: titleWidth)  // fixed while it fits; never pushes the arrows off screen
-                    .accessibilityIdentifier("weekTitle")
-                WeekArrow(forward: true) { move(1) }
-            }
-            .font(.title3.weight(.semibold))
-            .padding(.bottom, 4)
+            VStack(spacing: 0) {
+                // arrows by the title, not over the edge days (mis-taps); the fixed width keeps them still
+                HStack(spacing: 4) {
+                    WeekArrow(forward: false) { move(-1) }
+                    Text(TimetableNav.weekTitle(days.first!, days.last!)).themeFont(16.5, .bold, as: .headline)  // the days shown
+                        .lineLimit(2).minimumScaleFactor(0.6).multilineTextAlignment(.center)
+                        .frame(minWidth: 0, maxWidth: titleWidth)  // fixed while it fits; never pushes the arrows off screen
+                        .accessibilityIdentifier("weekTitle")
+                    WeekArrow(forward: true) { move(1) }
+                }
+                .font(.title3.weight(.semibold))
+                .padding(.bottom, 4)
 
-            if let note = (day == autoSelected ? entryNote : nil)
-                ?? TimetableNav.weekendNote(today: today, shown: day, lessonDays: lessonDays, synced: store.data.syncedWeeks) {
-                Text(note).font(.footnote).foregroundStyle(.second).multilineTextAlignment(.center)
-                    .padding(.horizontal).padding(.bottom, 4).accessibilityIdentifier("entryNote")
-            }
+                if let note = (day == autoSelected ? entryNote : nil)
+                    ?? TimetableNav.weekendNote(today: today, shown: day, lessonDays: lessonDays, synced: store.data.syncedWeeks) {
+                    Text(note).font(.footnote).foregroundStyle(theme.style.onStrip ?? theme.style.second).multilineTextAlignment(.center)
+                        .padding(.horizontal).padding(.bottom, 4).accessibilityIdentifier("entryNote")
+                }
 
-            let testDays = Set(store.data.tests.map { $0.date.startOfDay })
-            HStack(spacing: 0) {
-                ForEach(days, id: \.self) { d in
-                    DayButton(date: d, selected: d == day && (picked || !weekEmpty), today: d == today, hasTest: testDays.contains(d)) {
-                        day = d
-                        picked = true
+                let testDays = Set(store.data.tests.map { $0.date.startOfDay })
+                HStack(spacing: 0) {
+                    ForEach(days, id: \.self) { d in
+                        DayButton(date: d, selected: d == day && (picked || !weekEmpty), today: d == today, hasTest: testDays.contains(d)) {
+                            day = d
+                            picked = true
+                        }
                     }
                 }
+                .padding(.horizontal)
+                .padding(.bottom, 10)  // room under the test dots before the strip's edge
+                // swiping here changes the day; on the lesson rows it's the hide action
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 30).onEnded { v in
+                    guard abs(v.translation.width) > abs(v.translation.height) else { return }
+                    step(v.translation.width < 0 ? 1 : -1)
+                })
             }
-            .padding(.horizontal)
-            .padding(.bottom, 10)  // room under the test dots before the strip's edge
-            // swiping here changes the day; on the lesson rows it's the hide action
-            .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 30).onEnded { v in
-                guard abs(v.translation.width) > abs(v.translation.height) else { return }
-                step(v.translation.width < 0 ? 1 : -1)
-            })
+            .foregroundStyle(theme.style.onStrip ?? .primary)
+            .background { StripGroundSlot().ignoresSafeArea(edges: .top) }
 
             dayList
                 .contentMargins(.top, 8, for: .scrollContent)  // the strip is the header: no empty band under it
         }
-        .background(theme.style.background)  // one surface with the list
+        .background { GroundSlot().ignoresSafeArea() }  // one surface with the list
         .toolbar {
             Button("Ma") { show(today) }
                 .disabled(atOverview)
@@ -310,7 +314,7 @@ struct TimetableView: View {
             }
             ForEach(shown) { l in
                 if l.id == at, let pause { BreakRow(pause: pause, now: now) }
-                DayLessonRow(lesson: l, test: tests.inLesson[l.id], hidden: hidden.contains(l)).accessibilityIdentifier("lessonRow")
+                DayLessonRow(lesson: l, next: shown.after(l), test: tests.inLesson[l.id], hidden: hidden.contains(l)).accessibilityIdentifier("lessonRow")
             }
             HiddenFooter(count: hidden.count, showing: $showHidden)
             if !tests.rest.isEmpty {
@@ -397,16 +401,25 @@ private struct BreakRow: View {
 /// A day's lesson, in the week and the month alike: a hidden one shown again is faded.
 private struct DayLessonRow: View {
     let lesson: Lesson
+    /// The one shown after it.
+    var next: Lesson?
     let test: AnnouncedTest?
     let hidden: Bool
 
     var body: some View {
         NavigationLink(value: lesson) {
-            TimelineView(.everyMinute) { ctx in LessonRow(lesson: lesson, active: lesson.isOn(at: ctx.date), test: test, hidden: hidden) }
+            TimelineView(.everyMinute) { ctx in
+                let now = TimetableNav.entryClock(now: ctx.date)
+                LessonRow(lesson: lesson, active: lesson.isOn(at: now), test: test, hidden: hidden, rail: .init(lesson, next: next, now: now))
+            }
         }
         .opacity(hidden ? 0.45 : 1)
         .hideLessonActions(lesson)
     }
+}
+
+private extension [Lesson] {
+    func after(_ l: Lesson) -> Lesson? { firstIndex(of: l).flatMap { $0 + 1 < count ? self[$0 + 1] : nil } }
 }
 
 /// Calendar month: dots for lessons, tests, changes and school-calendar events; the chosen day's lessons below.
@@ -495,7 +508,7 @@ struct MonthTimetable: View {
                 let shown = showHidden ? real : real.filter { !hidden.contains($0) }
                 let dayTests = HomeLogic.dayTests(tests[selected] ?? [], lessons: real, shown: shown, day: selected)
                 ForEach(shown) { l in
-                    DayLessonRow(lesson: l, test: dayTests.inLesson[l.id], hidden: hidden.contains(l))
+                    DayLessonRow(lesson: l, next: shown.after(l), test: dayTests.inLesson[l.id], hidden: hidden.contains(l))
                 }
                 ForEach(dayTests.rest) { t in NavigationLink(value: t) { TestRow(test: t) } }
                 if nothing {

@@ -71,7 +71,27 @@ struct LessonContent {
     var marks: [Mark]
     /// On now.
     var active: Bool
+    /// It has ended.
+    var over = false
+    /// In a day's list on Órarend: how long it is and the break after it, to draw time to scale.
+    var rail: Rail?
     var cancelled: Bool, substituted: Bool
+
+    struct Rail: Equatable {
+        /// Of the lesson: its minutes, and those over by now (0 before it).
+        var minutes: Int, passed: Int
+        /// To the next lesson, nil for the day's last; and those over.
+        var pause: Int?, pausePassed = 0
+
+        init(_ l: Lesson, next: Lesson?, now: Date) {
+            func whole(_ a: Date, _ b: Date) -> Int { Int((b.timeIntervalSince(a) / 60).rounded(.down)) }
+            minutes = max(whole(l.start, l.end), 0)
+            passed = min(max(whole(l.start, now), 0), minutes)
+            // one that starts before this one ends leaves no break
+            pause = next.map { max(whole(l.end, $0.start), 0) }
+            pausePassed = min(max(whole(l.end, now), 0), pause ?? 0)
+        }
+    }
 
     struct Mark: Identifiable { var id: String; var color: Color }
     var nameColor: Color { cancelled ? .cancelled : substituted ? .substituted : .primary }
@@ -85,7 +105,8 @@ struct DayContent {
 
 /// An average or a grade in its colour. `grade` nil: neutral. `size`: about how high, before the text size.
 struct BadgeContent {
-    enum Kind { case grade, average }
+    /// `hidden`: a new grade not revealed yet, "?".
+    enum Kind { case grade, average, hidden }
     var text: String
     var grade: Int?
     var size: CGFloat
@@ -99,10 +120,88 @@ struct SummaryContent {
     var note: String?
 }
 
+/// The top of Jegyek and of a subject's page, as sections of its list: an average with everything about it.
+struct AverageTopContent {
+    /// "Várható jegy" 4; the class average with its number of subjects under it.
+    struct Fact: Identifiable {
+        enum Kind { case expected, counted, classAverage }
+        var kind: Kind
+        var title: String
+        var detail: String?
+        var value: String
+        /// Its accessibility identifier.
+        var id: String
+    }
+
+    var summary: SummaryContent
+    var average: Double?, classAverage: Double?
+    var facts: [Fact]
+    /// Jegyek's; empty on a subject's page.
+    var counts: [CountContent]
+    var points: [(date: Date, value: Double)]
+    /// A subject's grades one by one, for a chart that shows them; empty on Jegyek.
+    var grades: [(date: Date, grade: Int)]
+    var chartHeight: CGFloat
+
+    func fact(_ kind: Fact.Kind) -> Fact? { facts.first { $0.kind == kind } }
+}
+
 /// How many of a grade there are.
 struct CountContent: Identifiable {
     var grade: Int, name: String, count: Int
     var id: Int { grade }
+}
+
+/// Behind the lists of a page, under the bars too.
+struct GroundSlot: View {
+    @Environment(\.theme) private var theme
+    var body: some View {
+        switch theme {
+        case .kihegyezve: Kihegyezve.Ground()
+        case .kockas: Kockas.Ground()
+        case .plakat: Plakat.Ground()
+        case .negyvenot: Negyvenot.Ground()
+        }
+    }
+}
+
+/// Behind a list's row (its `listRowBackground`).
+struct CardSlot: View {
+    @Environment(\.theme) private var theme
+    var body: some View {
+        switch theme {
+        case .kihegyezve: Kihegyezve.Card()
+        case .kockas: Kockas.Card()
+        case .plakat: Plakat.Card()
+        case .negyvenot: Negyvenot.Card()
+        }
+    }
+}
+
+/// Behind the lesson card's row.
+struct NowGroundSlot: View {
+    @Environment(\.theme) private var theme
+    var body: some View {
+        switch theme {
+        case .kihegyezve: Kihegyezve.NowGround()
+        case .kockas: Kockas.NowGround()
+        case .plakat: Plakat.NowGround()
+        case .negyvenot: Negyvenot.NowGround()
+        }
+    }
+}
+
+/// Behind the week's title and its days, up to the top of the screen.
+struct StripGroundSlot: View {
+    @Environment(\.theme) private var theme
+    var body: some View {
+        switch theme {
+        case .kihegyezve: Kihegyezve.StripGround()
+        case .kockas: Kockas.StripGround()
+        case .plakat: Plakat.StripGround()
+        case .negyvenot: Negyvenot.StripGround()
+        }
+    }
 }
 
 struct NowCardSlot: View {
@@ -153,6 +252,34 @@ struct BadgeSlot: View {
         case .kockas: Kockas.Badge(c: content)
         case .plakat: Plakat.Badge(c: content)
         case .negyvenot: Negyvenot.Badge(c: content)
+        }
+    }
+}
+
+struct AverageTopSlot: View {
+    let content: AverageTopContent
+    @Environment(\.theme) private var theme
+    var body: some View {
+        switch theme {
+        case .kihegyezve: Kihegyezve.AverageTop(c: content)
+        case .kockas: Kockas.AverageTop(c: content)
+        case .plakat: Plakat.AverageTop(c: content)
+        case .negyvenot: Negyvenot.AverageTop(c: content)
+        }
+    }
+}
+
+/// A settings row's symbol and name.
+struct RowLabel: View {
+    let title: String, symbol: String
+    init(_ title: String, systemImage: String) { (self.title, symbol) = (title, systemImage) }
+    @Environment(\.theme) private var theme
+    var body: some View {
+        switch theme {
+        case .kihegyezve: Kihegyezve.Setting(title: title, symbol: symbol)
+        case .kockas: Kockas.Setting(title: title, symbol: symbol)
+        case .plakat: Plakat.Setting(title: title, symbol: symbol)
+        case .negyvenot: Negyvenot.Setting(title: title, symbol: symbol)
         }
     }
 }

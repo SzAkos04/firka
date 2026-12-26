@@ -30,7 +30,7 @@ struct ThemePicker: View {
             }
             .padding(20)
         }
-        .background(p.theme.style.background)
+        .background { GroundSlot().ignoresSafeArea() }
         .navigationTitle("Téma")
     }
 }
@@ -50,14 +50,14 @@ private struct ThemePreview: View {
         VStack(spacing: 14) {
             NowCard(card: .init(kind: .lesson, lesson: current, then: next), now: now)
                 .padding(.horizontal, 18).padding(.vertical, 10)
-                .background(s.hero, in: RoundedRectangle(cornerRadius: 26))
+                .background { NowGroundSlot() }.clipShape(RoundedRectangle(cornerRadius: 26))
             VStack(spacing: 0) { row(current, true); row(next, false) }
-                .background(s.card, in: RoundedRectangle(cornerRadius: 26))
+                .background { CardSlot() }.clipShape(RoundedRectangle(cornerRadius: 26))
         }
         .padding(14)
         .frame(width: Self.size.width, height: Self.size.height, alignment: .top)
         .fontDesign(s.face == .rounded ? .rounded : nil)
-        .background(s.background)
+        .background { GroundSlot() }
         .environment(\.theme, theme)
         .dynamicTypeSize(.large)  // a picture: it doesn't grow with the text
         .scaleEffect(Self.scale)

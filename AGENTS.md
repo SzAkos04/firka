@@ -274,7 +274,7 @@ number: the audits aren't in this repository, and GitHub links #nnn to an unrela
 | Dates, time zones | `SchoolDayTests` + the affected suites, with `LA=1` |
 | Colours, contrast | `ColorTests` + `testContrastInLightAndDarkMode` (and the university one if it's affected) |
 | Personalization, Home sections | `PersonalizationTests` + `testPersonalizationHomeSections`, `testHomeSectionReordering` |
-| Themes (`Firka/Themes/`) | `ThemeTests`, `NowContentTests`, `ColorTests`, `Global.RowLayoutTests` (every theme) + `testThemePicker`, `testThemesContrast`; `testThemeScreens` only takes the pictures |
+| Themes (`Firka/Themes/`) | `ThemeTests`, `NowContentTests`, `ColorTests`, `Global.RowLayoutTests` (every theme) + `testThemePicker`, `testThemesContrast`; `testScreensKihegyezve`, `…Kockas`, `…Plakat`, `…Negyvenot` only take a theme's pictures |
 | UI copy only | the tests that assert the changed text (grep the old string in `FirkaTests/` and `FirkaUITests/`); nothing else |
 | Dynamic Type | the large-text UI tests it touches (`testLargestTextKeepsTheWeekNavigable`, `testLargestTextLoginFits`, …) |
 | Orientation | the landscape/rotation UI tests it touches (`testLandscapeWeek`, …) |
