@@ -770,7 +770,7 @@ struct StatsGradeList: View {
     var body: some View {
         let grades = GradesLogic.newestFirst(StatsLogic.grades(store.visibleGrades, pick))
         ThemeList {
-            ForEach(grades) { g in NavigationLink(value: g) { GradeRow(grade: g) }.accessibilityIdentifier("statsGradeRow") }
+            ForEach(grades) { g in NavigationLink(value: g) { GradeRow(grade: g) }.plainRowLink().accessibilityIdentifier("statsGradeRow") }
         }
         .overlay { if grades.isEmpty { ContentUnavailableView("Nincs ilyen jegy", systemImage: "star") } }
         .navigationTitle(title)

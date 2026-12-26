@@ -74,8 +74,8 @@ enum Plakat {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .foregroundStyle(s.onHero)
-            .padding(.horizontal, top?.poster == true ? -14 : 0)
-            .padding(.top, -2).padding(.bottom, 8)
+            // at the page's top edge to edge, elsewhere in a card
+            .padding(.horizontal, top?.poster == true ? 4 : 18).padding(.top, top?.poster == true ? 10 : 12).padding(.bottom, top?.poster == true ? 20 : 14)
         }
 
         private var subject: some View {
@@ -223,7 +223,7 @@ enum Plakat {
                     }
                     .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                 } else {
-                    HStack(spacing: 13) {
+                    HStack(spacing: type > .xLarge ? 9 : 13) {
                         number
                         words.alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                         ForEach(c.marks) { Image(systemName: $0.id).foregroundStyle(c.active ? secondOnYellow : $0.color) }
@@ -237,7 +237,8 @@ enum Plakat {
                     .frame(minHeight: 48)
                 }
             }
-            .background { if c.active { CellFill(color: yellow, corner: 20) } }
+            .padding(.horizontal, 18).padding(.vertical, 12)
+            .background { if c.active { RowFill(color: yellow, corner: 20).padding(.vertical, -1) } }  // over the line above it too
         }
     }
 

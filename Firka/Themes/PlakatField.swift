@@ -38,12 +38,14 @@ extension Plakat {
     }
 
     /// The room between the bar and the list's first section, and how much of it the field under a title takes.
-    static let titleRoom: CGFloat = 34, titleField: CGFloat = 16
+    static let titleRoom: CGFloat = 28, titleField: CGFloat = 16
     /// The bar is on the field while that ends under the middle of the bar.
     static func covers(top: CGFloat, poster: CGFloat?) -> Bool { top + max(poster ?? 0, titleField) > 74 }
 
-    /// For every list and form (`ThemedGround`): the margins, and where it is scrolled.
+    /// For every list and form (`ThemedGround`): the room for the field, and where it is scrolled. A `ScrollView` counts its
+    /// margin into its offset, a list doesn't.
     struct Page: ViewModifier {
+        var list = true
         @Environment(\.theme) private var theme
         @Environment(\.posterTop) private var top
         @State private var scroll = Scroll()
@@ -52,12 +54,10 @@ extension Plakat {
             let on = theme == .plakat, poster = top?.poster == true
             let colored = on && top?.color != nil && top?.fixed == false
             content
-                // no edges rather than nil, which would undo a margin set outside
-                .contentMargins(on ? .horizontal : [], 16, for: .scrollContent)
-                .contentMargins(colored || on && poster ? .top : [], poster ? 0 : Plakat.titleRoom, for: .scrollContent)
-                .listSectionSpacing(on ? .custom(16) : .default)
+                // no edges elsewhere: a margin set outside stays
+                .contentMargins(colored || on && poster ? .top : [], poster ? 0 : list ? Plakat.titleRoom : 12, for: .scrollContent)
                 // not followed any further than it is seen
-                .onScrollGeometryChange(for: CGFloat.self) { colored ? max(-$0.contentOffset.y, -600) : 0 } action: { _, y in
+                .onScrollGeometryChange(for: CGFloat.self) { colored ? max(-$0.contentOffset.y - (list ? 0 : 12), -600) : 0 } action: { _, y in
                     guard colored else { return }
                     scroll.top = y
                     let covered = Plakat.covers(top: y, poster: scroll.poster)
@@ -95,7 +95,7 @@ extension Plakat {
 
     /// The week's title and days stay on top: their field doesn't scroll.
     struct StripGround: View {
-        var body: some View { Edge().fill(plan).padding(.bottom, -8) }
+        var body: some View { Edge().fill(plan) }
     }
 
     /// The field is under the bar: for a title that is a view of its own (`fullTitle`).
@@ -124,15 +124,9 @@ extension Plakat {
                     page.navigationItem[keyPath: key] = a
                 }
                 guard let bar = page.navigationController?.navigationBar else { return }
-                // Órarend's Hét and Hónap
-                func segments(_ v: UIView) -> [UISegmentedControl] { (v as? UISegmentedControl).map { [$0] } ?? v.subviews.flatMap(segments) }
-                for s in segments(bar) {
-                    s.selectedSegmentTintColor = onField ? .white : nil
-                    s.setTitleTextAttributes(onField ? [.foregroundColor: UIColor.white] : nil, for: .normal)
-                    s.setTitleTextAttributes(onField ? [.foregroundColor: UIColor.black] : nil, for: .selected)
-                }
                 // the buttons' colour; the bar is all pages' own: a swipe back that is given up gives it back
                 let style: UIUserInterfaceStyle = onField ? .dark : .unspecified, before = bar.overrideUserInterfaceStyle
+                defer { page.setNeedsStatusBarAppearanceUpdate() }
                 guard before != style else { return }
                 bar.overrideUserInterfaceStyle = style
                 page.transitionCoordinator?.animate(alongsideTransition: nil) { if $0.isCancelled { bar.overrideUserInterfaceStyle = before } }
@@ -162,12 +156,6 @@ extension Plakat {
                 guard let page else { return }
                 (page.navigationItem.scrollEdgeAppearance, page.navigationItem.standardAppearance) = (nil, nil)
                 guard let bar = page.navigationController?.navigationBar else { return }
-                func segments(_ v: UIView) -> [UISegmentedControl] { (v as? UISegmentedControl).map { [$0] } ?? v.subviews.flatMap(segments) }
-                for s in segments(bar) {
-                    s.selectedSegmentTintColor = nil
-                    s.setTitleTextAttributes(nil, for: .normal)
-                    s.setTitleTextAttributes(nil, for: .selected)
-                }
                 bar.overrideUserInterfaceStyle = .unspecified
             }
         }
@@ -230,32 +218,48 @@ extension Plakat {
         }
     }
 
-    /// Fills its row's cell to the edges, whatever the row's insets.
-    struct CellFill: UIViewRepresentable {
-        let color: Color, corner: CGFloat
-        func makeUIView(context: Context) -> Fill { Fill() }
-        func updateUIView(_ v: Fill, context: Context) {
-            v.card.backgroundColor = UIColor(color)
-            v.card.layer.cornerRadius = corner
+    /// Hét and Hónap in the bar: iOS's own picker has no white part on a colour there, whatever it is told.
+    struct ViewSwitch: View {
+        @Binding var month: Bool
+
+        var body: some View {
+            HStack(spacing: 0) { part("Hét", false); part("Hónap", true) }
+                .padding(5)
+                .background(.primary.opacity(0.13), in: Capsule())
+                .overlay { Capsule().strokeBorder(.primary.opacity(0.14), lineWidth: 1) }
+                .dynamicTypeSize(...DynamicTypeSize.large)  // as the bar's other controls
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Nézet")
         }
 
-        final class Fill: UIView {
-            let card = CardBackground.Card()  // darkens under the finger, as the other rows'
-
-            override init(frame: CGRect) {
-                super.init(frame: frame)
-                card.clipsToBounds = true
-                card.layer.cornerCurve = .continuous
-                addSubview(card)
+        private func part(_ title: String, _ value: Bool) -> some View {
+            let on = month == value
+            return Button { month = value } label: {
+                Text(title).themeFont(15, .semibold, as: .subheadline)
+                    .foregroundStyle(on ? Color(hex: 0x14160F) : .primary)
+                    .frame(width: 80, height: 34)
+                    .background { if on { Capsule().fill(.white) } }
+                    .contentShape(Capsule())
             }
-            required init?(coder: NSCoder) { fatalError("not from a nib") }
-
-            override func layoutSubviews() {
-                super.layoutSubviews()
-                let cell = sequence(first: self as UIView, next: \.superview).lazy.compactMap { $0 as? UICollectionViewCell }.first
-                // over the line above it too; no cell in the theme picker's preview, which has these margins
-                card.frame = cell.map { convert($0.bounds, from: $0).insetBy(dx: 0, dy: -1) } ?? bounds.insetBy(dx: -18, dy: -11)
-            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(on ? .isSelected : [])
         }
     }
+
+    /// The current lesson's row, whole; darkens under the finger, as the other rows' cards.
+    struct RowFill: UIViewRepresentable {
+        let color: Color, corner: CGFloat
+        func makeUIView(context: Context) -> CardBackground.Card { CardBackground.Card() }
+        func updateUIView(_ v: CardBackground.Card, context: Context) {
+            v.backgroundColor = UIColor(color)
+            v.layer.cornerRadius = corner
+            v.layer.cornerCurve = .continuous
+            v.clipsToBounds = true
+        }
+    }
+}
+
+extension UINavigationController {
+    /// iOS picks the status bar's colour by what is under it, seconds late or not at all: white with a bar made dark (`Plakat.Bar`).
+    open override var preferredStatusBarStyle: UIStatusBarStyle { navigationBar.overrideUserInterfaceStyle == .dark ? .lightContent : .default }
 }

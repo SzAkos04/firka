@@ -36,7 +36,6 @@ struct GradesView: View {
                     }
                     if posterFirst { NewGradesSection { path.append($0) } }
                     if !store.data.grades.isEmpty {
-
                         // its own section: the subjects' card keeps its rounded top corners, no separator above it
                         Section {
                             Picker("Nézet", selection: $mode) {
@@ -48,7 +47,7 @@ struct GradesView: View {
                             .listRowBackground(Color.clear)
                             .listRowInsets(EdgeInsets())
                         }
-                        .listSectionSpacing(theme == .plakat ? .custom(12) : .compact)
+                        .listSectionSpacing(theme.style.rowHeight == nil ? 14 : 6)  // a least height leaves room round the picker
                         .id("views")
 
                         if mode == 0 {
@@ -56,7 +55,7 @@ struct GradesView: View {
                                 NavigationLink(value: s.subject) {
                                     SubjectAverageRow(subject: s.subject, grades: s.grades, classAverage: store.data.classAverages?[s.subject.id])
                                 }
-                                .navigationLinkIndicatorVisibility(theme.style.arrows ? .automatic : .hidden)
+                                .plainRowLink()
                             }
                         } else if mode == 1 {
                             RecentGradeRows(grades: grades)
@@ -123,7 +122,7 @@ private struct RecentGradeRows: View {
 
     var body: some View {
         ForEach(GradesLogic.newestFirst(grades)) { g in
-            NavigationLink(value: g) { GradeRow(grade: g) }.accessibilityIdentifier("recentGradeRow")
+            NavigationLink(value: g) { GradeRow(grade: g) }.plainRowLink().accessibilityIdentifier("recentGradeRow")
         }
     }
 }
@@ -212,9 +211,10 @@ struct SubjectView: View {
             if !store.data.university { GoalSection(subject: subject, grades: grades, weight: weight) }
 
             Section("Jegyek") {
-                ForEach(sorted) { g in NavigationLink(value: g) { GradeRow(grade: g) } }
+                ForEach(sorted) { g in NavigationLink(value: g) { GradeRow(grade: g) }.plainRowLink() }
             }
         }
+        .contentMargins(.top, 8, for: .scrollContent)  // the card right under the bar
         .fullTitle(subject.name)
         .environment(\.posterTop, PosterTop(poster: true, ink: grades.average.map { .onGrade(store.rounding.grade($0)) }))
     }
@@ -258,9 +258,10 @@ struct SubjectAverageRow: View {
             HStack(spacing: 12) {
                 AverageBadge(value: grades.average, size: 42)
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(subject.name).fontWeight(theme.style.name)
+                    Text(subject.name).rowName()
                     GradeStrip(grades: grades)
                 }
+                .padding(.vertical, theme.style.rowInsets == nil ? 0 : 2)
                 Spacer(minLength: 0)
                 if let c = classAverage {
                     VStack(alignment: .trailing, spacing: 1) {
@@ -315,7 +316,7 @@ struct GradeStrip: View {
     }
 
     var body: some View {
-        let scale = theme.style.strip
+        let scale = theme.style.chipScale
         // eight larger ones don't fit a narrow phone
         if scale > 1 { ViewThatFits(in: .horizontal) { chips(scale); chips(1) } } else { chips(1) }
     }
@@ -328,7 +329,7 @@ struct GradeStrip: View {
                     .font(Font(theme.style.face.ui(chip.font * scale, .bold)))
                     .foregroundStyle(Color.onGrade(g.level!))
                     .frame(width: chip.width * scale, height: 17 * scale)
-                    .background(Color.grade(g.level!), in: RoundedRectangle(cornerRadius: 5 * scale))
+                    .background(Color.grade(g.level!), in: RoundedRectangle(cornerRadius: theme.style.chipCorner))
                     .accessibilityLabel(g.display)
             }
         }

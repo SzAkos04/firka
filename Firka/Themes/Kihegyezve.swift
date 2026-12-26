@@ -31,22 +31,23 @@ enum Kihegyezve {
 
         var body: some View {
             let s = theme.style
-            let stacked = type > .xLarge  // beside each other neither the name nor the number would keep its width
+            let stacked = stackedNumber  // beside each other neither the name nor the number would keep its width
             let words = VStack(alignment: .leading, spacing: 2) {
                 Text(c.title).font(.subheadline.weight(.semibold))
                 Text(c.subject).themeFont(Self.subjectSize(c.subject, s.face, stacked: stacked), .heavy, as: .title1, limit: 1.5)
-                if let room = c.room, c.minutesLeft != nil || c.shortRoom == nil { Text(room).themeFont(17, .bold, as: .headline) }
+                if let room = c.room, c.minutesLeft != nil || c.shortRoom == nil { Text(room).themeFont(17, .bold, as: .headline, limit: 1.6) }
                 if let line = c.line { Text(line).font(.subheadline.weight(.semibold)).padding(.top, 2) }
             }
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 11) {
                 if stacked {
                     VStack(alignment: .leading, spacing: 8) { words; lead(.leading) }
                 } else {
                     HStack(alignment: .top, spacing: 12) { words.frame(maxWidth: .infinity, alignment: .leading); lead(.trailing) }
                 }
                 if let sub = c.substitute {  // under both: beside the number a name would break
-                    Label(sub, systemImage: "person.2.fill")
+                    HStack(spacing: 7) { Image(systemName: "person.2.fill").font(.footnote); Text(sub) }
                         .font(.subheadline.weight(.semibold))
+                        .dynamicTypeSize(...DynamicTypeSize.accessibility2)  // "Helyettesít:" whole on one line
                         .foregroundStyle(s.onChip)
                         .padding(.horizontal, 11).padding(.vertical, 5)
                         .background(s.chip, in: RoundedRectangle(cornerRadius: 15))
@@ -55,6 +56,7 @@ enum Kihegyezve {
                     VStack(spacing: 6) {
                         ProgressView(value: Double(passed), total: Double(max(all, 1))).progressViewStyle(Bar(color: s.onHero))
                         HStack { Text(c.start); Spacer(minLength: 8); Text(c.end) }.font(.footnote.weight(.semibold).monospacedDigit())
+                            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                     }
                 }
                 if let then = c.then {
@@ -69,11 +71,14 @@ enum Kihegyezve {
         }
 
         /// The large number on the right: the minutes left, or the room to go to before the lesson.
+        private var stackedNumber: Bool { type > .xLarge }
+
         @ViewBuilder private func lead(_ side: HorizontalAlignment) -> some View {
             let minutes = c.minutesLeft != nil
             if let lead = c.minutesLeft.map(String.init) ?? c.shortRoom {
                 VStack(alignment: side, spacing: 0) {
-                    Text(lead).themeFont(minutes ? 58 : 40, .heavy, as: .largeTitle, limit: 1.4).monospacedDigit()
+                    Text(lead).themeFont(minutes ? 62 : 42, .heavy, as: .largeTitle, limit: 1.4).monospacedDigit().tracking(minutes ? -3 : -1.5)
+                        .padding(.vertical, stackedNumber ? 0 : minutes ? -8 : -4)  // its line is higher than its digits
                         .contentTransition(.numericText(countsDown: true))
                         .animation(.snappy, value: lead)
                     Text(minutes ? "perc van hátra" : "terem").font(.subheadline.weight(.semibold))
@@ -146,7 +151,7 @@ enum Kihegyezve {
                     }
                 }
             }
-            .background { if c.active { RoundedRectangle(cornerRadius: 18).fill(s.now).padding(.horizontal, -12).padding(.vertical, -7) } }
+            .background { if c.active { RoundedRectangle(cornerRadius: 18).fill(s.now).padding(.leading, -12).padding(.trailing, -32).padding(.vertical, -9) } }
         }
     }
 
@@ -190,6 +195,7 @@ enum Kihegyezve {
             let width = c.kind == .average ? height * (large ? 1.62 : 1.4) : height
             Text(c.text)
                 .font(Font(s.face.ui(height * (c.kind == .average ? (large ? 0.47 : 0.39) : 0.44), .heavy))).monospacedDigit()
+                .tracking(c.kind == .average ? -height * 0.012 : 0)
                 .minimumScaleFactor(0.4)
                 .lineLimit(1)
                 .padding(.horizontal, 4)
@@ -219,20 +225,24 @@ enum Kihegyezve {
 
     struct AverageTop: View {
         let c: AverageTopContent
+        @Environment(\.dynamicTypeSize) private var type
 
         var body: some View {
             Section {
-                SummarySlot(content: c.summary).headerBadgeRow()
+                // lines only between the facts: the badge, the counts and the chart stand for themselves
+                SummarySlot(content: c.summary).headerBadgeRow().listRowSeparator(.hidden, edges: .bottom)
                 ForEach(c.facts) { f in
                     LabeledContent {
                         Text(f.value).themeFont(16, .bold, as: .body).monospacedDigit().foregroundStyle(Color.primary)
                     } label: {
                         Text(f.title)
-                        if let d = f.detail { Text(d) }
+                        if let d = f.detail { Text(d).foregroundStyle(.second) }
                     }
+                    .padding(.vertical, type.isAccessibilitySize ? 0 : -4)
+                    .listRowSeparator(f.id == c.facts.last?.id ? .hidden : .automatic, edges: .bottom)
                     .accessibilityIdentifier(f.id)
                 }
-                if !c.counts.isEmpty { CountsSlot(counts: c.counts).alignmentGuide(.listRowSeparatorLeading) { $0[.leading] } }  // the line from the row's edge
+                if !c.counts.isEmpty { CountsSlot(counts: c.counts).listRowSeparator(.hidden, edges: .bottom) }
                 AverageChart(points: c.points, classAverage: c.classAverage, height: c.chartHeight, grades: c.grades)
             }
         }

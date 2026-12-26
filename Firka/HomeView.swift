@@ -168,9 +168,10 @@ struct HomeView: View {
             SectionTitle(title)
             if cached {
                 Spacer(minLength: 8)
-                Text("korábbi adat").font(.caption).foregroundStyle(Color.pending).textCase(nil).padding(.trailing, -theme.style.titleOut).accessibilityIdentifier("cachedTag")
+                Text("korábbi adat").font(.caption).foregroundStyle(Color.pending).textCase(nil).accessibilityIdentifier("cachedTag")
             }
         }
+        .headerRow()
     }
 
     /// Arriving at the lesson comes first: what and where.
@@ -180,6 +181,7 @@ struct HomeView: View {
             if let card {
                 NavigationLink(value: card.lesson) { NowCard(card: card, now: now) }
                     .navigationLinkIndicatorVisibility(.hidden)  // iOS's grey one would be lost on the card's colour
+                    .plainRowLink(full: true)
                     .listRowBackground(NowGroundSlot())
                     .accessibilityIdentifier("nowCard")
             } else if let free {
@@ -207,6 +209,7 @@ struct HomeView: View {
                     ForEach(HomeLogic.dayChanges(lessons), id: \.text) { c in
                         Label(c.text, systemImage: c.cancelled ? "xmark.circle" : "person.2.fill")
                             .font(.subheadline).fontWeight(theme == .plakat ? .bold : nil).foregroundStyle(c.cancelled ? Color.cancelled : Color.substituted)
+                            .labelStyle(Kockas.Mark(ground: c.cancelled ? Kockas.cancelledWash : Kockas.changedWash))
                             .accessibilityIdentifier("dayChange")
                     }
                 }
@@ -217,6 +220,7 @@ struct HomeView: View {
                                 .rotationEffect(.degrees(finishedOpen ? 90 : 0))
                         }
                     }
+                    .labelStyle(Kockas.Mark(ground: .clear))
                     .accessibilityLabel("\(finished.count) befejezett óra")
                     .accessibilityValue(finishedOpen ? "kinyitva" : "összecsukva")
                     .accessibilityHint(finishedOpen ? "Összecsukja őket." : "Megmutatja őket.")
@@ -227,7 +231,7 @@ struct HomeView: View {
                     NavigationLink(value: l) {
                         LessonRow(lesson: l, active: l.id == current?.id, test: over ? nil : rowTests[l], over: over)
                     }
-                    .navigationLinkIndicatorVisibility(theme.style.arrows ? .automatic : .hidden)
+                    .plainRowLink(full: true)
                 }
             } header: {
                 HStack(alignment: .firstTextBaseline) {
@@ -235,11 +239,11 @@ struct HomeView: View {
                     Spacer(minLength: 8)
                     if let summary {
                         Text("\(summary.whole ? "" : "még ")\(summary.count) óra · \(summary.end.time)-ig")
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(.second)
-                            .padding(.trailing, -theme.style.titleOut)
+                            .headerSide().foregroundStyle(.second)
                             .accessibilityIdentifier("daySummary")
                     }
                 }
+                .headerRow()
             }
         }
     }
@@ -272,7 +276,7 @@ struct HomeView: View {
         let (shown, more) = HomeLogic.preview(GradesLogic.newestFirst(store.visibleGrades), limit: limit)
         if !shown.isEmpty {
             Section {
-                ForEach(shown) { g in NavigationLink(value: g) { GradeRow(grade: g) } }
+                ForEach(shown) { g in NavigationLink(value: g) { GradeRow(grade: g) }.plainRowLink() }
                 if more { NavigationLink("Összes jegy", value: Route.grades).accessibilityIdentifier("allGrades") }
             } header: { header("Legutóbbi jegyek", cached: store.data.failed.contains("grades")) }
         }

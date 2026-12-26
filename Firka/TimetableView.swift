@@ -114,12 +114,16 @@ struct TimetableView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    Picker("Nézet", selection: $monthMode) {
-                        Text("Hét").tag(false)
-                        Text("Hónap").tag(true)
+                    if theme == .plakat {
+                        Plakat.ViewSwitch(month: $monthMode)
+                    } else {
+                        Picker("Nézet", selection: $monthMode) {
+                            Text("Hét").tag(false)
+                            Text("Hónap").tag(true)
+                        }
+                        .pickerStyle(.segmented)
+                        .frame(width: 170)
                     }
-                    .pickerStyle(.segmented)
-                    .frame(width: 170)
                 }
                 if !monthMode && !typeSize.isAccessibilitySize {
                     ToolbarItem(placement: .topBarLeading) {
@@ -167,7 +171,7 @@ struct TimetableView: View {
                     }
                 }
                 .padding(.horizontal)
-                .padding(.bottom, 10)  // room under the test dots before the strip's edge
+                .padding(.bottom, theme == .plakat ? 14 : 10)  // room under the test dots before the strip's edge
                 // swiping here changes the day; on the lesson rows it's the hide action
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 30).onEnded { v in
@@ -179,7 +183,7 @@ struct TimetableView: View {
             .background { StripGroundSlot().ignoresSafeArea(edges: .top) }
 
             dayList
-                .contentMargins(.top, theme == .plakat ? 19 : 8, for: .scrollContent)  // the strip is the header: no empty band under it
+                .contentMargins(.top, theme == .plakat ? 16 : 8, for: .scrollContent)  // the strip is the header: no empty band under it
         }
         .background { GroundSlot().ignoresSafeArea() }  // one surface with the list
         .toolbar {
@@ -388,12 +392,13 @@ private struct BreakRow: View {
     /// The lesson rows' number circle: the text starts where their names do.
     @ScaledMetric(relativeTo: .headline) private var circle = 28.0
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.theme) private var theme
 
     var body: some View {
         Text("\(pause.kind == .free ? "Lyukasóra" : "Szünet") · még \(HomeLogic.duration(until: pause.lesson.start, now: now))")
             .font(.subheadline.monospacedDigit()).foregroundStyle(.second)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.leading, typeSize.isAccessibilitySize ? 0 : circle + 12)
+            .padding(.leading, typeSize.isAccessibilitySize ? 0 : circle + (theme.style.fullRows ? 23 : 12))
             .accessibilityIdentifier("breakRow")
     }
 }
@@ -405,7 +410,6 @@ private struct DayLessonRow: View {
     var next: Lesson?
     let test: AnnouncedTest?
     let hidden: Bool
-    @Environment(\.theme) private var theme
 
     var body: some View {
         NavigationLink(value: lesson) {
@@ -414,7 +418,7 @@ private struct DayLessonRow: View {
                 LessonRow(lesson: lesson, active: lesson.isOn(at: now), test: test, hidden: hidden, rail: .init(lesson, next: next, now: now))
             }
         }
-        .navigationLinkIndicatorVisibility(theme.style.arrows ? .automatic : .hidden)
+        .plainRowLink(full: true)
         .opacity(hidden ? 0.45 : 1)
         .hideLessonActions(lesson)
     }
@@ -426,6 +430,7 @@ private extension [Lesson] {
 
 /// Calendar month: dots for lessons, tests, changes and school-calendar events; the chosen day's lessons below.
 struct MonthTimetable: View {
+    @Environment(\.theme) private var theme
     @Environment(AppStore.self) private var store
     @Binding var selected: Date
     /// A day tapped here is chosen on purpose (the week view keeps its column); "Ma" and another month aren't.
@@ -492,7 +497,7 @@ struct MonthTimetable: View {
                     MonthLegend()
                 }
                 .listRowSeparator(.hidden)
-                .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 14, trailing: 20))
+                .listRowInsets(EdgeInsets(top: theme.style.fullRows ? 14 : 0, leading: 20, bottom: 14, trailing: 20))
             }
 
             let items = (byDay[selected] ?? []).sorted { $0.start < $1.start }
