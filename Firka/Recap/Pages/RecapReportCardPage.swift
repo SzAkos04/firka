@@ -1,12 +1,12 @@
 import SwiftUI
 
-/// The final grades drop onto the report card one by one; the average is stamped on it.
+/// The final grades come onto the report card one by one, their average last.
 struct RecapReportCardPage: View {
     let recap: YearRecap
     let motion: RecapMotion
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    private static let ink = Color(hex: 0x3B0A2A)
+    private static let ink = Color(hex: 0x14160F)
 
     var body: some View {
         RecapStage(motion: motion) { on in
@@ -28,18 +28,17 @@ struct RecapReportCardPage: View {
                         Rectangle().fill(Self.ink.opacity(0.15)).frame(height: 1)
                         row(final, roomy: roomy)
                     }
-                    .rotationEffect(.degrees(on ? 0 : i.isMultiple(of: 2) ? 9 : -9)).offset(y: on ? 0 : -260).opacity(on ? 1 : 0)
-                    .recapFinale(on, after: Self.delay(i, of: card.count))
+                    .opacity(on ? 1 : 0).offset(y: on ? 0 : 20)
+                    .enters(on, after: Self.delay(i, of: card.count))
                 }
                 if card.contains(where: { Self.step($0) != 0 }) {
-                    Text("Nyíl: változás a félévhez képest").font(.system(.caption, design: .rounded, weight: .semibold))
+                    Text("Nyíl: változás a félévhez képest").font(.system(.caption, weight: .semibold))
                 }
             }
             .foregroundStyle(Self.ink)
             .padding(.horizontal, 16).padding(.vertical, roomy ? 12 : 8)
-            .background(Color(hex: 0xFFFBEB), in: .rect(cornerRadius: 22))
-            Text(RecapCopy.line(.reportCard, recap)).font(.recapBody).fixedSize(horizontal: false, vertical: true)
-                .opacity(on ? 1 : 0).recapFinale(on, after: end + 0.55, .easeOut(duration: 0.4))
+            .background(.white, in: .rect(cornerRadius: 12))
+            RecapPunchline(text: RecapCopy.line(.reportCard, recap), on: on, after: end + 0.55).frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 20).padding(.vertical, 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -53,21 +52,20 @@ struct RecapReportCardPage: View {
         let layout = large ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
         return layout {
             VStack(alignment: large ? .center : .leading, spacing: 0) {
-                Text("Bizonyítvány").font(.system(.title, design: .rounded, weight: .black)).lineLimit(1).minimumScaleFactor(0.5)
+                Text("Bizonyítvány").font(.system(.title, weight: .black)).lineLimit(1).minimumScaleFactor(0.5)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(recap.schoolYear).font(.system(.subheadline, design: .rounded, weight: .bold))
+                Text(recap.schoolYear).font(.system(.subheadline, weight: .bold))
             }
             .frame(maxWidth: .infinity, alignment: large ? .center : .leading)
             if let average = recap.reportAverage {
                 VStack(spacing: -2) {
-                    Text(average.hu2).font(.system(size: large ? 52 : 30, weight: .black, design: .rounded)).monospacedDigit()
-                    Text("átlag").font(.system(size: large ? 28 : 13, weight: .heavy, design: .rounded))
+                    Text(average.hu2).font(.system(size: large ? 52 : 30, weight: .black)).monospacedDigit()
+                    Text("átlag").font(.system(size: large ? 28 : 13, weight: .heavy))
                 }
                 .foregroundStyle(.white)
                 .padding(.horizontal, 14).padding(.vertical, 5)
-                .background(RecapPage.reportCard.gradient.fill, in: .rect(cornerRadius: 14))
-                .rotationEffect(.degrees(on ? 6 : -30)).scaleEffect(on ? 1 : 3).opacity(on ? 1 : 0)
-                .recapFinale(on, after: after, .spring(duration: 0.4, bounce: 0.35))
+                .background(RecapPage.reportCard.color.fill, in: .rect(cornerRadius: 8))
+                .opacity(on ? 1 : 0).enters(on, after: after)
             }
         }
         .zIndex(1)
@@ -75,7 +73,7 @@ struct RecapReportCardPage: View {
 
     @ViewBuilder private func row(_ f: YearRecap.Final, roomy: Bool) -> some View {
         let large = typeSize.isAccessibilitySize
-        let name = Text(f.subject.name).font(.system(roomy ? .headline : .subheadline, design: .rounded, weight: .bold))
+        let name = Text(f.subject.name).font(.system(roomy ? .headline : .subheadline, weight: .bold))
             .lineLimit(large ? nil : roomy ? 2 : 1).minimumScaleFactor(large ? 1 : 0.5)
             .fixedSize(horizontal: false, vertical: true)
             .multilineTextAlignment(large ? .center : .leading)
@@ -92,7 +90,7 @@ struct RecapReportCardPage: View {
         if f.level == nil, large || f.shown.count > 24 {
             VStack(alignment: large ? .center : .leading, spacing: 2) {
                 name
-                Text(f.shown).font(.system(.subheadline, design: .rounded, weight: .medium)).fixedSize(horizontal: false, vertical: true)
+                Text(f.shown).font(.system(.subheadline, weight: .medium)).fixedSize(horizontal: false, vertical: true)
                     .multilineTextAlignment(large ? .center : .leading)
             }
             .frame(maxWidth: .infinity, alignment: large ? .center : .leading)

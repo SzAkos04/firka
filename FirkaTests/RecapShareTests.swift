@@ -211,7 +211,7 @@ struct RecapShareTests {
             == "A Firka csak akkor ment képet a fotóid közé, ha te megosztásnál ezt választod.")
     }
 
-    /// How many pixels are pure white: text and shapes, never the gradient (nor a ScrollView, which isn't drawn).
+    /// How many pixels are pure white: text and shapes, never the page's colour (nor a ScrollView, which isn't drawn).
     private func whites(_ cg: CGImage) throws -> Int {
         var pixels = [UInt8](repeating: 0, count: cg.width * cg.height * 4)
         let context = CGContext(data: &pixels, width: cg.width, height: cg.height, bitsPerComponent: 8, bytesPerRow: cg.width * 4,
