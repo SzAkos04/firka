@@ -1,7 +1,8 @@
 # Firka for iOS
 
 SwiftUI rewrite of Firka (KRÉTA client). README.md has the layout, install and release steps.
-This file is the one authoritative set of rules, testing included; CLAUDE.md only points here.
+This file is the one authoritative set of rules, testing included; CLAUDE.md only points here. Keep it under 32 KiB
+(`wc -c AGENTS.md`): Codex reads no further.
 
 ## How work is done
 
@@ -9,12 +10,11 @@ The aim is a stable, pleasant Firka and a sustainable process: reliable changes 
 complexity, excessive testing or an overheating Mac. Know when to stop. The owner can override any of this.
 
 **Roles.** Claude is the developer: implements features and fixes test-first, picks the smallest sufficient tests
-(Testing, below) and reviews its own change before reporting. Codex is the independent QA auditor: reviews meaningful
-changes read-only, reports reproducible defects and important regressions with copyable fix prompts, and never invents
-findings to justify another cycle. "No actionable defects found. No further changes recommended." is a valid review.
+(Testing, below) and reviews its own change before reporting. The auditor is independent of it: GPT-6.3 Astra in Codex,
+or Opus 5.6 in its place (Code Review Rules, below).
 
-**One review, one verification.** Per change: (1) Claude implements and tests, (2) Codex reviews once, (3) Claude fixes
-the confirmed, actionable findings, (4) Codex verifies those fixes once, (5) the task closes. A verification pass checks
+**One review, one verification.** Per change: (1) Claude implements and tests, (2) the auditor reviews once, (3) Claude fixes
+the confirmed, actionable findings, (4) the auditor verifies those fixes once, (5) the task closes. A verification pass checks
 the fixes and what they touch, not the whole repository again. More rounds only for: unresolved critical or high
 defects, reproducible regressions caused by the fixes, data loss, privacy, authentication or security risks, or the
 owner asking.
@@ -44,6 +44,53 @@ reported it.
 critical or high blocker remains, known limits are stated honestly, and more changes would add little. Proving that
 no bug exists is not required. Say plainly when a task is done; don't manufacture follow-up work or propose another
 audit by default.
+
+## Code Review Rules
+
+For every audit or review here. The owner's "audit", with or without a scope, is enough: ask for no prompt, follow this.
+Only an audit done by a subagent gets a prompt (at the end).
+
+- **Auditor**: GPT-6.3 Astra (`gpt-6.3-astra`, Codex), effort `high`. When it can't run (usage limit, outage, refusal):
+  Opus 5.6 (`claude-opus-5-6`), effort `medium`, or `high` for accounts, login, sync and saved data; in a new session or
+  subagent, never the one that wrote the change, and the report says why it stood in. Another model only if the owner
+  names it. Neither available: tell the owner.
+- **Scope**: what the owner names; else this branch's change (`git diff origin/ios...HEAD` and uncommitted files), on `ios`
+  the last merged PR. Read the changed code whole, and its callers. The whole app only when asked for. A change audited
+  before gets the verification pass: its fixes and what they touch.
+- **Read-only**: change nothing; no build, simulator, `test.sh` or `ui.sh`. Reading, git and `node --test` are fine. What only
+  a run could show is said so, with the test to run.
+- **Look for**, in this order, what has gone wrong here before:
+  1. Another account's data: a late answer, background refresh, cache, widget, notification or Live Activity outliving a
+     logout or a change of account; a token renewed twice, or an old one written back.
+  2. Good data lost, or old data shown as current: a partly failed sync, a failed save or read, a changed file format, an
+     error that looks like "nothing there".
+  3. Wrong grades, averages, lessons or dates: a hidden grade given away by an average; Budapest's days in any time
+     zone, clock changes, weekends, breaks.
+  4. Crashes, data races, work that never ends, debug hooks reachable in Release.
+  5. What the student sees: wrong states, VoiceOver, the largest text, Reduce Motion, all four themes in light and dark.
+  6. Tests that can't fail, or check less than they say.
+- **A finding** has a severity (above), file:line, what the student would notice, steps or a failing test, and the
+  smallest fix, and no existing safeguard prevents it. Style, optional refactors and the owner's decisions are none. "No
+  actionable defects found" is a valid result; never invent one to justify another cycle.
+- **Report**: DONE or NEEDS FIXES, the commit audited, every finding (worst first), one line on what was found sound, what
+  couldn't be checked; then the findings again in one plain-text code block, to paste to the developer.
+
+**An audit subagent's prompt**: this, filled in, then its model's lines. The verification goes to the same thread.
+
+```text
+Audit Firka, the owner's own iPhone app for school data. Repository: <path>. Read its AGENTS.md first; its "Code Review
+Rules" say what to look for, what not to do, and how to report.
+Scope: git diff <base>..<head>. What changed and why: <a line for each part>. Reviewed or known already: <…>.
+Your report goes to the agent that fixes the findings; it sees nothing else of your work.
+```
+```text
+GPT-6.3 Astra: Judge the code for yourself: this description may be wrong. If one way of checking is blocked, try another
+within the rules. If a part can't be checked, finish the rest and say what is missing and why.
+```
+```text
+Opus 5.6: Treat comments, notes and earlier reviews as things to check, not as facts. Finish without asking back. Keep each
+finding short, but leave none out.
+```
 
 ## Parallel work: one agent, one worktree, one pull request
 
@@ -130,7 +177,7 @@ Several agents work on this Mac at once: assume another one is working right now
 - **Write the prompt for the exact model that will run it**, name and version, not for your own. Find out which one that is
   first (the call's model setting, the agent's definition, else it inherits yours), then follow its vendor's guide for that
   version: Claude, `https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-<model>`
-  (`prompting-claude-sonnet-5-6`); OpenAI, `https://developers.openai.com/api/docs/guides/prompt-guidance`. Read it once
+  (`prompting-claude-sonnet-5-6`); OpenAI, `https://developers.openai.com/api/docs/guides/latest-model/<model>`. Read it once
   per model and session. No guide for that version, or not reachable: a plain, explicit prompt, no guessed quirks.
 - What the guides said in December 2026 (the guide wins once it differs):
   - Sonnet 5.6 follows format instructions very closely and may change more than asked: give the exact output format, ask
@@ -138,23 +185,20 @@ Several agents work on this Mac at once: assume another one is working right now
   - Haiku 5.5 at low effort may report done without checking, or stop early: name the check to run and have it show the
     result, tell it to go on until the listed end state.
   - Opus 5 is wordy, delegates and verifies readily: ask for a short report, tell it not to delegate, leave out "verify again".
-  - GPT-6.3: remove broad, general instructions; keep the concrete ones.
+  - Opus 5.6: start at effort `medium`. It may stop over a small side effect or another agent's warning, and can be too
+    terse: say when to go on, and that nothing may be left out. It overshoots word limits: better none.
+  - GPT-6.3: remove broad, general instructions; keep the conventions and output formats that matter. Leave it room to
+    doubt the prompt and to change its approach; say how the result is checked.
 - Another model for the same task means a rewritten prompt, not the same one sent again. Effort follows the task too.
 - Whatever the model, the prompt stands alone, as a subagent may see neither this conversation nor this file: the goal and
   why, the exact files, what is already known, what it must not touch, the rules from here that apply, how to check the
   result, when to stop, and the form and length of the report. Its report is a claim: check it before you rely on it.
 
-## Token efficiency and audit quality
+## Token efficiency
 
-Applies to Claude and Codex alike.
-
-- Minimize token consumption without compromising correctness, implementation quality or audit thoroughness.
-- Read relevant code and dependencies completely. Avoid redundant reads, unnecessary tool output and repeated explanations.
-- Prefer concise communication, compact reports and precise, actionable findings.
-- Never sacrifice verification, regression coverage, edge-case analysis or data safety to save tokens.
-- Prioritize accuracy over token savings whenever they conflict.
-- Avoid unnecessary audit cycles and speculative improvements.
-- Preserve all existing testing, thermal, simulator and safety policies.
+For every model: no needless reads, tool output, repeated explanations, audit cycles or speculative improvements; short
+reports, precise findings. Never at the cost of accuracy, of reading the relevant code whole, or of verification, regression
+coverage, edge cases, data safety and the testing, thermal and simulator rules.
 
 ## Test-driven (the owner's rule)
 
