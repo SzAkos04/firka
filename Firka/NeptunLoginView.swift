@@ -15,20 +15,20 @@ struct UniversityPicker: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            ThemeList {
                 Section {
                     ForEach(KnownInstitution.search(search, in: KnownInstitution.all)) { u in
                         Button(u.name) { Task { await open(u.web, name: u.name, omCode: u.omCode) } }
                             .foregroundStyle(.primary)
                     }
-                } footer: {
+                } footer: { Note {
                     Text("A Neptun új webes felületét használó intézmények.")
-                }
+                } }
                 Section {
                     Button("Cím megadása") { typing = true }.accentAction().accessibilityIdentifier("neptunAddress")
-                } header: { Text("Nincs a listán?") } footer: {
+                } header: { SectionTitle("Nincs a listán?") } footer: { Note {
                     Text("A Neptun webes címe, ahol be szoktál lépni, pl. https://neptun.egyetem.hu/hallgato/")
-                }
+                } }
             }
             .keyboardOverList()
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Egyetem keresése")

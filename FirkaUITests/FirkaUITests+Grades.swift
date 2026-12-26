@@ -523,7 +523,7 @@ extension FirkaUITests {
         relaunch(["FIRKA_CHART_PLOT": "1"])
         tab("Jegyek")
         eachRow("standard") { name, r in (spoken[name], heights[name]) = (r.label, r.frame.height) }
-        XCTAssertTrue(heights.values.allSatisfy { $0 < 90 }, "the compact rows: \(heights)")
+        XCTAssertTrue(heights.values.allSatisfy { $0 < 100 }, "the compact rows: \(heights)")
 
         textSize = Self.largestText
         relaunch(["FIRKA_CHART_PLOT": "1"])

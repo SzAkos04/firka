@@ -170,10 +170,11 @@ extension Color {
         1: (0xF28A82, 0x7A302C, 0x5C0F0A, 0xFFC4BE),
     ]
 
-    // Absence states as text: light mode needs darker green and orange than the system's.
-    static let justified = Color(light: 0x1B7F37, dark: 0x30D158)
-    static let unjustified = Color(light: 0xC4281C, dark: 0xFF453A)
-    static let pending = Color(light: 0xB25000, dark: 0xFF9F0A)
+    // Absence states as text: light mode needs darker green and orange than the system's, dark a
+    // lighter red: they stand on every theme's ground.
+    static let justified = Color(light: 0x17702F, dark: 0x30D158)
+    static let unjustified = Color(light: 0xC4281C, dark: 0xFF6B60)
+    static let pending = Color(light: 0xA84B00, dark: 0xFF9F0A)
     // Timetable changes as text: substituted orange, cancelled red.
     static let substituted = pending
     static let cancelled = unjustified
@@ -181,7 +182,7 @@ extension Color {
     /// A school break behind the month's days: the events' purple, faint enough for the numbers on it.
     static let breakBand = Color(light: 0xF1E3FA, dark: 0x3A2748)
 
-    /// Firka green: Eredeti, and "better" in a grade's reveal whatever the accent. The values the accent always had.
+    /// Firka green: the accent of most themes, and "better" in a grade's reveal in all of them.
     static let firkaGreen = Color(light: 0x3A7A0C, dark: 0xA7DC22)
 
     // The Live Activity's colours.

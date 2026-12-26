@@ -1,0 +1,118 @@
+import SwiftUI
+import Testing
+@testable import Firka
+
+@Suite("Themes")
+struct ThemeTests {
+    static let modes: [UIUserInterfaceStyle] = [.light, .dark]
+
+    @Test("Kihegyezve unless another is saved; an unknown one is Kihegyezve too")
+    func saved() {
+        let d = PersonalizationTests().fresh()
+        #expect(Personalization(defaults: d).theme == .kihegyezve)
+        for t in AppTheme.allCases {
+            Personalization(defaults: d).theme = t
+            #expect(Personalization(defaults: d).theme == t, "kept")
+        }
+        d.set("neon", forKey: Pref.theme)
+        #expect(Personalization(defaults: d).theme == .kihegyezve)
+    }
+
+    @Test("an accent an older version saved is forgotten, and changes nothing")
+    func oldAccent() {
+        let d = PersonalizationTests().fresh()
+        d.set("custom", forKey: "accentColor"); d.set(0xE0457B, forKey: "customAccent")
+        #expect(Personalization(defaults: d).theme == .kihegyezve)
+        #expect(d.object(forKey: "accentColor") == nil && d.object(forKey: "customAccent") == nil)
+    }
+
+    @Test("every theme's texts read on every ground they stand on", arguments: AppTheme.allCases, modes)
+    func contrast(_ t: AppTheme, _ mode: UIUserInterfaceStyle) {
+        let s = t.style
+        func reads(_ what: String, _ a: Color, _ b: Color, _ least: Double = 4.5) {
+            let c = ColorTests().contrast(a, b, mode)
+            #expect(c >= least, "\(what): \(c)")
+        }
+        for (ground, bg) in [("background", s.background), ("card", s.card), ("the row on now", s.now)] {
+            reads("text on \(ground)", .primary, bg)
+            reads("second text on \(ground)", s.second, bg)
+            reads("accent on \(ground)", s.accent, bg)
+            for c in [Color.justified, .unjustified, .pending] { reads("a state on \(ground)", c, bg) }
+        }
+        reads("a picked day", Color(.systemBackground), s.accent)
+        reads("text on the lesson card", s.onHero, s.hero)
+        reads("the substitute on it", s.onChip, s.chip)
+        reads("a neutral tile", s.second, s.tile)
+        reads("the card on the background, or its edge is lost", s.card, s.background, 1.05)
+    }
+
+    @Test("the bundled fonts are there, with every Hungarian letter")
+    func fonts() throws {
+        for name in ThemeFont.lexendFiles + ThemeFont.geologicaFiles {
+            let f = try #require(UIFont(name: name, size: 17), "\(name) isn't in the bundle or in UIAppFonts")
+            let has = f.fontDescriptor.object(forKey: .characterSet) as? CharacterSet
+            let missing = "ÁÉÍÓÖŐÚÜŰáéíóöőúüű0123456789,:–„”−".unicodeScalars.filter { has?.contains($0) != true }
+            #expect(missing.isEmpty, "\(name): \(missing)")
+        }
+    }
+
+    @Test("a large title fits a 375 pt phone in every theme", arguments: AppTheme.allCases)
+    func titlesFit(_ t: AppTheme) {
+        for title in ["Szia, Annamária!", "Személyre szabás", "Számonkérések", "Házi feladatok", "Hiányzások"] {
+            let w = (title as NSString).size(withAttributes: [.font: t.style.largeTitle(.large)]).width
+            #expect(w <= 335, "\(title): \(w)")
+        }
+    }
+
+    @Test("titles grow with the text size, up to a limit", arguments: AppTheme.allCases)
+    func titlesGrow(_ t: AppTheme) {
+        let (small, usual, huge) = (t.style.largeTitle(.small).pointSize, t.style.largeTitle(.large).pointSize, t.style.largeTitle(.accessibility5).pointSize)
+        #expect(small < usual && usual < huge && huge <= usual * 1.6)
+    }
+}
+
+/// What the lesson card says, worked out once for every theme.
+@Suite("The lesson card's words")
+struct NowContentTests {
+    let day = budapest(2026, 12, 14)
+    func at(_ minute: Int) -> Date { day.addingTimeInterval(Double(minute) * 60) }
+    func content(_ kind: HomeLogic.Card.Kind, now: Int, then: Lesson? = nil, room: String? = "121", substitute: String? = nil) -> NowContent {
+        var l = lesson("l", day: day, from: 590, subject: "informatika", substitute: substitute)
+        l.room = room
+        return NowContent(HomeLogic.Card(kind: kind, lesson: l, then: then), now: at(now))
+    }
+
+    @Test("during a lesson: the minutes left lead, the room by its full name, the end")
+    func lessonOn() {
+        let c = content(.lesson, now: 600, substitute: "Fekete Lili")
+        #expect(c.title == "Most" && c.subject == "Informatika" && c.room == "121-es terem")
+        #expect(c.minutesLeft == 35 && c.minutes == 45 && c.passed == 10)
+        #expect(c.start == "9:50" && c.end == "10:35-kor vége" && c.line == nil)
+        #expect(c.substitute == "Helyettesít: Fekete Lili")
+        #expect(content(.last, now: 600).title == "Most, utolsó óra")
+    }
+
+    @Test("before one: where and when lead, no countdown to its end")
+    func before() {
+        let b = content(.before, now: 570)
+        #expect(b.title == "Következő óra" && b.minutesLeft == nil && b.line == "9:50–10:35 · 20 perc múlva")
+        #expect(b.shortRoom == "121", "large, as the minutes are in a lesson")
+        #expect(content(.gap, now: 582).title == "Szünet, még 8 perc" && content(.gap, now: 582).line == "9:50–10:35")
+        #expect(content(.free, now: 545).title == "Lyukasóra, még 45 perc")
+        #expect(content(.nextDay, now: -600).title == "Következő óra, hétfő" && content(.nextDay, now: -600).line == "Holnap · 9:50–10:35")
+    }
+
+    @Test("a room that is a word isn't set large, a missing one leaves nothing")
+    func rooms() {
+        #expect(content(.before, now: 570, room: "Tornaterem 1").shortRoom == nil && content(.before, now: 570, room: "Tornaterem 1").room == "Tornaterem 1")
+        #expect(content(.before, now: 570, room: nil).room == nil && content(.before, now: 570, room: nil).shortRoom == nil)
+    }
+
+    @Test("the lesson after it: its name, when and where")
+    func after() {
+        var t = lesson("t", day: day, from: 645, subject: "testnevelés")
+        t.room = "128"
+        #expect(content(.lesson, now: 600, then: t).then == .init(subject: "Testnevelés", place: "10:45 · 128"))
+        #expect(content(.lesson, now: 600).then == nil)
+    }
+}

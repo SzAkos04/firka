@@ -122,7 +122,7 @@ private struct EventRow: View {
             Image(systemName: its?.symbol ?? "flag.fill").foregroundStyle(.purple).frame(minWidth: 28).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                if let range = its?.range { Text(range.components(separatedBy: " – ").map(\.unbroken).joined(separator: " – ")).font(.subheadline).foregroundStyle(.secondary) }
+                if let range = its?.range { Text(range.components(separatedBy: " – ").map(\.unbroken).joined(separator: " – ")).font(.subheadline).foregroundStyle(.second) }
             }
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         }

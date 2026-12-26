@@ -7,7 +7,7 @@ struct LessonDetail: View {
     @Environment(AppStore.self) private var store
 
     var body: some View {
-        List {
+        ThemeList {
             Section {
                 LabeledContent("Időpont", value: "\(lesson.start.hu("MMMMd EEEE")) \(lesson.span)")
                 if let n = lesson.number { LabeledContent("Óraszám", value: "\(n).") }
@@ -21,9 +21,9 @@ struct LessonDetail: View {
             if !lesson.isEvent {
                 Section {
                     HideLessonButton(lesson: lesson)
-                } footer: {
+                } footer: { Note {
                     if !HiddenLessons.shared.isHidden(lesson) { Text("Elrejtheted az órát, ha szerepel az órarendben, de nem tartják meg.") }
-                }
+                } }
             }
             // by the rule the lists use, against its week as known (hidden lessons too)
             if let test = lesson.announcedTest(in: store.data.tests, lessons: store.cachedLessons(week: lesson.start.startOfWeek)) {
@@ -48,7 +48,7 @@ struct GradeDetail: View {
     var body: some View {
         // Neptun's `kindText` is the term and `mode` the course code; it dates no result, only Firka's first download
         let university = store.data.university
-        List {
+        ThemeList {
             HStack {
                 Spacer()
                 GradeBadge(text: grade.display, grade: grade.level, size: 90)
@@ -79,7 +79,7 @@ struct HomeworkDetail: View {
     let hw: Homework
 
     var body: some View {
-        List {
+        ThemeList {
             Section {
                 LabeledContent("Feladva", value: hw.given.hu("MMMMd EEEE"))
                 LabeledContent("Határidő", value: hw.due.hu("MMMMd EEEE"))
@@ -90,7 +90,7 @@ struct HomeworkDetail: View {
             if hw.done != true {
                 Section {
                     HomeworkTickButton(hw: hw).accessibilityIdentifier("homeworkTick")
-                } footer: { Text("Csak ezen a telefonon jelölöd késznek, a tanárod nem látja.") }
+                } footer: { Note { Text("Csak ezen a telefonon jelölöd késznek, a tanárod nem látja.") } }
             }
         }
         .fullTitle(hw.subject.name)
@@ -104,7 +104,7 @@ struct TestDetail: View {
     var body: some View {
         // its lesson only when certain and current (`HomeLogic.confirmedLesson`); otherwise KRÉTA's number, not a guess
         let lesson = HomeLogic.confirmedLesson(of: test, in: store.knownLessons, verified: store.trustedWeeks(at: HomeLogic.now(Date())))
-        List {
+        ThemeList {
             LabeledContent("Dátum", value: test.date.hu("MMMMd EEEE"))
             if let l = lesson {
                 LabeledContent("Óra", value: [l.number.map { "\($0). óra" }, l.testTime].compactMap { $0 }.joined(separator: " · "))

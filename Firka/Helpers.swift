@@ -80,7 +80,7 @@ extension View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    Text(title).font(.headline).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
+                    Text(title).themeFont(17, .bold, as: .headline, limit: 1.4).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
                 }
             }
     }

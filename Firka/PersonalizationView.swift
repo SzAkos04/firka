@@ -7,7 +7,7 @@ struct PersonalizationView: View {
 
     var body: some View {
         @Bindable var p = Personalization.shared
-        Form {
+        ThemeForm {
             Section {
                 NavigationLink { HomeLayoutView() } label: {
                     LabeledContent { Text("\(p.home.visible(university: store.data.university).count) szakasz") } label: {
@@ -18,50 +18,34 @@ struct PersonalizationView: View {
                 Toggle(isOn: $p.collapseFinished) { Label("Befejezett órák összecsukása", systemImage: "rectangle.compress.vertical") }
                     .accessibilityIdentifier("collapseFinished")
             } header: {
-                Text("Kezdőlap")
-            } footer: {
+                SectionTitle("Kezdőlap")
+            } footer: { Note {
                 Text("A szakaszok sorrendje, láthatósága és az előnézetek hossza. A véget ért órák egy kinyitható sorba kerülnek.")
-            }
+            } }
 
             Section {
                 Picker(selection: $p.appearance) {
                     ForEach(AppearanceChoice.allCases) { Text($0.title).tag($0) }
                 } label: { Label("Megjelenés", systemImage: "circle.lefthalf.filled") }
                     .accessibilityIdentifier("appearancePicker")
-                // Firka green, or the student's own colour from the system picker (only shown with Egyéni)
-                Picker(selection: $p.accent) {
-                    Text("Eredeti").tag(AccentMode.original)
-                    Text("Egyéni").tag(AccentMode.custom)
-                } label: { Label("Kiemelőszín", systemImage: "paintbrush") }
-                    .accessibilityIdentifier("accentPicker")
-                if p.accent == .custom {
-                    // the whole row opens the system colour picker (SwiftUI's ColorPicker answers only on its 28 pt well)
-                    Button { SystemColorPicker.shared.open(p.customAccent) { Personalization.shared.customAccent = $0 } } label: {
-                        LabeledContent {
-                            Circle().fill(Color.accent).frame(width: 28, height: 28)  // the colour in use, its readable shade
-                                .overlay { Circle().strokeBorder(.quaternary) }
-                        } label: {
-                            Label { Text("Egyéni szín") } icon: { Image(systemName: "paintbrush").hidden() }  // under Kiemelőszín's text
-                        }
-                    }
-                    .accessibilityValue(UIColor(Color(hex: p.customAccent)).accessibilityName)
-                    .accessibilityIdentifier("customAccent")
+                NavigationLink { ThemePicker() } label: {
+                    LabeledContent { Text(p.theme.title) } label: { Label("Téma", systemImage: "paintpalette") }
                 }
+                .accessibilityIdentifier("themeLink")
             } header: {
-                Text("Megjelenés")
-            } footer: {
-                Text("A kiemelőszín a kiválasztott elemeken, a kapcsolókon és egyes hivatkozásokon jelenik meg. A jegyek és az órarendi változások színe nem változik."
-                     + (p.accent == .custom ? " Az egyéni színből világos és sötét módban is jól olvasható árnyalat lesz." : ""))
-            }
+                SectionTitle("Megjelenés")
+            } footer: { Note {
+                Text("A téma a színeket, a betűket és a kártyákat váltja. A jegyek és az órarendi változások színe minden témában ugyanaz.")
+            } }
 
             Section {
                 Button("Személyre szabás visszaállítása", role: .destructive) { confirmReset = true }
                     .accessibilityIdentifier("resetPersonalization")
             } header: {
-                Text("Alapértékek visszaállítása")
-            } footer: {
+                SectionTitle("Alapértékek visszaállítása")
+            } footer: { Note {
                 Text("A kezdőlap és a megjelenés beállításai visszaállnak. A fiókodat és a letöltött adatokat nem érinti.")
-            }
+            } }
         }
         .navigationTitle("Személyre szabás")
         // a standard centred alert (a confirmation dialog shows as a popover anchored to an unrelated row on iPhone)
@@ -72,29 +56,6 @@ struct PersonalizationView: View {
         } message: {
             Text("A kezdőlap és a megjelenés beállításai visszaállnak az alapértékükre. Adataid megmaradnak.")
         }
-    }
-}
-
-/// The system colour picker for Egyéni, presented as ColorPicker presents it (its own sheet), from a whole row:
-/// no opacity; the accent follows the colour as it is picked.
-@MainActor private final class SystemColorPicker: NSObject, UIColorPickerViewControllerDelegate {
-    static let shared = SystemColorPicker()
-    private var picked: ((UInt32) -> Void)?
-
-    func open(_ rgb: UInt32, picked: @escaping (UInt32) -> Void) {
-        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
-        guard var top = scene?.keyWindow?.rootViewController else { return }
-        while let shown = top.presentedViewController { top = shown }
-        let picker = UIColorPickerViewController()
-        picker.supportsAlpha = false
-        picker.selectedColor = UIColor(Color(hex: rgb))
-        picker.delegate = self
-        self.picked = picked
-        top.present(picker, animated: true)
-    }
-
-    func colorPickerViewController(_ picker: UIColorPickerViewController, didSelect color: UIColor, continuously: Bool) {
-        picked?(AccentColor.rgb(Color(uiColor: color)))
     }
 }
 
@@ -115,7 +76,7 @@ struct HomeLayoutView: View {
         let hs = listed.map { heights[$0] ?? 0 }
         let from = drag.flatMap { listed.firstIndex(of: $0.section) }
         let to = from.map { Reorder.destination(from: $0, dy: drag?.dy ?? 0, heights: hs) }
-        List {
+        ThemeList {
             Section {
                 // not List.onMove: it dropped or misplaced moves on the iPhone. Only the handle's vertical distance
                 // counts here.
@@ -131,12 +92,12 @@ struct HomeLayoutView: View {
                 }
                 .listRowInsets(EdgeInsets())
             } header: {
-                Text("Szakaszok")
-            } footer: {
+                SectionTitle("Szakaszok")
+            } footer: { Note {
                 Text(p.home.hidden.contains(.surprise)
                      ? "A meglepetésjegyeket a Jegyek fül tetején is felfedheted. A hibaüzenetek és az újrapróbálás gombja mindig megjelennek."
                      : "A sorrend módosításához húzd a sorok jobb szélén lévő fogantyút. A hibaüzenetek és az újrapróbálás gombja mindig megjelennek.")
-            }
+            } }
             Section {
                 ForEach(HomeSection.allCases.filter { $0.defaultLimit != nil && !(university && $0.kretaOnly) }) { s in
                     Picker(s.title, selection: Binding(get: { p.home.limit(s) }, set: { p.home.limits[s] = $0 })) {
@@ -146,10 +107,10 @@ struct HomeLayoutView: View {
                     .accessibilityIdentifier("homeLimit-\(s.rawValue)")
                 }
             } header: {
-                Text("Előnézet hossza")
-            } footer: {
+                SectionTitle("Előnézet hossza")
+            } footer: { Note {
                 Text("Ha több elem van, az „Összes…” sorral nyithatod meg a teljes listát.")
-            }
+            } }
             Section {
                 Button("Kezdőlap visszaállítása", role: .destructive) { confirmReset = true }.accessibilityIdentifier("resetHome")
             }
@@ -180,7 +141,7 @@ struct HomeLayoutView: View {
                 .accessibilityAction(named: "Mozgatás feljebb") { if i > 0 { move(-1) } }
                 .accessibilityAction(named: "Mozgatás lejjebb") { if i < count - 1 { move(1) } }
             Image(systemName: "line.3.horizontal")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.second)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)  // global: the row itself moves
@@ -196,7 +157,7 @@ struct HomeLayoutView: View {
                 .accessibilityAction(named: "Mozgatás lejjebb") { if i < count - 1 { move(1) } }
         }
         .padding(.leading, 20).padding(.trailing, 4).padding(.vertical, 4)
-        .background(Color(.secondarySystemGroupedBackground))  // the dragged row covers the ones it passes
+        .background(p.theme.style.card)  // the dragged row covers the ones it passes
     }
 }
 

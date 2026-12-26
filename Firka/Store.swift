@@ -218,7 +218,6 @@ final class AppStore {
             UserDefaults.standard.removeObject(forKey: Pref.calendarSync)
             loginPostponed = false
             // Egyéni's colour as if picked before (UI tests: the system colour picker isn't the app's to drive)
-            if let hex = env["FIRKA_CUSTOM_ACCENT"].flatMap({ UInt32($0, radix: 16) }) { Personalization.shared.customAccent = hex }
         }
         #endif
         loggedIn = login != nil || UserDefaults.standard.bool(forKey: Pref.demo)

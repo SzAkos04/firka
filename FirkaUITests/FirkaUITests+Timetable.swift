@@ -501,7 +501,7 @@ extension FirkaUITests {
     /// #242–#247 the month: one card with its legend, the break as a band, today apart from the picked day; the rows.
     func testP46Timetable() {
         continueAfterFailure = true
-        launch(Self.december.merging(["FIRKA_ACCENT": "C0185C"]) { $1 })
+        launch(Self.december.merging(["FIRKA_THEME": "plakat"]) { $1 })
         tab("Órarend")
         app.buttons["Hónap"].tap()
         app.buttons["Előző hónap"].tap()  // opened on the first school day after the break; December opens on today
@@ -1019,7 +1019,7 @@ extension FirkaUITests {
         XCTAssertTrue(timetableFree.label.contains("Hétvége van") && timetableFree.label.contains("Az órarended január 3-ig érhető el"), timetableFree.exists ? timetableFree.label : "-")
         keepScreenshot("p46-week-open-weekend")
 
-        app.launchEnvironment["FIRKA_ACCENT"] = "C0185C"
+        app.launchEnvironment["FIRKA_THEME"] = "plakat"
         open("breakGap")
         for n in [22, 30] {
             day(n).tap()

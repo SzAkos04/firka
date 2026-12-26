@@ -476,7 +476,7 @@ private struct AccountName: View {
     var body: some View {
         VStack(alignment: .leading) {
             Text(label.title).font(.headline)
-            if let s = label.detail { Text(s).font(.caption).foregroundStyle(.secondary) }
+            if let s = label.detail { Text(s).font(.caption).foregroundStyle(.second) }
         }
     }
 }

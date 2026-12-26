@@ -2,6 +2,7 @@ import SwiftUI
 
 struct TimetableView: View {
     @Environment(AppStore.self) private var store
+    @Environment(\.theme) private var theme
     @Environment(\.scenePhase) private var phase
     /// Sideways: the whole week (only this tab turns, see `Orientation`).
     @Environment(\.verticalSizeClass) private var vertical
@@ -140,7 +141,7 @@ struct TimetableView: View {
             // arrows by the title, not over the edge days (mis-taps); the fixed width keeps them still
             HStack(spacing: 4) {
                 WeekArrow(forward: false) { move(-1) }
-                Text(TimetableNav.weekTitle(days.first!, days.last!)).font(.headline)  // the days shown
+                Text(TimetableNav.weekTitle(days.first!, days.last!)).themeFont(16.5, .bold, as: .headline)  // the days shown
                     .lineLimit(2).minimumScaleFactor(0.6).multilineTextAlignment(.center)
                     .frame(minWidth: 0, maxWidth: titleWidth)  // fixed while it fits; never pushes the arrows off screen
                     .accessibilityIdentifier("weekTitle")
@@ -151,7 +152,7 @@ struct TimetableView: View {
 
             if let note = (day == autoSelected ? entryNote : nil)
                 ?? TimetableNav.weekendNote(today: today, shown: day, lessonDays: lessonDays, synced: store.data.syncedWeeks) {
-                Text(note).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Text(note).font(.footnote).foregroundStyle(.second).multilineTextAlignment(.center)
                     .padding(.horizontal).padding(.bottom, 4).accessibilityIdentifier("entryNote")
             }
 
@@ -176,7 +177,7 @@ struct TimetableView: View {
             dayList
                 .contentMargins(.top, 8, for: .scrollContent)  // the strip is the header: no empty band under it
         }
-        .background(Color(.systemGroupedBackground))  // one surface with the list
+        .background(theme.style.background)  // one surface with the list
         .toolbar {
             Button("Ma") { show(today) }
                 .disabled(atOverview)
@@ -297,7 +298,7 @@ struct TimetableView: View {
             freshness: HomeLogic.freshness(updated: store.data.updated, syncedWeeks: store.data.syncedWeeks, now: now),
             isHidden: HiddenLessons.shared.isHidden)
         let at = pause == nil ? nil : shown.first { $0.start > now }?.id  // the present moment: over the first row still to start
-        return List {
+        return ThemeList {
             if let note = ListState.staleNote(failed: !loading && !store.isLoaded(week: week), isEmpty: real.isEmpty && noEvents && tests.rest.isEmpty) {
                 TimetableStaleRow(note: note) { Task { await retry() } }
             }
@@ -320,7 +321,6 @@ struct TimetableView: View {
             if loading && items.isEmpty && noEvents { ProgressView() }
             else if real.isEmpty && noEvents && tests.rest.isEmpty { noLessons() }
         }
-        .scrollContentBackground(.hidden)  // the strip's grey all the way down, also with nothing in the list
         .onChange(of: day) { showHidden = false }
         .refreshable { await retry() }
     }
@@ -387,7 +387,7 @@ private struct BreakRow: View {
 
     var body: some View {
         Text("\(pause.kind == .free ? "Lyukasóra" : "Szünet") · még \(HomeLogic.duration(until: pause.lesson.start, now: now))")
-            .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+            .font(.subheadline.monospacedDigit()).foregroundStyle(.second)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.leading, typeSize.isAccessibilitySize ? 0 : circle + 12)
             .accessibilityIdentifier("breakRow")
@@ -440,13 +440,13 @@ struct MonthTimetable: View {
         let cols = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
         let breaks = store.schoolBreaks
 
-        List {
+        ThemeList {
             // no line through the calendar; its dots' key in the card, under its last week
             Section {
                 HStack {
                     Button { change(-1) } label: { Image(systemName: "chevron.left") }
                         .accessibilityLabel("Előző hónap")
-                    Text(month.hu("yMMMM").capitalizedFirst).font(.headline).lineLimit(1).minimumScaleFactor(0.5).frame(maxWidth: .infinity)
+                    Text(month.hu("yMMMM").capitalizedFirst).themeFont(18, .bold, as: .headline, limit: 1.5).lineLimit(1).minimumScaleFactor(0.5).frame(maxWidth: .infinity)
                     Button { change(1) } label: { Image(systemName: "chevron.right") }
                         .accessibilityLabel("Következő hónap")
                 }
@@ -456,7 +456,7 @@ struct MonthTimetable: View {
                 VStack(spacing: 10) {
                     HStack(spacing: 0) {
                         ForEach(0..<7, id: \.self) { i in
-                            Text(month.startOfWeek.adding(days: i).dayLetter).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                            Text(month.startOfWeek.adding(days: i).dayLetter).font(.caption).foregroundStyle(.second).frame(maxWidth: .infinity)
                         }
                     }
                     .dynamicTypeSize(...DynamicTypeSize.accessibility1)  // seven to a line
@@ -500,7 +500,7 @@ struct MonthTimetable: View {
                 ForEach(dayTests.rest) { t in NavigationLink(value: t) { TestRow(test: t) } }
                 if nothing {
                     HStack {
-                        Text(weekLoading ? "Betöltés…" : weekFailed ? "Nem sikerült betölteni" : "Nincs óra").foregroundStyle(.secondary)
+                        Text(weekLoading ? "Betöltés…" : weekFailed ? "Nem sikerült betölteni" : "Nincs óra").foregroundStyle(.second)
                         if weekFailed {
                             Spacer()
                             Button("Újrapróbálás") { Task { await retry() } }
@@ -620,7 +620,7 @@ private struct MonthLegend: View {
             VStack(alignment: .leading, spacing: 4) { ForEach(0..<4, id: \.self) { item($0) } }
         }
         .font(.caption)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.second)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)  // two by two at most, not a screen of its own
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
@@ -638,7 +638,7 @@ private struct FreeTime: View {
         VStack(spacing: 6) {
             Image(systemName: symbol).font(.title).foregroundStyle(Color.accent).padding(.bottom, 4).accessibilityHidden(true)
             Text(title).font(.title3.weight(.semibold))
-            if let detail { Text(detail).font(.subheadline).foregroundStyle(.secondary) }
+            if let detail { Text(detail).font(.subheadline).foregroundStyle(.second) }
         }
         .multilineTextAlignment(.center)
         .padding(.horizontal, 32)
@@ -649,7 +649,7 @@ private struct FreeTime: View {
     }
 }
 
-/// A day in the week strip: a filled circle when chosen (the accent if today), a light one for today, a red dot for a test.
+/// A day in the week strip: the picked one stands out, today and a day with a test are marked.
 private struct DayButton: View {
     let date: Date
     let selected: Bool
@@ -659,24 +659,7 @@ private struct DayButton: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 3) {
-                Text(date.dayLetter)
-                    .font(.caption).lineLimit(1).minimumScaleFactor(0.5)
-                    .foregroundStyle(.secondary)
-                Text(date.hu("d"))
-                    .font(.title3.weight(.semibold).monospacedDigit())
-                    .lineLimit(1).minimumScaleFactor(0.4)  // the largest text shrinks into the circle instead of "…"
-                    .foregroundStyle(selected ? Color(.systemBackground) : today ? Color.accent : .primary)  // white would vanish on the dark-mode lime circle
-                    .frame(width: 36, height: 36)
-                    .background {
-                        if selected { Circle().fill(today ? Color.accent : .primary) }
-                        else if today { Circle().fill(Color.accent.opacity(0.18)) }
-                    }
-                Circle()
-                    .fill(hasTest ? Color.red : .clear)
-                    .frame(width: 5, height: 5)
-            }
-            .frame(maxWidth: .infinity)
+            DaySlot(content: DayContent(letter: date.dayLetter, number: date.hu("d"), selected: selected, today: today, hasTest: hasTest))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

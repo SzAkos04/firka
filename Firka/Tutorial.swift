@@ -92,9 +92,9 @@ struct TutorialView: View {
                                 .accessibilityAddTraits(.isHeader)
                                 .accessibilityFocused($titleFocused)
                             Text(page.text(university: university))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.second)
                             Text("\(index + 1) / \(TutorialPage.allCases.count)")
-                                .font(.footnote).foregroundStyle(.secondary)
+                                .font(.footnote).foregroundStyle(.second)
                         }
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)  // wraps whole, never "…"

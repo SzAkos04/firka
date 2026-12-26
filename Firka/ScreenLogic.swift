@@ -14,6 +14,12 @@ extension Lesson {
 
     /// Cancelled or substituted, in words (not only by strikethrough and colour).
     var status: String? { cancelled ? "Elmarad" : substitute != nil ? "Helyettesítés" : nil }
+    /// Its row's second line: who and where; a substitute's name with its word, so that both fit one line.
+    var rowDetails: String {
+        if let sub = substitute { return [cancelled ? status : nil, "Helyettes: \(sub.renamedTeacher)", room?.knownRoom].compactMap { $0 }.joined(separator: " · ") }
+        let place = room?.knownRoom.map { $0.roomLabel }.map { $0.count > 16 ? $0 : $0.unbroken }  // "7-es terem", not a bare "7"
+        return [status, teacher?.renamedTeacher.meaningful, place].compactMap { $0 }.joined(separator: " · ")  // a missing one leaves no gap
+    }
     /// "8:55–9:40"
     var span: String { "\(start.time)–\(end.time)" }
     static let testCancelled = "az óra elmarad"

@@ -195,11 +195,20 @@ struct EveryHalfMinute: ViewModifier {
     }
 }
 
-/// Személyre szabás at the root: the appearance, and the accent on switches. Everything else is neutral unless it marks
-/// something (see `accentAction`). A view of its own, so a change shows at once.
+/// Személyre szabás at the root: the appearance, the theme and its accent on switches. Everything else is neutral unless it
+/// marks something (see `accentAction`). A view of its own, so a change shows at once.
 private struct Personalized: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var type
+
     func body(content: Content) -> some View {
-        content.toggleStyle(AccentSwitch()).preferredColorScheme(Personalization.shared.appearance.scheme)
+        let p = Personalization.shared
+        content
+            .toggleStyle(AccentSwitch())
+            .labeledContentStyle(ThemedLabeledContent())
+            .preferredColorScheme(p.appearance.scheme)
+            .environment(\.theme, p.theme)
+            .onChange(of: p.theme, initial: true) { ThemeBars.apply(p.theme, type) }
+            .onChange(of: type) { ThemeBars.apply(p.theme, type) }
     }
 }
 

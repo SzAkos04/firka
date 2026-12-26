@@ -78,17 +78,11 @@ private struct PeriodSection: View {
 private struct AverageHeader: View {
     let title: String
     let value: Double?
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))) {
-            AverageBadge(value: value, size: 48, corner: Concentric.header)
-            Text(title).font(.headline)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .headerBadgeRow()
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("statsHeader")
+        AverageSummary(value: value, title: title, note: nil, size: 48)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("statsHeader")
     }
 }
 
@@ -112,7 +106,7 @@ private struct PeriodChart: View {
 
     var body: some View {
         if points.isEmpty {
-            Text(empty ?? "Ebben az időszakban nincs értékelés.").font(.caption).foregroundStyle(.secondary)
+            Text(empty ?? "Ebben az időszakban nincs értékelés.").font(.caption).foregroundStyle(.second)
         } else {
             AverageChart(points: points)
         }
@@ -144,7 +138,7 @@ struct ValueRow: View {
         layout {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).fixedSize(horizontal: false, vertical: true)
-                if let subtitle { Text(subtitle).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+                if let subtitle { Text(subtitle).font(.subheadline).foregroundStyle(.second).fixedSize(horizontal: false, vertical: true) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let value { Text(value).font(.body.monospacedDigit()).foregroundStyle(prominent ? .primary : .secondary).fixedSize() }
@@ -301,7 +295,7 @@ private struct MonthHeader: View {
                 .accessibilityIdentifier("previousMonth")
             VStack(spacing: 2) {
                 Text(StatsLogic.monthName(s.range)).font(.headline).lineLimit(1).minimumScaleFactor(0.6)
-                if let part = StatsLogic.monthPart(s.range) { Text(part).font(.subheadline).foregroundStyle(.secondary) }  // only part of it
+                if let part = StatsLogic.monthPart(s.range) { Text(part).font(.subheadline).foregroundStyle(.second) }  // only part of it
             }
                 .frame(maxWidth: .infinity)
                 .accessibilityElement(children: .ignore)
@@ -338,7 +332,7 @@ private struct Legend: View {
             VStack(alignment: .leading, spacing: 4) { ForEach(items.indices, id: \.self) { row(items[$0]) } }
         }
         .font(.caption)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.second)
         .accessibilityElement(children: .combine)
     }
 }
@@ -360,13 +354,13 @@ struct StatsView: View {
         let months = StatsLogic.months(grades, in: r, average: { StatsLogic.overall(running, atEndOf: $0) }, minBefore: StatsLogic.minOverallBefore)
         let classes = StatsLogic.classComparison(grades, classAverages: store.data.classAverages)
 
-        List {
+        ThemeList {
             PeriodSection(period: $period)
             StaleRow(note: store.gradesNote, id: "gradeStatsStale")
             Section {
                 AverageHeader(title: "Összesített átlag", value: StatsLogic.overall(running, atEndOf: r.last))
                 PeriodChart(points: StatsLogic.chartPoints(running, r), empty: StatsLogic.emptyNote(grades, in: r))
-            } footer: { HiddenNote() }
+            } footer: { Note { HiddenNote() } }
 
             Section("Átlagváltozás") {
                 ChangeRow(title: "Összesített átlag", change: change)
@@ -445,7 +439,7 @@ private struct MonthDetail: View {
         // the month's own average, and the one of everything up to its end (spoken: until when)
         let m = month, average = subject == nil ? "Összesített átlag" : "Tantárgyi átlag"
         if m.grades.isEmpty {
-            Text(StatsLogic.emptyNote(scope, in: m.range, month: true) ?? "").foregroundStyle(.secondary).accessibilityIdentifier("monthEmpty")
+            Text(StatsLogic.emptyNote(scope, in: m.range, month: true) ?? "").foregroundStyle(.second).accessibilityIdentifier("monthEmpty")
                 .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         } else {
             LabeledContent("Havi átlag", value: m.own.map(\.hu2) ?? "–")
@@ -485,7 +479,7 @@ struct SubjectComparisonView: View {
         let scale = max(0.5, ranked.compactMap { $0.change.delta.map(abs) }.max() ?? 0), most = max(1, rows.map(\.count).max() ?? 1)
         let current = StatsLogic.classAveragesCurrent(store.data)
 
-        List {
+        ThemeList {
             StaleRow(note: store.gradesNote, id: "gradeStatsStale")
             Section {
                 Picker("Rendezés", selection: $sort) {
@@ -499,7 +493,7 @@ struct SubjectComparisonView: View {
                         .pickerStyle(.segmented)
                         .accessibilityIdentifier("statsPeriod")
                 }
-            } footer: {
+            } footer: { Note {
                 switch sort {
                 case .average:
                     Text(rows.contains { $0.classAverage != nil } ? "Jelenlegi átlagok. A vonal a \(StatsLogic.classAverageName(current: current))." : "Jelenlegi átlagok.")
@@ -507,10 +501,10 @@ struct SubjectComparisonView: View {
                 case .improvement, .decline:
                     if let from = rows.lazy.compactMap(\.change.from).first { Text("Változás \(from.hu("MMMd")) óta.") }
                 }
-            }
+            } }
             Section {
                 if let note = StatsLogic.directionNote(rows, sort) {
-                    Text(note).foregroundStyle(.secondary).accessibilityIdentifier("directionNote")
+                    Text(note).foregroundStyle(.second).accessibilityIdentifier("directionNote")
                 }
                 ForEach(ranked) { row in
                     NavigationLink(value: row.subject) { ComparisonRow(row: row, sort: sort, scale: scale, most: most, rounding: store.rounding, current: current) }
@@ -524,9 +518,9 @@ struct SubjectComparisonView: View {
                         ForEach(unranked) { row in NavigationLink(row.subject.name, value: row.subject) }
                     }
                     .accessibilityIdentifier("unranked")
-                } footer: {
+                } footer: { Note {
                     Text("Az összevetéshez az időszak előtt legalább 3, és benne legalább 1 súlyozott évközi jegy kell.")
-                }
+                } }
             }
         }
         .navigationTitle("Tantárgyak")
@@ -550,7 +544,7 @@ private struct ComparisonRow: View {
             Text(row.subject.name).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 10) {
                 bar.frame(width: typeSize.isAccessibilitySize ? nil : 96, height: 8).frame(maxWidth: typeSize.isAccessibilitySize ? .infinity : nil)
-                Text(value).font(.body.monospacedDigit()).foregroundStyle(.secondary).frame(minWidth: 46, alignment: .trailing)
+                Text(value).font(.body.monospacedDigit()).foregroundStyle(.second).frame(minWidth: 46, alignment: .trailing)
             }
         }
         .accessibilityElement(children: .ignore)
@@ -601,17 +595,17 @@ struct ClassComparisonView: View {
 
     var body: some View {
         let current = StatsLogic.classAveragesCurrent(store.data)
-        List {
+        ThemeList {
             if let c = StatsLogic.classComparison(store.visibleGrades, classAverages: store.data.classAverages) {
                 Section {
                     LabeledContent("Átlagod ezekből", value: c.mine.hu2)
                     LabeledContent(StatsLogic.classAverageName(current: current).capitalizedFirst, value: c.theirs.hu2)
                     LabeledContent("Különbség", value: c.difference.signedHu2).accessibilityIdentifier("classDifference")
-                } footer: {
+                } footer: { Note {
                     // one set of subjects for both: yours and the class's average in each
                     Text(c.rows.count < c.subjects ? "\(c.scope), amelyeknek van osztályátlaga. Az összesített átlagod minden tantárgyadból számol."
                          : "\(c.scope).")
-                }
+                } }
                 Section {
                     ForEach(c.rows, id: \.subject.id) { r in
                         NavigationLink(value: r.subject) {
@@ -619,10 +613,10 @@ struct ClassComparisonView: View {
                         }
                         .accessibilityIdentifier("classRow")
                     }
-                } header: { Text("Tantárgyanként") } footer: {
+                } header: { SectionTitle("Tantárgyanként") } footer: { Note {
                     Text(current ? "Az osztályátlag a legutóbbi frissítés szerinti érték; korábbi értékei nem ismertek." : StatsLogic.classAveragesNote)
                         .accessibilityIdentifier("classNote")
-                }
+                } }
             }
         }
         .navigationTitle("Osztályátlaghoz képest")
@@ -659,8 +653,8 @@ struct SubjectStatsSection: View {
             }
             NavigationLink("Részletek", value: StatsRoute.subject(subject)).accessibilityIdentifier("subjectStatsDetails")
         } header: {
-            Text("Statisztika")
-        } footer: { HiddenNote(subject: subject) }
+            SectionTitle("Statisztika")
+        } footer: { Note { HiddenNote(subject: subject) } }
     }
 }
 
@@ -673,13 +667,13 @@ struct SubjectStatsView: View {
         let all = store.visibleGrades, grades = all.filter { $0.subject.id == subject.id }
         let r = StatsLogic.range(period, lastDay: store.statsLastDay)
         let average = { (day: Date) in grades.filter { $0.date < day.adding(days: 1).startOfDay }.average }
-        List {
+        ThemeList {
             PeriodSection(period: $period)
             StaleRow(note: store.gradesNote, id: "gradeStatsStale")
             Section {
                 AverageHeader(title: "Tantárgyi átlag", value: average(r.last))
                 PeriodChart(points: StatsLogic.chartPoints(grades.runningAverage, r), empty: StatsLogic.emptyNote(grades, in: r))
-            } footer: { HiddenNote(subject: subject) }
+            } footer: { Note { HiddenNote(subject: subject) } }
             Section("Átlagváltozás") { ChangeRow(title: "Tantárgyi átlag", change: StatsLogic.subjectChange(grades, all: all, in: r)) }
             MonthsSection(months: StatsLogic.months(grades, in: r, average: average, minBefore: StatsLogic.minSubjectBefore), scope: grades,
                           subject: subject, title: "Havi bontás")
@@ -697,7 +691,7 @@ struct DistributionView: View {
     @Environment(AppStore.self) private var store
 
     var body: some View {
-        List {
+        ThemeList {
             PeriodSection(period: $period)
             StaleRow(note: store.gradesNote, id: "gradeStatsStale")
             DistributionSections(grades: store.visibleGrades, range: StatsLogic.range(period, lastDay: store.statsLastDay))
@@ -721,7 +715,7 @@ private struct DistributionSections: View {
         let pick = { (k: StatsLogic.GradePick.Kind) in StatsLogic.GradePick(kind: k, range: range, subjectID: subject?.id) }
         Section {
             if let note = StatsLogic.emptyNote(grades, in: range) {
-                Text(note).foregroundStyle(.secondary).accessibilityIdentifier("distributionEmpty")
+                Text(note).foregroundStyle(.second).accessibilityIdentifier("distributionEmpty")
             }
             ForEach([5, 4, 3, 2, 1].filter { d[$0] > 0 }, id: \.self) { n in
                 NavigationLink(value: StatsRoute.grades(title: "\(gradeNames[n]) jegyek" + suffix, pick: pick(.grade(n)))) {
@@ -730,7 +724,7 @@ private struct DistributionSections: View {
                 .accessibilityLabel("\(gradeNames[n]): \(d[n])")
                 .accessibilityIdentifier("distributionRow")
             }
-        } header: { Text("Jegyek megoszlása") } footer: { Text("\(range.text) · \(counted.count) súlyozott évközi jegy") }  // the statistics' own scope
+        } header: { SectionTitle("Jegyek megoszlása") } footer: { Note { Text("\(range.text) · \(counted.count) súlyozott évközi jegy") } }  // the statistics' own scope
         if !weights.isEmpty || !other.isEmpty {
             Section("Súlyozás") {
                 ForEach(weights, id: \.weight) { w in
@@ -763,7 +757,7 @@ private struct CountRow<L: View>: View {
                     .frame(maxHeight: .infinity, alignment: .center)
             }
             .frame(height: 8)
-            Text("\(count)").monospacedDigit().foregroundStyle(.secondary).frame(minWidth: 32, alignment: .trailing)
+            Text("\(count)").monospacedDigit().foregroundStyle(.second).frame(minWidth: 32, alignment: .trailing)
         }
     }
 }
@@ -776,7 +770,7 @@ struct StatsGradeList: View {
 
     var body: some View {
         let grades = GradesLogic.newestFirst(StatsLogic.grades(store.visibleGrades, pick))
-        List {
+        ThemeList {
             ForEach(grades) { g in NavigationLink(value: g) { GradeRow(grade: g) }.accessibilityIdentifier("statsGradeRow") }
         }
         .overlay { if grades.isEmpty { ContentUnavailableView("Nincs ilyen jegy", systemImage: "star") } }
@@ -804,12 +798,12 @@ struct AbsenceStatsView: View {
     var body: some View {
         let r = StatsLogic.range(period, lastDay: store.statsLastDay)
         let subjects = StatsLogic.absenceSubjects(store.data.absences, in: r)
-        List {
+        ThemeList {
             PeriodSection(period: $period)
             StaleRow(note: store.staleNote("absences", isEmpty: store.data.absences.isEmpty), id: "absencesStale")
             AbsenceMonthsSection(months: StatsLogic.absenceMonths(store.data.absences, in: r))
             Section("Tantárgyanként") {
-                if subjects.isEmpty { Text("Ebben az időszakban nincs hiányzás.").foregroundStyle(.secondary) }
+                if subjects.isEmpty { Text("Ebben az időszakban nincs hiányzás.").foregroundStyle(.second) }
                 ForEach(subjects, id: \.subject.id) { s in
                     NavigationLink(value: StatsRoute.absenceList(title: s.subject.name, pick: .init(kind: .all, range: r, subjectID: s.subject.id))) {
                         AbsenceSubjectRow(name: s.subject.name, stats: s.stats)
@@ -851,7 +845,7 @@ private struct AbsenceMonthsSection: View {
                 MonthHeader(slots: slots, selected: selected)
                 let m = months[selected.wrappedValue], title = slots[selected.wrappedValue].title
                 if m.items.isEmpty {
-                    Text("Ebben a hónapban nincs hiányzás.").foregroundStyle(.secondary)
+                    Text("Ebben a hónapban nincs hiányzás.").foregroundStyle(.second)
                         .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                 }
                 ForEach(states, id: \.self) { k in
@@ -876,10 +870,10 @@ private struct AbsenceMonthsSection: View {
                 }
             }
         } header: {
-            Text("Mulasztott órák havonta")
-        } footer: {
+            SectionTitle("Mulasztott órák havonta")
+        } footer: { Note {
             Text("A késések percben, a mulasztott óráktól külön.")
-        }
+        } }
     }
 }
 
@@ -891,7 +885,7 @@ struct AbsenceList: View {
 
     var body: some View {
         let items = StatsLogic.absences(store.data.absences, pick).sorted { ($0.date, $1.lessonNumber ?? 0) > ($1.date, $0.lessonNumber ?? 0) }
-        List {
+        ThemeList {
             ForEach(items) { a in NavigationLink(value: a) { AbsenceRow(absence: a, showsDate: true) }.accessibilityIdentifier("statsAbsenceRow") }
         }
         .overlay { if items.isEmpty { ContentUnavailableView("Nincs ilyen hiányzás", systemImage: "checkmark.seal") } }

@@ -35,6 +35,7 @@ struct WeekLandscape<Empty: View>: View {
     /// reaches an edge or comes from far away, so the pages don't shift under the finger on every turn.
     @State private var anchor: Date?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.theme) private var theme
     /// Where the arrows are taking it: a second tap before the slide ends goes a week further, not the same week again.
     @State private var pending: Date?
 
@@ -84,7 +85,7 @@ struct WeekLandscape<Empty: View>: View {
             .ignoresSafeArea(.container, edges: .horizontal)
         }
         .onGeometryChange(for: EdgeInsets.self, of: \.safeAreaInsets) { insets = $0 }
-        .background(Color(.systemGroupedBackground))
+        .background(theme.style.background)
         .onAppear { anchor = week }
         .onChange(of: week) {
             // shown from elsewhere (upright, a notification), or at an edge: re-centred, then put in place at once
@@ -108,7 +109,7 @@ struct WeekLandscape<Empty: View>: View {
         HStack(spacing: 4) {
             Spacer()
             WeekArrow(forward: false) { turn(to: (pending ?? week).adding(days: -7)) }
-            Text(title).font(.headline).lineLimit(1).accessibilityIdentifier("weekTitle")
+            Text(title).themeFont(18, .bold, as: .headline).lineLimit(1).accessibilityIdentifier("weekTitle")
             WeekArrow(forward: true) { turn(to: (pending ?? week).adding(days: 7)) }
             Spacer()
         }
@@ -160,8 +161,8 @@ private struct WeekPage<Empty: View>: View {
                     .foregroundStyle(d == today ? Color(.systemBackground) : .primary)
                     .frame(minWidth: dot, minHeight: dot)  // grows with the digits: they stay inside today's circle
                     .background { if d == today { Circle().fill(Color.accent) } }
-                let letter = Text(d.dayLetter).font(.caption).foregroundStyle(.secondary).lineLimit(1).fixedSize()
-                let label = Text("munkanap").font(.caption2).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+                let letter = Text(d.dayLetter).font(.caption).foregroundStyle(.second).lineLimit(1).fixedSize()
+                let label = Text("munkanap").font(.caption2).foregroundStyle(.second).lineLimit(1).fixedSize()
                 // large text in a narrow column: the letter, then "munkanap" give way; the date always shows
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 5) { letter; number; if working.contains(d) { label } }
@@ -197,7 +198,7 @@ private struct WeekPage<Empty: View>: View {
                     ForEach(Array(stride(from: span.lowerBound, through: span.upperBound, by: 60)), id: \.self) { m in
                         Rectangle().fill(Color(.separator)).frame(width: size.width - gutter, height: 0.5).offset(x: gutter, y: y(m))
                         if !nowShown || abs(y(m) - y(now)) > 12 {
-                            Text("\(m / 60)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                            Text("\(m / 60)").font(.caption2.monospacedDigit()).foregroundStyle(.second)
                                 .frame(width: gutter - 8, alignment: .trailing).offset(y: y(m) - 7)
                         }
                     }
@@ -245,6 +246,7 @@ private struct WeekBlock: View {
     let test: Bool?
     let open: (Lesson) -> Void
     @State private var showing = false
+    @Environment(\.theme) private var theme
 
     var body: some View {
         let l = block.lesson
@@ -275,7 +277,7 @@ private struct WeekBlock: View {
                     .frame(width: 3)
                 }
             }
-            .background(Color(.secondarySystemGroupedBackground))  // over the hour lines and the time now
+            .background(theme.style.card)  // over the hour lines and the time now
             .clipShape(RoundedRectangle(cornerRadius: 6))
             .contentShape(Rectangle())
         }
@@ -285,7 +287,7 @@ private struct WeekBlock: View {
         .accessibilityIdentifier("weekBlock")
         .popover(isPresented: $showing) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(l.start.hu("MMMMd EEEE")).font(.footnote).foregroundStyle(.secondary).padding(.horizontal).padding(.vertical, 8)
+                Text(l.start.hu("MMMMd EEEE")).font(.footnote).foregroundStyle(.second).padding(.horizontal).padding(.vertical, 8)
                 ForEach(group, id: \.lesson.id) { b in
                     Divider()
                     Button { showing = false; open(b.lesson) } label: {
@@ -295,7 +297,7 @@ private struct WeekBlock: View {
                                 Text(b.lesson.title).font(.subheadline.weight(.semibold))
                                     .strikethrough(b.lesson.cancelled).foregroundStyle(b.lesson.cancelled ? Color.cancelled : .primary)
                                 Text([b.lesson.status, b.lesson.room?.knownRoom].compactMap { $0 }.joined(separator: " · "))
-                                    .font(.caption).foregroundStyle(.secondary)
+                                    .font(.caption).foregroundStyle(.second)
                             }
                             Spacer(minLength: 8)
                             Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)

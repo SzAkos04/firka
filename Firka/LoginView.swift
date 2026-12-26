@@ -26,7 +26,7 @@ struct LoginScreen: View {
                     if several {
                         VStack {
                             Text(store.label.title).font(.headline)
-                            if let s = store.label.detail { Text(s).font(.footnote).foregroundStyle(.secondary) }
+                            if let s = store.label.detail { Text(s).font(.footnote).foregroundStyle(.second) }
                         }
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
@@ -38,7 +38,7 @@ struct LoginScreen: View {
                          : adding ? "Jelentkezz be a másik fiókkal. A mostani fiókod és az adatai megmaradnak."
                          : "Nem hivatalos KRÉTA- és Neptun-kliens. Jelentkezz be az iskolád KRÉTA-fiókjával vagy az egyetemed Neptun-fiókjával.")
                         .multilineTextAlignment(.center)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.second)
                         .fixedSize(horizontal: false, vertical: true)  // wraps whole, never "…"
                         .padding(.horizontal)
                     if let error {

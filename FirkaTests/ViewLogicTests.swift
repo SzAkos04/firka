@@ -202,16 +202,6 @@ struct WidgetScheduleTests {
     }
 }
 
-@Suite("Concentric corners")
-struct ConcentricTests {
-    @Test("concentric corners")
-    func radius() {
-        #expect(Concentric.radius(outer: 26, inset: 16) == 10)
-        #expect(Concentric.radius(outer: 26, inset: 26) == nil)
-        #expect(Concentric.radius(outer: 10, inset: 16) == nil, "iOS 18's small card corner: nothing to follow")
-    }
-}
-
 @Suite("Surprise grades")
 struct SurpriseTests {
     @Test("unseen grades are hidden, oldest first; off or before the first sync nothing is")

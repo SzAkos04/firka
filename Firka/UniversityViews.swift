@@ -21,23 +21,14 @@ struct UniversityGradesView: View {
         let unknown = avg.incomplete || avg.average == nil && courses.contains(where: store.isHidden)
 
         NavigationStack {
-            List {
+            ThemeList {
                 if picked == current { NewGradesSection() }  // the surprise grades are the current term's
                 Section {
                     if !courses.isEmpty || shown.empty != nil {
                         // like the KRÉTA grades screen: the average as a badge, the rest as rows
-                        HStack(spacing: 12) {
-                            if avg.average == nil, courses.contains(where: store.isHidden) {
-                                GradeBadge(text: "?", grade: nil, size: 56, corner: Concentric.header)  // there is one, behind the hidden grades
-                            } else {
-                                AverageBadge(value: avg.average, size: 56, corner: Concentric.header)
-                            }
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Súlyozott átlag").font(.headline)
-                                Text("\(avg.gradedCredits.creditText) kredit alapján").font(.subheadline).foregroundStyle(.secondary)
-                            }
-                        }
-                        .headerBadgeRow()
+                        // "?": there is one, behind the hidden grades
+                        AverageSummary(value: avg.average, title: "Súlyozott átlag", note: "\(avg.gradedCredits.creditText) kredit alapján", size: 56,
+                                       hidden: avg.average == nil && courses.contains(where: store.isHidden))
                         LabeledContent("Kreditindex", value: unknown ? "–" : avg.creditIndex.hu2)
                         LabeledContent("Korrigált kreditindex", value: unknown ? "–" : avg.correctedCreditIndex.hu2)
                         LabeledContent("Teljesített kredit", value: unknown ? "–" : "\(avg.completed.creditText) / \(avg.taken.creditText)")
@@ -51,9 +42,9 @@ struct UniversityGradesView: View {
                         .textCase(nil)
                         .accessibilityIdentifier("semesterPicker")
                     } else if let picked {
-                        Text(picked.name)
+                        SectionTitle(picked.name)
                     }
-                } footer: {
+                } footer: { Note {
                     VStack(alignment: .leading, spacing: 8) {  // one view: a footer shows only its first
                         if picked == current, data.courseListUnavailable == true, !courses.isEmpty, shown.problem == nil { Text("A korábban letöltött tárgyak láthatók.") }
                         if avg.unverified { Text("Egy vagy több tárgy eredményét nem sikerült frissíteni, ezért az összesítés a korábban letöltött eredményekkel számol.") }
@@ -61,13 +52,13 @@ struct UniversityGradesView: View {
                         else if courses.contains(where: store.isHidden) { Text("A rejtett jegyek a felfedésük után számítanak bele.") }
                         else if avg.awaiting > 0 { Text("\(avg.awaiting.creditText) kredit eredménye még nincs beírva, ezért az indexek csak a már beírt eredményekkel számolnak.") }
                     }
-                }
+                } }
                 Section("Tárgyak") {
                     // in the list, not over it: the term picker stays usable
                     if shown.loading { ProgressView().frame(maxWidth: .infinity) }
                     if let problem = shown.problem {
                         VStack(spacing: 8) {
-                            Text(problem).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                            Text(problem).foregroundStyle(.second).multilineTextAlignment(.center)
                             Button("Újrapróbálás") {
                                 if picked == current { Task { await store.refresh() } }
                                 else if let picked { Task { await loads.load(picked.id) { await store.courses(semester: picked, refresh: true) } } }
@@ -76,7 +67,7 @@ struct UniversityGradesView: View {
                         }
                         .frame(maxWidth: .infinity)
                     }
-                    if let empty = shown.empty { Text(empty).foregroundStyle(.secondary) }
+                    if let empty = shown.empty { Text(empty).foregroundStyle(.second) }
                     ForEach(courses) { CourseRow(course: $0, hidden: store.isHidden($0)) }
                 }
             }
@@ -106,7 +97,7 @@ struct CourseRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(c.subject.name)
                 Text([c.credit.map { "\($0.creditText) kredit" }, c.mode].compactMap { $0 }.joined(separator: " · "))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(.second)
                 if c.resultUnavailable == true {
                     Text(c.number == nil && c.text == nil ? "Az eredményét nem sikerült letölteni" : "Az eredményét nem sikerült frissíteni")
                         .font(.caption).foregroundStyle(Color.pending)
@@ -116,7 +107,7 @@ struct CourseRow: View {
             if c.number != nil, hidden {  // no result yet is no surprise: "–"
                 GradeBadge(text: "?", grade: nil)
             } else if c.number == nil, let text = c.text {  // a text result (Aláírva, Megfelelt)
-                Text(text).font(.subheadline).foregroundStyle(.secondary)
+                Text(text).font(.subheadline).foregroundStyle(.second)
             } else {
                 GradeBadge(text: c.number.map(String.init) ?? "–", grade: c.number)
             }
@@ -131,7 +122,7 @@ struct ExamsView: View {
     var body: some View {
         let (upcoming, past) = HomeLogic.split(store.data.exams, today: HomeLogic.now(Date()).startOfDay, date: \.start)
         NavigationStack {
-            List {
+            ThemeList {
                 if !upcoming.isEmpty { Section("Közelgő") { ForEach(upcoming) { ExamRow(exam: $0) } } }
                 if !past.isEmpty { Section("Korábbi") { ForEach(past) { ExamRow(exam: $0) } } }
             }
@@ -162,7 +153,7 @@ struct ExamRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(exam.subject.name)
                 Text([exam.start.hu("MMMMd EEEE HH:mm"), exam.room, exam.kind].compactMap { $0 }.joined(separator: " · "))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(.second)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let r = exam.result { GradeBadge(text: "\(r)", grade: r) }

@@ -241,7 +241,7 @@ struct ComposeView: View {
 
     var body: some View {
         let entry = outbox.entry(id, store.data)
-        Form {
+        ThemeForm {
             if let note = entry.note {
                 Section {
                     StaleRow(note: note, id: "composeNote")
@@ -312,7 +312,7 @@ struct RecipientPicker: View {
 
     var body: some View {
         let all = outbox.recipients ?? [], found = Recipient.search(search, in: all), draft = outbox.entry(id, store.data).draft
-        List {
+        ThemeList {
             ForEach(CimzettTipus.writable, id: \.kod) { kind in
                 let rows = found.filter { $0.kind.kod == kind.kod }
                 if !rows.isEmpty { Section(kind.title) { ForEach(rows) { row($0, draft) } } }
@@ -349,7 +349,7 @@ struct RecipientPicker: View {
             HStack {
                 VStack(alignment: .leading) {
                     Text(shown)
-                    if shown != r.name { Text(r.name).font(.caption).foregroundStyle(.secondary) }
+                    if shown != r.name { Text(r.name).font(.caption).foregroundStyle(.second) }
                 }
                 Spacer()
                 if on { Image(systemName: "checkmark").foregroundStyle(Color.accent).accessibilityHidden(true) }
@@ -375,7 +375,7 @@ struct SentList: View {
     @State private var failed = false
 
     var body: some View {
-        List {
+        ThemeList {
             if failed, messages != nil { StaleRow(note: "Nem sikerült frissíteni az elküldött üzeneteket.", id: "sentStale") }
             ForEach(messages ?? []) { m in
                 NavigationLink(value: MessagePage.sentMessage(m)) { MessageRow(message: m, sender: nil, starred: false) }

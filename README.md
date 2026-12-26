@@ -61,7 +61,7 @@ A valódi app képei kitalált demóadatokkal (Nagy László, Demó Gimnázium),
 ### Személyre szabás és szünetek
 
 <p>
-  <img src="docs/screenshots/personalization.png" width="200" alt="Személyre szabás: a kezdőlap, a megjelenés és a kiemelőszín">
+  <img src="docs/screenshots/personalization.png" width="200" alt="Személyre szabás: a kezdőlap és a megjelenés">
   <img src="docs/screenshots/home-sections.png" width="200" alt="A kezdőlap szakaszai: kapcsolók és fogantyúk a sorrendhez">
   <img src="docs/screenshots/break-timetable.png" width="200" alt="Órarend a szünet előtti hétvégén: „Hétvége van”, és a következő tanítási nap">
   <img src="docs/screenshots/break-home.png" width="200" alt="Kezdőlap szünetben: a következő tanítási nap">
@@ -199,8 +199,8 @@ Neptunban érhetők el.
   nyitja meg.
 
 **Személyre szabás** (Beállítások › Személyre szabás)
-- Rendszer, világos vagy sötét megjelenés. Kiemelőszín: az eredeti Firka zöld, vagy egyéni szín az iOS színválasztójával;
-  az egyéni szín árnyalatát a Firka világos és sötét módban is olvashatóvá igazítja.
+- Rendszer, világos vagy sötét megjelenés, és négy téma: Kihegyezve (alapértelmezett), Kockás füzet, Plakát és Negyvenöt.
+  Saját színeik és betűik vannak; a jegyek és az órarendi változások színe mindegyikben ugyanaz.
 - A kezdőlap szakaszainak láthatósága és sorrendje (a sor jobb szélén lévő fogantyúval), az előnézetek hossza (3, 5
   vagy 10 elem).
 - A befejezett órák összecsukása a kezdőlapon (alapból be).
@@ -343,7 +343,7 @@ néhány beállítást.
 | `FIRKA_DEMO=breakGap`, `shortSeptember` | a `december` adatai: a téli szünet egyik hete nem töltődött le, az újrapróbálás pótolja; négy jegy négy egymást követő napon |
 | `FIRKA_DEMO=gradeSyncs` | a `december` adatai sorban ilyen frissítésekkel: sikertelen; csak a jegyek jönnek meg; sikertelen; teljes; csak a két legújabb jegy |
 | `FIRKA_DEMO=schoolBreak` | szünet a `FIRKA_HOME_NOW` hetének végén: az a hét órákkal, a következő üres; a többi hét letöltése 1 mp: még egy üres, utána újra órák |
-| `FIRKA_CUSTOM_ACCENT=<RRGGBB>` | az egyéni kiemelőszín, mintha már kiválasztották volna (az Eredeti marad kiválasztva); `FIRKA_ACCENT=<RRGGBB>`: ki is választva |
+| `FIRKA_THEME=<kihegyezve, kockas, plakat, negyvenot>` | az a téma |
 | `FIRKA_DEMO=freeDays`, `finishedTest`, `reportCard`, `noClassAverages` | szabad napok és munkanapos szombat; lezajlott számonkérés; félévi jegyek; osztályátlag nélkül |
 | `FIRKA_DEMO=offline`, `offlineFirst`, `slowWeeks`, `noMessages`, `manyMessages`, `partialMessages`, `reauth`, `loggedOut` | hálózati és betöltési állapotok, lejárt bejelentkezés, kijelentkezett állapot |
 | `FIRKA_HOME_NOW`, `FIRKA_TIMETABLE_ENTRY_NOW`, `FIRKA_TIMETABLE_RETURN_NOW` | a kezdőlap és az órarend órája (ISO 8601) |
@@ -382,6 +382,7 @@ néhány beállítást.
 | `Firka/CalendarExport.swift`, `CalendarSection.swift`, `EventKitCalendars.swift` | Export az Apple Naptárba: a terv, a beállítás, az EventKit-illesztő |
 | `Firka/HiddenLessons.swift`, `HiddenLessonsUI.swift`, `Renames.swift` | Elrejtett órák; saját nevek tantárgyaknak és tanároknak |
 | `Firka/Stats.swift`, `StatsViews.swift` | A statisztikák számításai SwiftUI nélkül; a képernyőik |
+| `Firka/Themes/`, `Firka/Fonts/` | A négy téma: a színeik és betűik (`Theme`), a témánként másképp rajzolt részek (`Slots`), témánként egy fájl, a választó (`ThemePicker`); a Lexend és a Geologica betűtípus (SIL Open Font License 1.1) |
 | `Firka/Recap/` | Az éved: a számok (`RecapFacts`), a szövegek és a diákszemélyiség, a lejátszó, oldalanként egy fájl a `Pages/` mappában, a megosztott képek (`RecapShare`) |
 | `Firka/MessageCompose.swift` | Üzenetírás: piszkozatok, küldés, címzettek, elküldöttek, a képernyőikkel |
 | `Firka/Search.swift`, `SearchView.swift` | A keresés helyi indexe és rangsora SwiftUI nélkül; a képernyője |

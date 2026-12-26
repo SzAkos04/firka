@@ -42,14 +42,14 @@ struct SearchView: View {
     var body: some View {
         let q = query.trimmingCharacters(in: .whitespaces)
         let groups = SearchLogic.search(q, in: index, now: Date())
-        List {
+        ThemeList {
             if let note = cachedNote {
-                Label(note, systemImage: "clock.arrow.circlepath").font(.footnote).foregroundStyle(.secondary)
+                Label(note, systemImage: "clock.arrow.circlepath").font(.footnote).foregroundStyle(.second)
                     .accessibilityIdentifier("searchCached")
             }
             if q.isEmpty {
                 Text("Tantárgyra, tanárra, teremre, órára, jegyre, számonkérésre, házi feladatra, hiányzásra vagy üzenetre kereshetsz.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.second)
             } else if groups.isEmpty {
                 Section {  // its own: a clear row under the note would square the note's card
                     ContentUnavailableView("Nincs találat", systemImage: "magnifyingglass", description: Text("„\(q)” – próbáld más szóval."))
@@ -63,7 +63,7 @@ struct SearchView: View {
                     ForEach(shown) { row($0) }
                 } header: {
                     HStack {
-                        Text(g.kind.title)
+                        SectionTitle(g.kind.title)
                         Spacer()
                         if g.items.count > 3 {
                             Button(all ? "Kevesebb" : "Mind (\(g.items.count))") { expanded.formSymmetricDifference([g.kind]) }
@@ -103,7 +103,7 @@ struct SearchView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                 if !item.subtitle.isEmpty {
-                    Text(item.subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                    Text(item.subtitle).font(.subheadline).foregroundStyle(.second).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                 }
             }
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }  // from the name, not the badge's number

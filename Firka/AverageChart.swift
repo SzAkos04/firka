@@ -11,6 +11,7 @@ struct AverageChart: View {
     @State private var readoutSize = CGSize.zero
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.theme) private var theme
     /// Under the line, for the dates (accessibility sizes).
     @ScaledMetric(relativeTo: .caption) private var axisRoom = 20.0
 
@@ -88,7 +89,7 @@ struct AverageChart: View {
                     .stroke(.secondary, style: StrokeStyle(lineWidth: 1, dash: [4, 3])).frame(width: 16, height: 8)
                 Text(StatsLogic.classAverageName(current: StatsLogic.classAveragesCurrent(store.data)).capitalizedFirst)
             }
-            .font(.caption2).foregroundStyle(.secondary)
+            .font(.caption2).foregroundStyle(.second)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("classLine")
@@ -99,7 +100,7 @@ struct AverageChart: View {
         // dragging along the chart: the point nearest the finger
         let picked = selected.flatMap { s in points.min { abs($0.date.timeIntervalSince(s)) < abs($1.date.timeIntervalSince(s)) } }
         if points.count < 2 {
-            Text("A grafikonhoz legalább két különböző napon kapott jegy szükséges.").font(.caption).foregroundStyle(.secondary)
+            Text("A grafikonhoz legalább két különböző napon kapott jegy szükséges.").font(.caption).foregroundStyle(.second)
         } else {
             // coloured by its value at the student's own thresholds: one section per grade, cut where the curve crosses
             let curve = GradeCurve.sample(points.map { .init(x: $0.date.timeIntervalSinceReferenceDate, y: $0.value) })
@@ -113,8 +114,14 @@ struct AverageChart: View {
                                  series: .value("Szakasz", i))
                             .interpolationMethod(.linear)  // the curve is already monotone and dense
                             .foregroundStyle(Color.onGrade(run.grade))
+                            .lineStyle(StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round))
                             .accessibilityHidden(true)  // drawn between the averages, not one of them
                     }
+                }
+                if let last = points.last, let grade = runs.last?.grade {
+                    PointMark(x: .value("Dátum", last.date), y: .value("Átlag", last.value))
+                        .symbol { Circle().fill(Color.onGrade(grade)).frame(width: 11, height: 11).padding(3).background(theme.style.card, in: Circle()) }
+                        .accessibilityHidden(true)  // the point below says it
                 }
                 // what VoiceOver reads: the averages themselves, by their day
                 ForEach(points.indices, id: \.self) { i in
@@ -130,7 +137,7 @@ struct AverageChart: View {
                     // today's class average: a reference line, not its history
                     // named under the chart, so nothing covers the curve
                     RuleMark(y: .value("Osztályátlag", classAverage))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.second)
                         .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
                         .accessibilityLabel(StatsLogic.classAverageName(current: StatsLogic.classAveragesCurrent(store.data)).capitalizedFirst)
                         .accessibilityValue(classAverage.hu2)
@@ -230,6 +237,7 @@ struct AverageChart: View {
             }
             #endif
             .chartYScale(domain: 1...5)
+            .chartXScale(range: .plotDimension(endPadding: 9))  // the last average's dot, clear of the axis' numbers
             .chartYAxis { AxisMarks(values: Self.yLabels(large: typeSize.isAccessibilitySize)) }
             .chartXAxis {
                 AxisMarks(values: ticks) { mark in
@@ -251,7 +259,7 @@ private struct AxisDate: View {
     @State private var own: CGFloat = 0
 
     var body: some View {
-        Text(text).font(.caption2).foregroundStyle(.secondary).fixedSize()
+        Text(text).font(.caption2).foregroundStyle(.second).fixedSize()
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { own = $0 }
             .offset(x: min(max(0, x - own / 2), max(0, width - own)))
             .allowsHitTesting(false)

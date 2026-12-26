@@ -7,7 +7,7 @@ struct MoreView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            List {
+            ThemeList {
                 AccountsSection()
                 Section {
                     if !store.data.university {  // Neptun has no homework or announced tests
@@ -63,7 +63,7 @@ struct HomeworkList: View {
         let today = HomeLogic.now(Date()).startOfDay
         let (open, done, past) = HomeLogic.homeworkSections(store.data.homework, today: today, isDone: OwnMarks.shared.isDone)
         let rows = { (items: [Homework]) in ForEach(items) { h in NavigationLink(value: h) { HomeworkRow(hw: h) } } }
-        List {
+        ThemeList {
             StaleRow(note: store.staleNote("homework", isEmpty: store.data.homework.isEmpty))
             if !open.isEmpty { Section("Közelgő") { rows(open) } }
             if !done.isEmpty { Section { DisclosureGroup { rows(done) } label: { Text("Kész").accessibilityIdentifier("doneHomework") } } }
@@ -82,7 +82,7 @@ struct TestsList: View {
         // Home's rule: over when its certain lesson has ended, else at the end of its day
         let now = HomeLogic.now(Date())
         let (upcoming, past) = HomeLogic.testSections(store.data.tests, lessons: store.data.lessons, verified: store.trustedWeeks(at: now), now: now)
-        List {
+        ThemeList {
             StaleRow(note: store.staleNote("tests", isEmpty: store.data.tests.isEmpty))
             if !upcoming.isEmpty { Section("Közelgő") { ForEach(upcoming) { t in NavigationLink(value: t) { TestRow(test: t) } } } }
             if !past.isEmpty { Section("Korábbi") { ForEach(past) { t in NavigationLink(value: t) { TestRow(test: t) } } } }

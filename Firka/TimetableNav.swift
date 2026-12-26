@@ -20,7 +20,7 @@ enum TimetableNav {
         return first.startOfMonth == last.startOfMonth ? StatsLogic.monthTitle(days) : days.text
     }
     /// Its room at the default text size: fixed, so the arrows don't move from week to week, and enough for one line.
-    static let titleWidth = 156.0
+    static let titleWidth = 176.0
 
     /// Stepping back into a week picks its last known school day before the week has loaded: once it has, that is the
     /// week's real last day (a working Saturday). `asked`: where the step landed; a day picked since stays.

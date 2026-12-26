@@ -33,7 +33,7 @@ struct NewGradesSection: View {
                 }
             } header: {
                 HStack {
-                    Text(hidden == 0 ? "Új jegyek" : "\(hidden) új jegy")
+                    SectionTitle(hidden == 0 ? "Új jegyek" : "\(hidden) új jegy")
                     Spacer()
                     if hidden > 1 {
                         Button("Mind felfedése") { revealAll() }
@@ -120,7 +120,7 @@ struct NewGradeRow: View {
                         .transition(.scale.combined(with: .opacity))
                 }
             }
-            if !grade.details.isEmpty { Text(grade.details).font(.caption).foregroundStyle(.secondary).lineLimit(large ? nil : 1) }
+            if !grade.details.isEmpty { Text(grade.details).font(.caption).foregroundStyle(.second).lineLimit(large ? nil : 1) }
             if !hidden, let note {
                 Text(note.text)
                     .font(.caption)
@@ -130,7 +130,7 @@ struct NewGradeRow: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
-        let action = Text("Felfedés").font(.caption).foregroundStyle(.secondary)
+        let action = Text("Felfedés").font(.caption).foregroundStyle(.second)
         let opens = !hidden && onOpen != nil
         HStack(spacing: 12) {
             if large {
