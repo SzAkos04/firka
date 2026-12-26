@@ -61,6 +61,9 @@ A valódi app képei kitalált demóadatokkal (Nagy László, Demó Gimnázium),
 ### Személyre szabás és szünetek
 
 <p>
+  <img src="docs/screenshots/theme-kockas.png" width="200" alt="Kockás füzet: csempék kockás papíron, szövegkiemelő és toll">
+  <img src="docs/screenshots/theme-plakat.png" width="200" alt="Plakát: színes mező a mostani órával és a lapozós percekkel">
+  <img src="docs/screenshots/theme-negyvenot.png" width="200" alt="Negyvenöt: a mostani óra percei fényjelekként a kártya körül">
   <img src="docs/screenshots/personalization.png" width="200" alt="Személyre szabás: a kezdőlap és a megjelenés">
   <img src="docs/screenshots/home-sections.png" width="200" alt="A kezdőlap szakaszai: kapcsolók és fogantyúk a sorrendhez">
   <img src="docs/screenshots/break-timetable.png" width="200" alt="Órarend a szünet előtti hétvégén: „Hétvége van”, és a következő tanítási nap">
