@@ -413,6 +413,7 @@ private struct DayLessonRow: View {
                 LessonRow(lesson: lesson, active: lesson.isOn(at: now), test: test, hidden: hidden, rail: .init(lesson, next: next, now: now))
             }
         }
+        .plainRowLink(full: true)
         .opacity(hidden ? 0.45 : 1)
         .hideLessonActions(lesson)
     }

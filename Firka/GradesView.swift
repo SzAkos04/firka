@@ -42,7 +42,7 @@ struct GradesView: View {
                             .listRowBackground(Color.clear)
                             .listRowInsets(EdgeInsets())
                         }
-                        .listSectionSpacing(14)
+                        .listSectionSpacing(theme.style.rowHeight == nil ? 14 : 6)  // a least height leaves room round the picker
                         .id("views")
 
                         if mode == 0 {
@@ -50,6 +50,7 @@ struct GradesView: View {
                                 NavigationLink(value: s.subject) {
                                     SubjectAverageRow(subject: s.subject, grades: s.grades, classAverage: store.data.classAverages?[s.subject.id])
                                 }
+                                .plainRowLink()
                             }
                         } else if mode == 1 {
                             RecentGradeRows(grades: grades)
@@ -113,7 +114,7 @@ private struct RecentGradeRows: View {
 
     var body: some View {
         ForEach(GradesLogic.newestFirst(grades)) { g in
-            NavigationLink(value: g) { GradeRow(grade: g) }.accessibilityIdentifier("recentGradeRow")
+            NavigationLink(value: g) { GradeRow(grade: g) }.plainRowLink().accessibilityIdentifier("recentGradeRow")
         }
     }
 }
@@ -202,7 +203,7 @@ struct SubjectView: View {
             if !store.data.university { GoalSection(subject: subject, grades: grades, weight: weight) }
 
             Section("Jegyek") {
-                ForEach(sorted) { g in NavigationLink(value: g) { GradeRow(grade: g) } }
+                ForEach(sorted) { g in NavigationLink(value: g) { GradeRow(grade: g) }.plainRowLink() }
             }
         }
         .contentMargins(.top, 8, for: .scrollContent)  // the card right under the bar
@@ -230,6 +231,7 @@ struct SubjectAverageRow: View {
     let grades: [Grade]
     let classAverage: Double?
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.theme) private var theme
 
     var body: some View {
         if typeSize.isAccessibilitySize {
@@ -247,9 +249,10 @@ struct SubjectAverageRow: View {
             HStack(spacing: 12) {
                 AverageBadge(value: grades.average, size: 42)
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(subject.name).fontWeight(.medium)
+                    Text(subject.name).rowName()
                     GradeStrip(grades: grades)
                 }
+                .padding(.vertical, theme.style.rowInsets == nil ? 0 : 2)
                 Spacer(minLength: 0)
                 if let c = classAverage {
                     VStack(alignment: .trailing, spacing: 1) {
@@ -311,7 +314,7 @@ struct GradeStrip: View {
                     .font(Font(theme.style.face.ui(chip.font, .bold)))
                     .foregroundStyle(Color.onGrade(g.level!))
                     .frame(width: chip.width, height: 17)
-                    .background(Color.grade(g.level!), in: RoundedRectangle(cornerRadius: 5))
+                    .background(Color.grade(g.level!), in: RoundedRectangle(cornerRadius: theme.style.chipCorner))
                     .accessibilityLabel(g.display)
             }
         }

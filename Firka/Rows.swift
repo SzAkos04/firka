@@ -58,7 +58,7 @@ struct GradeRow: View {
             HStack(spacing: 12) {
                 badge
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(grade.subject.name).fontWeight(.medium)
+                    Text(grade.subject.name).rowName()
                     Text(details).font(.subheadline).foregroundStyle(.second).lineLimit(1)
                 }
                 .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }  // from the name, as in a lesson's row

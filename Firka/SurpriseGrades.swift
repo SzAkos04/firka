@@ -39,10 +39,11 @@ struct NewGradesSection: View {
                         Button("Mind felfedése") { revealAll() }
                             .accentAction()
                             .disabled(revealingAll)  // a second tap doesn't start another run over this one
-                            .font(.subheadline.weight(.semibold))
+                            .headerSide(.semibold)
                             .textCase(nil)
                     }
                 }
+                .headerRow()
             }
         }
     }
@@ -93,6 +94,7 @@ struct NewGradeRow: View {
     var onOpen: (() -> Void)?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.theme) private var theme
 
     private var good: Bool { (grade.level ?? 0) >= 4 }
 
@@ -112,7 +114,7 @@ struct NewGradeRow: View {
             }
         let words = VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 4) {
-                Text(grade.subject.name).fontWeight(.medium)
+                Text(grade.subject.name).rowName()
                 if !hidden && good {
                     Image(systemName: "sparkle")
                         .font(.footnote)
@@ -144,7 +146,7 @@ struct NewGradeRow: View {
             }
             if opens { Disclosure() }
         }
-        .padding(.vertical, large ? 0 : -4)  // the badge fills the row: iOS's own margins would be too much around it
+        .padding(.vertical, large || theme.style.rowInsets != nil ? 0 : -4)  // the badge fills the row: iOS's own margins would be too much around it
         .contentShape(Rectangle())
         .onTapGesture { if hidden { onReveal() } else { onOpen?() } }
         .accessibilityElement(children: hidden ? .ignore : .combine)

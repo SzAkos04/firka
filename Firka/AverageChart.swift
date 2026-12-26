@@ -90,7 +90,7 @@ struct AverageChart: View {
         if classAverage != nil {
             HStack(spacing: 5) {
                 Path { p in p.move(to: CGPoint(x: 0, y: 4)); p.addLine(to: CGPoint(x: 16, y: 4)) }
-                    .stroke(quiet, style: StrokeStyle(lineWidth: 1, dash: [4, 3])).frame(width: 16, height: 8)
+                    .stroke(quiet, style: theme.style.chart.average).frame(width: 16, height: 8)
                 Text(StatsLogic.classAverageName(current: StatsLogic.classAveragesCurrent(store.data)).capitalizedFirst)
             }
             .font(.caption2).foregroundStyle(quiet)
@@ -149,7 +149,7 @@ struct AverageChart: View {
                 }
                 if let last = points.last, let grade = runs.last?.grade {
                     PointMark(x: .value("Dátum", last.date), y: .value("Átlag", last.value))
-                        .symbol { Circle().fill(ink ?? Color.onGrade(grade)).frame(width: 11, height: 11).padding(3).background(groundInk == nil ? theme.style.card : .clear, in: Circle()) }
+                        .symbol { Circle().fill(ink ?? Color.onGrade(grade)).frame(width: 11, height: 11).padding(3).background(groundInk == nil && look.halo == 0 ? theme.style.card : .clear, in: Circle()) }
                         .accessibilityHidden(true)  // the point below says it
                 }
                 // what VoiceOver reads: the averages themselves, by their day
@@ -167,7 +167,7 @@ struct AverageChart: View {
                     // named under the chart, so nothing covers the curve
                     RuleMark(y: .value("Osztályátlag", classAverage))
                         .foregroundStyle(quiet)
-                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                        .lineStyle(look.average)
                         .accessibilityLabel(StatsLogic.classAverageName(current: StatsLogic.classAveragesCurrent(store.data)).capitalizedFirst)
                         .accessibilityValue(classAverage.hu2)
                 }
