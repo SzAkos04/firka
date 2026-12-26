@@ -117,7 +117,7 @@ struct FirkaApp: App {
             }
             if p == .active, store.loggedIn { Task { await store.refreshIfStale() } }
             if p != .inactive, store.loggedIn, !store.isDemo { Task { await ServerPush.sync() } }  // settings changed meanwhile
-            if p == .background, store.loggedIn, !store.isDemo { Background.schedule(store.data) }
+            if p == .background, store.loggedIn, !store.isDemo { store.scheduleRefresh() }
         }
     }
 }

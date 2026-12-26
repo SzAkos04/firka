@@ -36,20 +36,23 @@ extension KretaProvider {
     /// The teachers must load; without the management's list the message can still go to them.
     func recipients() async throws -> [Recipient] {
         let kinds: [CimzettTipus] = try await client.list(fullURL: "\(Kreta.messaging)/adatszotarak/cimzetttipusok")
-        var all: [Recipient] = []
-        for (code, path, _) in CimzettTipus.writable {
-            guard let kind = kinds.first(where: { $0.kod == code }) else { continue }
+        let list: @Sendable (String, String) async throws -> [Recipient] = { [client] code, path in
+            guard let kind = kinds.first(where: { $0.kod == code }) else { return [] }
             do {
                 let people: [Alkalmazott] = try await client.list(fullURL: "\(Kreta.messaging)/kreta/alkalmazottak/\(path)")
                 var seen = Set<Int>()
-                all += people.filter { !$0.nev.isEmpty && seen.insert($0.kretaAzonosito).inserted }
+                return people.filter { !$0.nev.isEmpty && seen.insert($0.kretaAzonosito).inserted }
                     .map { Recipient(id: $0.kretaAzonosito, name: $0.nev, kind: kind) }
                     .sorted { $0.name.compare($1.name, locale: .hu) == .orderedAscending }
             } catch let e as KretaError where code != "TANAR" && e != .reauth && e != .storage {
                 log.error("\(path, privacy: .public) failed: \(logSummary(e), privacy: .public)")
+                return []
             }
         }
-        return all
+        // both at once, the teachers' answer first: their failure is the one said
+        let (first, second) = (CimzettTipus.writable[0], CimzettTipus.writable[1])
+        async let teachers = list(first.kod, first.path), management = list(second.kod, second.path)
+        return try await teachers + management
     }
 
     func sentMessages() async throws -> [Message] {

@@ -14,7 +14,8 @@ struct DecodingTests {
     /// Each date must be the formatters' own, to the bit: a grade read a hair off would be another grade.
     @Test("KRÉTA's dates are read the quick way, exactly as the formatters read them")
     func quickDates() throws {
-        for s in ["2025-11-21T07:00:00Z", "2025-11-21T07:00:00.5Z", "2025-11-21T07:00:00.123Z", "2025-11-21T07:00:00.1239999Z", "2026-07-01T08:00:00", "2026-11-18T09:50:50"] {
+        for s in ["2025-11-21T07:00:00Z", "2025-11-21T07:00:00.5Z", "2025-11-21T07:00:00.123Z", "2025-11-21T07:00:00.1239999Z", "2026-07-01T08:00:00", "2026-11-18T09:50:50",
+                  "2026-11-18T09:50:50.5", "2026-07-01T09:50:50.1239999", "2025-11-21", "2026-03-29", "2026-10-25"] {
             #expect(Kreta.quickDate(s) != nil && Kreta.quickDate(s) == Kreta.formattedDate(s), "\(s)")
         }
         // around both clock changes, in both writings: the hour that comes twice too
@@ -27,7 +28,7 @@ struct DecodingTests {
         }
         // anything else is left to them
         for s in ["2026-12-01T25:00:00Z", "2026-12-01T24:00:00Z", "2026-12-01T07:60:00Z", "2026-02-30T07:00:00Z", "2026-1-1T7:0:0Z", "12026-12-01T07:00:00Z",
-                  "2026-12-01T07:00:00Zx", "2026-12-01T07:00:00.Z", "2026-12-01T07:00:00.1x3Z", "2026-12-01T07:00:00.5", "2026-12-01T07:00:00+01:00", "2025-11-21", "Z", ""] {
+                  "2026-12-01T07:00:00Zx", "2026-12-01T07:00:00.Z", "2026-12-01T07:00:00.1x3Z", "2026-12-01T07:00:00.", "2026-10-25T02:30:00.5", "2026-12-01T07:00:00+01:00", "2026-02-30", "1980-09-28", "2025-1-1", "Z", ""] {
             #expect(Kreta.quickDate(s) == nil && Kreta.parseDate(s) == Kreta.formattedDate(s), "\(s)")
         }
     }

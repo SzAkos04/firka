@@ -289,6 +289,23 @@ extension Global {
             await #expect(throws: KretaError.http(500)) { try await outbox.loadRecipients(s) }
         }
 
+        @Test("the teachers and the management are asked for together")
+        func recipientsTogether() async throws {
+            let s = ready(), answers = kreta(), second = Gate(), asked = Counter()
+            Stub.start { r in
+                var reply = answers(r)
+                if r.url!.path.contains("/alkalmazottak/") {
+                    if asked.next() == 1 { second.release() }
+                    reply.until = { second.isOpen }
+                }
+                return reply
+            }
+            let started = Date()
+            try await outbox.loadRecipients(s)
+            #expect(second.isOpen && Date().timeIntervalSince(started) < 2, "the first answer came only once the second was asked")
+            #expect(outbox.recipients?.first?.kind.kod == "TANAR", "the teachers first")
+        }
+
         @Test("the sent ones, newest first, without the deleted and the unreadable")
         func sent() async throws {
             let s = ready()

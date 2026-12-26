@@ -132,11 +132,15 @@ final class AppStore {
         return grades.filter { !seen.contains($0.id) }.sorted { $0.date < $1.date }
     }
 
-    var visibleGrades: [Grade] { gradesPage.grades }
+    /// Without the ones still to flip. Not through `gradesPage`: Home asks for them alone, and that works out Jegyek's chart.
+    var visibleGrades: [Grade] {
+        let hidden = Set(hiddenGrades.map(\.id))
+        return hidden.isEmpty ? data.grades : data.grades.filter { !hidden.contains($0.id) }
+    }
 
     /// Jegyek's numbers.
     struct GradesPage {
-        /// Without the ones still to flip.
+        /// `visibleGrades`.
         var grades: [Grade]
         var subjects: [GradesLogic.SubjectGrades]
         /// The class's over the subjects with both averages, as the comparison counts it.
@@ -148,13 +152,13 @@ final class AppStore {
     var gradesPage: GradesPage {
         let (data, _, _) = (data, seenGrades, surpriseGrades)  // read, so that a view showing it follows them
         if let madeGradesPage { return madeGradesPage }
-        let hidden = Set(hiddenGrades.map(\.id)), grades = data.grades.filter { !hidden.contains($0.id) }
+        let grades = visibleGrades
         let page = GradesPage(grades: grades, subjects: GradesLogic.subjects(grades), classes: StatsLogic.classComparison(grades, classAverages: data.classAverages),
                               hasTermGrades: grades.contains { $0.term != nil }, average: grades.overallAverage, running: grades.overallRunning)
         madeGradesPage = page
         return page
     }
-    @ObservationIgnored private var madeGradesPage: GradesPage?
+    @ObservationIgnored private(set) var madeGradesPage: GradesPage?
 
     /// University summaries: a hidden grade counts as no result yet, so the averages don't give it away.
     func forSummary(_ courses: [Grade]) -> [Grade] {
@@ -562,6 +566,12 @@ final class AppStore {
         case .homework: return data.homework.first { $0.id == id }
         default: return nil
         }
+    }
+
+    /// As the app closes: by the lessons it has, or a background sync's saved since.
+    func scheduleRefresh() {
+        adoptBackgroundSnapshot()
+        Background.schedule(data)
     }
 
     func refreshIfStale() async {

@@ -1,4 +1,5 @@
 import Foundation
+import os
 import WidgetKit
 
 /// Everything shown in the app; cached to disk so the app opens instantly and works offline.
@@ -54,13 +55,14 @@ struct Snapshot: Codable {
     }
     #if DEBUG
     /// How often the file was read (tests).
-    nonisolated(unsafe) static var loads = 0
+    static var loads: Int { loadCount.withLock { $0 } }
+    private static let loadCount = OSAllocatedUnfairLock(initialState: 0)  // `loadAside` reads off the main actor
     #endif
 
     /// The active account's, or nil: another's is never read.
     static func load(from file: URL = Snapshot.file) -> Snapshot? {
         #if DEBUG
-        loads += 1
+        loadCount.withLock { $0 += 1 }
         #endif
         guard let data = try? Data(contentsOf: file) else { return nil }
         let d = JSONDecoder()

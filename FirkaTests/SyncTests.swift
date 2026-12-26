@@ -219,6 +219,7 @@ extension Global {
             s.data.grades.append(grade("c", 1))
             s.surpriseGrades = false
             #expect(s.visibleGrades.count == 3, "no surprises: all of them")
+            #expect(s.madeGradesPage == nil, "Home's list alone doesn't work out Jegyek's chart")
             s.surpriseGrades = true
         }
 
@@ -1531,6 +1532,31 @@ extension Global {
             Background.schedule(data)
             #expect(Snapshot.loads == loads)
             #expect(Background.lastRequested == soon, "the next lesson's start")
+
+            let s = store(cache: cachedSnapshot("Friss", age: 60))
+            var newer = data
+            (newer.updated, newer.ownerID, newer.generation) = (Date(), s.data.ownerID, s.data.generation + 1)
+            newer.lessons[0].start = Date(timeIntervalSince1970: (soon.timeIntervalSince1970 - 60).rounded())  // the file keeps whole seconds
+            newer.save(widget: false)
+            s.scheduleRefresh()
+            #expect(Background.lastRequested == newer.lessons[0].start, "a background sync's timetable, saved since")
+        }
+
+        @Test("a background refresh reads the saved file once, and again only when it was replaced meanwhile")
+        func backgroundReadsOnce() async throws {
+            _ = store(cache: cachedSnapshot())
+            let loads = Snapshot.loads
+            #expect(await Background.run(serverSends: { false }))
+            #expect(Snapshot.loads == loads + 1)
+            #expect(await Background.run(serverSends: {
+                await MainActor.run {
+                    var opened = Snapshot.load()
+                    opened?.starredMessageIDs = ["p1"]
+                    opened?.save(widget: false)
+                }
+                return false
+            }))
+            #expect(Snapshot.load()?.starredMessageIDs == ["p1"], "marked while it downloaded")
         }
 
         @Test("what the store saved itself isn't read back; what a background sync saved before that still is")
