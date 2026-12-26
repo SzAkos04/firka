@@ -433,7 +433,7 @@ struct CardBackground: UIViewRepresentable {
     }
 }
 
-/// The navigation bars' titles. SwiftUI has no font for them: UIKit's appearance for the bars to come, and the ones on screen
+/// The navigation bars' titles. SwiftUI has no font for them: UIKit's appearance for the bars to come, and those there are
 /// set by hand.
 enum ThemeBars {
     @MainActor static func apply(_ theme: AppTheme, _ type: DynamicTypeSize) {
@@ -442,9 +442,13 @@ enum ThemeBars {
         if let ink = theme.style.ink { (large[.foregroundColor], small[.foregroundColor]) = (UIColor(ink), UIColor(ink)) }
         let new = UINavigationBar.appearance()
         (new.largeTitleTextAttributes, new.titleTextAttributes) = (large, small)
-        func bars(_ v: UIView) -> [UINavigationBar] { (v as? UINavigationBar).map { [$0] } ?? v.subviews.flatMap(bars) }
+        // by the pages, not the views: a tab that isn't shown is in no window
+        func bars(_ page: UIViewController) -> [UINavigationBar] {
+            let above = page.presentedViewController.map { $0.presentingViewController == page ? [$0] : [] } ?? []
+            return ((page as? UINavigationController).map { [$0.navigationBar] } ?? []) + (page.children + above).flatMap(bars)
+        }
         for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
-            for bar in scene.windows.flatMap(bars) {
+            for bar in scene.windows.compactMap(\.rootViewController).flatMap(bars) {
                 (bar.largeTitleTextAttributes, bar.titleTextAttributes) = (large, small)
                 // a bar that Plakát's pages have dressed (`Plakat.Bar`) reads only this from then on
                 let own = bar.standardAppearance

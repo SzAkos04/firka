@@ -158,6 +158,20 @@ extension Global {
                 let title = try #require(all(bar, UILabel.self).first { $0.text == "Cím" && !$0.isHidden && $0.font.pointSize > 25 })
                 #expect(title.font.fontName == t.style.largeTitle(.large).fontName, "\(t)")
             }
+
+            // picked on another tab: this one's bar isn't in the window then
+            for t in [AppTheme.plakat, .kockas, .kihegyezve] {
+                (Personalization.shared.theme, shown.theme) = (t, t)
+                ThemeBars.apply(t, .large)
+                try await Task.sleep(for: .seconds(0.8))
+                shown.tab = 1
+                try await Task.sleep(for: .seconds(0.4))
+            }
+            shown.tab = 0
+            try await Task.sleep(for: .seconds(0.8))
+            let bar = try #require(all(window, UINavigationBar.self).first)
+            let title = try #require(all(bar, UILabel.self).first { $0.text == "Cím" && !$0.isHidden && $0.font.pointSize > 25 })
+            #expect(title.font.fontName == AppTheme.kihegyezve.style.largeTitle(.large).fontName, "from another tab")
         }
     }
 }
