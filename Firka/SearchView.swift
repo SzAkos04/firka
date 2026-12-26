@@ -6,7 +6,8 @@ struct SearchView: View {
     @Environment(AppStore.self) private var store
     @State private var query = ""
     @State private var active = true
-    @State private var index: [SearchItem] = []
+    /// nil until the first one is ready: nothing is "not found" before that.
+    @State private var index: [SearchItem]?
     @State private var expanded: Set<SearchItem.Kind> = []
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var phase
@@ -41,7 +42,7 @@ struct SearchView: View {
 
     var body: some View {
         let q = query.trimmingCharacters(in: .whitespaces)
-        let groups = SearchLogic.search(q, in: index, now: Date())
+        let groups = SearchLogic.search(q, in: index ?? [], now: Date())
         ThemeList {
             if let note = cachedNote {
                 Label(note, systemImage: "clock.arrow.circlepath").font(.footnote).foregroundStyle(.second)
@@ -50,7 +51,7 @@ struct SearchView: View {
             if q.isEmpty {
                 Text("Tantárgyra, tanárra, teremre, órára, jegyre, számonkérésre, házi feladatra, hiányzásra vagy üzenetre kereshetsz.")
                     .foregroundStyle(.second)
-            } else if groups.isEmpty {
+            } else if groups.isEmpty, index != nil {
                 Section {  // its own: a clear row under the note would square the note's card
                     ContentUnavailableView("Nincs találat", systemImage: "magnifyingglass", description: Text("„\(q)” – próbáld más szóval."))
                         .listRowBackground(Color.clear)

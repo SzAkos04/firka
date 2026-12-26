@@ -73,8 +73,9 @@ enum SearchLogic {
 
     /// The texts of messages and homework without their HTML, which `index` asks for: worked out (and remembered, `strippingTags`)
     /// off the main thread, where a year's hold up the opening search.
-    static func prepare(_ data: Snapshot) async {
-        let texts = data.messages.map(\.html) + data.homework.compactMap(\.html)
+    /// The bodies as `messages` shows them, but not through it: that reads the renames, which are the main actor's.
+    @MainActor static func prepare(_ data: Snapshot) async {
+        let texts = data.messageList.map { data.messageBodies?[$0.id] ?? $0.html } + data.homework.compactMap(\.html)
         await Task.detached(priority: .userInitiated) { for t in texts { _ = t.strippingTags } }.value
     }
 
