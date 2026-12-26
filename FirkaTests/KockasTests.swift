@@ -60,6 +60,27 @@ struct KockasTests {
         }
     }
 
+    /// A mask has every row drawn apart, on every frame of a scroll: too much for an older phone.
+    @Test("a tile is drawn in its shape, not cut out by a mask, and in the card's colour of the appearance")
+    @MainActor func tileWithoutMask() async throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene), window = UIWindow(windowScene: scene)
+        let v = Tile.Sheet(frame: CGRect(x: 0, y: 0, width: 300, height: 60))
+        v.fill = UIColor(ThemeStyle.kockas.card)
+        window.addSubview(v)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            window.overrideUserInterfaceStyle = style
+            window.layoutIfNeeded()
+            let want = UIColor(ThemeStyle.kockas.card).resolvedColor(with: UITraitCollection(userInterfaceStyle: style)).cgColor
+            for _ in 0..<50 where v.card.fillColor != want { try await Task.sleep(for: .milliseconds(20)) }
+            #expect(v.card.fillColor == want, "\(style.rawValue)")
+        }
+        #expect(v.layer.mask == nil && v.layer.sublayers?.allSatisfy { $0.mask == nil } == true)
+        #expect(v.card.path?.boundingBox == Tile.shape(CGSize(width: 300, height: 60), first: true, last: true).boundingRect && v.press.path == v.card.path)
+        #expect(v.press.opacity == 0)
+    }
+
     @Test("a square's column to a minute, to two in a long lesson; as high as a line of writing whatever the length")
     func minutes() {
         #expect(Pen.columns(45) == 45 && Pen.columns(60) == 60 && Pen.columns(90) == 45 && Pen.columns(61) == 31 && Pen.columns(0) == 1)
