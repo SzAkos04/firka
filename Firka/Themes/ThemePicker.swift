@@ -35,10 +35,10 @@ struct ThemePicker: View {
     }
 }
 
-/// The lesson card and a row at half their size, with made-up lessons.
+/// The lesson card and two rows, small, with made-up lessons.
 private struct ThemePreview: View {
     let theme: AppTheme
-    private static let size = CGSize(width: 330, height: 380), scale = 0.5
+    private static let size = CGSize(width: 366, height: 400), scale = 0.45  // as wide as on a phone
 
     var body: some View {
         let s = theme.style, now = Date(timeIntervalSince1970: 1_797_930_000)  // 22 December 2026, 10:00 in Budapest
