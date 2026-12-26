@@ -205,13 +205,21 @@ enum SearchLogic {
     /// after a space: "B.", "5.", "-"), or (3+ letters) inside it.
     static func score(_ term: String, _ keys: [String]) -> Double {
         var best = 0.0
-        for k in keys where k.contains(term) {  // first: most keys (whole messages too) don't have it
+        for k in keys where mayHold(k, term) && k.contains(term) {  // first: most keys (whole messages too) don't have it
             if k == term { return 100 }
             if k.hasPrefix(term) { best = max(best, 80) }
             else if startsWord(term, in: k) { best = max(best, 55) }
             else if term.count >= 3 { best = max(best, 25) }
         }
         return best
+    }
+
+    /// Whether the term's bytes are in the key's: what isn't there needs no comparison letter by letter, which takes twenty
+    /// times as long and is due for every key at every letter typed.
+    static func mayHold(_ key: String, _ term: String) -> Bool {
+        key.utf8.withContiguousStorageIfAvailable { k in
+            term.utf8.withContiguousStorageIfAvailable { t in t.isEmpty || !k.isEmpty && memmem(k.baseAddress!, k.count, t.baseAddress!, t.count) != nil }
+        }.flatMap { $0 } ?? true
     }
 
     private static let separators = Set<Character>(" ,.·()-–/")

@@ -389,6 +389,26 @@ struct RevealFeelTests {
 
 @Suite("The chart's readout")
 struct ChartReadoutTests {
+    @Test("a finger moving along the chart moves its line and its label; the chart isn't drawn again")
+    @MainActor func pickingLeavesTheChart() async throws {
+        let points = (0..<30).map { (date: budapest(2026, 10, 1).adding(days: $0), value: 3 + Double($0 % 4) / 4) }
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene), window = UIWindow(windowScene: scene), pick = AverageChart.Pick()
+        window.rootViewController = UIHostingController(rootView: AverageChart(points: points, pick: pick).environment(AppStore()).frame(width: 340))
+        window.isHidden = false
+        defer { window.isHidden = true }
+        await until { AverageChart.drawn > 0 }
+        try await Task.sleep(for: .milliseconds(300))  // its sizes have been measured
+        let drawn = AverageChart.drawn, labels = AverageChart.labelled
+        for d in [3, 12, 25] {
+            pick.date = points[d].date.addingTimeInterval(3600)
+            await until { AverageChart.labelled > labels }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(AverageChart.labelled > labels, "the label follows")
+        #expect(AverageChart.drawn == drawn)
+        #expect(pick.nearest(points)?.date == points[25].date)
+    }
+
     // a 300-pt plot; the y-axis labels (1…5) sit beside it on the trailing side
     let plot = CGRect(x: 0, y: 26, width: 300, height: 120)
 

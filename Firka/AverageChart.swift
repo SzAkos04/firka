@@ -9,8 +9,9 @@ struct AverageChart: View {
     /// Single grades, for a theme that shows them (`ChartLook.grades`).
     var grades: [(date: Date, grade: Int)] = []
     @Environment(AppStore.self) private var store
-    @State private var selected: Date?
-    @State private var readoutSize = CGSize.zero
+    /// What the finger picked. Not read here: only its line and label are drawn again as it moves, not the whole chart, which an
+    /// older phone can't do sixty times a second.
+    @State var pick = Pick()
     /// The whole chart's, its numbers included.
     @State private var width: CGFloat = 0
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -20,6 +21,18 @@ struct AverageChart: View {
     @Environment(\.chartInk) private var groundInk
     /// Under the line, for the dates (accessibility sizes).
     @ScaledMetric(relativeTo: .caption) private var axisRoom = 20.0
+
+    @Observable final class Pick {
+        var date: Date?
+        /// The point nearest the finger.
+        func nearest(_ points: [(date: Date, value: Double)]) -> (date: Date, value: Double)? {
+            date.flatMap { d in points.min { abs($0.date.timeIntervalSince(d)) < abs($1.date.timeIntervalSince(d)) } }
+        }
+    }
+    #if DEBUG
+    /// Tests: how often a chart and a label were drawn.
+    static var drawn = 0, labelled = 0
+    #endif
 
     /// At accessibility text sizes the labels keep their size and fewer of them fit.
     nonisolated static func yLabels(large: Bool) -> [Double] { large ? [1, 3, 5] : [1, 2, 3, 4, 5] }
@@ -102,8 +115,8 @@ struct AverageChart: View {
         }
     }
 
-    /// The dates under the plot, and what the finger picked.
-    private func onPlot(_ scale: PlotScale, ticks: [Date], picked: (date: Date, value: Double)?) -> some View {
+    /// The dates under the plot.
+    private func dates(_ scale: PlotScale, ticks: [Date]) -> some View {
         GeometryReader { geo in
             let plot = CGRect(origin: .zero, size: geo.size), large = typeSize.isAccessibilitySize
             // the dates, each centred under its own grid line (Charts starts a date's label at the line); one at the chart's
@@ -114,21 +127,6 @@ struct AverageChart: View {
                     // at the large sizes below the y axis' 1, which reaches under the line's bottom
                     .offset(y: plot.maxY + (large ? axisRoom * 0.5 : 5))
             }
-            // Not a Charts annotation: its material rendered black or grey-violet, and UI tests can't see its views.
-            if let picked {
-                Text("\(Self.xLabel(picked.date)): \(picked.value.hu2)")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(Color(.systemBackground), in: Capsule())
-                    .overlay(Capsule().strokeBorder(Color(.separator), lineWidth: 0.5))
-                    .fixedSize()
-                    .onGeometryChange(for: CGSize.self) { $0.size } action: { readoutSize = $0 }
-                    .offset(x: Self.readoutX(point: scale.x(picked.date, plot.width), width: readoutSize.width, plot: plot),
-                            y: Self.readoutY(value: picked.value, height: readoutSize.height, plot: plot))
-                    .allowsHitTesting(false)
-                    .accessibilityIdentifier("chartReadout")
-            }
         }
     }
 
@@ -136,8 +134,9 @@ struct AverageChart: View {
     private var quiet: Color { groundInk ?? theme.style.second }
 
     @ViewBuilder private var chart: some View {
-        // dragging along the chart: the point nearest the finger
-        let picked = selected.flatMap { s in points.min { abs($0.date.timeIntervalSince(s)) < abs($1.date.timeIntervalSince(s)) } }
+        #if DEBUG
+        let _ = Self.drawn += 1
+        #endif
         if points.count < 2 {
             Text("A grafikonhoz legalább két különböző napon kapott jegy szükséges.").font(.caption).foregroundStyle(quiet)
         } else {
@@ -167,9 +166,6 @@ struct AverageChart: View {
                         .accessibilityLabel(Self.xLabel(points[i].date))
                         .accessibilityValue(points[i].value.hu2)
                 }
-                if let picked {
-                    RuleMark(x: .value("Dátum", picked.date)).foregroundStyle(.secondary.opacity(0.5))
-                }
                 if let classAverage {
                     // today's class average: a reference line, not its history
                     // named under the chart, so nothing covers the curve
@@ -190,15 +186,17 @@ struct AverageChart: View {
                             if look.fill { CurveFill(curve: curve, stops: GradeCurve.fillStops(runs, soft: 0.015), scale: scale) }
                         }
                     }
+                    .overlay { PickedLine(points: points, pick: pick, scale: scale) }
                     .overlay {
                         CurveLine(runs: runs, scale: scale, look: look, ink: ink, core: core, dot: look.ring && groundInk == nil ? theme.style.card : nil,
                                   halo: groundInk == nil && look.halo == 0 ? theme.style.rows : nil)
                             .allowsHitTesting(false).accessibilityHidden(true)  // the averages' own points say it
                     }
-                    .overlay { onPlot(scale, ticks: ticks, picked: picked) }
+                    .overlay { dates(scale, ticks: ticks) }
+                    .overlay { PickedLabel(points: points, pick: pick, scale: scale) }
             }
             .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
-            .chartXSelection(value: $selected)
+            .modifier(Picking(pick: pick))
             #if DEBUG
             .chartOverlay { proxy in
                 // UI tests (FIRKA_CHART_PLOT): the plot's own frame, without the axes, and where Charts itself puts the dates
@@ -227,7 +225,7 @@ struct AverageChart: View {
             .onChange(of: ChartPick.shared.at, initial: true) { _, at in
                 // UI tests: a point picked without a finger (lifting one clears it), to look at the readout
                 if let p = at == "first" ? points.first : at == "middle" ? points[points.count / 2] : at == "last" ? points.last : nil {
-                    selected = p.date
+                    pick.date = p.date
                 }
             }
             .toolbar {
@@ -257,6 +255,57 @@ struct AverageChart: View {
             .id(scheme)  // Charts keeps the axis' colours of the appearance it was made in: near invisible after a switch
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("averageChart")
+        }
+    }
+}
+
+/// The finger along the chart. A modifier of its own: `chartXSelection` reads what is picked at once, and whoever calls it is
+/// drawn again with it.
+private struct Picking: ViewModifier {
+    @Bindable var pick: AverageChart.Pick
+    func body(content: Content) -> some View { content.chartXSelection(value: $pick.date) }
+}
+
+/// Through the picked point, under the curve.
+private struct PickedLine: View {
+    let points: [(date: Date, value: Double)], pick: AverageChart.Pick, scale: PlotScale
+
+    var body: some View {
+        GeometryReader { geo in
+            if let p = pick.nearest(points) {
+                let x = scale.x(p.date, geo.size.width)
+                Path { $0.move(to: CGPoint(x: x, y: 0)); $0.addLine(to: CGPoint(x: x, y: geo.size.height)) }.stroke(.secondary.opacity(0.5), lineWidth: 2)
+            }
+        }
+        .allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
+/// The picked point in words. Not a Charts annotation: its material rendered black or grey-violet, and UI tests can't see its views.
+private struct PickedLabel: View {
+    let points: [(date: Date, value: Double)], pick: AverageChart.Pick, scale: PlotScale
+    @State private var size = CGSize.zero
+
+    var body: some View {
+        GeometryReader { geo in
+            if let p = pick.nearest(points) {
+                #if DEBUG
+                let _ = AverageChart.labelled += 1
+                #endif
+                let plot = CGRect(origin: .zero, size: geo.size)
+                Text("\(AverageChart.xLabel(p.date)): \(p.value.hu2)")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(Color(.systemBackground), in: Capsule())
+                    .overlay(Capsule().strokeBorder(Color(.separator), lineWidth: 0.5))
+                    .fixedSize()
+                    .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+                    .offset(x: AverageChart.readoutX(point: scale.x(p.date, plot.width), width: size.width, plot: plot),
+                            y: AverageChart.readoutY(value: p.value, height: size.height, plot: plot))
+                    .allowsHitTesting(false)
+                    .accessibilityIdentifier("chartReadout")
+            }
         }
     }
 }

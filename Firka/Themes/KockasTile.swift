@@ -10,7 +10,7 @@ struct Tile: UIViewRepresentable {
 
     func makeUIView(context: Context) -> Sheet { Sheet() }
     func updateUIView(_ v: Sheet, context: Context) {
-        v.card.backgroundColor = UIColor(theme.style.card)
+        v.fill = UIColor(theme.style.card)
         v.edges = (top, bottom)
     }
 
@@ -23,9 +23,12 @@ struct Tile: UIViewRepresentable {
         return UnevenRoundedRectangle(topLeadingRadius: up, bottomLeadingRadius: down, bottomTrailingRadius: down, topTrailingRadius: up).path(in: r)
     }
 
+    /// Drawn in its shape, not cut out of a rectangle by a mask: that would have every row drawn apart on every frame of a scroll.
     final class Sheet: UIView {
-        let card = CardBackground.Card()
-        private let cut = CAShapeLayer()
+        let card = CAShapeLayer()
+        /// iOS's highlight under the finger, as `CardBackground.Card`'s.
+        let press = CAShapeLayer()
+        var fill = UIColor.clear { didSet { color() } }
         private weak var cell: UICollectionViewCell?
         private weak var list: UICollectionView?
         private var watching: [NSKeyValueObservation] = []
@@ -34,11 +37,29 @@ struct Tile: UIViewRepresentable {
 
         override init(frame: CGRect) {
             super.init(frame: frame)
-            card.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-            addSubview(card)
-            layer.mask = cut
+            press.opacity = 0
+            layer.addSublayer(card)
+            layer.addSublayer(press)
+            registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.color() }
         }
         required init?(coder: NSCoder) { fatalError("not from a nib") }
+
+        /// A layer's colour is one of the light or the dark one, at once as a view's.
+        private func color() {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            card.fillColor = fill.resolvedColor(with: traitCollection).cgColor
+            press.fillColor = UIColor.label.withAlphaComponent(0.16).resolvedColor(with: traitCollection).cgColor
+            CATransaction.commit()
+        }
+
+        private func show(_ on: Bool) {
+            guard press.opacity != (on ? 1 : 0) else { return }
+            CATransaction.begin()
+            CATransaction.setAnimationDuration(on ? 0 : 0.3)
+            press.opacity = on ? 1 : 0
+            CATransaction.commit()
+        }
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
@@ -48,6 +69,10 @@ struct Tile: UIViewRepresentable {
             // a row that comes or goes makes another one the first or the last: the list's height or the row's own place changes
             let look = { [weak self] in MainActor.assumeIsolated { self?.look() } }
             watching = window == nil ? [] : [list?.observe(\.contentSize) { _, _ in look() }, cell?.layer.observe(\.position) { _, _ in look() }].compactMap { $0 }
+                + [\UICollectionViewCell.isHighlighted, \.isSelected].compactMap { key in
+                    cell?.observe(key, options: .initial) { [weak self] cell, _ in MainActor.assumeIsolated { self?.show(cell.isHighlighted || cell.isSelected) } }
+                }
+            color()
             find()
         }
 
@@ -64,8 +89,8 @@ struct Tile: UIViewRepresentable {
         override func layoutSubviews() {
             super.layoutSubviews()
             find()
-            cut.frame = bounds
-            cut.path = Tile.shape(bounds.size, first: place.first, last: place.last, top: edges.top, bottom: edges.bottom).cgPath
+            let path = Tile.shape(bounds.size, first: place.first, last: place.last, top: edges.top, bottom: edges.bottom).cgPath
+            for l in [card, press] { (l.frame, l.path) = (bounds, path) }
         }
     }
 }

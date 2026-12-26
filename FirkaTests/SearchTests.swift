@@ -219,6 +219,10 @@ import UIKit
         let terms = (1...3).flatMap(words), wrong = (0...5).flatMap(words).first { k in terms.contains { SearchLogic.score($0, [k]) != split($0, k) } }
         #expect(wrong == nil)
         #expect(SearchLogic.score("ab", ["xab", "x ab", "ab x"]) == 80, "the best of its keys")
+        // the quick look at the bytes first never says no to what is there
+        let texts = ["Történelem", "Mozgóképkultúra és médiaismeret", "e\u{301}cole", "ŐŰ", "Straße", "👨‍👩‍👧 család", "\r\nsor", "", "5.b – terem"].map(SearchLogic.fold)
+        for k in texts { for t in (texts + ["t", "e", "o", "ss", "👩", "\n", "\u{301}", "5."]) where !t.isEmpty && k.contains(t) { #expect(SearchLogic.mayHold(k, t), "\(t) in \(k)") } }
+        #expect(!SearchLogic.mayHold("tortenelem", "matek") && !SearchLogic.mayHold("", "a"))
     }
 }
 
