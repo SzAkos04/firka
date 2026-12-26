@@ -794,7 +794,8 @@ extension FirkaUITests {
         XCTAssertTrue(free.exists && !free.label.contains("nincs órád"), "every lesson hidden is no free week: \(free.label)")
         XCUIDevice.shared.orientation = .portrait
         app.launchEnvironment["FIRKA_HIDE_ALL"] = nil
-        relaunch(["FIRKA_DEMO": "offline"])
+        // from Monday: at the weekend it opens at the next week, and the one after that was never downloaded
+        relaunch(["FIRKA_DEMO": "offline", "FIRKA_TIMETABLE_ENTRY_NOW": iso(Self.monday.addingTimeInterval(10 * 3600))])
         tab("Órarend")
         XCUIDevice.shared.orientation = .landscapeLeft
         settle(app.buttons["nextWeek"])
