@@ -62,7 +62,7 @@ struct ThemeStyle {
     var sectionTitle: (size: CGFloat, weight: UIFont.Weight) = (19, .bold)
     /// The largest text size its lists follow: past it a wide typeface breaks words into letters.
     var largestText = DynamicTypeSize.accessibility5
-    /// Behind a section's footer, to cover what the paper has there.
+    /// Behind a section's title and footer, to cover what the ground has there.
     var noteGround: Color?
     /// The corners of a grade in a subject's strip.
     var chipCorner: CGFloat = 5
@@ -161,6 +161,8 @@ extension EnvironmentValues {
     @Entry var theme = AppTheme.kihegyezve
     /// A chart on a coloured ground: its line, numbers and grid in this colour.
     @Entry var chartInk: Color?
+    /// A section's title beside something else in its header (`headerRow`).
+    @Entry var headerPart = false
 }
 
 private struct ThemeFontModifier: ViewModifier {
@@ -187,11 +189,16 @@ struct SectionTitle: View {
 
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.theme) private var theme
+    @Environment(\.headerPart) private var part
 
     var body: some View {
-        Text(text).themeFont(theme.style.sectionTitle.size, theme.style.sectionTitle.weight, as: .title3, limit: 1.7).foregroundStyle(theme.style.ink ?? .primary).textCase(nil)
+        let s = theme.style
+        let title = Text(text).themeFont(s.sectionTitle.size, s.sectionTitle.weight, as: .title3, limit: 1.7).foregroundStyle(s.ink ?? .primary).textCase(nil)
             .lineLimit(type.isAccessibilitySize ? nil : 1).minimumScaleFactor(0.75)  // a long day beside its summary: smaller, not broken
-            .headerRow()
+        if part { title } else {
+            // the whole header is one element: the ground's lines in it would count as its text in a contrast audit
+            title.frame(maxWidth: s.noteGround == nil ? nil : .infinity, alignment: .leading).background(s.noteGround ?? .clear, in: RoundedRectangle(cornerRadius: 4)).headerRow()
+        }
     }
 }
 
@@ -296,7 +303,7 @@ private struct PlainRowLink: ViewModifier {
 
 private struct HeaderRow: ViewModifier {
     @Environment(\.theme) private var theme
-    func body(content: Content) -> some View { content.listRowInsets(theme.style.headerInsets) }
+    func body(content: Content) -> some View { content.environment(\.headerPart, true).listRowInsets(theme.style.headerInsets) }
 }
 
 private struct HeaderSide: ViewModifier {

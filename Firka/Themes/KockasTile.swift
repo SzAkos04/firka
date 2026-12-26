@@ -29,7 +29,7 @@ struct Tile: UIViewRepresentable {
         private weak var cell: UICollectionViewCell?
         private weak var list: UICollectionView?
         private var watching: [NSKeyValueObservation] = []
-        private var place = (first: true, last: true)
+        private(set) var place = (first: true, last: true)
         var edges = (top: true, bottom: true) { didSet { if edges != oldValue { setNeedsLayout() } } }
 
         override init(frame: CGRect) {

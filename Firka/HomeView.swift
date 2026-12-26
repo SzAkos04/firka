@@ -179,8 +179,8 @@ struct HomeView: View {
         Section {
             if let card {
                 NavigationLink(value: card.lesson) { NowCard(card: card, now: now) }
-                    .plainRowLink(full: true)
                     .navigationLinkIndicatorVisibility(.hidden)  // iOS's grey one would be lost on the card's colour
+                    .plainRowLink(full: true)
                     .listRowBackground(NowGroundSlot())
                     .accessibilityIdentifier("nowCard")
             } else if let free {

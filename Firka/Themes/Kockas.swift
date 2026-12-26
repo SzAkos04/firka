@@ -81,6 +81,7 @@ enum Kockas {
                 Group { if on { name.marked(reach: 9).padding(.leading, 4) } else { name } }
                     .frame(minWidth: word + (on ? 13 : 0), idealWidth: word + (on ? 13 : 0), maxWidth: .infinity,
                            minHeight: ThemeStyle.scaled(34, .title1, type, limit: 1.5), alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)  // a least height alone may be squeezed to it, over the lines around
                 if !on, c.shortRoom == nil, let room = c.room { Text(room).themeFont(17, .semibold, as: .headline, limit: 1.6).wraps() }
             }
             return VStack(alignment: .leading, spacing: 13) {
@@ -235,6 +236,7 @@ enum Kockas {
                 }
             }
             .frame(minHeight: 66 + Tile.gap)
+            .fixedSize(horizontal: false, vertical: true)
             .overlay(alignment: .leading) {
                 Kockas.margin.frame(width: 1.5).padding(.vertical, Tile.gap / 2).padding(.leading, large ? 14 : column + 24)
             }
@@ -251,6 +253,7 @@ enum Kockas {
         var body: some View {
             VStack(spacing: 0) {
                 Text(c.letter).themeFont(13, .medium, as: .caption1, limit: 1.4).foregroundStyle(.second).lineLimit(1).minimumScaleFactor(0.5)
+                    .background(ThemeStyle.kockas.background, in: RoundedRectangle(cornerRadius: 4))  // small on the paper's lines
                 Group {
                     let number = Text(c.number).themeFont(23, c.today ? .heavy : c.selected ? .semibold : .medium, as: .title3, limit: 1.3).tracking(-0.3)
                     // today is marked, the picked day circled: two marks, two meanings
@@ -347,7 +350,8 @@ enum Kockas {
 
         var body: some View {
             Section {
-                SummarySlot(content: c.summary).listRowInsets(EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16))
+                let room: CGFloat = c.counts.isEmpty ? 16.5 : 14.5
+                SummarySlot(content: c.summary).listRowInsets(EdgeInsets(top: room, leading: 16, bottom: room, trailing: 16))
                 if Self.shares(facts: c.facts.count, counts: c.counts.count, large: type > .xxLarge) {
                     HStack(spacing: Tile.gap) { ForEach(c.facts) { half($0) } }
                         .fixedSize(horizontal: false, vertical: true)

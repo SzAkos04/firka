@@ -388,12 +388,13 @@ private struct BreakRow: View {
     /// The lesson rows' number circle: the text starts where their names do.
     @ScaledMetric(relativeTo: .headline) private var circle = 28.0
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.theme) private var theme
 
     var body: some View {
         Text("\(pause.kind == .free ? "Lyukasóra" : "Szünet") · még \(HomeLogic.duration(until: pause.lesson.start, now: now))")
             .font(.subheadline.monospacedDigit()).foregroundStyle(.second)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.leading, typeSize.isAccessibilitySize ? 0 : circle + 12)
+            .padding(.leading, typeSize.isAccessibilitySize ? 0 : circle + (theme.style.fullRows ? 23 : 12))
             .accessibilityIdentifier("breakRow")
     }
 }
@@ -425,6 +426,7 @@ private extension [Lesson] {
 
 /// Calendar month: dots for lessons, tests, changes and school-calendar events; the chosen day's lessons below.
 struct MonthTimetable: View {
+    @Environment(\.theme) private var theme
     @Environment(AppStore.self) private var store
     @Binding var selected: Date
     /// A day tapped here is chosen on purpose (the week view keeps its column); "Ma" and another month aren't.
@@ -491,7 +493,7 @@ struct MonthTimetable: View {
                     MonthLegend()
                 }
                 .listRowSeparator(.hidden)
-                .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 14, trailing: 20))
+                .listRowInsets(EdgeInsets(top: theme.style.fullRows ? 14 : 0, leading: 20, bottom: 14, trailing: 20))
             }
 
             let items = (byDay[selected] ?? []).sorted { $0.start < $1.start }

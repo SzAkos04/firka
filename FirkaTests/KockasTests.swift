@@ -2,6 +2,8 @@ import SwiftUI
 import Testing
 @testable import Firka
 
+@MainActor @Observable private final class Rows { var ids = [1, 2, 3] }
+
 @Suite("Kockás füzet")
 struct KockasTests {
     /// The first line crossing from the left and from the top, in the page's own points.
@@ -33,6 +35,29 @@ struct KockasTests {
         #expect(!Tile.shape(size, first: true, last: false).contains(at) && Tile.shape(size, first: true, last: false).contains(low))
         #expect(Tile.shape(size, first: false, last: true).contains(at) && !Tile.shape(size, first: false, last: true).contains(low))
         #expect(Tile.shape(size, first: true, last: true, top: false).contains(at), "the card's second tile isn't the row's upper edge")
+    }
+
+    @Test("rows that come and go hand on the round corners, and the others keep theirs")
+    @MainActor func places() async throws {
+        struct Page: View {
+            let rows: Rows
+            var body: some View { ThemeList { Section("Mai órák") { ForEach(rows.ids, id: \.self) { Text("\($0). óra") } }; Section { Text("alatta") } }.environment(\.theme, .kockas) }
+        }
+        let rows = Rows(), scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: Page(rows: rows))
+        window.isHidden = false
+        defer { window.isHidden = true }
+        func places() -> [String] {
+            func sheets(_ v: UIView) -> [Tile.Sheet] { (v as? Tile.Sheet).map { [$0] } ?? v.subviews.flatMap(sheets) }
+            return sheets(window).filter { sequence(first: $0 as UIView, next: \.superview).allSatisfy { !$0.isHidden && $0.alpha > 0 } }
+                .sorted { $0.convert(CGPoint.zero, to: window).y < $1.convert(CGPoint.zero, to: window).y }.map { ($0.place.first ? "f" : "-") + ($0.place.last ? "l" : "-") }
+        }
+        for (ids, want) in [([1, 2, 3], ["f-", "--", "-l", "fl"]), ([1, 2], ["f-", "-l", "fl"]), ([2], ["fl", "fl"]), ([0, 2, 5], ["f-", "--", "-l", "fl"])] {
+            withAnimation(.snappy(duration: 0.1)) { rows.ids = ids }
+            for _ in 0..<30 where places() != want { try await Task.sleep(for: .milliseconds(100)) }
+            #expect(places() == want, "\(ids)")
+        }
     }
 
     @Test("a square's column to a minute, to two in a long lesson; as high as a line of writing whatever the length")
