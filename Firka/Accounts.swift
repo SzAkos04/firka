@@ -129,6 +129,9 @@ enum Accounts {
         if Snapshot.load() != nil || !exists(snapshotFile(id)) { remove(folder(id)) }
     }
 
+    /// The active account's data where it was parked: it couldn't be moved back yet.
+    static var unmoved: Snapshot? { Login.active?.id.flatMap { Snapshot.load(from: snapshotFile($0)) } }
+
     // MARK: A login's renewal
 
     /// `login` as it's kept now (another client may have renewed it), wherever its account is: active or parked.

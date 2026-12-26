@@ -194,8 +194,7 @@ final class AppStore {
         let clean = Self.forgetLoginsAfterReinstall(startedLocked: afterLocked) && Accounts.settle()
         if clean {
             Accounts.reload()  // read while the phone was locked, they are empty
-            // a change of account was finished just now, or its data could only now be moved back
-            if Self.account != before || data.updated == nil { readAccount() }
+            if Self.account != before || data.updated == nil { readAccount() }  // a change of account was finished just now
         } else {
             data = Snapshot()  // the previous install's or account's student isn't shown either
         }
@@ -260,7 +259,12 @@ final class AppStore {
         if case .kreta(let mine)? = Login.active, Login.kreta(incoming).isAccount(of: .kreta(mine)) {
             var token = incoming
             token.loginID = mine.loginID
+            let before = Self.account
             guard loginAllowed, token.save() else { error = Self.notSaved; return false }  // the previous login stays as it was
+            if Self.account != before {  // a change of account that could only now be finished
+                readAccount()
+                parked = Accounts.others() ?? []
+            }
             let old = Self.account
             Self.newAccount()  // the same account: the previous login's work is still dropped
             Outbox.shared.relogged(from: old)  // ...but not what the student was writing
@@ -272,12 +276,15 @@ final class AppStore {
         return await enter(.kreta(incoming).with(id: id), keep: true)
     }
 
-    /// The logins of the last install, or settings that can't be read (a process begun before the phone's first unlock), could
-    /// be mixed up with a new login's: none until that's over, at the next launch at the latest.
-    private var loginAllowed: Bool { Self.forgetLoginsAfterReinstall(startedLocked: afterLocked) }
+    /// The logins of the last install, settings that can't be read (a process begun before the phone's first unlock) or are
+    /// still another account's could be mixed up with a new login's: none until that's over, at the next launch at the latest.
+    private var loginAllowed: Bool { Self.forgetLoginsAfterReinstall(startedLocked: afterLocked) && Accounts.settle() }
 
-    private func enter(_ login: Login, keep: Bool) async -> Bool {
-        guard loginAllowed, change(to: login, keep: keep) else { error = Self.notSaved; return false }
+    /// - prepare: what the new account's folder gets first; before `loginAllowed` it would be cleared away as nobody's.
+    private func enter(_ login: Login, keep: Bool, prepare: () -> Void = {}) async -> Bool {
+        guard loginAllowed else { error = Self.notSaved; return false }
+        prepare()
+        guard change(to: login, keep: keep) else { error = Self.notSaved; return false }
         await enter()
         return true
     }
@@ -300,7 +307,7 @@ final class AppStore {
 
     /// The account's stored part as it is now.
     private func readAccount() {
-        data = Snapshot.load() ?? Snapshot()
+        data = Snapshot.load() ?? Accounts.unmoved ?? Snapshot()
         seenGrades = (UserDefaults.standard.array(forKey: Pref.seenGrades) as? [String]).map(Set.init)
         loginPostponed = UserDefaults.standard.bool(forKey: Pref.loginPostponed)
     }
@@ -387,8 +394,7 @@ final class AppStore {
     @discardableResult func signedIn(neptun incoming: NeptunSession, renewing: Bool = false) async -> Bool {
         let id = UUID()
         if renewing, case .neptun(let old)? = Login.active, old.institution.api == incoming.institution.api {
-            Accounts.handCalendar(to: id)
-            return await enter(.neptun(incoming).with(id: id), keep: false)
+            return await enter(.neptun(incoming).with(id: id), keep: false) { Accounts.handCalendar(to: id) }
         }
         return await enter(.neptun(incoming).with(id: id), keep: true)
     }
