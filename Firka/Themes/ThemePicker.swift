@@ -49,7 +49,7 @@ private struct ThemePreview: View {
         let row = { (l: Lesson, active: Bool) in LessonRow(lesson: l, active: active).padding(.horizontal, s.fullRows ? 0 : 18).padding(.vertical, s.fullRows ? 0 : s.bare ? 7 : 11) }
         VStack(spacing: s.bare ? 6 : 14) {
             NowCard(card: .init(kind: .lesson, lesson: current, then: next), now: now)
-                .padding(.horizontal, s.fullRows ? 0 : s.bare ? 8 : 18).padding(.vertical, s.fullRows ? 0 : 10)  // a bare theme's card reaches over its row
+                .padding(.horizontal, s.fullRows || s.bare ? 0 : 18).padding(.vertical, s.fullRows ? 0 : 10)  // a bare theme's card reaches over its row
                 .background { NowGroundSlot() }.clipShape(RoundedRectangle(cornerRadius: s.bare ? 0 : 26))
             VStack(spacing: 0) { row(current, true); row(next, false) }
                 .background { CardSlot() }.clipShape(RoundedRectangle(cornerRadius: 26))

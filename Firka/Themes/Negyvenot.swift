@@ -40,7 +40,7 @@ enum Negyvenot {
             let stacked = type > .xLarge, large = type.isAccessibilitySize
             let words = VStack(alignment: .leading, spacing: 0) {
                 let room = (c.minutesLeft != nil || c.shortRoom == nil ? c.room : nil).map { $0.count > 16 ? $0 : $0.unbroken }
-                Text([c.title, room].compactMap { $0 }.joined(separator: ", ")).font(.subheadline.weight(.medium)).foregroundStyle(quiet).minimumScaleFactor(0.8)
+                Text([c.title, room].compactMap { $0 }.joined(separator: ", ")).font(.subheadline.weight(.medium)).foregroundStyle(quiet)
                 WholeWords(text: c.subject).padding(.top, 3)
                 if let sub = c.substitute { Text(sub).font(.subheadline.weight(.medium)).foregroundStyle(s.onChip).padding(.top, 5) }
             }
