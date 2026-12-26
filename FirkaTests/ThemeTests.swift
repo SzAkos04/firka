@@ -46,6 +46,27 @@ struct ThemeTests {
         reads("the card on the background, or its edge is lost", s.card, s.background, 1.05)
     }
 
+    @Test("the whole week: every lesson, its room, the time now and today read, in every theme", arguments: AppTheme.allCases, modes)
+    func week(_ t: AppTheme, _ mode: UIUserInterfaceStyle) {
+        let s = t.style
+        for state in BlockLook.State.allCases {
+            let look = t.block(state), ground = look.fill == .clear ? s.background : look.fill
+            #expect(ColorTests().contrast(look.marked ? Kockas.onMarker : look.ink, look.marked ? Kockas.marker : ground, mode) >= 4.5, "\(state): the name")
+            #expect(ColorTests().contrast(look.second, ground, mode) >= 4.5, "\(state): the room")
+        }
+        // over the part of the lesson that is behind it
+        if t == .plakat { for ink in [t.block(.now).ink, t.block(.now).second] { #expect(ColorTests().contrast(ink, t.block(.now).passed!, mode) >= 4.5) } }
+        #expect(ColorTests().contrast(t.week.onChip, t.week.chip, mode) >= 4.5, "the time now")
+        #expect(t.block(.now).fill != t.block(.ahead).fill || t.block(.now).marked, "the lesson on now stands out")
+    }
+
+    @Test("a new grade turns over like a card: the ? until it is edge-on, then the grade, flat at both ends")
+    func turningBadge() {
+        #expect(TurningBadge.side(0) == (false, 0))
+        #expect(TurningBadge.side(0.49).back == false && TurningBadge.side(0.5) == (true, -90))
+        #expect(TurningBadge.side(1) == (true, 0))
+    }
+
     @Test("the bundled fonts are there, with every Hungarian letter")
     func fonts() throws {
         for name in ThemeFont.lexendFiles + ThemeFont.geologicaFiles {

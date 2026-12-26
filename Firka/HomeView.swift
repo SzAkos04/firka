@@ -11,6 +11,8 @@ struct HomeView: View {
     @State private var statusOpen = false
     /// A revealed grade tapped: its page.
     @State private var openedGrade: Grade?
+    /// The lesson card's "Utána" tapped: its page.
+    @State private var openedLesson: Lesson?
 
     /// Home's own pushed pages.
     enum Route: Hashable { case search, grades }
@@ -39,6 +41,7 @@ struct HomeView: View {
             .navigationDestination(for: Lesson.self) { LessonDetail(lesson: $0) }
             .navigationDestination(for: Grade.self) { GradeDetail(grade: $0) }
             .navigationDestination(item: $openedGrade) { GradeDetail(grade: $0) }
+            .navigationDestination(item: $openedLesson) { LessonDetail(lesson: $0) }
             .navigationDestination(for: Homework.self) { HomeworkDetail(hw: $0) }
             .navigationDestination(for: AnnouncedTest.self) { TestDetail(test: $0) }
             .navigationDestination(for: Message.self) { MessageDetail(message: $0) }
@@ -179,7 +182,7 @@ struct HomeView: View {
     private func nowSection(card: HomeLogic.Card?, now: Date, freshness: HomeLogic.Freshness, free: TimetableNav.Ahead?) -> some View {
         Section {
             if let card {
-                NavigationLink(value: card.lesson) { NowCard(card: card, now: now) }
+                NavigationLink(value: card.lesson) { NowCard(card: card, now: now).environment(\.openNext, card.then.map { l in { openedLesson = l } }) }
                     .navigationLinkIndicatorVisibility(.hidden)  // iOS's grey one would be lost on the card's colour
                     .plainRowLink(full: true)
                     .listRowBackground(NowGroundSlot())

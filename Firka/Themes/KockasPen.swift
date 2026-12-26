@@ -23,6 +23,8 @@ enum Pen {
         }
     }
 
+    struct Mark: Shape { func path(in r: CGRect) -> Path { marker(in: r) } }
+
     /// A circle drawn round something, a little more than one and a half times.
     struct Ring: Shape {
         func path(in r: CGRect) -> Path {

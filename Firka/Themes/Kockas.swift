@@ -12,7 +12,7 @@ enum Kockas {
     static let margin = Color(light: 0xF0A9A2, dark: 0x8A4F49)
     /// A substituted lesson, and the ground of its symbol; a settings row's.
     static let changed = Color(light: 0xA84B00, dark: 0xFFB04A), changedWash = Color(light: 0xFCE9D6, dark: 0x4A3820)
-    static let cancelledWash = Color(light: 0xFCE3E0, dark: 0x4A2D2A)
+    static let cancelledWash = Color(light: 0xFCE3E0, dark: 0x432826)
     static let wash = Color(light: 0xE4EFDA, dark: 0x2F4A2A)
 
     struct Ground: View {
@@ -63,8 +63,7 @@ enum Kockas {
                     Then(then: then)
                         .padding(.horizontal, 16).padding(.vertical, 16)
                         .background { Tile(top: false) }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityIdentifier("nowCardThen")
+                        .modifier(OpensNext())
                 }
             }
             .foregroundStyle(Kockas.ink)

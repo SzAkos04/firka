@@ -71,8 +71,11 @@ extension Plakat {
             content
                 // no edges elsewhere: a margin set outside stays
                 .contentMargins(colored || on && poster ? .top : [], poster ? 0 : list ? Plakat.titleRoom : 12, for: .scrollContent)
-                .onScrollGeometryChange(for: CGFloat.self) { colored ? -$0.contentOffset.y - (list ? 0 : 12) : 0 } action: { _, y in
-                    if colored { scroll.moved(to: y) }
+                .onScrollGeometryChange(for: CGFloat?.self) {
+                    // a new list has no insets in its first moment, and would tell it is scrolled under the bar
+                    $0.contentInsets.top == 0 ? nil : colored ? -$0.contentOffset.y - (list ? 0 : 12) : 0
+                } action: { _, y in
+                    if colored, let y { scroll.moved(to: y) }
                 }
                 .onChange(of: poster) { if !poster { scroll.poster(endsAt: nil) } }
                 .environment(\.posterScroll, scroll)

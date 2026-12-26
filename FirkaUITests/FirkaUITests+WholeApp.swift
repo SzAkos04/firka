@@ -73,6 +73,7 @@ extension FirkaUITests {
             try audit([
                 ("\(theme): Kezdőlap", { self.tab("Kezdőlap") }, {}),
                 ("\(theme): Órarend", { self.tab("Órarend") }, {}),
+                ("\(theme): Órarend, egész hét", { self.app.navigationBars.buttons["weekOverview"].tap() }, { self.app.navigationBars.buttons["weekOverview"].tap() }),
                 ("\(theme): Jegyek", { self.tab("Jegyek") }, {}),
                 ("\(theme): Matematika", { self.openMath() }, { self.back() }),
                 ("\(theme): Hiányzások", { self.tab("Hiányzások") }, {}),

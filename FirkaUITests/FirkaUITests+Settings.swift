@@ -434,9 +434,9 @@ extension FirkaUITests {
     func testTutorialAfterLoginAndAgain() throws {
         let next = app.buttons["tutorialNext"], skip = app.buttons["tutorialSkip"]
         let through = {
-            for page in 1...5 {
+            for page in 1...6 {
                 XCTAssertTrue(skip.isHittable && next.isHittable, "page \(page)")
-                XCTAssertEqual(next.label, page == 5 ? "Kezdjük" : "Tovább")
+                XCTAssertEqual(next.label, page == 6 ? "Kezdjük" : "Tovább")
                 next.tap()
             }
             XCTAssertTrue(self.shows(self.app.tabBars.buttons["Kezdőlap"]))
@@ -448,15 +448,23 @@ extension FirkaUITests {
             XCUIDevice.shared.appearance = mode
             Thread.sleep(forTimeInterval: 1)  // drawn again
             keepScreenshot("tutorial-\(mode == .dark ? "dark" : "light")")
-            let barBottom = app.navigationBars.firstMatch.frame.maxY
-            // as `audit`: not iOS's own greys, nor its glass bar's buttons
-            try app.performAccessibilityAudit(for: .contrast) {
-                $0.compactDescription.contains("nearly") || $0.element.map { $0.frame.minY < barBottom } == true
-            }
+            try app.performAccessibilityAudit(for: .contrast) { $0.compactDescription.contains("nearly") }  // as `audit`: not iOS's own greys
         }
         XCUIDevice.shared.appearance = .light
+        // the look first: picked here, the rest is in it, and so is the app
+        XCTAssertTrue(app.buttons["theme-kihegyezve"].isSelected)
+        app.buttons["theme-plakat"].tap()
+        XCTAssertTrue(poll(3) { self.app.buttons["theme-plakat"].isSelected })
+        next.tap()
+        XCTAssertTrue(shows(app.staticTexts["Meglepetésjegyek"]) == false && shows(app.staticTexts["Kezdőlap"]))
+        keepScreenshot("tutorial-plakat")
+        app.swipeRight()
+        XCTAssertTrue(shows(app.buttons["theme-plakat"]) && app.buttons["theme-plakat"].isHittable, "a swipe leads back")
         through()
         XCTAssertTrue(app.tabBars.buttons["Kezdőlap"].isSelected)
+        openPersonalization()
+        XCTAssertTrue(app.buttons["themeLink"].label.contains("Plakát"), app.buttons["themeLink"].label)
+        back(); back()
         openSettings()
         let start = app.buttons["startTab"]
         scrollTo(start)
@@ -480,7 +488,7 @@ extension FirkaUITests {
         launch()
         XCTAssertTrue(shows(next))
         keepScreenshot("tutorial-largest-first")
-        for _ in 1...4 { next.tap() }
+        for _ in 1...5 { next.tap() }
         keepScreenshot("tutorial-largest-last")
         app.scrollViews.firstMatch.swipeUp()
         keepScreenshot("tutorial-largest-scrolled")

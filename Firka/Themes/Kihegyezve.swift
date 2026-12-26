@@ -63,8 +63,7 @@ enum Kihegyezve {
                 if let then = c.then {
                     s.onHero.opacity(0.35).frame(height: 1)
                     ThenLine(then: then)
-                        .accessibilityElement(children: .combine)
-                        .accessibilityIdentifier("nowCardThen")
+                        .modifier(OpensNext())
                 }
             }
             .foregroundStyle(s.onHero)

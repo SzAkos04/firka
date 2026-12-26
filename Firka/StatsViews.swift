@@ -124,8 +124,8 @@ private struct HiddenNote: View {
     }
 }
 
-/// A title (wrapping as it needs) with a subtitle, and a value that keeps its place on the right; stacked at the
-/// largest text sizes.
+/// A title (wrapping as it needs) with a subtitle, and a value that keeps its place on the right, in the row's middle as
+/// iOS's own and the chevron; stacked at the largest text sizes.
 struct ValueRow: View {
     let title: String
     var subtitle: String?
@@ -135,7 +135,7 @@ struct ValueRow: View {
 
     var body: some View {
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+            : AnyLayout(HStackLayout(spacing: 12))
         layout {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).fixedSize(horizontal: false, vertical: true)

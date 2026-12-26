@@ -235,3 +235,24 @@ struct PosterGoneTests {
         #expect(!scroll.covered)
     }
 }
+
+extension Global {
+    @MainActor @Suite("The whole week as it opens", .serialized) struct WeekOpeningTests {
+        @Test("the shown week is there from the first layout, not the first of all the pages before it")
+        func opens() async throws {
+            let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+            let window = try #require(scene.windows.first { $0.isKeyWindow }), root = window.rootViewController
+            defer { window.rootViewController = root }
+            let monday = budapest(2026, 12, 21), index = try #require(TimetableNav.weekPages(anchor: monday, today: monday).firstIndex(of: monday))
+            window.rootViewController = UIHostingController(rootView: WeekLandscape(
+                week: monday, today: monday, days: { w in (0..<5).map { w.adding(days: $0) } }, workingWeekend: { _ in false }, lessons: { w in [lesson("a", day: w, from: 600, subject: "fizika")] },
+                title: "", atToday: true, todayWeek: monday, move: { _ in }, open: { _ in }, upright: { _ in [] }) { _ in EmptyView() })
+            window.layoutIfNeeded()
+            func pages(_ v: UIView) -> UIScrollView? { (v as? UIScrollView).flatMap { $0.contentSize.width > $0.bounds.width * 3 ? $0 : nil } ?? v.subviews.lazy.compactMap(pages).first }
+            let scroll = try #require(pages(window))
+            #expect(abs(scroll.contentOffset.x - CGFloat(index) * scroll.bounds.width) < 1, "at once: \(scroll.contentOffset.x / scroll.bounds.width), not \(index)")
+            try await Task.sleep(for: .seconds(0.5))
+            #expect(abs(scroll.contentOffset.x - CGFloat(index) * scroll.bounds.width) < 1, "and it stays")
+        }
+    }
+}

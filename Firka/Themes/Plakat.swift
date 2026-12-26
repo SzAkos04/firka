@@ -60,8 +60,7 @@ enum Plakat {
                 }
                 if let then = c.then {
                     After(then: then).padding(.top, 10)
-                        .accessibilityElement(children: .combine)
-                        .accessibilityIdentifier("nowCardThen")
+                        .modifier(OpensNext())
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

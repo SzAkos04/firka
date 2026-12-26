@@ -92,13 +92,22 @@ struct TimetableView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            Group {
+            ZStack {
                 // one picked day for both views: the month opens on the week's day, the week on the month's
+                // the views cross-fade, one over the other: the upper one comes and goes, what is under it stays as it is
                 if landscape { weekPages(upright: false) }
-                else if monthMode { MonthTimetable(selected: $day, picked: $picked, lessonDays: $monthLessonDays).environment(\.posterTop, PosterTop(color: Plakat.plan)) }
-                else if wholeWeek { uprightWeek }
-                else { weekView.environment(\.posterTop, PosterTop(color: Plakat.plan, fixed: true)) }
+                else if monthMode {
+                    MonthTimetable(selected: $day, picked: $picked, lessonDays: $monthLessonDays).environment(\.posterTop, PosterTop(color: Plakat.plan))
+                        .zIndex(2).transition(.opacity)
+                }
+                else if wholeWeek { uprightWeek.environment(\.posterTop, PosterTop(color: Plakat.plan, fixed: true)).zIndex(1).transition(.opacity) }
+                else {
+                    weekView.environment(\.posterTop, PosterTop(color: Plakat.plan, fixed: true))
+                        .transition(AsymmetricTransition(insertion: .identity, removal: Stays()))
+                }
             }
+            .animation(landscape ? nil : .easeInOut(duration: 0.22), value: monthMode)
+            .animation(landscape ? nil : .easeInOut(duration: 0.22), value: wholeWeek)
             .toolbar(landscape ? .hidden : .automatic, for: .navigationBar)
             .toolbar(landscape ? .hidden : .automatic, for: .tabBar)
             .onChange(of: landscape) { if landscape { week = day.startOfWeek } }  // the selected day's week; back: the same day and view
@@ -125,10 +134,12 @@ struct TimetableView: View {
                         .frame(width: 170)
                     }
                 }
-                if !monthMode && !typeSize.isAccessibilitySize {
+                // in the month too, where it leads to the whole week: without it the bar would move as the views change
+                if !typeSize.isAccessibilitySize {
                     ToolbarItem(placement: .topBarLeading) {
-                        Button { overview.toggle() } label: { Image(systemName: overview ? "list.bullet" : "rectangle.split.3x1") }
-                            .accessibilityLabel(overview ? "Napi nézet" : "Egész hét")
+                        let list = overview && !monthMode
+                        Button { (overview, monthMode) = (!list, false) } label: { Image(systemName: list ? "list.bullet" : "rectangle.split.3x1") }
+                            .accessibilityLabel(list ? "Napi nézet" : "Egész hét")
                             .accessibilityIdentifier("weekOverview")
                     }
                 }
@@ -235,7 +246,7 @@ struct TimetableView: View {
 
     /// A week page without lessons to draw.
     @ViewBuilder private func emptyWeek(_ w: Date, upright: Bool) -> some View {
-        if w != week || loading { ProgressView() }
+        if w != week || loading { LateSpinner() }
         // lessons there, all hidden: not a free week
         else if lessons.contains(where: { !$0.isEvent && $0.start.startOfWeek == week }) {
             FreeTime(symbol: "eye.slash", title: "A hét minden óráját elrejtetted", detail: nil)
@@ -328,7 +339,7 @@ struct TimetableView: View {
             }
         }
         .overlay {
-            if loading && items.isEmpty && noEvents { ProgressView() }
+            if loading && items.isEmpty && noEvents { LateSpinner() }
             else if real.isEmpty && noEvents && tests.rest.isEmpty { noLessons() }
         }
         .onChange(of: day) { showHidden = false }
@@ -357,6 +368,20 @@ struct TimetableView: View {
         guard await loader.load({ await store.lessons(week: asked) }, stillShown: { asked == week }) != nil else { return }
         day = TimetableNav.landing(asked: steppedBack, week: week, day: day, lessonDays: lessonDays)  // a working Saturday found
         steppedBack = nil
+    }
+}
+
+/// Taken out, but seen until the view that comes over it has faded in.
+private struct Stays: Transition {
+    func body(content: Content, phase: TransitionPhase) -> some View { content.opacity(phase == .didDisappear ? 0.999 : 1) }
+}
+
+/// Only a wait worth telling: what is at hand is there before it would show.
+struct LateSpinner: View {
+    @State private var due = false
+    var body: some View {
+        ProgressView().opacity(due ? 1 : 0)
+            .task { try? await Task.sleep(for: .milliseconds(400)); if !Task.isCancelled { due = true } }
     }
 }
 
@@ -502,7 +527,7 @@ struct MonthTimetable: View {
                                 .onTapGesture { selected = d; picked = true }
                         }
                     }
-                    .overlay(alignment: .topTrailing) { if loading { ProgressView().controlSize(.small) } }
+                    .overlay(alignment: .topTrailing) { if loading { LateSpinner().controlSize(.small) } }
                     .gesture(DragGesture(minimumDistance: 40).onEnded { v in
                         guard abs(v.translation.width) > abs(v.translation.height) * 2 else { return }
                         change(v.translation.width < 0 ? 1 : -1)

@@ -570,6 +570,10 @@ extension FirkaUITests {
 
         overview.tap()
         XCTAssertTrue(shows(selectedDays.firstMatch), "the day list again")
+        app.buttons["Hónap"].tap()
+        XCTAssertTrue(gone(weekTitle))
+        overview.tap()
+        XCTAssertTrue(shows(blocks.firstMatch) && app.buttons["Hét"].isSelected, "from the month straight to the whole week")
 
         // the largest text short of the accessibility sizes: offered, five days, the holiday named as elsewhere
         textSize = "UICTContentSizeCategoryXXXL"

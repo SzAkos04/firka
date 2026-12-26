@@ -49,9 +49,9 @@ extension Global {
             #expect(!due(demo: true, forced: true))
         }
 
-        @Test("five pages at most, and a university's say nothing of what it doesn't have")
+        @Test("the look first, then five pages at most, and a university's say nothing of what it doesn't have")
         func pages() {
-            #expect(TutorialPage.allCases == [.home, .surprise, .hide, .widgets, .notifications])
+            #expect(TutorialPage.allCases == [.theme, .home, .surprise, .hide, .widgets, .notifications])
             let university = TutorialPage.allCases.map { $0.text(university: true).lowercased() }.joined()
             let school = TutorialPage.allCases.map { $0.text(university: false).lowercased() }.joined()
             for word in ["házi", "számonkérés", "hiányzás", "kréta"] { #expect(!university.contains(word), "\(word)") }

@@ -82,6 +82,16 @@ extension FirkaUITests {
         XCTAssertTrue(shows(then) && then.label.contains("Utána") && then.label.contains("10:45 · 128"), then.label)
         XCTAssertEqual(summary.label, "még 2 óra · 13:20-ig", "lessons 4 and 6: the cancelled 5 isn't one to go to")
         keepScreenshot("home-d3-lesson-light")
+        // "Utána" opens that lesson, the rest of the card the one on now
+        let time = { (span: String) in self.app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", span)).firstMatch }
+        then.tap()
+        XCTAssertTrue(shows(app.staticTexts["Időpont"]) && time("10:45–11:30").exists, "the next lesson")
+        back()
+        XCTAssertTrue(shows(card))
+        card.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.3)).tap()
+        XCTAssertTrue(shows(app.staticTexts["Időpont"]) && time("9:50–10:35").exists, "the lesson on now")
+        back()
+        XCTAssertTrue(shows(card))
         XCUIDevice.shared.appearance = .dark
         sleep(1)  // the status bar's time is redrawn a moment after the switch (README's screenshot)
         keepScreenshot("home-d3-lesson-dark")

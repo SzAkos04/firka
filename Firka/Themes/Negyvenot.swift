@@ -56,8 +56,7 @@ enum Negyvenot {
                 if let then = c.then {
                     s.onHero.opacity(0.2).frame(height: 1)
                     Then(then: then).padding(.top, 9)
-                        .accessibilityElement(children: .combine)
-                        .accessibilityIdentifier("nowCardThen")
+                        .modifier(OpensNext())
                 }
             }
             .padding(EdgeInsets(top: 40, leading: large ? 32 : 38, bottom: 38, trailing: large ? 32 : 36))

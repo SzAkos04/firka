@@ -163,6 +163,30 @@ struct CountContent: Identifiable {
     var id: Int { grade }
 }
 
+extension EnvironmentValues {
+    /// Opens the lesson after the card's; nil where nothing opens (the pictures of the card).
+    @Entry var openNext: (() -> Void)?
+}
+
+/// "Utána …" at the foot of the lesson card: a tap there opens that lesson, one anywhere else on the card its own.
+struct OpensNext: ViewModifier {
+    @Environment(\.openNext) private var open
+
+    func body(content: Content) -> some View {
+        Group {
+            if let open {
+                Button(action: open) { content.padding(.vertical, 14).contentShape(Rectangle()) }  // as high as a finger
+                    .buttonStyle(.plain)
+                    .padding(.vertical, -14)
+            } else {
+                content
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("nowCardThen")
+    }
+}
+
 /// Behind the lists of a page, under the bars too.
 struct GroundSlot: View {
     @Environment(\.theme) private var theme
