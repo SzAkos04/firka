@@ -12,8 +12,18 @@ struct TimetableView: View {
     @State private var week = TimetableNav.openingDay(today: Date().startOfDay, lessonDays: []).startOfWeek
     @State private var day = TimetableNav.openingDay(today: Date().startOfDay, lessonDays: [])
     @State private var loader = TimetableLoad()
-    private var lessons: [Lesson] { loader.lessons }
-    private var loading: Bool { loader.loading }
+    /// The week `loader`'s lessons are of.
+    @State private var landed: Date?
+    /// The shown week's: until its load has landed, what is at hand of it.
+    private var lessons: [Lesson] {
+        let loaded = landed == week ? loader.lessons : []
+        return loaded.isEmpty ? store.cachedLessons(week: week) : loaded
+    }
+    private var loading: Bool { landed != week || loader.loading }
+    /// Nothing is known of the week yet.
+    private func awaited(_ w: Date) -> Bool { !store.isLoaded(week: w) && (w != week || loading) }
+    /// What a week still loading is drawn like.
+    private var usual: [Lesson] { store.data.lessons.filter { !HiddenLessons.shared.isHidden($0) } }
     @AppStorage(Pref.timetableMonth) private var monthMode = false
     /// The week view as the whole week on one screen (`weekPages`), not the day list.
     @State private var overview = false
@@ -52,7 +62,7 @@ struct TimetableView: View {
     }
     /// The shown week loaded, with no lesson, school-calendar event or test in it: the week's state, nothing selected.
     private var weekEmpty: Bool {
-        !loading && store.isLoaded(week: week) && !lessons.contains { $0.start.startOfWeek == week }
+        store.isLoaded(week: week) && !lessons.contains { $0.start.startOfWeek == week }
             && !store.data.tests.contains { $0.date.startOfWeek == week }
     }
     private var clock: Date { TimetableNav.entryClock(now: Date()) }
@@ -231,6 +241,7 @@ struct TimetableView: View {
                       atToday: TimetableNav.isAtToday(week: week, today: today, lessonDays: lessonDays, synced: store.data.syncedWeeks),
                       todayWeek: TimetableNav.openingDay(today: today, lessonDays: lessonDays, synced: store.data.syncedWeeks).startOfWeek,
                       move: move, open: { path.append($0) },
+                      skeleton: { w in awaited(w) ? Skeleton.week(w, like: usual) : [] },
                       // a week that didn't load this time, shown from before: said, with the retry
                       stale: !loading && !store.isLoaded(week: week) && lessons.contains { !$0.isEvent && $0.start.startOfWeek == week }
                         ? { Task { await retry() } } : nil,
@@ -241,15 +252,14 @@ struct TimetableView: View {
 
     /// A week page without lessons to draw.
     @ViewBuilder private func emptyWeek(_ w: Date, upright: Bool) -> some View {
-        if w != week || loading { LateSpinner() }
         // lessons there, all hidden: not a free week
-        else if lessons.contains(where: { !$0.isEvent && $0.start.startOfWeek == week }) {
+        if (w == week ? lessons : store.cachedLessons(week: w)).contains(where: { !$0.isEvent && $0.start.startOfWeek == w }) {
             FreeTime(symbol: "eye.slash", title: "A hét minden óráját elrejtetted", detail: nil)
-        } else if upright, store.isLoaded(week: week), let b = schoolBreak(in: week) {
+        } else if upright, store.isLoaded(week: w), let b = schoolBreak(in: w) {
             // named, as the day list and the month name it
-            let detail: [String] = [b.range, aheadText(after: week)].compactMap { $0 }
+            let detail: [String] = [b.range, aheadText(after: w)].compactMap { $0 }
             FreeTime(symbol: b.symbol, title: b.title, detail: detail.isEmpty ? nil : detail.joined(separator: "\n"))
-        } else { noLessons(weekLevel: true) }
+        } else { noLessons(in: w) }
     }
 
     private func schoolBreak(in week: Date) -> SchoolBreak? {
@@ -264,13 +274,13 @@ struct TimetableView: View {
 
     /// Nothing to show: the break's free weekend, a whole week, or one day without lessons, by what the downloaded
     /// timetable says (never a holiday's name, never the end of the downloaded weeks as a return date); or a week that
-    /// didn't load.
-    @ViewBuilder private func noLessons(weekLevel: Bool = false) -> some View {
-        if store.isLoaded(week: week) {
-            if !weekLevel && kept == nil {
+    /// didn't load. `whole`: said of that week, whichever day is picked.
+    @ViewBuilder private func noLessons(in whole: Date? = nil) -> some View {
+        if store.isLoaded(week: whole ?? week) {
+            if whole == nil && kept == nil {
                 FreeTime(symbol: "sun.max", title: "Hétvége van", detail: aheadText(after: day))
-            } else if weekLevel || (weekEmpty && !picked) {
-                FreeTime(symbol: "calendar", title: "Ezen a héten nincs órád", detail: aheadText(after: week))
+            } else if whole != nil || (weekEmpty && !picked) {
+                FreeTime(symbol: "calendar", title: "Ezen a héten nincs órád", detail: aheadText(after: whole ?? week))
             } else {
                 FreeTime(symbol: "calendar", title: "Ezen a napon nincs órád", detail: nil)
             }
@@ -312,6 +322,7 @@ struct TimetableView: View {
             freshness: HomeLogic.freshness(updated: store.data.updated, syncedWeeks: store.data.syncedWeeks, now: now),
             isHidden: HiddenLessons.shared.isHidden)
         let at = pause == nil ? nil : shown.first { $0.start > now }?.id  // the present moment: over the first row still to start
+        let waits = awaited(week) && items.isEmpty && noEvents
         return ThemeList {
             if let note = ListState.staleNote(failed: !loading && !store.isLoaded(week: week), isEmpty: real.isEmpty && noEvents && tests.rest.isEmpty) {
                 TimetableStaleRow(note: note) { Task { await retry() } }
@@ -322,6 +333,7 @@ struct TimetableView: View {
             if items.isEmpty && !noEvents && tests.rest.isEmpty && store.isLoaded(week: week) && (kept == nil || (weekEmpty && !picked)) {
                 Section { noLessons().listRowBackground(Color.clear).listRowInsets(EdgeInsets()) }
             }
+            if waits { SkeletonLessons(day: day, known: usual) }
             ForEach(shown) { l in
                 if l.id == at, let pause {
                     BreakRow(pause: pause, now: now, rail: .rest(in: shown, until: pause.lesson, now: now))
@@ -334,8 +346,7 @@ struct TimetableView: View {
             }
         }
         .overlay {
-            if loading && items.isEmpty && noEvents { LateSpinner() }
-            else if real.isEmpty && noEvents && tests.rest.isEmpty { noLessons() }
+            if !waits && real.isEmpty && noEvents && tests.rest.isEmpty { noLessons() }
         }
         .onChange(of: day) { showHidden = false }
         .refreshable { await retry() }
@@ -361,6 +372,7 @@ struct TimetableView: View {
         store.searchAhead(from: clock)  // past a break, the next school day: once per sync, as on Home
         // paged to another week meanwhile: its own load sets the list
         guard await loader.load({ await store.lessons(week: asked) }, stillShown: { asked == week }) != nil else { return }
+        landed = asked
         day = TimetableNav.landing(asked: steppedBack, week: week, day: day, lessonDays: lessonDays)  // a working Saturday found
         steppedBack = nil
     }
@@ -369,15 +381,6 @@ struct TimetableView: View {
 /// Taken out, but seen until the view that comes over it has faded in.
 private struct Stays: Transition {
     func body(content: Content, phase: TransitionPhase) -> some View { content.opacity(phase == .didDisappear ? 0.999 : 1) }
-}
-
-/// Only a wait worth telling: what is at hand is there before it would show.
-struct LateSpinner: View {
-    @State private var due = false
-    var body: some View {
-        ProgressView().opacity(due ? 1 : 0)
-            .task { try? await Task.sleep(for: .milliseconds(400)); if !Task.isCancelled { due = true } }
-    }
 }
 
 /// The previous or the next week, upright and sideways.
@@ -472,7 +475,8 @@ struct MonthTimetable: View {
     @State private var month: Date
     @State private var loader = MonthLoad()
     private var lessons: [Lesson] { loader.lessons }
-    private var loading: Bool { loader.loading }
+    /// A week of it that nothing is known of yet; one at hand is only looked up again.
+    private func awaited(_ day: Date) -> Bool { loader.isLoading(week: day.startOfWeek) && !store.isLoaded(week: day.startOfWeek) }
     @State private var showHidden = false
 
     init(selected: Binding<Date>, picked: Binding<Bool>, lessonDays: Binding<Set<Date>>) {
@@ -518,11 +522,10 @@ struct MonthTimetable: View {
                         ForEach(0..<leadingBlanks, id: \.self) { i in Color.clear.frame(height: 44).id(-1 - i) }
                         ForEach(days, id: \.self) { d in
                             DayCell(date: d, lessons: byDay[d] ?? [], hasTest: tests[d] != nil,
-                                    selected: d == selected, today: d == now, schoolBreak: breaks.first { $0.contains(d) })
+                                    selected: d == selected, today: d == now, schoolBreak: breaks.first { $0.contains(d) }, awaited: awaited(d))
                                 .onTapGesture { selected = d; picked = true }
                         }
                     }
-                    .overlay(alignment: .topTrailing) { if loading { LateSpinner().controlSize(.small) } }
                     .gesture(DragGesture(minimumDistance: 40).onEnded { v in
                         guard abs(v.translation.width) > abs(v.translation.height) * 2 else { return }
                         change(v.translation.width < 0 ? 1 : -1)
@@ -539,8 +542,7 @@ struct MonthTimetable: View {
                 let events = SchoolBreak.day(selected, events: items.filter(\.isEvent), breaks: breaks)
                 let nothing = items.isEmpty && events.breaks.isEmpty && tests[selected] == nil
                 // the selected day's own week: another week still loading doesn't hold it
-                let weekLoading = loader.isLoading(week: selected.startOfWeek)
-                let weekFailed = !weekLoading && !store.isLoaded(week: selected.startOfWeek)
+                let weekFailed = !loader.isLoading(week: selected.startOfWeek) && !store.isLoaded(week: selected.startOfWeek)
                 if let note = ListState.staleNote(failed: weekFailed, isEmpty: nothing) {
                     TimetableStaleRow(note: note) { Task { await retry() } }
                 }
@@ -551,9 +553,11 @@ struct MonthTimetable: View {
                     DayLessonRow(lesson: l, next: shown.after(l), test: dayTests.inLesson[l.id], hidden: hidden.contains(l))
                 }
                 ForEach(dayTests.rest) { t in NavigationLink(value: t) { TestRow(test: t) } }
-                if nothing {
+                if nothing && awaited(selected) {
+                    SkeletonLessons(day: selected, known: store.data.lessons.filter { !HiddenLessons.shared.isHidden($0) })
+                } else if nothing {
                     HStack {
-                        Text(weekLoading ? "Betöltés…" : weekFailed ? "Nem sikerült betölteni" : "Nincs óra").foregroundStyle(.second)
+                        Text(weekFailed ? "Nem sikerült betölteni" : "Nincs óra").foregroundStyle(.second)
                         if weekFailed {
                             Spacer()
                             Button("Újrapróbálás") { Task { await retry() } }
@@ -609,6 +613,8 @@ private struct DayCell: View {
     let today: Bool
     /// The break it's in: its band runs behind the days instead of a dot on each.
     let schoolBreak: SchoolBreak?
+    /// Its week is still loading: a grey dot on a school day until it's known.
+    let awaited: Bool
 
     var body: some View {
         let real = lessons.filter { !$0.isEvent && !HiddenLessons.shared.isHidden($0) }
@@ -627,6 +633,7 @@ private struct DayCell: View {
                 .background { if let b = schoolBreak { band(b) } }
             HStack(spacing: 3) {
                 if !real.isEmpty { Dot(color: .accent) }
+                else if awaited && !Calendar.hu.isDateInWeekend(date) { Dot(color: Color(.systemGray3)).skeleton() }
                 if hasTest { Dot(color: .red) }
                 if changed { Dot(color: .orange) }
                 if !events.isEmpty { Dot(color: .purple) }

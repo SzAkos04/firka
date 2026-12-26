@@ -318,12 +318,14 @@ struct ThemeForm<Content: View>: View {
 // open on them.
 private struct ThemedRows<Content: View>: View {
     @Environment(\.theme) private var theme
+    @Environment(\.skeletonList) private var skeleton
     @ViewBuilder let content: Content
     var body: some View {
         Group { content }
             .listRowBackground(CardSlot())
             .listRowSeparator(theme.style.separators ? .automatic : .hidden)
             .listRowInsets(theme.style.rowInsets)
+            .accessibilityHidden(skeleton)  // its words are nobody's
             .modifier(BareLines(bare: theme.style.bare))
             .dynamicTypeSize(...theme.style.largestText)
     }
@@ -349,6 +351,7 @@ private struct ThemedGround: ViewModifier {
     @Environment(\.theme) private var theme
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.defaultMinListRowHeight) private var least
+    @Environment(\.skeletonList) private var skeleton
 
     func body(content: Content) -> some View {
         content
@@ -356,6 +359,7 @@ private struct ThemedGround: ViewModifier {
             .environment(\.defaultMinListRowHeight, theme.style.rowHeight ?? least)
             .listSectionSpacing(spacing ?? theme.style.sectionSpacing)
             .contentMargins(theme.style.margin == nil ? [] : .horizontal, theme.style.margin, for: .scrollContent)
+            .modifier(Wave(on: skeleton))
             .background { GroundSlot().ignoresSafeArea() }
             .fontDesign(theme.style.face == .rounded ? .rounded : nil)
             .font(theme.style.row.map { Font(theme.style.face.ui(ThemeStyle.scaled($0.size, .body, type, limit: ThemeStyle.nameLimit), $0.weight)) })

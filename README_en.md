@@ -338,7 +338,7 @@ it deletes the saved logins, hidden lessons, renames, personalization and a few 
 | `FIRKA_DEMO=schoolBreak` | a break at the end of `FIRKA_HOME_NOW`'s week: lessons that week, the next week empty; later weeks download in 1 s: one more empty, then lessons again |
 | `FIRKA_CUSTOM_ACCENT=<RRGGBB>` | the custom accent colour, as if picked before (Eredeti stays chosen); `FIRKA_ACCENT=<RRGGBB>`: chosen too |
 | `FIRKA_DEMO=freeDays`, `finishedTest`, `reportCard`, `noClassAverages` | free days and a working Saturday; a finished test; half-year grades; no class averages |
-| `FIRKA_DEMO=offline`, `offlineFirst`, `slowWeeks`, `noMessages`, `manyMessages`, `partialMessages`, `reauth`, `loggedOut` | network and loading states, an expired login, signed out |
+| `FIRKA_DEMO=offline`, `offlineFirst`, `slowFirst`, `slowWeeks`, `noMessages`, `manyMessages`, `partialMessages`, `reauth`, `loggedOut` | network and loading states, an expired login, signed out |
 | `FIRKA_HOME_NOW`, `FIRKA_TIMETABLE_ENTRY_NOW`, `FIRKA_TIMETABLE_RETURN_NOW` | the clock of Home and the timetable (ISO 8601) |
 | `FIRKA_TAPPED_NOTIFICATION` | launch through a tapped notification's link |
 | `FIRKA_PUSH_SERVER=<address>`, `FIRKA_SERVER=<state>` | the push server as Settings sees it, without a network (`ok`, `old`, `partial`, `undelivered`, `expired`, `stale`, `loggedOut`, `other`, `installation`, `busy`, `down`) |

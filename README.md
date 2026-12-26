@@ -348,7 +348,7 @@ néhány beállítást.
 | `FIRKA_DEMO=schoolBreak` | szünet a `FIRKA_HOME_NOW` hetének végén: az a hét órákkal, a következő üres; a többi hét letöltése 1 mp: még egy üres, utána újra órák |
 | `FIRKA_THEME=<kihegyezve, kockas, plakat, negyvenot>` | az a téma |
 | `FIRKA_DEMO=freeDays`, `finishedTest`, `reportCard`, `noClassAverages` | szabad napok és munkanapos szombat; lezajlott számonkérés; félévi jegyek; osztályátlag nélkül |
-| `FIRKA_DEMO=offline`, `offlineFirst`, `slowWeeks`, `noMessages`, `manyMessages`, `partialMessages`, `reauth`, `loggedOut` | hálózati és betöltési állapotok, lejárt bejelentkezés, kijelentkezett állapot |
+| `FIRKA_DEMO=offline`, `offlineFirst`, `slowFirst`, `slowWeeks`, `noMessages`, `manyMessages`, `partialMessages`, `reauth`, `loggedOut` | hálózati és betöltési állapotok, lejárt bejelentkezés, kijelentkezett állapot |
 | `FIRKA_HOME_NOW`, `FIRKA_TIMETABLE_ENTRY_NOW`, `FIRKA_TIMETABLE_RETURN_NOW` | a kezdőlap és az órarend órája (ISO 8601) |
 | `FIRKA_HOME_TICKS=<másodperc 1970 óta>` | a kezdőlap órája ettől az időponttól másodpercenként egy percet lép |
 | `FIRKA_ANIMATIONS=1`, `FIRKA_MOTION=<mappa>` | az iOS animációi demó módban is mennek; a képernyő mozgását képkockánként figyeli és méri a mappába (`testMotion…`) |

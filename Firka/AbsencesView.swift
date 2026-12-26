@@ -9,7 +9,7 @@ struct AbsencesView: View {
     @Binding var showList: Bool
 
     var body: some View {
-        let all = store.data.absences.sorted { $0.date > $1.date }
+        let all = store.shown.absences.sorted { $0.date > $1.date }
         let stats = AbsenceStats(all)
         let byDay = Dictionary(grouping: filter.apply(all)) { $0.date.startOfDay }.sorted { $0.key > $1.key }
 
@@ -17,7 +17,7 @@ struct AbsencesView: View {
             ThemeList {
                 StaleRow(note: store.staleNote("absences", isEmpty: all.isEmpty))
                 // never downloaded (a sync that failed only for them too): no zero counters
-                if HomeLogic.absenceCounters(store.data, syncFailed: store.syncFailed) { Section { AbsenceSummary(stats: stats) }.listSectionSpacing(filter == .all ? .default : .compact) }
+                if HomeLogic.absenceCounters(store.shown, syncFailed: store.syncFailed) { Section { AbsenceSummary(stats: stats) }.listSectionSpacing(filter == .all ? .default : .compact) }
 
                 // the filter is in the toolbar's menu; one that is on is said here, a tap from every absence
                 if !all.isEmpty && filter != .all {
@@ -59,10 +59,11 @@ struct AbsencesView: View {
                     }
                 }
             }
+            .skeleton(store.firstSync, grey: true)
             .listState("absences", isEmpty: all.isEmpty, empty: "Nincs hiányzásod", image: "checkmark.seal")
             .navigationTitle("Hiányzások")
             .toolbar {
-                if !all.isEmpty {
+                if !store.data.absences.isEmpty {
                     ToolbarItem(placement: .topBarTrailing) {
                         Menu {
                             Picker("Szűrés", selection: $filter) {

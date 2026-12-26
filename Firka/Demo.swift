@@ -19,6 +19,7 @@ extension AppStore {
     //   FIRKA_DEMO=partialMessages  the demo whose notices (Faliújság) never loaded
     //   FIRKA_DEMO=slowWeeks        only this week synced; every other week answers after 3 s (see SlowDemo), last week
     //                               with a working Saturday
+    //   FIRKA_DEMO=slowFirst        nothing yet, the first sync answers after 3 s with the demo's data
     //   FIRKA_DEMO=schoolBreak      a break on FIRKA_HOME_NOW's weekend: lessons that week, the next week empty; later
     //                               weeks download after 1 s (BreakDemo): one more empty, then lessons again
     //   FIRKA_DEMO=finishedTest     the demo with today's test in a maths lesson 10:45–11:30 (FIRKA_HOME_NOW's day)
@@ -89,6 +90,10 @@ extension AppStore {
                 data.lessons.removeAll { $0.start >= monday.adding(days: 7) }
                 provider = SlowDemo(thisWeek: data.lessons.filter { $0.start >= monday })
                 data.syncedWeeks = [monday]
+                data.save()
+            case "slowFirst":
+                provider = SlowDemo(thisWeek: [], first: data)
+                data = Snapshot()
                 data.save()
             case "offlineFirst":
                 provider = OfflineDemo()
@@ -618,8 +623,10 @@ extension Login {
 /// moved to it (UI tests of what shows while a week loads).
 final class SlowDemo: SchoolProvider {
     let thisWeek: [Lesson], delay: Duration
-    init(thisWeek: [Lesson], delay: Duration = .seconds(3)) { self.thisWeek = thisWeek; self.delay = delay }
-    func fetch(old: Snapshot?) async throws -> Snapshot { try await Task.sleep(for: delay); return old ?? Snapshot() }
+    /// What the first sync brings (slowFirst); nil: a sync changes nothing.
+    let first: Snapshot?
+    init(thisWeek: [Lesson], delay: Duration = .seconds(3), first: Snapshot? = nil) { (self.thisWeek, self.delay, self.first) = (thisWeek, delay, first) }
+    func fetch(old: Snapshot?) async throws -> Snapshot { try await Task.sleep(for: delay); return first ?? old ?? Snapshot() }
     func week(_ start: Date) async throws -> [Lesson] {
         try await Task.sleep(for: delay)
         let weeks = Calendar.hu.dateComponents([.weekOfYear], from: Date().startOfWeek, to: start).weekOfYear ?? 0

@@ -10,10 +10,11 @@ struct MessagesList: View {
     @State private var starredOnly = false
 
     var body: some View {
-        let all = store.data.messages
+        let data = store.shown
+        let all = data.messages
         let unread = all.count(where: \.unread)  // as `unreadCount`
-        let stars = store.data.starredMessageIDs ?? []
-        let authors = Dictionary(store.data.messageList.compactMap { m in m.author.map { (m.id, $0) } },
+        let stars = data.starredMessageIDs ?? []
+        let authors = Dictionary(data.messageList.compactMap { m in m.author.map { (m.id, $0) } },
                                  uniquingKeysWith: { first, _ in first })
         let senders = Message.senderOrder(Set(authors.values))
         let selectedSender = sender.flatMap { senders.contains($0) ? $0 : nil }
@@ -21,14 +22,13 @@ struct MessagesList: View {
             readFilter.includes(m) && (!starredOnly || stars.contains(m.id)) &&
                 (selectedSender == nil || authors[m.id] == selectedSender)
         }
-        let choices = MessageFilter.choices(university: store.data.university)
-        let unloaded = MessageFilter.unloaded(store.data.messageSources, university: store.data.university)
-        let stale = MessageFilter.stale(store.data.failed, loaded: store.data.messageSources, university: store.data.university)
+        let choices = MessageFilter.choices(university: data.university)
+        let unloaded = MessageFilter.unloaded(data.messageSources, university: data.university)
+        let stale = MessageFilter.stale(data.failed, loaded: data.messageSources, university: data.university)
         let staleNote = all.isEmpty ? nil : MessageFilter.staleNote(stale, syncFailed: store.syncFailed)
         // cached and not refreshed isn't a confirmed empty mailbox
-        let loaded = !store.data.messageSources.isEmpty && (stale.isEmpty && !store.syncFailed || !all.isEmpty)
+        let loaded = !data.messageSources.isEmpty && (stale.isEmpty && !store.syncFailed || !all.isEmpty)
         let writes = Outbox.school(store) != nil
-        let firstSync = store.data.updated == nil && store.loading
         let active = MessageFilter.summary(read: readFilter, starred: starredOnly, sender: selectedSender?.renamedTeacher)
         ThemeList(spacing: .compact) {
             // its own section: the messages' card keeps all four rounded corners
@@ -59,6 +59,7 @@ struct MessagesList: View {
                                 ForEach(choices, id: \.self) { Text($0.rawValue) }
                             }
                             .pickerStyle(.segmented)
+                            .unredacted()  // its words are known
                             .padding(.horizontal, theme.style.edge)
                         }
                     }
@@ -100,9 +101,9 @@ struct MessagesList: View {
                         Text(MessageFilter.emptyTitle(anyMessages: !all.isEmpty, search: search,
                                                       starredOnly: starredOnly, anyStarred: all.contains { stars.contains($0.id) },
                                                       unreadOnly: readFilter == .unread, anyUnread: unread > 0,
-                                                      narrowed: active != nil, loaded: loaded, loading: firstSync))
+                                                      narrowed: active != nil, loaded: loaded))
                             .font(.headline)
-                        if !loaded && all.isEmpty && !firstSync { retry }
+                        if !loaded && all.isEmpty { retry }
                         if !search.isEmpty {
                             Button("Keresés törlése") { search = "" }.buttonStyle(.bordered).accessibilityIdentifier("clearMessageSearch")
                         }
@@ -127,11 +128,12 @@ struct MessagesList: View {
                 }
             }
         }
+        .skeleton(store.firstSync)
         .keyboardOverList()
         .searchable(text: $search, prompt: "Keresés")
         .navigationTitle("Üzenetek")
         .toolbar {
-            if !all.isEmpty {
+            if !all.isEmpty, !store.firstSync {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Group {

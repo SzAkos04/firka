@@ -12,7 +12,7 @@ enum TermState: Equatable {
     }
 }
 
-/// The term's part of the screen: a spinner, the courses, "no courses", and a problem line (with the retry button).
+/// The term's part of the screen: rows still loading, the courses, "no courses", and a problem line (with the retry button).
 struct TermScreen: Equatable {
     var courses: [Grade] = []
     var loading = false
