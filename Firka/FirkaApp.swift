@@ -78,7 +78,7 @@ struct FirkaApp: App {
             }
             .environment(store)
             // not as the tabs disappear: after a change of account the old ones go when the new ones may already show Órarend
-            .onChange(of: store.loggedIn) { if !store.loggedIn { Orientation.sideways(false) } }
+            .onChange(of: store.loggedIn, initial: true) { if !store.loggedIn { Orientation.sideways(false) } }
             .fullScreenCover(isPresented: Binding(get: { store.needsReauth }, set: { store.needsReauth = $0 })) {
                 LoginScreen(reauth: true).environment(store)
             }
