@@ -161,7 +161,8 @@ extension FirkaUITests {
     /// One line when something's wrong, its details and the retry a tap away; the affected section marked.
     func testHomeStatusDetails() {
         continueAfterFailure = true
-        launch(["FIRKA_DEMO": "staleLists"])
+        // Monday: at the weekend the demo's test and homework are over, and no section is left to say it
+        launch(["FIRKA_DEMO": "staleLists", "FIRKA_HOME_NOW": iso(Self.monday.addingTimeInterval(10 * 3600))])
         let line = app.buttons["homeStatus"]
         XCTAssertTrue(shows(line))
         let tag = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'korábbi adat'")).firstMatch
