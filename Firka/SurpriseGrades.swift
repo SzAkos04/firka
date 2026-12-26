@@ -39,7 +39,7 @@ struct NewGradesSection: View {
                         Button("Mind felfedése") { revealAll() }
                             .accentAction()
                             .disabled(revealingAll)  // a second tap doesn't start another run over this one
-                            .font(.subheadline)
+                            .font(.subheadline.weight(.semibold))
                             .textCase(nil)
                     }
                 }
@@ -144,6 +144,7 @@ struct NewGradeRow: View {
             }
             if opens { Disclosure() }
         }
+        .padding(.vertical, large ? 0 : -4)  // the badge fills the row: iOS's own margins would be too much around it
         .contentShape(Rectangle())
         .onTapGesture { if hidden { onReveal() } else { onOpen?() } }
         .accessibilityElement(children: hidden ? .ignore : .combine)

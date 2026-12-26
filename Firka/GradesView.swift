@@ -42,7 +42,7 @@ struct GradesView: View {
                             .listRowBackground(Color.clear)
                             .listRowInsets(EdgeInsets())
                         }
-                        .listSectionSpacing(.compact)
+                        .listSectionSpacing(14)
                         .id("views")
 
                         if mode == 0 {
@@ -205,6 +205,7 @@ struct SubjectView: View {
                 ForEach(sorted) { g in NavigationLink(value: g) { GradeRow(grade: g) } }
             }
         }
+        .contentMargins(.top, 8, for: .scrollContent)  // the card right under the bar
         .fullTitle(subject.name)
     }
 
