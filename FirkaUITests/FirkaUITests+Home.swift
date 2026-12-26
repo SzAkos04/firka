@@ -57,7 +57,7 @@ extension FirkaUITests {
         at("2026-12-16T11:50:00+01:00")  // after lesson 4, lesson 5 (11:40–12:25) cancelled, lesson 6 at 12:35
         let card = app.buttons["nowCard"]
         XCTAssertTrue(shows(card))
-        XCTAssertTrue(card.label.contains("LYUKASÓRA · MÉG 45 PERC") && card.label.contains("12:35–13:20"), card.label)
+        XCTAssertTrue(card.label.contains("Lyukasóra, még 45 perc") && card.label.contains("12:35–13:20"), card.label)
         let summary = app.staticTexts["daySummary"]
         XCTAssertTrue(shows(summary) && summary.label == "még 1 óra · 13:20-ig", summary.label)
         let change = app.descendants(matching: .any).matching(identifier: "dayChange").firstMatch
@@ -77,11 +77,21 @@ extension FirkaUITests {
         keepScreenshot("home-d3-open")
 
         at("2026-12-16T10:00:00+01:00")  // lesson 3 (9:50–10:35), then lesson 4 at 10:45 in 128
-        XCTAssertTrue(shows(card) && card.label.contains("MOST") && card.label.contains("10:35-kor vége"), card.label)
+        XCTAssertTrue(shows(card) && card.label.contains("Most") && card.label.contains("10:35-kor vége"), card.label)
         let then = app.descendants(matching: .any).matching(identifier: "nowCardThen").firstMatch
-        XCTAssertTrue(shows(then) && then.label.contains("UTÁNA") && then.label.contains("10:45 · 128"), then.label)
+        XCTAssertTrue(shows(then) && then.label.contains("Utána") && then.label.contains("10:45 · 128"), then.label)
         XCTAssertEqual(summary.label, "még 2 óra · 13:20-ig", "lessons 4 and 6: the cancelled 5 isn't one to go to")
         keepScreenshot("home-d3-lesson-light")
+        // "Utána" opens that lesson, the rest of the card the one on now
+        let time = { (span: String) in self.app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", span)).firstMatch }
+        then.tap()
+        XCTAssertTrue(shows(app.staticTexts["Időpont"]) && time("10:45–11:30").exists, "the next lesson")
+        back()
+        XCTAssertTrue(shows(card))
+        card.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.3)).tap()
+        XCTAssertTrue(shows(app.staticTexts["Időpont"]) && time("9:50–10:35").exists, "the lesson on now")
+        back()
+        XCTAssertTrue(shows(card))
         XCUIDevice.shared.appearance = .dark
         sleep(1)  // the status bar's time is redrawn a moment after the switch (README's screenshot)
         keepScreenshot("home-d3-lesson-dark")
@@ -104,7 +114,7 @@ extension FirkaUITests {
         // the largest text: the card and the header wrap, nothing cut
         textSize = Self.largestText
         at("2026-12-16T10:00:00+01:00")
-        XCTAssertTrue(shows(card) && card.label.contains("UTÁNA"), card.label)
+        XCTAssertTrue(shows(card) && shows(app.buttons["nowCardThen"]) && then.label.contains("Utána"), "a button of its own: \(then.label)")
         keepScreenshot("home-d3-largest")
     }
 
@@ -520,57 +530,156 @@ extension FirkaUITests {
         XCTAssertLessThanOrEqual(app.buttons.matching(identifier: "day").count, 6, "no free weekend columns")
     }
 
-    /// #119 Kiemelőszín: Eredeti (Firka green) or Egyéni with the system colour picker; applies at once, kept on reopening;
-    /// light and dark.
-    func testPersonalizationAccent() {
-        // #119 Egyéni's colour as if picked before (the system colour picker isn't the app's to drive): málna
-        launch(["FIRKA_CUSTOM_ACCENT": "E0457B"])
+    /// In every theme: a lesson still swipes open to be hidden, the week still pages by its strip, and a message's page stands
+    /// on the theme's ground.
+    func testListsWorkInEveryTheme() {
+        continueAfterFailure = true
+        let now = iso(Self.monday.addingTimeInterval(34 * 3600))
+        for theme in ["kihegyezve", "kockas", "plakat", "negyvenot"] {
+            launch(["FIRKA_THEME": theme, "FIRKA_HOME_NOW": now, "FIRKA_TIMETABLE_ENTRY_NOW": now])
+            tab("Órarend")
+            let row = rows("lessonRow").element(boundBy: 3)
+            XCTAssertTrue(shows(row), theme)
+            row.swipeLeft()
+            let hide = app.buttons["Elrejtés"].firstMatch
+            XCTAssertTrue(shows(hide), "\(theme): the swipe's action")
+            keepScreenshot("\(theme)-huzas")
+            row.swipeRight()
+            let before = rows("day").matching(NSPredicate(format: "isSelected == true")).firstMatch.label
+            rows("day").element(boundBy: 2).swipeLeft()
+            XCTAssertTrue(poll(3) { self.rows("day").matching(NSPredicate(format: "isSelected == true")).firstMatch.label != before }, "\(theme): the strip's swipe")
+            rows("lessonRow").element(boundBy: 1).tap()
+            XCTAssertTrue(shows(app.staticTexts["Időpont"]), "\(theme): a tap opens the lesson")
+            sleep(1)  // the bar's colours come with the page
+            let clock = clockContrast()
+            XCTAssertGreaterThan(clock, 0.4, "\(theme): the status bar's clock reads on the page")
+            keepScreenshot("\(theme)-ora")
+            back()
+            tab("Egyebek")
+            app.buttons["Üzenetek, feljegyzések"].tap()
+            keepScreenshot("\(theme)-uzenetek")
+            app.descendants(matching: .any).matching(identifier: "messageRow").firstMatch.tap()
+            XCTAssertTrue(shows(app.buttons["messageStar"]), theme)
+            sleep(1)
+            keepScreenshot("\(theme)-uzenet")
+        }
+    }
+
+    /// How far the status bar's clock stands out from the ground beside it (luminance, 0…1).
+    private func clockContrast() -> Double {
+        let shot = XCUIScreen.main.screenshot(), ground = luminance(pixel(shot, CGPoint(x: 100, y: 22)))
+        return stride(from: 34.0, to: 76, by: 0.7).map { abs(luminance(pixel(shot, CGPoint(x: $0, y: 22))) - ground) }.max() ?? 0
+    }
+
+    /// Téma: the four of them, each applied at once to the page's own bar, the lists and the tabs behind it, and kept.
+    func testThemePicker() {
+        launch()
         openPersonalization()
-        let accent = app.buttons["accentPicker"]
-        XCTAssertTrue(shows(accent) && accent.label.contains("Eredeti"), "Firka green by default: \(accent.label)")
-        let well = app.descendants(matching: .any)["customAccent"]
-        XCTAssertFalse(well.exists, "no colour row with Eredeti")
-        XCTAssertFalse(app.descendants(matching: .any)["densityPicker"].exists, "#118 no density setting")
-        XCTAssertFalse(app.descendants(matching: .any)["accent-purple"].exists, "no preset swatches and no sample row")
-        keepScreenshot("personalization-original")
-        accent.tap()
-        app.buttons["Egyéni"].firstMatch.tap()
-        XCTAssertTrue(shows(well), "Egyéni: the colour row")
-        XCTAssertTrue(accent.label.contains("Egyéni"), accent.label)
-        XCTAssertGreaterThanOrEqual(well.frame.height, 44, "a full-size target")
-        keepScreenshot("personalization-custom-light")
-        XCUIDevice.shared.appearance = .dark
-        keepScreenshot("personalization-custom-dark")
-        XCUIDevice.shared.appearance = .light
-        // the row's text, not only its colour, opens the system colour picker; a colour picked there applies at once
-        let before = well.value as? String
-        sleep(1)  // the switch back to light mode redraws the screen: a tap meanwhile is lost
-        app.staticTexts["Egyéni szín"].tap()
-        let close = app.buttons["close"]
-        XCTAssertTrue(shows(close), "the system colour picker")
-        let blue = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'blue' AND NOT label CONTAINS 'gray'")).firstMatch
-        XCTAssertTrue(shows(blue), "a colour of the grid")
-        blue.tap()
-        close.tap()
-        XCTAssertTrue(shows(accent) && accent.label.contains("Egyéni"), "back from the picker")
-        XCTAssertNotEqual(well.value as? String, before, "the picked colour: \(String(describing: well.value))")
+        let link = app.buttons["themeLink"]
+        XCTAssertTrue(shows(link) && link.label.contains("Kihegyezve"), "the default: \(link.label)")
+        XCTAssertFalse(app.buttons["accentPicker"].exists, "the theme brings the accent")
+        link.tap()
+        XCTAssertTrue(shows(app.buttons["theme-kihegyezve"]) && app.buttons["theme-kihegyezve"].isSelected)
+        keepScreenshot("theme-picker")
+        for (id, title) in [("negyvenot", "Negyvenöt"), ("plakat", "Plakát"), ("kockas", "Kockás füzet")] {
+            app.buttons["theme-\(id)"].tap()
+            XCTAssertTrue(poll(3) { app.buttons["theme-\(id)"].isSelected } && !app.buttons["theme-kihegyezve"].isSelected, title)
+            keepScreenshot("theme-picker-\(id)")
+        }
         back()
-        app.buttons["personalizationLink"].tap()
-        XCTAssertTrue(shows(accent) && accent.label.contains("Egyéni") && shows(well), "kept")
-        // the alert with a custom accent: Mégse neutral, Visszaállítás red, whatever the accent
-        reveal(app.buttons["resetPersonalization"]).tap()
-        let alert = app.alerts["Személyre szabás visszaállítása?"]
-        XCTAssertTrue(shows(alert))
-        keepScreenshot("reset-alert-custom")
-        alert.buttons["Mégse"].tap()
+        XCTAssertTrue(shows(link) && link.label.contains("Kockás füzet"), link.label)
         tab("Kezdőlap")
         XCTAssertTrue(shows(app.buttons["nowCard"]))
-        keepScreenshot("home-custom")
+        keepScreenshot("theme-applied")
+        // lists already on screen get the new cards too, not only the new ground
+        let row = app.buttons.matching(identifier: "newGradeRow").firstMatch, shot = XCUIScreen.main.screenshot()
+        let card = luminance(pixel(shot, CGPoint(x: row.frame.midX, y: row.frame.minY + 4)))
+        XCTAssertGreaterThan(card, luminance(pixel(shot, CGPoint(x: 4, y: row.frame.midY))) + 0.03, "a white card on the paper")
+
+        // a row darkens under the finger, as iOS's own do: the theme's card must not cover that
+        tab("Egyebek")
+        XCTAssertTrue(shows(link))
+        settle(link)
+        let at = CGPoint(x: link.frame.midX, y: link.frame.midY)
+        let before = luminance(pixel(XCUIScreen.main.screenshot(), at))
+        nonisolated(unsafe) var during: XCUIScreenshot?
+        let timer = Timer(timeInterval: 0.7, repeats: false) { _ in MainActor.assumeIsolated { during = XCUIScreen.main.screenshot() } }
+        RunLoop.main.add(timer, forMode: .common)
+        link.press(forDuration: 1.4)
+        if let during { XCTAssertLessThan(luminance(pixel(during, at)), before - 0.05) } else { XCTFail("no picture while pressed") }
+    }
+
+    // A theme's screens to put beside its design, light and dark: the design's own day and moment, then what it doesn't show.
+    func testScreensKihegyezve() { themeScreens("kihegyezve") }
+    func testScreensKockas() { themeScreens("kockas") }
+    func testScreensPlakat() { themeScreens("plakat") }
+    func testScreensNegyvenot() { themeScreens("negyvenot") }
+
+    private func themeScreens(_ theme: String) {
+        continueAfterFailure = true
+        let tuesday = Self.monday.addingTimeInterval(24 * 3600)
+        let at = { (minute: Double) in self.iso(tuesday.addingTimeInterval(minute * 60)) }
+        let start = { (minute: Double, more: [String: String]) in
+            self.launch(["FIRKA_THEME": theme, "FIRKA_HOME_NOW": at(minute), "FIRKA_TIMETABLE_ENTRY_NOW": at(minute)].merging(more) { $1 })
+        }
+        let keep = { (name: String) in
+            for dark in [false, true] {
+                XCUIDevice.shared.appearance = dark ? .dark : .light
+                Thread.sleep(forTimeInterval: 0.4)  // the switch's fade
+                self.keepScreenshot("\(theme)-\(name)-\(dark ? "dark" : "light")")
+            }
+            XCUIDevice.shared.appearance = .light
+        }
+        // the design's five, at 10:00 in the third lesson
+        start(600, [:])
+        tab("Kezdőlap")
+        XCTAssertTrue(shows(app.buttons["nowCard"]))
+        keep("home")
+        scrollDown()
+        keep("home-lejjebb")
         tab("Órarend")
         XCTAssertTrue(shows(weekTitle))
-        keepScreenshot("timetable-custom")
-        XCUIDevice.shared.appearance = .dark
-        keepScreenshot("timetable-custom-dark")
+        keep("orarend")
+        start(600, ["FIRKA_HIDE_NEWEST": "0"])
+        tab("Jegyek")
+        keep("jegyek")
+        openMath()
+        keep("biologia")
+        scrollDown()
+        keep("biologia-lejjebb")
+        back()
+        openPersonalization()
+        keep("beallitas")
+        back()
+        keep("beallitasok")
+        // the rest
+        tab("Hiányzások")
+        keep("hianyzasok")
+        tab("Egyebek")
+        tab("Egyebek")
+        keep("egyebek")
+        tab("Órarend")
+        app.buttons["Hónap"].tap()
+        keep("honap")
+        app.buttons["Hét"].tap()
+        for (name, minute) in [("szunet", 530.0), ("elotte", 450), ("utana", 900)] {  // a break, before school, after it
+            start(minute, [:])
+            tab("Kezdőlap")
+            XCTAssertTrue(shows(app.buttons["nowCard"]), name)
+            keep("home-\(name)")
+        }
+        start(530, [:])
+        tab("Órarend")
+        keep("orarend-szunet")
+        textSize = Self.largestText
+        relaunch(["FIRKA_THEME": theme, "FIRKA_HOME_NOW": at(600), "FIRKA_TIMETABLE_ENTRY_NOW": at(600)])
+        tab("Kezdőlap")
+        keep("nagy-home")
+        tab("Órarend")
+        keep("nagy-orarend")
+        tab("Jegyek")
+        scrollDown()
+        keep("nagy-jegyek")
     }
 
     // MARK: Home section order (#105)

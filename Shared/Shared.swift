@@ -170,10 +170,11 @@ extension Color {
         1: (0xF28A82, 0x7A302C, 0x5C0F0A, 0xFFC4BE),
     ]
 
-    // Absence states as text: light mode needs darker green and orange than the system's.
-    static let justified = Color(light: 0x1B7F37, dark: 0x30D158)
-    static let unjustified = Color(light: 0xC4281C, dark: 0xFF453A)
-    static let pending = Color(light: 0xB25000, dark: 0xFF9F0A)
+    // Absence states as text: light mode needs darker green and orange than the system's, dark a
+    // lighter red: they stand on every theme's ground.
+    static let justified = Color(light: 0x17702F, dark: 0x30D158)
+    static let unjustified = Color(light: 0xC4281C, dark: 0xFF6B60)
+    static let pending = Color(light: 0xA84B00, dark: 0xFF9F0A)
     // Timetable changes as text: substituted orange, cancelled red.
     static let substituted = pending
     static let cancelled = unjustified
@@ -181,7 +182,7 @@ extension Color {
     /// A school break behind the month's days: the events' purple, faint enough for the numbers on it.
     static let breakBand = Color(light: 0xF1E3FA, dark: 0x3A2748)
 
-    /// Firka green: Eredeti, and "better" in a grade's reveal whatever the accent. The values the accent always had.
+    /// Firka green: the accent of most themes, and "better" in a grade's reveal in all of them.
     static let firkaGreen = Color(light: 0x3A7A0C, dark: 0xA7DC22)
 
     // The Live Activity's colours.
@@ -253,10 +254,40 @@ extension Date {
     var time: String { hu("HH:mm") }
     /// H, K, Sz, Cs, P, Szo, V: the system's one letter is "Sz" for both Wednesday and Saturday.
     var dayLetter: String { Calendar.hu.component(.weekday, from: self) == 7 ? "Szo" : hu("EEEEE") }
-    var startOfDay: Date { Calendar.hu.startOfDay(for: self) }
-    var startOfWeek: Date { Calendar.hu.dateInterval(of: .weekOfYear, for: self)!.start }
+    var startOfDay: Date { HourStarts.days.start(self) }
+    var startOfWeek: Date { HourStarts.weeks.start(self) }
     var startOfMonth: Date { Calendar.hu.dateInterval(of: .month, for: self)!.start }
     func adding(days: Int) -> Date { Calendar.hu.date(byAdding: .day, value: days, to: self)! }
+}
+
+/// The start of the day and of the week, worked out once for every hour: a list asks for its lessons' over and over, and the
+/// calendar needs 2 and 6 µs each time (four times that on an older phone). Budapest's days change on a whole hour of UTC, so
+/// all of an hour is in one day and one week.
+final class HourStarts: @unchecked Sendable {
+    static let days = HourStarts { Calendar.hu.startOfDay(for: $0) }
+    static let weeks = HourStarts { Calendar.hu.dateInterval(of: .weekOfYear, for: $0)!.start }
+
+    /// The README's screenshots have a zone of their own (`TimeZone.school`), minutes off the hour.
+    private static let wholeHours = TimeZone.school.secondsFromGMT(for: Date()) % 3600 == 0
+
+    private let work: @Sendable (Date) -> Date
+    private let lock = NSLock()
+    private var known: [Int: Date] = [:]  // only under `lock`
+    private init(_ work: @escaping @Sendable (Date) -> Date) { self.work = work }
+
+    func start(_ d: Date) -> Date {
+        let t = d.timeIntervalSince1970
+        // from 1985 on (whole hours for sure) to 2100; anything else is the calendar's
+        guard t > 473_385_600, t < 4_102_444_800, Self.wholeHours else { return work(d) }
+        let hour = Int(t / 3600)
+        lock.lock()
+        defer { lock.unlock() }
+        if let s = known[hour] { return s }
+        if known.count > 20_000 { known.removeAll() }  // years of hours: never in a day's use
+        let s = work(d)
+        known[hour] = s
+        return s
+    }
 }
 
 /// One DateFormatter per template; creating them is slow and `hu` runs in every list row.

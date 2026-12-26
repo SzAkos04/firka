@@ -46,14 +46,14 @@ struct RenameView: View {
     var body: some View {
         @Bindable var r = Renames.shared
         let (subjects, teachers) = Renames.names(in: store.data)
-        Form {
+        ThemeForm {
             Section {
                 ForEach(filtered(subjects), id: \.self) { s in RenameRow(original: s, custom: $r.subjects[s], editing: $editing) }
             } header: {
-                Text("Tantárgyak")
-            } footer: {
+                SectionTitle("Tantárgyak")
+            } footer: { Note {
                 Text("Az új név mindenhol megjelenik. Üresen hagyva a \(store.data.university ? "Neptunban szereplő" : "KRÉTA-beli") név marad.")
-            }
+            } }
             if !teachers.isEmpty {
                 Section("Tanárok") {
                     ForEach(filtered(teachers), id: \.self) { t in RenameRow(original: t, custom: $r.teachers[t], editing: $editing) }
@@ -79,7 +79,7 @@ private struct RenameRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(original).font(.caption).foregroundStyle(.secondary)
+            Text(original).font(.caption).foregroundStyle(.second)
             HStack {
                 TextField(original, text: Binding(get: { custom ?? "" }, set: { custom = $0.isEmpty ? nil : $0 }))
                     .autocorrectionDisabled()

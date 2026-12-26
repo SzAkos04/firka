@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 
 // The first-use tutorial: after the first login on this installation, and again from Beállítások.
 
@@ -28,22 +29,14 @@ enum Tutorial {
     static func finish(_ defaults: UserDefaults = .standard) { defaults.set(true, forKey: Pref.tutorial) }
 }
 
-/// One thing worth knowing each. Every account has all of these features; a university's Home and notifications have less.
+/// One thing worth knowing each; the look once the app is known, and the notifications last, as iOS's question about them
+/// comes next. Every account has all of these features; a university's Home and notifications have less.
 enum TutorialPage: CaseIterable {
-    case home, surprise, hide, widgets, notifications
-
-    var symbol: String {
-        switch self {
-        case .home: "house"
-        case .surprise: "gift"
-        case .hide: "eye.slash"
-        case .widgets: "apps.iphone"
-        case .notifications: "bell.badge"
-        }
-    }
+    case home, surprise, hide, widgets, theme, notifications
 
     var title: String {
         switch self {
+        case .theme: "Válassz kinézetet"
         case .home: "Kezdőlap"
         case .surprise: "Meglepetésjegyek"
         case .hide: "Elmarad egy óra?"
@@ -54,6 +47,8 @@ enum TutorialPage: CaseIterable {
 
     func text(university: Bool) -> String {
         switch self {
+        case .theme:
+            "Koppints arra, amelyik tetszik. Később a Beállítások › Személyre szabás alatt bármikor lecserélheted."
         case .home:
             "Itt látod a mostani vagy következő órádat, a mai órákat, \(university ? "" : "a számonkéréseket, a házi feladatokat ")és a friss jegyeket. A sorrendet a Személyre szabásban változtathatod meg."
         case .surprise:
@@ -68,59 +63,250 @@ enum TutorialPage: CaseIterable {
     }
 }
 
-/// The pages one after the other; `done` for "Kihagyás" and "Kezdjük" alike.
+/// The pages one after the other, by the button or a swipe; `done` for "Kihagyás" and "Kezdjük" alike.
 struct TutorialView: View {
     let university: Bool
     let done: () -> Void
     @State private var index = 0
-    @AccessibilityFocusState private var titleFocused: Bool
+    @AccessibilityFocusState private var focused: Int?
+    @Environment(\.theme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
-        let page = TutorialPage.allCases[index], last = index == TutorialPage.allCases.count - 1
-        NavigationStack {
-            VStack(spacing: 0) {
-                // scrolls at accessibility sizes, above the button; otherwise centred
-                GeometryReader { screen in
-                    ScrollView {
-                        VStack(spacing: 20) {
-                            Image(systemName: page.symbol)
-                                .font(.system(size: 72))
-                                .foregroundStyle(Color.accent)
-                                .accessibilityHidden(true)
-                            Text(page.title)
-                                .font(.title.bold())
-                                .accessibilityAddTraits(.isHeader)
-                                .accessibilityFocused($titleFocused)
-                            Text(page.text(university: university))
-                                .foregroundStyle(.secondary)
-                            Text("\(index + 1) / \(TutorialPage.allCases.count)")
-                                .font(.footnote).foregroundStyle(.secondary)
-                        }
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)  // wraps whole, never "…"
-                        .padding(24)
-                        .frame(maxWidth: .infinity, minHeight: screen.size.height)
+        let s = theme.style, pages = TutorialPage.allCases, last = index == pages.count - 1
+        VStack(spacing: 0) {
+            HStack {
+                Spacer()
+                Button(action: done) { Text("Kihagyás").themeFont(17, .semibold).padding(.horizontal, 20).frame(minHeight: 44).contentShape(Rectangle()) }
+                    .buttonStyle(.plain).accentAction()
+                    .accessibilityIdentifier("tutorialSkip")
+            }
+            TabView(selection: $index) {
+                ForEach(pages.indices, id: \.self) { i in
+                    TutorialPageView(page: pages[i], university: university, shown: i == index)
+                        .accessibilityFocused($focused, equals: i)
+                        .tag(i)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+
+            HStack(spacing: 7) {
+                ForEach(pages.indices, id: \.self) { i in
+                    Capsule().fill(i == index ? s.accent : s.second.opacity(0.35)).frame(width: i == index ? 24 : 8, height: 8)
+                }
+            }
+            .padding(.vertical, 14)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(index + 1). oldal, összesen \(pages.count)")
+            Button {
+                if last { done() } else { withAnimation(still ? nil : .snappy) { index += 1 } }
+            } label: {
+                Text(last ? "Kezdjük" : "Tovább").themeFont(18, .bold, as: .headline, limit: 1.7)
+                    .foregroundStyle(theme == .negyvenot ? Negyvenot.live : s.onHero)
+                    .frame(maxWidth: .infinity, minHeight: 54)
+                    .background(s.hero, in: RoundedRectangle(cornerRadius: theme == .kockas ? 14 : theme == .plakat ? 18 : 27, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("tutorialNext")
+            .padding(.horizontal, 20).padding(.bottom, 12)
+        }
+        .animation(still ? nil : .snappy, value: index)
+        .fontDesign(s.face == .rounded ? .rounded : nil)
+        .background { GroundSlot().ignoresSafeArea() }
+        .onChange(of: index) { focused = index }
+    }
+}
+
+private struct TutorialPageView: View {
+    let page: TutorialPage
+    let university: Bool
+    let shown: Bool
+    @Environment(\.theme) private var theme
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        let s = theme.style, large = type.isAccessibilitySize
+        let words = VStack(alignment: .leading, spacing: 10) {
+            Text(page.title).themeFont(30, s.face == .geologica ? .medium : .heavy, as: .title1, limit: 1.7).foregroundStyle(s.ink ?? .primary)
+                .accessibilityAddTraits(.isHeader)
+            Text(page.text(university: university)).foregroundStyle(.second)
+        }
+        .fixedSize(horizontal: false, vertical: true)  // wraps whole, never "…"
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 24)
+        // on the paper's lines
+        .background(s.noteGround ?? .clear)
+        // scrolls when it is too much for the screen; otherwise centred
+        GeometryReader { screen in
+            ScrollView {
+                VStack(spacing: 24) {
+                    if large { words }  // the picture doesn't push them off the screen
+                    if page == .theme {
+                        ThemeGrid().padding(.horizontal, 24)
+                    } else {
+                        picture
                     }
-                    .scrollBounceBehavior(.basedOnSize)
-                    .id(index)  // every page starts at its top
+                    if !large { words }
                 }
-                Button {
-                    if last { done() } else { index += 1 }
-                } label: {
-                    Text(last ? "Kezdjük" : "Tovább").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
-                        .foregroundStyle(Color(.systemBackground))  // the accent is made to read against it, in both modes
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(Color.accent)
-                .accessibilityIdentifier("tutorialNext")
-                .padding()
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity, minHeight: screen.size.height)
             }
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Kihagyás", action: done).accentAction().accessibilityIdentifier("tutorialSkip")
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicators(.hidden)
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    /// The feature itself, drawn by the theme, on a ground of its own where the theme has colours for that.
+    private var picture: some View {
+        TutorialPicture(page: page, shown: shown)
+            .frame(maxWidth: 350)
+            .padding(.vertical, 26).padding(.horizontal, 16)
+            .frame(maxWidth: .infinity, minHeight: 330)
+            .background {
+                switch theme {
+                case .kihegyezve: RoundedRectangle(cornerRadius: 32, style: .continuous).fill(theme.style.accent.opacity(0.12))
+                case .plakat: RoundedRectangle(cornerRadius: 40, style: .continuous).fill(poster)
+                case .kockas, .negyvenot: EmptyView()
                 }
             }
-            .onChange(of: index) { titleFocused = true }
+            .padding(.horizontal, 16)
+            .dynamicTypeSize(.large)  // a picture: it doesn't grow with the text
+            .environment(\.posterTop, nil)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    private var poster: Color {
+        switch page {
+        case .theme, .home: Plakat.plan
+        case .surprise: Plakat.absences
+        case .hide: Plakat.plan
+        case .widgets: Plakat.home
+        case .notifications: Plakat.more
+        }
+    }
+}
+
+/// What a page is about, as it looks in the app, with made-up data. `shown`: its page is, so what moves may.
+private struct TutorialPicture: View {
+    let page: TutorialPage
+    let shown: Bool
+    @Environment(\.theme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var still
+    /// It has happened: the grade is turned over, the lesson pulled aside, the notifications are in.
+    @State private var played = false
+
+    var body: some View {
+        Group {
+            switch page {
+            case .theme: EmptyView()
+            case .home: home
+            case .surprise: surprise
+            case .hide: hide
+            case .widgets: widgets
+            case .notifications: notifications
+            }
+        }
+        .task(id: shown) {
+            guard shown else { played = false; return }
+            if !still { try? await Task.sleep(for: .milliseconds(700)) }
+            guard !Task.isCancelled else { return }
+            withAnimation(still ? nil : .snappy(duration: 0.5)) { played = true }
+        }
+    }
+
+    /// Rows as a list has them.
+    private func card(@ViewBuilder _ rows: () -> some View) -> some View {
+        VStack(spacing: 0, content: rows)
+            .background { if theme.style.bare { theme.style.background } else { theme.style.card } }
+            .clipShape(RoundedRectangle(cornerRadius: theme.style.bare ? 0 : 24, style: .continuous))
+    }
+
+    private func lesson(_ l: Lesson, active: Bool = false) -> some View {
+        let s = theme.style
+        return LessonRow(lesson: l, active: active).padding(.horizontal, s.fullRows ? 0 : 16).padding(.vertical, s.fullRows ? 0 : s.bare ? 7 : 11)
+    }
+
+    private var home: some View {
+        let s = theme.style
+        return VStack(spacing: s.bare ? 20 : 14) {
+            NowCard(card: .init(kind: .lesson, lesson: SampleDay.current, then: SampleDay.next), now: SampleDay.now)
+                .padding(.horizontal, s.fullRows || s.bare ? 0 : 18).padding(.vertical, s.fullRows ? 0 : 10)
+                .background { NowGroundSlot() }.clipShape(RoundedRectangle(cornerRadius: s.bare || theme == .kockas ? 0 : 26, style: .continuous))
+            card { lesson(SampleDay.next) }
+        }
+    }
+
+    private var surprise: some View {
+        let grade = { (id: String, subject: String, value: Int, topic: String) in
+            Grade(id: id, date: SampleDay.now, recorded: SampleDay.now, subject: Subject(id: id, raw: subject), kind: .midYear, value: .grade, number: value, weight: 100, topic: topic)
+        }
+        let row = { (g: Grade, hidden: Bool, note: String?) in
+            NewGradeRow(grade: g, hidden: hidden, note: note.map { RevealNote(text: $0, good: true) }, onReveal: {})
+                .padding(.horizontal, 16).padding(.vertical, 13)
+        }
+        return card {
+            row(grade("1", "matematika", 5, "Egyenletek"), !played, played ? "Átlag 4,25 → 4,40 ▲" : nil)
+            row(grade("2", "történelem", 4, "Az Árpád-kor"), true, nil)
+            row(grade("3", "angol nyelv", 5, "Szódolgozat"), true, nil)
+        }
+    }
+
+    private var hide: some View {
+        card {
+            lesson(SampleDay.current)
+            lesson(SampleDay.next)
+                .background(theme.style.rows)
+                .offset(x: played ? -96 : 0)
+                .background(alignment: .trailing) {
+                    // iOS's own button beside a row that is pulled aside
+                    VStack(spacing: 4) { Image(systemName: "eye.slash"); Text("Elrejtés").font(.caption) }
+                        .foregroundStyle(.white).frame(width: 96).frame(maxHeight: .infinity).background(Color(hex: 0x6E6E73))
+                }
+                .clipped()
+            lesson(SampleDay.last)
+        }
+    }
+
+    private var widgets: some View {
+        // from the real clock: the widget's countdown is iOS's
+        let now = Date(), s: Snapshot = {
+            var s = Snapshot()
+            s.lessons = [SampleDay.lesson(3, "Informatika", "121", -10, now: now), SampleDay.lesson(4, "Testnevelés", "128", 45, now: now), SampleDay.lesson(5, "Matematika", "135", 100, now: now)]
+            (s.syncedWeeks, s.updated) = ([now.startOfWeek], now)
+            return s
+        }()
+        let entry = WidgetEntryData(s.widgetData, at: now)
+        let tile = { (family: WidgetFamily, width: CGFloat?) in
+            FirkaWidgetView(entry: entry, family: family).fontDesign(.default).padding(16).frame(width: width, height: 158).frame(maxWidth: width == nil ? .infinity : nil)
+                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
+        }
+        return VStack(spacing: 16) { tile(.systemMedium, nil); tile(.systemSmall, 158) }
+    }
+
+    private var notifications: some View {
+        let banner = { (title: String, text: String, order: Double) in
+            HStack(spacing: 12) {
+                Image("Logo").resizable().frame(width: 40, height: 40).clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                    Text(text).font(.subheadline).foregroundStyle(.primary)
+                }
+                Spacer(minLength: 0)
+            }
+            .fontDesign(.default)
+            .padding(14)
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
+            .offset(y: played || still ? 0 : -24).opacity(played || still ? 1 : 0)
+            .animation(still ? nil : .snappy(duration: 0.4).delay(order * 0.18), value: played)
+        }
+        return VStack(spacing: 10) {
+            banner("Új jegy érkezett", "Matematika: új jegy", 0)
+            banner("Elmarad: Testnevelés", "Kedd, 4. óra · 10:45–11:30", 1)
+            banner("Új üzenet", "Osztálykirándulás", 2)
         }
     }
 }

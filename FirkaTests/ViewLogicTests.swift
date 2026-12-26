@@ -202,16 +202,6 @@ struct WidgetScheduleTests {
     }
 }
 
-@Suite("Concentric corners")
-struct ConcentricTests {
-    @Test("concentric corners")
-    func radius() {
-        #expect(Concentric.radius(outer: 26, inset: 16) == 10)
-        #expect(Concentric.radius(outer: 26, inset: 26) == nil)
-        #expect(Concentric.radius(outer: 10, inset: 16) == nil, "iOS 18's small card corner: nothing to follow")
-    }
-}
-
 @Suite("Surprise grades")
 struct SurpriseTests {
     @Test("unseen grades are hidden, oldest first; off or before the first sync nothing is")
@@ -279,6 +269,17 @@ struct SchoolDayTests {
         #expect(budapest(2026, 12, 1, 0, 30).startOfMonth == budapest(2026, 12, 1))
         #expect(budapest(2026, 12, 2, 0, 10).startOfDay == budapest(2026, 12, 2), "just after midnight")
         #expect(TimetableNav.leadingBlanks(month: budapest(2026, 12, 1)) == 1, "December 2026 starts on a Tuesday")
+    }
+
+    @Test("the starts kept for each hour are the calendar's own, on both sides of every hour, asked in any order and twice")
+    func keptStarts() {
+        let first = budapest(2024, 1, 1).timeIntervalSince1970
+        var dates = (0..<26_304).flatMap { h in [-0.001, 0, 1799.5].map { Date(timeIntervalSince1970: first + Double(h) * 3600 + $0) } }  // three years
+        dates += [Date(timeIntervalSince1970: 0), .distantPast, .distantFuture, budapest(1990, 7, 1, 23, 59), budapest(2099, 12, 31, 23)]
+        for round in [dates, dates.reversed()] {
+            let wrong = round.first { $0.startOfDay != Calendar.hu.startOfDay(for: $0) || $0.startOfWeek != Calendar.hu.dateInterval(of: .weekOfYear, for: $0)!.start }
+            #expect(wrong == nil)
+        }
     }
 
     @Test("the clock change days are whole days", arguments: [(2027, 3, 28), (2026, 10, 25)])

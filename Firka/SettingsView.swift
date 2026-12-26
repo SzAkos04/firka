@@ -52,15 +52,15 @@ struct SettingsView: View {
 
     var body: some View {
         let delivery = delivery, serverPaused = serverPaused
-        Form {
+        ThemeForm {
             Section {
                 NavigationLink(value: MoreView.Page.personalization) {
-                    Label("Személyre szabás", systemImage: "paintbrush.pointed")
+                    RowLabel("Személyre szabás", systemImage: "paintbrush.pointed")
                 }
                 .accessibilityIdentifier("personalizationLink")
-            } footer: {
+            } footer: { Note {
                 Text("Kezdőlap és megjelenés.")
-            }
+            } }
 
             Section {
                 if server != nil {
@@ -99,7 +99,7 @@ struct SettingsView: View {
                     .accessibilityIdentifier("serverPushTest")
                     if let testSent {
                         Text(testSent ? "A szerver elküldte a tesztértesítést." : "Nem sikerült elküldeni. Ellenőrizd, hogy be van-e kapcsolva a Tailscale.")
-                            .font(.footnote).foregroundStyle(.secondary)
+                            .font(.footnote).foregroundStyle(.second)
                     }
                 }
                 if let notifStatus, let why = delivery?.blocker {
@@ -124,8 +124,8 @@ struct SettingsView: View {
                                    value: (UserDefaults.standard.object(forKey: Pref.lastBackgroundRun) as? Date)?.hu("MMMd HH:mm") ?? "még nem volt")
                 }
             } header: {
-                Text("Értesítések")
-            } footer: {
+                SectionTitle("Értesítések")
+            } footer: { Note {
                 // the gist here, the rest a tap away (Hogyan érkeznek az értesítések?)
                 if usesServer {
                     Text("A szervered értesít az ntfy appban; ha nem érhető el, a telefon.")
@@ -139,26 +139,26 @@ struct SettingsView: View {
                         }
                     }
                 }
-            }
+            } }
 
             Section {
                 Toggle("Mai órák a zárolt képernyőn", isOn: $liveActivity)
                     .onChange(of: liveActivity) { Task { await LessonLive.sync(store.data.widgetLessons, canStart: true) } }
             } header: {
-                Text("Élő tevékenység")
-            } footer: {
+                SectionTitle("Élő tevékenység")
+            } footer: { Note {
                 Text("A zárolt képernyőn követheted, hol tartasz a mai óráidban. Az utolsó órán a hátralévő idő is megjelenhet.")
-            }
+            } }
 
             CalendarSection()
 
             Section {
                 Toggle("Meglepetésjegyek", isOn: Binding(get: { store.surpriseGrades }, set: { store.surpriseGrades = $0; settingChanged() }))
             } header: {
-                Text("Jegyek")
-            } footer: {
+                SectionTitle("Jegyek")
+            } footer: { Note {
                 Text("Az új jegyek kérdőjellel jelennek meg a kezdőlapon és a Jegyek fül tetején, amíg rájuk nem koppintasz. Addig az értékük az átlagban és az értesítésekben sem látszik.")
-            }
+            } }
 
             if !store.data.university {  // KRÉTA's expected grades; Neptun has none
                 Section {
@@ -175,10 +175,10 @@ struct SettingsView: View {
                         Button("Visszaállítás az alapértékekre") { store.rounding = Rounding() }.accentAction()
                     }
                 } header: {
-                    Text("Kerekítés")
-                } footer: {
+                    SectionTitle("Kerekítés")
+                } footer: { Note {
                     Text("Ettől az átlagtól jár a következő jegy. Ez alapján számolja a Firka a várható jegyeket.")
-                }
+                } }
             }
 
             Section {
@@ -186,12 +186,12 @@ struct SettingsView: View {
                     ForEach(AppTab.allCases, id: \.self) { Text($0.title(university: store.data.university)).tag($0) }
                 }
                 .accessibilityIdentifier("startTab")
-            } footer: {
+            } footer: { Note {
                 Text("A Firka a következő indításakor ezen a fülön nyílik meg.")
-            }
+            } }
 
             Section {
-                Button("Kijelentkezés", role: .destructive) { confirmLogout = true }
+                Button(role: .destructive) { confirmLogout = true } label: { DestructiveLabel("Kijelentkezés") }
             }
 
             Section("Névjegy") {
@@ -201,8 +201,8 @@ struct SettingsView: View {
                 // the build number is the install time (scripts/renew-on-iphone.sh), so it shows which build is on the phone
                 LabeledContent("Verzió", value: "\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))")
                 Link("Az eredeti Firka (QwIT Development)", destination: URL(string: "https://github.com/QwIT-Development/firka")!).accentAction()
-                Text("Ez a Firka iOS-re átírt, nem hivatalos változata. Licenc: CC BY-NC-SA 4.0. Nem áll kapcsolatban az eKRÉTA Informatikai Zrt.-vel.")
-                    .font(.caption).foregroundStyle(.secondary)
+                Text("Ez a Firka iOS-re átírt, nem hivatalos változata. Licenc: CC BY-NC-SA 4.0. Nem áll kapcsolatban az eKRÉTA Informatikai Zrt.-vel. Betűtípusok: Lexend és Geologica (SIL Open Font License 1.1).")
+                    .font(.caption).foregroundStyle(.second)
             }
         }
         .navigationTitle("Beállítások")
@@ -267,7 +267,7 @@ private struct NotifToggle: View {
 /// Settings' "Hogyan érkeznek az értesítések?": what the footer leaves out.
 private struct NotificationHelp: View {
     var body: some View {
-        List {
+        ThemeList {
             Section("A telefon értesítései") {
                 Text("Az értesítés akkor érkezik, amikor az iOS a háttérben frissíti a Firkát. Hogy ez milyen gyakran történik, azt az iOS dönti el. Ha az appváltóban bezárod a Firkát, a következő megnyitásig nem frissül.")
             }

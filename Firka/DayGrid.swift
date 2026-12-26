@@ -5,7 +5,11 @@ import Foundation
 enum DayGrid {
     /// Minutes since the day's 0:00 in Budapest.
     /// `run`: which group of lessons sharing time it belongs to (they share `lanes`).
-    struct Block: Equatable { let lesson: Lesson; let from: Int; let to: Int; let lane: Int; let lanes: Int; var run = 0 }
+    struct Block: Equatable {
+        let lesson: Lesson; let from: Int; let to: Int; let lane: Int; let lanes: Int; var run = 0
+        /// How far it has got at this minute, from its first one on; nil: not on now.
+        func elapsed(at now: Int) -> Int? { now >= from && now < to ? now - from : nil }
+    }
     struct Layout: Equatable {
         var blocks: [Block] = []
         /// From the first lesson's whole hour to the last one's end (no empty hour after it).

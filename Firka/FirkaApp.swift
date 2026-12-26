@@ -77,6 +77,8 @@ struct FirkaApp: App {
                 #endif
             }
             .environment(store)
+            // not as the tabs disappear: after a change of account the old ones go when the new ones may already show Órarend
+            .onChange(of: store.loggedIn, initial: true) { if !store.loggedIn { Orientation.sideways(false) } }
             .fullScreenCover(isPresented: Binding(get: { store.needsReauth }, set: { store.needsReauth = $0 })) {
                 LoginScreen(reauth: true).environment(store)
             }
@@ -110,6 +112,7 @@ struct FirkaApp: App {
 
 struct MainTabs: View {
     @Environment(AppStore.self) private var store
+    @Environment(\.theme) private var theme
     // the chosen opening tab; a notification that launched the app decides over it, a link arriving later through `open`
     @State private var tab = AppTab.first(saved: UserDefaults.standard.string(forKey: Pref.startTab), link: NotificationTaps.shared.link)
     @State private var morePath = NavigationPath()
@@ -135,7 +138,9 @@ struct MainTabs: View {
         }
         // the selected tab in the accent; each tab's own content (set above) is neutral again, so its toolbars, alerts and
         // bordered buttons don't take it
-        .tint(Color.accent)
+        .tint(tab == .timetable ? theme.style.timetable ?? .accent : .accent)
+        .modifier(RunningLesson(tab: $tab))
+        .background { TurnsWhole().accessibilityHidden(true) }
         // another account (a reauthentication included): every screen starts over, no previous student's page stays
         // (on the tabs, not MainTabs: its onOpenURL must stay in place)
         .id(store.accountGeneration)
@@ -143,7 +148,6 @@ struct MainTabs: View {
             (tab, morePath, timetableDay, recentGrades, gradesList, absencesList) = (.home, NavigationPath(), nil, false, false, false)
         }
         .onChange(of: tab, initial: true) { Orientation.sideways(tab == .timetable) }
-        .onDisappear { Orientation.sideways(false) }  // logged out
         .onOpenURL(perform: open)  // a tapped server notification, the widget, the Live Activity
         .onChange(of: NotificationTaps.shared.link, initial: true) { _, url in  // a tapped local one, also the one that launched the app
             guard let url else { return }
@@ -195,11 +199,20 @@ struct EveryHalfMinute: ViewModifier {
     }
 }
 
-/// Személyre szabás at the root: the appearance, and the accent on switches. Everything else is neutral unless it marks
-/// something (see `accentAction`). A view of its own, so a change shows at once.
+/// Személyre szabás at the root: the appearance, the theme and its accent on switches. Everything else is neutral unless it
+/// marks something (see `accentAction`). A view of its own, so a change shows at once.
 private struct Personalized: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var type
+
     func body(content: Content) -> some View {
-        content.toggleStyle(AccentSwitch()).preferredColorScheme(Personalization.shared.appearance.scheme)
+        let p = Personalization.shared
+        content
+            .toggleStyle(AccentSwitch())
+            .labeledContentStyle(ThemedLabeledContent())
+            .preferredColorScheme(p.appearance.scheme)
+            .environment(\.theme, p.theme)
+            .onChange(of: p.theme, initial: true) { ThemeBars.apply(p.theme, type) }
+            .onChange(of: type) { ThemeBars.apply(p.theme, type) }
     }
 }
 
@@ -226,6 +239,38 @@ final class Orientation: NSObject, UIApplicationDelegate {
                 scene.requestGeometryUpdate(.iOS(interfaceOrientations: device == .landscapeLeft ? .landscapeRight : .landscapeLeft))
             }
             if !on { scene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait)) }
+        }
+    }
+}
+
+/// iOS turns the picture of the screen by itself; what is in it is the new layout, whole from the start. Animated as well, the
+/// week's pages slid through hundreds of others on their way to the new width: an empty screen, then a wrong week.
+struct TurnsWhole: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+    func updateUIViewController(_: Controller, context: Context) {}
+
+    final class Controller: UIViewController {
+        private var turning = false, stopped = false
+
+        override func viewDidLoad() {
+            super.viewDidLoad()
+            // inside iOS's own animation, before anything is laid out in the new size
+            registerForTraitChanges([UITraitVerticalSizeClass.self]) { (self: Self, _) in
+                guard self.turning, UIView.areAnimationsEnabled else { return }  // the UI tests' demo has none
+                self.stopped = true
+                UIView.setAnimationsEnabled(false)
+                // what holds the screen has been given its size already; the window, which iOS 18 turns, keeps its own
+                var view = self.view.superview
+                while let v = view, !(v is UIWindow) { v.layer.removeAllAnimations(); view = v.superview }
+            }
+        }
+        override func viewWillTransition(to size: CGSize, with coordinator: any UIViewControllerTransitionCoordinator) {
+            super.viewWillTransition(to: size, with: coordinator)
+            turning = true
+            coordinator.animate(alongsideTransition: nil) { _ in
+                if self.stopped { UIView.setAnimationsEnabled(true) }
+                (self.turning, self.stopped) = (false, false)
+            }
         }
     }
 }

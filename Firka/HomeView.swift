@@ -2,6 +2,7 @@ import SwiftUI
 
 struct HomeView: View {
     @Environment(\.openURL) private var openURL
+    @Environment(\.theme) private var theme
     @Environment(AppStore.self) private var store
     /// The finished lessons' row opened by hand: kept across the timeline's redraws.
     @State private var finishedOpen = false
@@ -10,6 +11,8 @@ struct HomeView: View {
     @State private var statusOpen = false
     /// A revealed grade tapped: its page.
     @State private var openedGrade: Grade?
+    /// The lesson card's "Utána" tapped: its page.
+    @State private var openedLesson: Lesson?
 
     /// Home's own pushed pages.
     enum Route: Hashable { case search, grades }
@@ -19,6 +22,7 @@ struct HomeView: View {
             TimelineView(.periodic(from: .now, by: HomeLogic.redraw)) { ctx in
                 let now = HomeLogic.now(ctx.date)
                 list(now: now)
+                    .toolbarTitleDisplayMode(theme.style.inlineTitle ? .inlineLarge : .automatic)
                     .navigationTitle(HomeLogic.greeting(name: store.data.studentName, hour: Calendar.hu.component(.hour, from: now)))
                     .toolbar {
                         // KRÉTA's: its results open the school's pages (a university's come with Neptun)
@@ -37,6 +41,7 @@ struct HomeView: View {
             .navigationDestination(for: Lesson.self) { LessonDetail(lesson: $0) }
             .navigationDestination(for: Grade.self) { GradeDetail(grade: $0) }
             .navigationDestination(item: $openedGrade) { GradeDetail(grade: $0) }
+            .navigationDestination(item: $openedLesson) { LessonDetail(lesson: $0) }
             .navigationDestination(for: Homework.self) { HomeworkDetail(hw: $0) }
             .navigationDestination(for: AnnouncedTest.self) { TestDetail(test: $0) }
             .navigationDestination(for: Message.self) { MessageDetail(message: $0) }
@@ -88,7 +93,7 @@ struct HomeView: View {
         }
         let nothing = !sections.isEmpty && data.updated != nil && stale == nil && store.error == nil && !sections.contains(where: has)
 
-        List {
+        ThemeList {
             // one line when something is wrong (a failed sync says it; else the lists kept from before, else the
             // timetable weeks that didn't come), its details and the retry a tap away; nothing while everything is
             // current. The details are KRÉTA's parts: a university's line is just the line.
@@ -139,17 +144,18 @@ struct HomeView: View {
                 }
             } else if nothing {
                 Section {
-                    Text("A kiválasztott szakaszokban most nincs mit mutatni.").foregroundStyle(.secondary)
+                    Text("A kiválasztott szakaszokban most nincs mit mutatni.").foregroundStyle(.second)
                         .accessibilityIdentifier("homeNothing")
                     customizeButton("Kezdőlap testreszabása")
                 }
             }
 
             if let u = data.updated {
-                Text("Frissítve: \(u.hu("MMMd HH:mm"))").font(.caption).foregroundStyle(.secondary)
+                Text("Frissítve: \(u.hu("MMMd HH:mm"))").font(.caption).foregroundStyle(.second)
                     .frame(maxWidth: .infinity).listRowBackground(Color.clear)
             }
         }
+        .environment(\.posterTop, PosterTop(color: Plakat.home, poster: card != nil && sections.first == .now, title: 29))
         .overlay { if store.loading && data.updated == nil { ProgressView("Betöltés…") } }
     }
 
@@ -162,12 +168,13 @@ struct HomeView: View {
     /// A section's title; one shown from an earlier download says so, quietly (the line on top has the details).
     private func header(_ title: String, cached: Bool) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title)
+            SectionTitle(title)
             if cached {
                 Spacer(minLength: 8)
                 Text("korábbi adat").font(.caption).foregroundStyle(Color.pending).textCase(nil).accessibilityIdentifier("cachedTag")
             }
         }
+        .headerRow()
     }
 
     /// Arriving at the lesson comes first: what and where.
@@ -175,12 +182,15 @@ struct HomeView: View {
     private func nowSection(card: HomeLogic.Card?, now: Date, freshness: HomeLogic.Freshness, free: TimetableNav.Ahead?) -> some View {
         Section {
             if let card {
-                NavigationLink(value: card.lesson) { NowCard(card: card, now: now) }
+                NavigationLink(value: card.lesson) { NowCard(card: card, now: now).environment(\.nextLesson, card.then.map { NextLesson(lesson: $0, opened: $openedLesson) }) }
+                    .navigationLinkIndicatorVisibility(.hidden)  // iOS's grey one would be lost on the card's colour
+                    .plainRowLink(full: true)
+                    .listRowBackground(NowGroundSlot())
                     .accessibilityIdentifier("nowCard")
             } else if let free {
                 FreeRow(free: free)
             } else if freshness == .neverLoaded && !store.loading {
-                Text("Nem sikerült betölteni az órarendet.").foregroundStyle(.secondary)
+                Text("Nem sikerült betölteni az órarendet.").foregroundStyle(.second)
             }
             FreshnessNotes(freshness: freshness)
         }
@@ -201,17 +211,19 @@ struct HomeView: View {
                 if fresh {
                     ForEach(HomeLogic.dayChanges(lessons), id: \.text) { c in
                         Label(c.text, systemImage: c.cancelled ? "xmark.circle" : "person.2.fill")
-                            .font(.subheadline).foregroundStyle(c.cancelled ? Color.cancelled : Color.substituted)
+                            .font(.subheadline).fontWeight(theme == .plakat ? .bold : nil).foregroundStyle(c.cancelled ? Color.cancelled : Color.substituted)
+                            .labelStyle(Kockas.Mark(ground: c.cancelled ? Kockas.cancelledWash : Kockas.changedWash)).labelStyle(Negyvenot.Mark())
                             .accessibilityIdentifier("dayChange")
                     }
                 }
                 if !finished.isEmpty {
                     Button { withAnimation(.snappy(duration: 0.2)) { finishedOpen.toggle() } } label: {
                         Label { Text("\(finished.count) befejezett óra").foregroundStyle(.primary) } icon: {
-                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.second)
                                 .rotationEffect(.degrees(finishedOpen ? 90 : 0))
                         }
                     }
+                    .labelStyle(Kockas.Mark(ground: .clear)).labelStyle(Negyvenot.Mark())
                     .accessibilityLabel("\(finished.count) befejezett óra")
                     .accessibilityValue(finishedOpen ? "kinyitva" : "összecsukva")
                     .accessibilityHint(finishedOpen ? "Összecsukja őket." : "Megmutatja őket.")
@@ -220,19 +232,21 @@ struct HomeView: View {
                 ForEach(shown) { l in
                     let over = l.end <= now
                     NavigationLink(value: l) {
-                        LessonRow(lesson: l, active: l.id == current?.id, test: over ? nil : rowTests[l], testOver: over)
+                        LessonRow(lesson: l, active: l.id == current?.id, test: over ? nil : rowTests[l], over: over)
                     }
+                    .plainRowLink(full: true)
                 }
             } header: {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(day == now.startOfDay ? "Mai órák" : day.hu("EEEE, MMMM d.").capitalizedFirst)
+                    SectionTitle(day == now.startOfDay ? "Mai órák" : day.hu("EEEE, MMMM d.").capitalizedFirst)
                     Spacer(minLength: 8)
                     if let summary {
                         Text("\(summary.whole ? "" : "még ")\(summary.count) óra · \(summary.end.time)-ig")
-                            .font(.subheadline.weight(.semibold))  // the header's own colour and weight: its contrast
+                            .headerSide().foregroundStyle(.second)
                             .accessibilityIdentifier("daySummary")
                     }
                 }
+                .headerRow()
             }
         }
     }
@@ -265,7 +279,7 @@ struct HomeView: View {
         let (shown, more) = HomeLogic.preview(GradesLogic.newestFirst(store.visibleGrades), limit: limit)
         if !shown.isEmpty {
             Section {
-                ForEach(shown) { g in NavigationLink(value: g) { GradeRow(grade: g) } }
+                ForEach(shown) { g in NavigationLink(value: g) { GradeRow(grade: g) }.plainRowLink() }
                 if more { NavigationLink("Összes jegy", value: Route.grades).accessibilityIdentifier("allGrades") }
             } header: { header("Legutóbbi jegyek", cached: store.data.failed.contains("grades")) }
         }
@@ -313,7 +327,7 @@ private struct FreshnessNotes: View {
 
     var body: some View {
         if case .stale(let since) = freshness {
-            Text("Az órarend legutóbbi sikeres frissítése: \(since.hu("MMMd HH:mm"))").font(.footnote).foregroundStyle(.secondary)
+            Text("Az órarend legutóbbi sikeres frissítése: \(since.hu("MMMd HH:mm"))").font(.footnote).foregroundStyle(.second)
         }
         if freshness != .fresh && !store.loading {
             Button("Újrapróbálás") { Task { await store.refresh() } }.accentAction().accessibilityIdentifier("homeRetry")
@@ -342,10 +356,10 @@ private struct FreeRow: View {
                 Label {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(title).foregroundStyle(.primary)
-                        Text(detail).font(.caption).foregroundStyle(.secondary)
+                        Text(detail).font(.caption).foregroundStyle(.second)
                     }
                 } icon: {
-                    Image(systemName: "sun.max").foregroundStyle(.secondary)
+                    Image(systemName: "sun.max").foregroundStyle(.second)
                 }
             }
         }
@@ -358,77 +372,7 @@ struct NowCard: View {
     let card: HomeLogic.Card
     let now: Date
 
-    var body: some View {
-        let lesson = card.lesson
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title.uppercased()).font(.caption.bold()).foregroundStyle(Color.accent)
-            // a long name (or large text) wraps and the room beside it is never cut (ViewThatFits can keep a List row from
-            // settling); the room sits centred beside the name and the substitute
-            HStack {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(lesson.title).font(.title2.bold())
-                    if let sub = lesson.substitute?.renamedTeacher {
-                        Label("Helyettesít: \(sub)", systemImage: "person.2.fill").font(.subheadline).foregroundStyle(Color.substituted)
-                    }
-                }
-                Spacer(minLength: 8)
-                if let room = lesson.room?.knownRoom { Text(room).font(.headline).foregroundStyle(.secondary).fixedSize() }
-            }
-            if card.kind == .lesson || card.kind == .last {
-                let total = lesson.end.timeIntervalSince(lesson.start)
-                ProgressView(value: min(now.timeIntervalSince(lesson.start), total), total: total)
-            }
-            Text(timeLine).font(.subheadline).foregroundStyle(.secondary)
-            if let then = card.then {
-                Divider()
-                ThenLine(then: then)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("nowCardThen")
-            }
-        }
-        .padding(.vertical, 4)
-    }
-
-    private var title: String {
-        let lesson = card.lesson
-        switch card.kind {
-        case .before: return "Következő óra"
-        case .lesson: return "Most"
-        case .last: return "Most · utolsó óra"
-        case .gap: return "Szünet · még \(HomeLogic.duration(until: lesson.start, now: now))"
-        case .free: return "Lyukasóra · még \(HomeLogic.duration(until: lesson.start, now: now))"
-        case .nextDay: return "Következő óra – \(lesson.start.hu("EEEE"))"
-        }
-    }
-
-    private var timeLine: String {
-        let lesson = card.lesson, span = lesson.span
-        switch card.kind {
-        case .lesson, .last: return "Még \(HomeLogic.minutesLeft(until: lesson.end, now: now)) perc · \(lesson.end.time)-kor vége"
-        case .before: return "\(span) · \(HomeLogic.duration(until: lesson.start, now: now)) múlva"
-        case .gap, .free: return span
-        case .nextDay:
-            let tomorrow = lesson.start.startOfDay == now.startOfDay.adding(days: 1)
-            return "\(tomorrow ? "Holnap" : lesson.start.hu("MMMd").capitalizedFirst) · \(span)"
-        }
-    }
-}
-
-/// The card's last line: the lesson after this one, when and where.
-struct ThenLine: View {
-    let then: Lesson
-
-    var body: some View {
-        let next = Text("UTÁNA").font(.caption.bold()).foregroundStyle(.secondary)
-        let name = Text(then.title).font(.body.weight(.semibold))
-        let place = Text([then.start.time, then.room?.knownRoom].compactMap { $0 }.joined(separator: " · "))
-            .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
-        // under each other where one line is too short: beside the time the name broke into letters
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) { next; name; Spacer(minLength: 8); place }.lineLimit(1)
-            VStack(alignment: .leading, spacing: 2) { next; name; place }
-        }
-    }
+    var body: some View { NowCardSlot(content: NowContent(card, now: now)) }
 }
 
 /// What is current and what is from before: each part, the last good sync, and the retry.
@@ -440,7 +384,7 @@ struct StatusDetails: View {
         let d = store.data, now = HomeLogic.now(Date())
         let fresh = HomeLogic.freshness(updated: d.updated, syncedWeeks: d.syncedWeeks, now: now)
         NavigationStack {
-            List {
+            ThemeList {
                 Section {
                     ForEach(HomeLogic.sources(d, syncFailed: store.syncFailed, freshness: fresh, now: now), id: \.name) { s in
                         LabeledContent(s.name) {
@@ -452,9 +396,9 @@ struct StatusDetails: View {
                             }
                         }
                     }
-                } footer: {
+                } footer: { Note {
                     if let u = d.updated { Text("Utolsó sikeres frissítés: \(u.hu("MMMd HH:mm")). A korábbi adat a legutóbb letöltött változat.") }
-                }
+                } }
                 Section {
                     Button("Újrapróbálás") { Task { await store.refresh() }; dismiss() }
                         .accentAction().disabled(store.loading).accessibilityIdentifier("statusRetry")

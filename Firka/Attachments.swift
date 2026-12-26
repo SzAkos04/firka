@@ -21,7 +21,7 @@ struct AttachmentList: View {
                             .frame(width: 32)
                         Text(a.name).lineLimit(2).multilineTextAlignment(.leading)
                         Spacer()
-                        if loading == a.id { ProgressView() } else { Image(systemName: "arrow.down.circle").foregroundStyle(.secondary) }
+                        if loading == a.id { ProgressView() } else { Image(systemName: "arrow.down.circle").foregroundStyle(.second) }
                     }
                     .padding(12)
                     .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12))

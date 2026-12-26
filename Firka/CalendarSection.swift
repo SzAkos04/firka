@@ -40,15 +40,15 @@ struct CalendarSection: View {
                 if let problem = export.gone ?? export.state.notice { WarningLabel(text: problem) }
                 if let refreshed = export.state.refreshed { LabeledContent("Utoljára frissítve", value: refreshed.hu("MMMd HH:mm")) }
             }
-            if let note { Text(note).font(.footnote).foregroundStyle(.secondary).accessibilityIdentifier("calendarNote") }
+            if let note { Text(note).font(.footnote).foregroundStyle(.second).accessibilityIdentifier("calendarNote") }
             if calendar != nil {
-                Button("A Firka óráinak törlése a naptárból", role: .destructive) { confirmRemove = true }
+                Button(role: .destructive) { confirmRemove = true } label: { DestructiveLabel("A Firka óráinak törlése a naptárból") }
             }
         } header: {
-            Text("Naptár")
-        } footer: {
+            SectionTitle("Naptár")
+        } footer: { Note {
             Text("Az aktuális és a következő \(CalendarExport.starts.count - 1) hét órái (tantárgy, kezdés, vége, terem) a „\(CalendarExport.title)” naptárba kerülnek. A Firka csak ezt a naptárat olvassa és írja. A naptár a fiókjával együtt a többi eszközödre is átkerülhet, és kijelentkezés után is megmarad, amíg itt nem törlöd. Az első frissítést a gombbal indítsd el. Utána a Firka magától frissíti, ha az app használata közben változást talál az órarendben, legfeljebb óránként.")
-        }
+        } }
         .alert("Hozzáférés a naptárhoz", isPresented: $explaining) {
             Button("Tovább") {
                 Task {

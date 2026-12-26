@@ -6,11 +6,18 @@ struct AverageChart: View {
     var classAverage: Double?
     /// All of it, axis and legend included, at ordinary text sizes.
     var height: CGFloat = 150
+    /// Single grades, for a theme that shows them (`ChartLook.grades`).
+    var grades: [(date: Date, grade: Int)] = []
     @Environment(AppStore.self) private var store
     @State private var selected: Date?
     @State private var readoutSize = CGSize.zero
+    /// The whole chart's, its numbers included.
+    @State private var width: CGFloat = 0
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.theme) private var theme
+    /// Set where the chart stands on a colour of its own.
+    @Environment(\.chartInk) private var groundInk
     /// Under the line, for the dates (accessibility sizes).
     @ScaledMetric(relativeTo: .caption) private var axisRoom = 20.0
 
@@ -85,35 +92,72 @@ struct AverageChart: View {
         if classAverage != nil {
             HStack(spacing: 5) {
                 Path { p in p.move(to: CGPoint(x: 0, y: 4)); p.addLine(to: CGPoint(x: 16, y: 4)) }
-                    .stroke(.secondary, style: StrokeStyle(lineWidth: 1, dash: [4, 3])).frame(width: 16, height: 8)
+                    .stroke(quiet, style: theme.style.chart.average).frame(width: 16, height: 8)
                 Text(StatsLogic.classAverageName(current: StatsLogic.classAveragesCurrent(store.data)).capitalizedFirst)
             }
-            .font(.caption2).foregroundStyle(.secondary)
+            .font(.caption2).foregroundStyle(quiet)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("classLine")
         }
     }
 
+    /// The dates under the plot, and what the finger picked.
+    private func onPlot(_ scale: PlotScale, ticks: [Date], picked: (date: Date, value: Double)?) -> some View {
+        GeometryReader { geo in
+            let plot = CGRect(origin: .zero, size: geo.size), large = typeSize.isAccessibilitySize
+            // the dates, each centred under its own grid line (Charts starts a date's label at the line); one at the chart's
+            // edge, past the plot's, moves in as far as it must. The axis keeps their room.
+            let marks = ticks.map { (text: Self.xLabel($0), x: scale.x($0, plot.width)) }, width = max(width, plot.width)
+            ForEach(Self.labelled(at: marks.map(\.x), widths: marks.map { $0.text.width(.caption2, typeSize) }, in: width), id: \.self) { i in
+                AxisDate(text: marks[i].text, x: marks[i].x, width: width, color: quiet)
+                    // at the large sizes below the y axis' 1, which reaches under the line's bottom
+                    .offset(y: plot.maxY + (large ? axisRoom * 0.5 : 5))
+            }
+            // Not a Charts annotation: its material rendered black or grey-violet, and UI tests can't see its views.
+            if let picked {
+                Text("\(Self.xLabel(picked.date)): \(picked.value.hu2)")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(Color(.systemBackground), in: Capsule())
+                    .overlay(Capsule().strokeBorder(Color(.separator), lineWidth: 0.5))
+                    .fixedSize()
+                    .onGeometryChange(for: CGSize.self) { $0.size } action: { readoutSize = $0 }
+                    .offset(x: Self.readoutX(point: scale.x(picked.date, plot.width), width: readoutSize.width, plot: plot),
+                            y: Self.readoutY(value: picked.value, height: readoutSize.height, plot: plot))
+                    .allowsHitTesting(false)
+                    .accessibilityIdentifier("chartReadout")
+            }
+        }
+    }
+
+    /// Numbers, dates and the class average's line.
+    private var quiet: Color { groundInk ?? theme.style.second }
+
     @ViewBuilder private var chart: some View {
         // dragging along the chart: the point nearest the finger
         let picked = selected.flatMap { s in points.min { abs($0.date.timeIntervalSince(s)) < abs($1.date.timeIntervalSince(s)) } }
         if points.count < 2 {
-            Text("A grafikonhoz legalább két különböző napon kapott jegy szükséges.").font(.caption).foregroundStyle(.secondary)
+            Text("A grafikonhoz legalább két különböző napon kapott jegy szükséges.").font(.caption).foregroundStyle(quiet)
         } else {
             // coloured by its value at the student's own thresholds: one section per grade, cut where the curve crosses
-            let curve = GradeCurve.sample(points.map { .init(x: $0.date.timeIntervalSinceReferenceDate, y: $0.value) })
+            let curve = GradeCurve.sample(points.map { .init(x: $0.date.timeIntervalSinceReferenceDate, y: $0.value) }, per: GradeCurve.steps(points.count))
             let runs = GradeCurve.runs(curve, rounding: store.rounding)
+            let look = theme.style.chart, ink = groundInk ?? look.ink
+            let core = look.core && grades.isEmpty
             let large = typeSize.isAccessibilitySize
+            let scale = PlotScale(from: points.first!.date, to: points.last!.date, pad: look.ring ? 17 : 9)
             let ticks = Self.xTicks(from: points.first!.date, to: points.last!.date, count: Self.xLabelCount(large: large))
             Chart {
-                ForEach(Array(runs.enumerated()), id: \.offset) { i, run in
-                    ForEach(Array(run.points.enumerated()), id: \.offset) { _, p in
-                        LineMark(x: .value("Dátum", Date(timeIntervalSinceReferenceDate: p.x)), y: .value("Átlag", p.y),
-                                 series: .value("Szakasz", i))
-                            .interpolationMethod(.linear)  // the curve is already monotone and dense
-                            .foregroundStyle(Color.onGrade(run.grade))
-                            .accessibilityHidden(true)  // drawn between the averages, not one of them
+                if look.grades {
+                    ForEach(grades.indices, id: \.self) { i in
+                        PointMark(x: .value("Dátum", grades[i].date), y: .value("Átlag", Double(grades[i].grade)))
+                            .symbol {
+                                RoundedRectangle(cornerRadius: 3).fill(Color.grade(grades[i].grade))
+                                    .strokeBorder(Color.onGrade(grades[i].grade), lineWidth: 1.3).frame(width: 11, height: 11)
+                            }
+                            .accessibilityHidden(true)  // each is a row of the page's Jegyek
                     }
                 }
                 // what VoiceOver reads: the averages themselves, by their day
@@ -130,41 +174,46 @@ struct AverageChart: View {
                     // today's class average: a reference line, not its history
                     // named under the chart, so nothing covers the curve
                     RuleMark(y: .value("Osztályátlag", classAverage))
-                        .foregroundStyle(.secondary)
-                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                        .foregroundStyle(quiet)
+                        .lineStyle(look.average)
                         .accessibilityLabel(StatsLogic.classAverageName(current: StatsLogic.classAveragesCurrent(store.data)).capitalizedFirst)
                         .accessibilityValue(classAverage.hu2)
                 }
             }
-            .chartBackground { proxy in
-                // the fill under the curve in each section's colour, blended only around a crossing, fading down
-                GeometryReader { geo in
-                    if let plot = proxy.plotFrame.map({ geo[$0] }), let base = proxy.position(forY: 1.0) {
-                        let at = curve.compactMap { p in
-                            proxy.position(for: (x: Date(timeIntervalSinceReferenceDate: p.x), y: p.y))
-                                .map { CGPoint(x: plot.minX + $0.x, y: plot.minY + $0.y) }
-                        }
-                        if let first = at.first, let last = at.last {
-                            Path { path in
-                                path.move(to: CGPoint(x: first.x, y: plot.minY + base))
-                                at.forEach { path.addLine(to: $0) }
-                                path.addLine(to: CGPoint(x: last.x, y: plot.minY + base))
-                                path.closeSubpath()
-                            }
-                            .fill(LinearGradient(stops: GradeCurve.fillStops(runs, soft: 0.015)
-                                                    .map { Gradient.Stop(color: Color.grade($0.grade), location: $0.location) },
-                                                 startPoint: UnitPoint(x: first.x / max(geo.size.width, 1), y: 0.5),
-                                                 endPoint: UnitPoint(x: last.x / max(geo.size.width, 1), y: 0.5)))
-                            .mask {
-                                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
-                                    .frame(width: plot.width, height: plot.height).position(x: plot.midX, y: plot.midY)
-                            }
+            // all of it within the plot, by its size alone: anything that asks where the plot is on the screen is worked out
+            // again with every step of a scroll
+            .chartPlotStyle { plot in
+                plot
+                    .background {
+                        ZStack {
+                            ChartPaper(look: look)
+                            if look.fill { CurveFill(curve: curve, stops: GradeCurve.fillStops(runs, soft: 0.015), scale: scale) }
                         }
                     }
-                }
+                    .overlay {
+                        CurveLine(runs: runs, scale: scale, look: look, ink: ink, core: core, dot: look.ring && groundInk == nil ? theme.style.card : nil,
+                                  halo: groundInk == nil && look.halo == 0 ? theme.style.rows : nil)
+                            .allowsHitTesting(false).accessibilityHidden(true)  // the averages' own points say it
+                    }
+                    .overlay { onPlot(scale, ticks: ticks, picked: picked) }
             }
+            .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
             .chartXSelection(value: $selected)
             #if DEBUG
+            .chartOverlay { proxy in
+                // UI tests (FIRKA_CHART_PLOT): the plot's own frame, without the axes, and where Charts itself puts the dates
+                if ProcessInfo.processInfo.environment["FIRKA_CHART_PLOT"] != nil {
+                    GeometryReader { geo in
+                        if let plot = proxy.plotFrame.map({ geo[$0] }) {
+                            Color.clear.accessibilityElement()
+                                .accessibilityLabel(ticks.compactMap { proxy.position(forX: $0) }.map { String(format: "%.1f", $0) }.joined(separator: " "))
+                                .accessibilityIdentifier("chartPlot")
+                                .frame(width: plot.width, height: plot.height).offset(x: plot.minX, y: plot.minY)
+                        }
+                    }
+                    .allowsHitTesting(false)
+                }
+            }
             .overlay(alignment: .topLeading) {
                 // UI tests (FIRKA_CHART_RUNS): the sections drawn, "grade@start" with the start as a share of the width
                 if ProcessInfo.processInfo.environment["FIRKA_CHART_RUNS"] != nil, let x0 = curve.first?.x, let x1 = curve.last?.x {
@@ -174,44 +223,6 @@ struct AverageChart: View {
                 }
             }
             #endif
-            .chartOverlay { proxy in
-                // Not a Charts annotation: its material rendered black or grey-violet, and UI tests can't see its views.
-                GeometryReader { geo in
-                    #if DEBUG
-                    // UI tests (FIRKA_CHART_PLOT): the plot's own frame, without the axes
-                    if ProcessInfo.processInfo.environment["FIRKA_CHART_PLOT"] != nil, let plot = proxy.plotFrame.map({ geo[$0] }) {
-                        Color.clear.frame(width: plot.width, height: plot.height).accessibilityElement()
-                            .accessibilityLabel(ticks.compactMap { proxy.position(forX: $0) }.map { String(format: "%.1f", $0) }.joined(separator: " "))
-                            .accessibilityIdentifier("chartPlot")
-                            .offset(x: plot.minX, y: plot.minY).allowsHitTesting(false)
-                    }
-                    #endif
-                    // the dates, each centred under its own grid line (Charts starts a date's label at the line); one at
-                    // the chart's edge moves in as far as it must. The axis keeps their room.
-                    if let plot = proxy.plotFrame.map({ geo[$0] }) {
-                        let marks = ticks.compactMap { d in proxy.position(forX: d).map { (text: Self.xLabel(d), x: plot.minX + $0) } }
-                        ForEach(Self.labelled(at: marks.map(\.x), widths: marks.map { $0.text.width(.caption2, typeSize) }, in: geo.size.width), id: \.self) { i in
-                            AxisDate(text: marks[i].text, x: marks[i].x, width: geo.size.width)
-                                // at the large sizes below the y axis' 1, which reaches under the line's bottom
-                                .offset(y: plot.maxY + (large ? axisRoom * 0.5 : 5))
-                        }
-                    }
-                    if let picked, let plot = proxy.plotFrame.map({ geo[$0] }), let x = proxy.position(forX: picked.date) {
-                        Text("\(Self.xLabel(picked.date)): \(picked.value.hu2)")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(Color(.systemBackground), in: Capsule())
-                            .overlay(Capsule().strokeBorder(Color(.separator), lineWidth: 0.5))
-                            .fixedSize()
-                            .onGeometryChange(for: CGSize.self) { $0.size } action: { readoutSize = $0 }
-                            .offset(x: Self.readoutX(point: plot.minX + x, width: readoutSize.width, plot: plot),
-                                    y: Self.readoutY(value: picked.value, height: readoutSize.height, plot: plot))
-                            .allowsHitTesting(false)
-                            .accessibilityIdentifier("chartReadout")
-                    }
-                }
-            }
             #if DEBUG
             .onChange(of: ChartPick.shared.at, initial: true) { _, at in
                 // UI tests: a point picked without a finger (lifting one clears it), to look at the readout
@@ -230,10 +241,16 @@ struct AverageChart: View {
             }
             #endif
             .chartYScale(domain: 1...5)
-            .chartYAxis { AxisMarks(values: Self.yLabels(large: typeSize.isAccessibilitySize)) }
+            .chartXScale(domain: points.first!.date...points.last!.date, range: .plotDimension(endPadding: scale.pad))  // the last average's dot, clear of the axis' numbers
+            .chartYAxis {
+                AxisMarks(values: Self.yLabels(large: typeSize.isAccessibilitySize)) { _ in
+                    if look.squares == nil { AxisGridLine().foregroundStyle(groundInk?.opacity(0.2) ?? Color(.separator)) }
+                    AxisValueLabel().foregroundStyle(quiet)
+                }
+            }
             .chartXAxis {
                 AxisMarks(values: ticks) { mark in
-                    AxisGridLine()
+                    if look.squares == nil, look.ruler == nil, groundInk == nil { AxisGridLine() }
                     AxisValueLabel { if let d = mark.as(Date.self) { Text(Self.xLabel(d)).padding(.top, large ? axisRoom * 0.4 : 0).hidden() } }
                 }
             }
@@ -244,14 +261,115 @@ struct AverageChart: View {
     }
 }
 
+/// Where a day and an average are on the plot: the chart's own axes (`chartXScale`, `chartYScale`).
+struct PlotScale: Equatable {
+    let from: Date, to: Date
+    /// Free at the plot's end.
+    let pad: CGFloat
+
+    func x(_ d: Date, _ width: CGFloat) -> CGFloat { x(d.timeIntervalSinceReferenceDate, width) }
+    func x(_ t: Double, _ width: CGFloat) -> CGFloat {
+        let all = to.timeIntervalSince(from)
+        return all > 0 ? (t - from.timeIntervalSinceReferenceDate) / all * (width - pad) : 0
+    }
+    func y(_ value: Double, _ height: CGFloat) -> CGFloat { (5 - value) / 4 * height }
+    func point(_ p: GradeCurve.Point, _ size: CGSize) -> CGPoint { CGPoint(x: x(p.x, size.width), y: y(p.y, size.height)) }
+}
+
+/// The averages' curve, one line for each grade it is at, and a dot on the last one. Drawn at once: as marks of the chart, a
+/// year's thousand short pieces took longer than the rest of Jegyek, at every visit.
+private struct CurveLine: View {
+    let runs: [GradeCurve.Run], scale: PlotScale
+    let look: ChartLook, ink: Color?, core: Bool
+    /// In the ring; nil: the grade's colour. Round the plain dot; nil: nothing.
+    let dot: Color?, halo: Color?
+    /// A wide stroke, and the dot, reach over the plot's edge.
+    private static let edge: CGFloat = 12
+
+    var body: some View {
+        Canvas { ctx, size in
+            ctx.translateBy(x: Self.edge, y: Self.edge)
+            let plot = CGSize(width: size.width - 2 * Self.edge, height: size.height - 2 * Self.edge)
+            let lines = runs.map { r in (r.grade, Path { $0.addLines(r.points.map { scale.point($0, plot) }) }) }
+            func draw(_ width: CGFloat, _ color: (Int) -> Color) {
+                for (grade, line) in lines { ctx.stroke(line, with: .color(color(grade)), style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round)) }
+            }
+            if look.halo > 0 { draw(look.halo) { Color.grade($0).opacity(0.75) } }
+            draw(core ? 7 : look.line) { ink ?? Color.onGrade($0) }
+            if core { draw(3.5) { Color.grade($0) } }
+
+            guard let last = runs.last, let end = last.points.last.map({ scale.point($0, plot) }) else { return }
+            func circle(_ d: CGFloat) -> Path { Path(ellipseIn: CGRect(x: end.x - d / 2, y: end.y - d / 2, width: d, height: d)) }
+            let line = ink ?? Color.onGrade(last.grade)
+            if look.ring {
+                ctx.fill(circle(23), with: .color(dot ?? .grade(last.grade)))
+                ctx.stroke(circle(18), with: .color(line), lineWidth: 5)
+            } else {
+                if let halo { ctx.fill(circle(17), with: .color(halo)) }
+                ctx.fill(circle(11), with: .color(line))
+            }
+        }
+        .padding(-Self.edge)
+    }
+}
+
+/// Under the curve in each section's colour, blended only around a crossing, fading down.
+private struct CurveFill: View {
+    let curve: [GradeCurve.Point], stops: [GradeCurve.Stop], scale: PlotScale
+
+    var body: some View {
+        Canvas { ctx, size in
+            let at = curve.map { scale.point($0, size) }
+            guard let first = at.first, let last = at.last else { return }
+            let area = Path { p in
+                p.move(to: CGPoint(x: first.x, y: size.height))
+                at.forEach { p.addLine(to: $0) }
+                p.addLine(to: CGPoint(x: last.x, y: size.height))
+                p.closeSubpath()
+            }
+            ctx.clipToLayer { $0.fill(Path(CGRect(origin: .zero, size: size)), with: .linearGradient(Gradient(colors: [.black, .clear]), startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height))) }
+            ctx.fill(area, with: .linearGradient(Gradient(stops: stops.map { .init(color: .grade($0.grade), location: $0.location) }),
+                                                 startPoint: CGPoint(x: first.x, y: 0), endPoint: CGPoint(x: last.x, y: 0)))
+        }
+        .allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
+/// Behind a chart's plot: the theme's squared paper, or its ruler along the bottom.
+private struct ChartPaper: View {
+    let look: ChartLook
+
+    var body: some View {
+        Canvas { ctx, size in
+            if let c = look.squares {
+                let step = size.height / 12  // three squares to a grade
+                var p = Path()
+                for x in stride(from: 0, through: size.width, by: step) { p.move(to: CGPoint(x: x, y: 0)); p.addLine(to: CGPoint(x: x, y: size.height)) }
+                for i in 0...12 { p.move(to: CGPoint(x: 0, y: CGFloat(i) * step)); p.addLine(to: CGPoint(x: size.width, y: CGFloat(i) * step)) }
+                ctx.stroke(p, with: .color(c), lineWidth: 1)
+            }
+            if let c = look.ruler {
+                var p = Path()
+                for (i, x) in stride(from: 0, through: size.width, by: 3.2).enumerated() {
+                    p.move(to: CGPoint(x: x, y: size.height)); p.addLine(to: CGPoint(x: x, y: size.height - (i % 7 == 0 ? 8 : 4)))
+                }
+                ctx.stroke(p, with: .color(c), lineWidth: 1.2)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 /// A date under the chart, its middle at `x`, inside `width`.
 private struct AxisDate: View {
     let text: String
     let x: CGFloat, width: CGFloat
+    let color: Color
     @State private var own: CGFloat = 0
 
     var body: some View {
-        Text(text).font(.caption2).foregroundStyle(.secondary).fixedSize()
+        Text(text).font(.caption2).foregroundStyle(color).fixedSize()
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { own = $0 }
             .offset(x: min(max(0, x - own / 2), max(0, width - own)))
             .allowsHitTesting(false)
@@ -274,6 +392,9 @@ enum GradeCurve {
     struct Run: Equatable { var grade: Int; var points: [Point] }
     /// A colour stop of the fill (location 0…1 across the curve's width).
     struct Stop: Equatable { var location: Double; var grade: Int }
+
+    /// Steps between two of `n` points: a line of about two points' length each on a phone's width, and no more than 12.
+    static func steps(_ n: Int) -> Int { min(max(180 / max(n - 1, 1), 2), 12) }
 
     /// Monotone cubic interpolation (Fritsch–Carlson) through `points` (sorted by x), `per` steps between two of them.
     static func sample(_ points: [Point], per: Int = 12) -> [Point] {

@@ -35,35 +35,47 @@ struct WeekLandscape<Empty: View>: View {
     /// reaches an edge or comes from far away, so the pages don't shift under the finger on every turn.
     @State private var anchor: Date?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.theme) private var theme
     /// Where the arrows are taking it: a second tap before the slide ends goes a week further, not the same week again.
     @State private var pending: Date?
 
     private var weeks: [Date] { TimetableNav.weekPages(anchor: anchor ?? week, today: today) }
 
     var body: some View {
+        let weeks = weeks
         VStack(spacing: 0) {
-            header
-            if let stale {
-                HStack(spacing: 8) {
-                    Label(ListState.staleNote(failed: true, isEmpty: false)!, systemImage: "exclamationmark.triangle")
-                        .font(.footnote).foregroundStyle(Color.pending).lineLimit(2)
-                        .accessibilityIdentifier("landscapeStale")
-                    Button("Újrapróbálás", action: stale).font(.footnote).buttonStyle(.borderless).accentAction()
+            VStack(spacing: 0) {
+                header
+                if let stale {
+                    HStack(spacing: 8) {
+                        Label(ListState.staleNote(failed: true, isEmpty: false)!, systemImage: "exclamationmark.triangle")
+                            .font(.footnote).foregroundStyle(theme.style.onStrip ?? .pending).lineLimit(2)
+                            .accessibilityIdentifier("landscapeStale")
+                        let again = Button("Újrapróbálás", action: stale).font(.footnote).buttonStyle(.borderless)
+                        if let ink = theme.style.onStrip { again.bold().foregroundStyle(ink) } else { again.accentAction() }
+                    }
+                    .padding(.horizontal).padding(.bottom, 2)
                 }
-                .padding(.horizontal).padding(.bottom, 2)
             }
+            // Plakát's field: this much stands, the rest is on the pages, behind their days
+            .background { if theme.style.onStrip != nil { Plakat.plan.padding(.bottom, -1).ignoresSafeArea(edges: [.top, .horizontal]) } }
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 0) {
                     ForEach(weeks, id: \.self) { w in
-                        WeekPage(days: days(w), lessons: lessons(w), today: today, working: Set(days(w).filter(workingWeekend)), tests: upright?(w), open: open) { empty(w) }
-                            .padding(.leading, insets.leading).padding(.trailing, insets.trailing)
-                            .containerRelativeFrame(.horizontal)
+                        // a size of its own, the week drawn in it: to open on the shown week iOS measures every page before it,
+                        // and with their lessons that took over a second, while the phone was already turned
+                        Color.clear.containerRelativeFrame(.horizontal).overlay {
+                            WeekPage(days: days(w), lessons: lessons(w), today: today, working: Set(days(w).filter(workingWeekend)), tests: upright?(w), insets: insets, open: open) { empty(w) }
+                                .padding(.leading, insets.leading).padding(.trailing, insets.trailing)
+                        }
                     }
                 }
                 .scrollTargetLayout()
             }
             .scrollTargetBehavior(.paging)
             .scrollPosition($position)
+            // from its first frame on: else the first of all the pages flashes before the shown week
+            .defaultScrollAnchor(UnitPoint(x: Double(weeks.firstIndex(of: week) ?? 0) / Double(max(weeks.count - 1, 1)), y: 0), for: .initialOffset)
             .scrollIndicators(.hidden)
             // the page has come to rest (a swipe, an arrow, "Ma"): that week is the shown one; changing it mid-slide stops the slide
             .onScrollPhaseChange { _, phase, context in
@@ -84,7 +96,11 @@ struct WeekLandscape<Empty: View>: View {
             .ignoresSafeArea(.container, edges: .horizontal)
         }
         .onGeometryChange(for: EdgeInsets.self, of: \.safeAreaInsets) { insets = $0 }
-        .background(Color(.systemGroupedBackground))
+        .background { GroundSlot().ignoresSafeArea() }
+        .toolbar {
+            // upright; sideways the bar is hidden, and it is in the header
+            if upright != nil { ToolbarItem(placement: .topBarTrailing) { Button("Ma") { turn(to: todayWeek) }.disabled(atToday) } }
+        }
         .onAppear { anchor = week }
         .onChange(of: week) {
             // shown from elsewhere (upright, a notification), or at an edge: re-centred, then put in place at once
@@ -108,15 +124,16 @@ struct WeekLandscape<Empty: View>: View {
         HStack(spacing: 4) {
             Spacer()
             WeekArrow(forward: false) { turn(to: (pending ?? week).adding(days: -7)) }
-            Text(title).font(.headline).lineLimit(1).accessibilityIdentifier("weekTitle")
+            Text(title).themeFont(theme.style.week.size, theme.style.week.weight, as: .headline).lineLimit(1).accessibilityIdentifier("weekTitle")
             WeekArrow(forward: true) { turn(to: (pending ?? week).adding(days: 7)) }
             Spacer()
         }
         .font(.title3.weight(.semibold))
+        .foregroundStyle(theme.style.onStrip ?? .primary)
         .overlay(alignment: .trailing) {
             // the upright toolbar's "Ma" (the bar is hidden sideways)
             if upright == nil { Button { turn(to: todayWeek) } label: {
-                let label = Text("Ma").foregroundStyle(atToday ? Color.secondary : .primary).lineLimit(1)
+                let label = Text("Ma").foregroundStyle(theme.style.onStrip.map { $0.opacity(atToday ? 0.6 : 1) } ?? (atToday ? Color.secondary : .primary)).lineLimit(1)
                     .padding(.horizontal, 14).frame(minWidth: 56, minHeight: 44)  // grows with large text, never clips
                 if #available(iOS 26, *) { label.glassEffect(.regular.interactive(), in: .capsule) } else { label }
             }
@@ -138,15 +155,18 @@ private struct WeekPage<Empty: View>: View {
     let working: Set<Date>
     /// Upright only: the lessons with a test.
     let tests: Set<Lesson.Occurrence>?
+    /// The room it leaves at its sides; the ground behind its days fills it.
+    let insets: EdgeInsets
     let open: (Lesson) -> Void
     @ViewBuilder let empty: Empty
+    @Environment(\.theme) private var theme
     @ScaledMetric(relativeTo: .caption2) private var gutter = 42.0  // the time-now chip fits: a page clips
     @ScaledMetric(relativeTo: .caption) private var least = DayGrid.leastPerHour
-    @ScaledMetric(relativeTo: .subheadline) private var dot = 28.0
 
     var body: some View {
         VStack(spacing: 0) {
             dayHeaders
+                .background { StripGroundSlot().padding(.leading, -insets.leading).padding(.trailing, -insets.trailing) }
             if lessons.isEmpty { empty.frame(maxHeight: .infinity) }
             else { GeometryReader { geo in grid(size: geo.size) } }
         }
@@ -155,62 +175,65 @@ private struct WeekPage<Empty: View>: View {
     private var dayHeaders: some View {
         HStack(spacing: 0) {
             ForEach(days, id: \.self) { d in  // labels, not buttons: a lesson is what to tap here
-                let number = Text(d.hu("d"))
-                    .font(.subheadline.weight(.semibold).monospacedDigit()).lineLimit(1).fixedSize()
-                    .foregroundStyle(d == today ? Color(.systemBackground) : .primary)
-                    .frame(minWidth: dot, minHeight: dot)  // grows with the digits: they stay inside today's circle
-                    .background { if d == today { Circle().fill(Color.accent) } }
-                let letter = Text(d.dayLetter).font(.caption).foregroundStyle(.secondary).lineLimit(1).fixedSize()
-                let label = Text("munkanap").font(.caption2).foregroundStyle(.secondary).lineLimit(1).fixedSize()
-                // large text in a narrow column: the letter, then "munkanap" give way; the date always shows
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 5) { letter; number; if working.contains(d) { label } }
-                    HStack(spacing: 5) { letter; number }
-                    number
+                Group {
+                    if tests != nil {
+                        // the week strip's days, today as the picked one; Kockás füzet's circle is for a day picked by hand
+                        DaySlot(content: DayContent(letter: d.dayLetter, number: d.hu("d"), name: d.hu("EEEE").capitalizedFirst,
+                                                    selected: d == today && theme != .kockas, today: d == today, hasTest: false))
+                    } else {
+                        WeekDayLine(day: d, today: d == today, working: working.contains(d))
+                    }
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 4)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(d.hu("MMMMd EEEE"))\(d == today ? ", ma" : "")")
                 .accessibilityIdentifier("weekDay")
             }
         }
         .padding(.leading, gutter)
+        .padding(.bottom, theme.style.onStrip != nil && tests != nil ? 10 : 2)
+        .foregroundStyle(theme.style.onStrip ?? .primary)
     }
 
     private func grid(size: CGSize) -> some View {
         let byDay = Dictionary(grouping: lessons) { $0.start.startOfDay }
         let span = DayGrid.layout(lessons).span
-        let perHour = DayGrid.perHour(height: size.height - 14, span: span, least: least)
+        let perHour = DayGrid.perHour(height: size.height - 18, span: span, least: least)
         let y = { (m: Int) in DayGrid.offset(m, top: span.lowerBound, perHour: perHour) }
         let column = (size.width - gutter) / CGFloat(max(days.count, 1))
         let x = { (d: Date) in gutter + column * CGFloat(days.firstIndex(of: d) ?? 0) }
-        // a day longer than the screen opens at the time now (this week) instead of 8:00
+        // a day longer than the screen opens at the time now (this week) instead of 8:00, unless that is in sight from there
         let opening = DayGrid.minute(TimetableNav.entryClock(now: Date()))
-        let start = perHour <= least && days.contains(today) && span.contains(opening)
+        let start = perHour <= least && days.contains(today) && span.contains(opening) && y(opening) > size.height / 2
             ? Double(opening - span.lowerBound) / Double(span.upperBound - span.lowerBound) : 0
+        let look = theme.week
         return ScrollView(.vertical) {
             TimelineView(.everyMinute) { ctx in
                 let clock = TimetableNav.entryClock(now: ctx.date), now = DayGrid.minute(clock)
                 let nowShown = days.contains(today) && span.contains(now) && !lessons.isEmpty
                 ZStack(alignment: .topLeading) {
+                    if let tint = look.today, days.contains(today) {
+                        RoundedRectangle(cornerRadius: 14).fill(tint).frame(width: column, height: y(span.upperBound) + 4).offset(x: x(today), y: -2)
+                    }
+                    if look.ruler { ruler(span, y: y, now: days.contains(today) ? now : nil) }
                     ForEach(Array(stride(from: span.lowerBound, through: span.upperBound, by: 60)), id: \.self) { m in
-                        Rectangle().fill(Color(.separator)).frame(width: size.width - gutter, height: 0.5).offset(x: gutter, y: y(m))
-                        if !nowShown || abs(y(m) - y(now)) > 12 {
-                            Text("\(m / 60)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
-                                .frame(width: gutter - 8, alignment: .trailing).offset(y: y(m) - 7)
+                        Rectangle().fill(look.line).frame(width: size.width - gutter, height: theme == .plakat ? 2 : 0.5).offset(x: gutter, y: y(m))
+                        if !nowShown || abs(y(m) - y(now)) > 14 {
+                            Text("\(m / 60)").themeFont(12.5, look.hour, as: .caption2).monospacedDigit().foregroundStyle(.second)
+                                .padding(.horizontal, 2).background(theme.style.noteGround ?? .clear, in: RoundedRectangle(cornerRadius: 3))  // over the paper's lines
+                                .fixedSize().frame(width: gutter - (look.ruler ? 20 : 8), height: 0, alignment: .trailing).offset(y: y(m))
                         }
                     }
                     if nowShown {  // under the lessons: it never crosses their text
                         Rectangle().fill(Color.primary.opacity(0.25)).frame(width: size.width - gutter, height: 1).offset(x: gutter, y: y(now))
-                        Rectangle().fill(Color.accent).frame(width: column, height: 2).offset(x: x(today), y: y(now) - 0.5)
+                        Rectangle().fill(look.now).frame(width: column, height: 3).offset(x: x(today), y: y(now) - 1)
                     }
                     ForEach(days, id: \.self) { d in
                         let layout = DayGrid.layout(byDay[d] ?? [])
                         ForEach(layout.blocks, id: \.lesson.id) { b in
                             let lane = (column - 4) / CGFloat(b.lanes)
-                            WeekBlock(block: b, group: layout.group(of: b.lesson.id),
-                                      elapsed: d == today && now > b.from && now < b.to ? y(now) - y(b.from) : nil,
+                            WeekBlock(block: b, group: layout.group(of: b.lesson.id), over: d < today || d == today && now >= b.to,
+                                      elapsed: (d == today ? b.elapsed(at: now) : nil).map { y(b.from + $0) - y(b.from) },
                                       test: tests.map { $0.contains(b.lesson.occurrence) }, open: open)
                                 .frame(width: lane - 3, height: max(y(b.to) - y(b.from) - 2, 1))
                                 .offset(x: x(d) + 2 + lane * CGFloat(b.lane), y: y(b.from) + 1)
@@ -218,20 +241,34 @@ private struct WeekPage<Empty: View>: View {
                     }
                     if nowShown {
                         // sized by its text (large text too), centred on the line by a zero-height frame
-                        Text(clock.time).font(.caption2.weight(.bold).monospacedDigit()).foregroundStyle(Color(.systemBackground))
-                            .fixedSize().padding(.horizontal, 4).padding(.vertical, 1)
-                            .background(Color.accent, in: Capsule())
+                        Text(clock.time).font(.caption2.weight(.bold).monospacedDigit()).foregroundStyle(look.onChip)
+                            .fixedSize().padding(.horizontal, 4).padding(.vertical, 2)
+                            .background { if theme == .kockas { Pen.Mark().fill(look.chip) } else { Capsule().fill(look.chip) } }
                             .frame(width: gutter, height: 0, alignment: .trailing).offset(y: y(now))
                             .accessibilityHidden(true)
                     }
                 }
                 .frame(width: size.width, height: y(span.upperBound) + 8, alignment: .topLeading)
-                .padding(.top, 6)
+                .padding(.top, 10)  // the first hour whole
             }
         }
         .scrollBounceBehavior(.basedOnSize)
         .defaultScrollAnchor(UnitPoint(x: 0, y: start))
         .accessibilityIdentifier("weekGrid")
+    }
+
+    /// Negyvenöt's ruler beside the hours, as beside a day's lessons.
+    private func ruler(_ span: ClosedRange<Int>, y: @escaping (Int) -> Double, now: Int?) -> some View {
+        Canvas { ctx, size in
+            for m in stride(from: span.lowerBound, through: span.upperBound, by: 5) {
+                let long: CGFloat = m % 60 == 0 ? 14 : m % 30 == 0 ? 9 : 5
+                var p = Path()
+                p.move(to: CGPoint(x: size.width - long, y: y(m) + 2)); p.addLine(to: CGPoint(x: size.width - 1, y: y(m) + 2))
+                ctx.stroke(p, with: .color(now.map { m < $0 } == true ? Negyvenot.passed : .primary), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+            }
+        }
+        .frame(width: 16, height: y(span.upperBound) + 4).offset(x: gutter - 19, y: -2)
+        .accessibilityHidden(true)
     }
 }
 
@@ -239,44 +276,49 @@ private struct WeekPage<Empty: View>: View {
 private struct WeekBlock: View {
     let block: DayGrid.Block
     let group: [DayGrid.Block]
+    /// It has ended.
+    let over: Bool
     /// How far the lesson on now has got, in points.
     let elapsed: Double?
     /// Upright: whether it has a test; nil sideways.
     let test: Bool?
     let open: (Lesson) -> Void
     @State private var showing = false
+    @Environment(\.theme) private var theme
 
     var body: some View {
         let l = block.lesson
         let room = l.room?.knownRoom
+        let look = theme.block(l.cancelled ? .cancelled : elapsed != nil ? .now : l.substitute != nil ? .substituted : over ? .over : .ahead)
+        let edge: CGFloat = look.edge == nil ? 0 : 3
         Button { if test != nil && group.count == 1 { open(l) } else { showing = true } } label: {
             GeometryReader { geo in
                 let narrow = geo.size.width < 60, short = geo.size.height < 30
                 VStack(alignment: .leading, spacing: 0) {
                     if let test {
-                        UprightLabel(lesson: l, room: room, test: test)
+                        UprightLabel(lesson: l, room: room, test: test, look: look)
                     } else if short {
-                        (Text(l.title).fontWeight(.semibold) + Text(narrow ? "" : room.map { " · \($0)" } ?? "").foregroundStyle(l.cancelled ? .primary : .secondary))
-                            .font(.caption).lineLimit(1)
+                        (Text(l.title).substituted(l) + Text(narrow ? "" : room.map { " · \($0)" } ?? "").foregroundStyle(look.second)).blockName().lineLimit(1)
                     } else {
-                        Text(l.title).font(narrow ? .caption2.weight(.semibold) : .caption.weight(.semibold)).lineLimit(2)
-                        if !narrow, let room { Text(room).font(.caption2).foregroundStyle(l.cancelled ? .primary : .secondary).lineLimit(1) }
+                        // the sign at the room, or here when that isn't shown
+                        (narrow || room == nil ? Text(l.title).substituted(l) : Text(l.title)).marked(look.marked).blockName().lineLimit(2)
+                        if !narrow, let room { Text(room).substituted(l).font(.caption2).foregroundStyle(look.second).lineLimit(1) }
                     }
                 }
                 .strikethrough(l.cancelled)
-                .foregroundStyle(l.cancelled ? Color.cancelled : .primary)
-                .padding(.leading, 7).padding(.trailing, 3).padding(.top, short ? 1 : 3)
+                .foregroundStyle(look.ink)
+                .padding(.leading, 6 + edge).padding(.trailing, 3).padding(.top, short ? 1 : 4)
                 .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
-                .background(alignment: .leading) {
-                    ZStack(alignment: .top) {
-                        Rectangle().fill(l.cancelled ? Color.cancelled : l.substitute != nil ? Color.substituted : Color(.systemGray3))
-                        if let elapsed { Rectangle().fill(Color.accent).frame(height: elapsed) }
+                .background(alignment: .topLeading) {
+                    ZStack(alignment: .topLeading) {
+                        if let color = look.edge { color.frame(width: edge) }
+                        if let elapsed, let color = look.passed { color.frame(width: look.edge == nil ? nil : edge, height: elapsed) }
                     }
-                    .frame(width: 3)
+                    .padding(.leading, theme == .kockas ? 3 : 0)
                 }
             }
-            .background(Color(.secondarySystemGroupedBackground))  // over the hour lines and the time now
-            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .background(look.fill)  // over the hour lines and the time now
+            .clipShape(RoundedRectangle(cornerRadius: look.radius, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -285,7 +327,7 @@ private struct WeekBlock: View {
         .accessibilityIdentifier("weekBlock")
         .popover(isPresented: $showing) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(l.start.hu("MMMMd EEEE")).font(.footnote).foregroundStyle(.secondary).padding(.horizontal).padding(.vertical, 8)
+                Text(l.start.hu("MMMMd EEEE")).font(.footnote).foregroundStyle(.second).padding(.horizontal).padding(.vertical, 8)
                 ForEach(group, id: \.lesson.id) { b in
                     Divider()
                     Button { showing = false; open(b.lesson) } label: {
@@ -295,7 +337,7 @@ private struct WeekBlock: View {
                                 Text(b.lesson.title).font(.subheadline.weight(.semibold))
                                     .strikethrough(b.lesson.cancelled).foregroundStyle(b.lesson.cancelled ? Color.cancelled : .primary)
                                 Text([b.lesson.status, b.lesson.room?.knownRoom].compactMap { $0 }.joined(separator: " · "))
-                                    .font(.caption).foregroundStyle(.secondary)
+                                    .font(.caption).foregroundStyle(.second)
                             }
                             Spacer(minLength: 8)
                             Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
@@ -312,4 +354,25 @@ private struct WeekBlock: View {
             .presentationCompactAdaptation(.popover)
         }
     }
+}
+
+private struct BlockName: ViewModifier {
+    @Environment(\.theme) private var theme
+    @Environment(\.dynamicTypeSize) private var type
+    func body(content: Content) -> some View {
+        // the rows' own typeface, where the theme has one
+        content.font(theme.style.row == nil ? .caption.weight(.semibold) : Font(theme.style.face.ui(ThemeStyle.scaled(12, .caption1, type), theme.style.nameWeight)))
+    }
+}
+
+extension View {
+    /// A subject's name in the week.
+    func blockName() -> some View { modifier(BlockName()) }
+}
+
+extension Text {
+    /// Said by a sign too: on now, its colour is that of any other.
+    func substituted(_ l: Lesson) -> Text { l.substitute == nil || l.cancelled ? self : Text("\(Image(systemName: "person.2.fill")) \(self)") }
+    /// Under the marker, for what is on now in Kockás füzet.
+    @MainActor @ViewBuilder func marked(_ on: Bool) -> some View { if on { marked(reach: 3) } else { self } }
 }

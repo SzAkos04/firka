@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct MessagesList: View {
+    @Environment(\.theme) private var theme
     @Environment(AppStore.self) private var store
     @State private var filter = MessageFilter.all
     @State private var search = ""
@@ -29,14 +30,14 @@ struct MessagesList: View {
         let writes = Outbox.school(store) != nil
         let firstSync = store.data.updated == nil && store.loading
         let active = MessageFilter.summary(read: readFilter, starred: starredOnly, sender: selectedSender?.renamedTeacher)
-        List {
+        ThemeList(spacing: .compact) {
             // its own section: the messages' card keeps all four rounded corners
             if !all.isEmpty || !choices.isEmpty {
                 Section {
                     VStack(alignment: .leading, spacing: 8) {
                         if !all.isEmpty {
                             HStack {
-                                Text(MessageFilter.unreadLine(unread)).font(.subheadline).foregroundStyle(.secondary)
+                                Text(MessageFilter.unreadLine(unread)).font(.subheadline).foregroundStyle(.second)
                                     .accessibilityIdentifier("unreadMessageCount")
                                 Spacer()
                                 if let active {
@@ -58,6 +59,7 @@ struct MessagesList: View {
                                 ForEach(choices, id: \.self) { Text($0.rawValue) }
                             }
                             .pickerStyle(.segmented)
+                            .padding(.horizontal, theme.style.edge)
                         }
                     }
                     .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 10, trailing: 0))
@@ -121,11 +123,10 @@ struct MessagesList: View {
             if NeptunProvider.onlyNewest(store.data.messages) {
                 Section {
                     Text("Csak a legutóbbi \(NeptunProvider.messagePage) Neptun-üzenet jelenik meg.")
-                        .font(.footnote).foregroundStyle(.secondary).listRowBackground(Color.clear)
+                        .font(.footnote).foregroundStyle(.second).listRowBackground(Color.clear)
                 }
             }
         }
-        .listSectionSpacing(.compact)
         .keyboardOverList()
         .searchable(text: $search, prompt: "Keresés")
         .navigationTitle("Üzenetek")
@@ -192,10 +193,10 @@ struct MessageRow: View {
                 Image(systemName: "star.fill").font(.caption).foregroundStyle(Color.accent).accessibilityLabel("Csillagozva")
             }
             if !m.attachments.isEmpty {
-                Image(systemName: "paperclip").font(.caption).foregroundStyle(.secondary).accessibilityLabel("Csatolmány")
+                Image(systemName: "paperclip").font(.caption).foregroundStyle(.second).accessibilityLabel("Csatolmány")
             }
             Text(m.shortDate(now: HomeLogic.now(Date())))
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(.second)
         }
         VStack(alignment: .leading, spacing: large ? 4 : 1) {
             HStack(alignment: large ? .firstTextBaseline : .center, spacing: 5) {
@@ -206,7 +207,7 @@ struct MessageRow: View {
                 Group {
                     if let sender {
                         Text(sender).font(.subheadline.weight(m.unread ? .bold : .semibold))
-                            + Text(m.authorRole.map { " · \($0)" } ?? "").font(.subheadline).foregroundStyle(.secondary)
+                            + Text(m.authorRole.map { " · \($0)" } ?? "").font(.subheadline).foregroundStyle(.second)
                     } else {
                         Text(m.title).font(.subheadline.weight(m.unread ? .bold : .semibold))
                     }
@@ -215,7 +216,7 @@ struct MessageRow: View {
                 if !large { Spacer(minLength: 4); marks }
             }
             if sender != nil { Text(m.title).font(.subheadline).lineLimit(large ? nil : 1) }
-            if excerpt { Text(m.html.strippingTags).font(.footnote).foregroundStyle(.secondary).lineLimit(1) }
+            if excerpt { Text(m.html.strippingTags).font(.footnote).foregroundStyle(.second).lineLimit(1) }
             // at the largest text on a line of their own: beside the sender they left it a few letters
             if large { HStack(spacing: 8) { marks } }
         }
@@ -242,9 +243,9 @@ struct MessageDetail: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text(message.title).font(.title2.bold())
+                Text(message.title).themeFont(22, .bold, as: .title2)
                 Text([sent ? "Elküldve" : message.author, message.date.hu("yMMMMd")].compactMap { $0 }.joined(separator: " · "))
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(.second)
                 Divider()
                 if failed {
                     Label("Nem sikerült letölteni a teljes üzenetet, csak az eleje látható.", systemImage: "exclamationmark.triangle")
@@ -259,6 +260,7 @@ struct MessageDetail: View {
             .padding()
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .themedPage()
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if !sent {

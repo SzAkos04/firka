@@ -14,6 +14,12 @@ extension Lesson {
 
     /// Cancelled or substituted, in words (not only by strikethrough and colour).
     var status: String? { cancelled ? "Elmarad" : substitute != nil ? "Helyettesítés" : nil }
+    /// Its row's second line: who and where; a substitute's name with its word, so that both fit one line.
+    var rowDetails: String {
+        if let sub = substitute { return [cancelled ? status : nil, "Helyettes: \(sub.renamedTeacher)", room?.knownRoom].compactMap { $0 }.joined(separator: " · ") }
+        let place = room?.knownRoom.map { $0.roomLabel }.map { $0.count > 16 ? $0 : $0.unbroken }  // "7-es terem", not a bare "7"
+        return [status, teacher?.renamedTeacher.meaningful, place].compactMap { $0 }.joined(separator: " · ")  // a missing one leaves no gap
+    }
     /// "8:55–9:40"
     var span: String { "\(start.time)–\(end.time)" }
     static let testCancelled = "az óra elmarad"
@@ -57,7 +63,10 @@ enum HomeLogic {
     /// Home's now: the timeline's; in debug builds FIRKA_HOME_NOW (UI tests), fixed, which the finishedTest demo uses too.
     static func now(_ timeline: Date) -> Date {
         #if DEBUG
-        if let s = ProcessInfo.processInfo.environment["FIRKA_HOME_NOW"], let d = ISO8601DateFormatter().date(from: s) { return d }
+        if let d = TestClock.at("FIRKA_HOME_NOW") {
+            let since = getenv("FIRKA_HOME_TICKS").flatMap { Double(String(cString: $0)) }.map { Date().timeIntervalSince1970 - $0 } ?? 0
+            return d + (since * 60).rounded(.down)
+        }
         #endif
         return timeline
     }
@@ -525,3 +534,18 @@ extension Grade {
         return [topic, mode, weight].compactMap { $0 }.joined(separator: " · ")
     }
 }
+
+#if DEBUG
+/// A clock of the UI tests, from the environment (which `DemoStart` changes): asked at every redraw, so each text is read once.
+enum TestClock {
+    nonisolated(unsafe) private static var read: [String: Date] = [:]  // the views', so the main thread's
+    static func at(_ name: String) -> Date? {
+        guard let c = getenv(name) else { return nil }
+        let text = String(cString: c)
+        if let d = read[text] { return d }
+        let d = ISO8601DateFormatter().date(from: text)
+        read[text] = d
+        return d
+    }
+}
+#endif

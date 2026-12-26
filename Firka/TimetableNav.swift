@@ -20,7 +20,7 @@ enum TimetableNav {
         return first.startOfMonth == last.startOfMonth ? StatsLogic.monthTitle(days) : days.text
     }
     /// Its room at the default text size: fixed, so the arrows don't move from week to week, and enough for one line.
-    static let titleWidth = 156.0
+    static let titleWidth = 176.0
 
     /// Stepping back into a week picks its last known school day before the week has loaded: once it has, that is the
     /// week's real last day (a working Saturday). `asked`: where the step landed; a day picked since stays.
@@ -104,12 +104,12 @@ enum TimetableNav {
     /// Órarend's clock, the instant: from midnight, today's finished lessons would still count as ahead and the
     /// search past a break wouldn't start. UI tests: FIRKA_TIMETABLE_ENTRY_NOW, and coming back (`returning`)
     /// FIRKA_TIMETABLE_RETURN_NOW.
-    static func entryClock(_ env: [String: String] = ProcessInfo.processInfo.environment, now: Date, returning: Bool = false) -> Date {
+    static func entryClock(now: Date, returning: Bool = false) -> Date {
         #if DEBUG
-        let iso = (returning ? env["FIRKA_TIMETABLE_RETURN_NOW"] : nil) ?? env["FIRKA_TIMETABLE_ENTRY_NOW"]
-        if let iso, let d = ISO8601DateFormatter().date(from: iso) { return d }
-        #endif
+        return (returning ? TestClock.at("FIRKA_TIMETABLE_RETURN_NOW") : nil) ?? TestClock.at("FIRKA_TIMETABLE_ENTRY_NOW") ?? now
+        #else
         return now
+        #endif
     }
 
     /// "január 4., hétfő".

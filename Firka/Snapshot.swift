@@ -47,8 +47,21 @@ struct Snapshot: Codable {
     /// v2: the app's own models (Domain.swift).
     static var file: URL { Shared.containerURL.appendingPathComponent("snapshot-v2.json") }
 
+    /// Which writing of the file is there: each is a new file in the old one's place. nil: none.
+    static var stamp: String? {
+        guard let a = try? FileManager.default.attributesOfItem(atPath: file.path) else { return nil }
+        return "\(a[.systemFileNumber] ?? 0) \((a[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0) \(a[.size] ?? 0)"
+    }
+    #if DEBUG
+    /// How often the file was read (tests).
+    nonisolated(unsafe) static var loads = 0
+    #endif
+
     /// The active account's, or nil: another's is never read.
     static func load(from file: URL = Snapshot.file) -> Snapshot? {
+        #if DEBUG
+        loads += 1
+        #endif
         guard let data = try? Data(contentsOf: file) else { return nil }
         let d = JSONDecoder()
         d.dateDecodingStrategy = .iso8601

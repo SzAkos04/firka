@@ -7,12 +7,12 @@ struct MoreView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            List {
+            ThemeList {
                 AccountsSection()
                 Section {
                     if !store.data.university {  // Neptun has no homework or announced tests
-                        NavigationLink(value: Page.homework) { Label("Házi feladatok", systemImage: "house") }
-                        NavigationLink(value: Page.tests) { Label("Számonkérések", systemImage: "exclamationmark.bubble") }
+                        NavigationLink(value: Page.homework) { RowLabel("Házi feladatok", systemImage: "house") }
+                        NavigationLink(value: Page.tests) { RowLabel("Számonkérések", systemImage: "exclamationmark.bubble") }
                     }
                     // the unread count before the chevron, like Mail's mailboxes (.badge would draw it after)
                     let unread = store.data.unreadCount, title = MessageFilter.menuTitle(university: store.data.university)
@@ -20,7 +20,7 @@ struct MoreView: View {
                         LabeledContent {
                             if unread > 0 { Text(unread, format: .number) }
                         } label: {
-                            Label(title, systemImage: "envelope")
+                            RowLabel(title, systemImage: "envelope")
                         }
                     }
                     .accessibilityLabel(title)  // the number once, in words: "3 olvasatlan üzenet"
@@ -28,9 +28,9 @@ struct MoreView: View {
                     .accessibilityIdentifier("messagesMenu")
                 }
                 Section {
-                    NavigationLink(value: Page.rename) { Label("Tantárgyak, tanárok átnevezése", systemImage: "pencil") }
-                    NavigationLink(value: Page.hidden) { Label("Elrejtett órák", systemImage: "eye.slash") }
-                    NavigationLink(value: Page.settings) { Label("Beállítások", systemImage: "gear") }
+                    NavigationLink(value: Page.rename) { RowLabel("Tantárgyak, tanárok átnevezése", systemImage: "pencil") }
+                    NavigationLink(value: Page.hidden) { RowLabel("Elrejtett órák", systemImage: "eye.slash") }
+                    NavigationLink(value: Page.settings) { RowLabel("Beállítások", systemImage: "gear") }
                 }
             }
             .navigationTitle("Egyebek")
@@ -39,6 +39,7 @@ struct MoreView: View {
             .navigationDestination(for: AnnouncedTest.self) { TestDetail(test: $0) }
             .navigationDestination(for: Message.self) { MessageDetail(message: $0) }
         }
+        .environment(\.posterTop, PosterTop(color: Plakat.more))
     }
 }
 
@@ -63,7 +64,7 @@ struct HomeworkList: View {
         let today = HomeLogic.now(Date()).startOfDay
         let (open, done, past) = HomeLogic.homeworkSections(store.data.homework, today: today, isDone: OwnMarks.shared.isDone)
         let rows = { (items: [Homework]) in ForEach(items) { h in NavigationLink(value: h) { HomeworkRow(hw: h) } } }
-        List {
+        ThemeList {
             StaleRow(note: store.staleNote("homework", isEmpty: store.data.homework.isEmpty))
             if !open.isEmpty { Section("Közelgő") { rows(open) } }
             if !done.isEmpty { Section { DisclosureGroup { rows(done) } label: { Text("Kész").accessibilityIdentifier("doneHomework") } } }
@@ -82,7 +83,7 @@ struct TestsList: View {
         // Home's rule: over when its certain lesson has ended, else at the end of its day
         let now = HomeLogic.now(Date())
         let (upcoming, past) = HomeLogic.testSections(store.data.tests, lessons: store.data.lessons, verified: store.trustedWeeks(at: now), now: now)
-        List {
+        ThemeList {
             StaleRow(note: store.staleNote("tests", isEmpty: store.data.tests.isEmpty))
             if !upcoming.isEmpty { Section("Közelgő") { ForEach(upcoming) { t in NavigationLink(value: t) { TestRow(test: t) } } } }
             if !past.isEmpty { Section("Korábbi") { ForEach(past) { t in NavigationLink(value: t) { TestRow(test: t) } } } }

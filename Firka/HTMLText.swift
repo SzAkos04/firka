@@ -8,10 +8,23 @@ struct HTMLText: View {
 
     var body: some View {
         Group {
-            if let text { Text(text).textSelection(.enabled) } else { Text(html.strippingTags) }
+            if let text = text ?? Self.rendered(html, size) { Text(text).textSelection(.enabled) } else { Text(html.strippingTags) }
         }
-        .task(id: "\(size)\(html)") { text = Self.render(html, size: size) }
+        .task(id: "\(size)\(html)") {
+            if let known = Self.rendered(html, size) { text = known; return }
+            // iOS's importer works on the main thread, for a tenth of a second and more: not while the page slides in
+            if text == nil { try? await Task.sleep(for: .milliseconds(400)) }
+            guard !Task.isCancelled else { return }
+            text = Self.render(html, size: size)
+            if let text { Self.known.setObject(Known(text), forKey: Self.key(html, size)) }
+        }
     }
+
+    /// The texts opened before, as they were rendered; emptied by iOS when memory is short.
+    private final class Known { let text: AttributedString; init(_ text: AttributedString) { self.text = text } }
+    private static let known: NSCache<NSString, Known> = { let c = NSCache<NSString, Known>(); c.countLimit = 50; return c }()
+    private static func key(_ html: String, _ size: Double) -> NSString { "\(size)\(html)" as NSString }
+    private static func rendered(_ html: String, _ size: Double) -> AttributedString? { known.object(forKey: key(html, size))?.text }
 
     static func render(_ html: String, size: Double = 17) -> AttributedString? {
         // no images/scripts: the HTML importer would load remote resources synchronously on the main thread. The policy stops

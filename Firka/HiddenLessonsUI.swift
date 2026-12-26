@@ -72,7 +72,7 @@ struct UndoHideBanner: View {
     var body: some View {
         if let rule = HiddenLessons.shared.undoable {
             HStack {
-                Text("Óra elrejtve").foregroundStyle(.secondary)
+                Text("Óra elrejtve").foregroundStyle(.second)
                 Spacer()
                 Button("Visszavonás") { store.changeHidden { HiddenLessons.shared.undo(rule) } }
                     .accentAction()
@@ -120,7 +120,7 @@ struct HiddenFooter: View {
         if count > 0 {
             Section {
                 Button { withAnimation { showing.toggle() } } label: {
-                    (Text("\(count) elrejtett óra · ").foregroundStyle(.secondary)
+                    (Text("\(count) elrejtett óra · ").foregroundStyle(.second)
                      + Text(showing ? "Bezárás" : "Mutasd").foregroundStyle(Color.accent))
                         .font(.footnote)
                         .frame(maxWidth: .infinity)
@@ -139,24 +139,24 @@ struct HiddenLessonsView: View {
 
     var body: some View {
         let h = HiddenLessons.shared
-        List {
+        ThemeList {
             Section {
                 ForEach(h.rules) { r in
                     let restore = Button { store.changeHidden { h.undo(r) } } label: { Label("Visszaállítás", systemImage: "eye") }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(Renames.shared.subject(r.subject))
-                        Text(r.summary).font(.caption).foregroundStyle(.secondary)
+                        Text(r.summary).font(.caption).foregroundStyle(.second)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
                     .swipeActions(edge: .trailing) { restore.tint(Color.accent) }
                     .contextMenu { restore }
                 }
-            } footer: {
+            } footer: { Note {
                 if !h.rules.isEmpty {
                     Text("Balra húzva vagy nyomva tartva visszaállíthatod az órát az órarendbe.").accessibilityIdentifier("hiddenLessonsHint")
                 }
-            }
+            } }
         }
         .overlay {
             if h.rules.isEmpty {

@@ -33,6 +33,17 @@
 	<string>A Firka a „Firka – Órarend” naptárba írja az órarendedet, és csak ezt a naptárat olvassa és módosítja. A teljes hozzáférés azért kell, hogy a saját bejegyzéseit később frissíteni és törölni tudja.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>A Firka csak akkor ment képet a fotóid közé, ha te megosztásnál ezt választod.</string>
+	<key>UIAppFonts</key>
+	<array>
+		<string>Lexend-Regular.ttf</string>
+		<string>Lexend-Medium.ttf</string>
+		<string>Lexend-SemiBold.ttf</string>
+		<string>Lexend-ExtraBold.ttf</string>
+		<string>GeologicaSharp-Light.ttf</string>
+		<string>GeologicaSharp-Medium.ttf</string>
+		<string>GeologicaSharp-Bold.ttf</string>
+		<string>GeologicaSharp-Black.ttf</string>
+	</array>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>hu</string>
 	<key>CFBundleLocalizations</key>

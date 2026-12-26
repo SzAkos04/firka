@@ -2,6 +2,7 @@ import SwiftUI
 
 struct GradesView: View {
     @Environment(AppStore.self) private var store
+    @Environment(\.theme) private var theme
     @State private var mode = 0
     @State private var path = NavigationPath()
     @State private var recap: YearRecap?
@@ -11,47 +12,27 @@ struct GradesView: View {
     @Binding var showList: Bool
 
     var body: some View {
-        let grades = store.visibleGrades
-        let subjects = GradesLogic.subjects(grades)
-        // the class's over the subjects with both averages, as the comparison counts it
-        let classes = StatsLogic.classComparison(grades, classAverages: store.data.classAverages)
-        let hasTermGrades = grades.contains { $0.term != nil }
+        let page = store.gradesPage, grades = page.grades, subjects = page.subjects, classes = page.classes
+        let hasTermGrades = page.hasTermGrades
+
+        // Plakát's poster is the page's top: the new grades come under it
+        let posterFirst = theme == .plakat
 
         NavigationStack(path: $path) {
             ScrollViewReader { proxy in
-                List {
+                ThemeList {
                     StaleRow(note: store.gradesNote, id: "gradesStale")
-                    NewGradesSection { path.append($0) }
+                    if !posterFirst { NewGradesSection { path.append($0) } }
 
                     // no grades at all: an empty summary would only sit under the overlay's message
                     if !store.data.grades.isEmpty {
-                        Section {
-                            HStack(spacing: 12) {
-                                AverageBadge(value: grades.overallAverage, size: 56, corner: Concentric.header)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Összesített átlag").font(.headline)
-                                    if let basis = GradesLogic.basis(grades) { Text(basis).font(.subheadline).foregroundStyle(.secondary) }
-                                }
-                            }
-                            .headerBadgeRow()
-                            if let r = grades.reportCardAverage(store.rounding) {
-                                LabeledContent("Várható bizonyítvány", value: r.hu2)
-                            }
-                            if let c = classes {
-                                // an earlier sync's, when this one couldn't download them; its subjects when not all yours
-                                LabeledContent {
-                                    Text(c.theirs.hu2)
-                                } label: {
-                                    Text(StatsLogic.classAverageTitle(current: StatsLogic.classAveragesCurrent(store.data)))
-                                    if c.rows.count < c.subjects { Text(c.scope) }
-                                }
-                                .accessibilityIdentifier("gradesClassAverage")
-                            }
-                            Distribution(grades: grades)
-                            // the same average as the badge above it (the mean of the subject averages), not all grades pooled
-                            AverageChart(points: grades.overallRunning, classAverage: classes?.theirs)
-                        }
-
+                        AverageTop(average: page.average, title: "Összesített átlag", note: GradesLogic.basis(grades), size: 56,
+                                   facts: facts(grades, classes),
+                                   // the same average as the badge's (the mean of the subject averages), not all grades pooled
+                                   classAverage: classes?.theirs, counted: grades, points: page.running)
+                    }
+                    if posterFirst { NewGradesSection { path.append($0) } }
+                    if !store.data.grades.isEmpty {
                         // its own section: the subjects' card keeps its rounded top corners, no separator above it
                         Section {
                             Picker("Nézet", selection: $mode) {
@@ -61,9 +42,9 @@ struct GradesView: View {
                             }
                             .pickerStyle(.segmented)
                             .listRowBackground(Color.clear)
-                            .listRowInsets(EdgeInsets())
+                            .listRowInsets(EdgeInsets(top: 0, leading: theme.style.edge, bottom: 0, trailing: theme.style.edge))
                         }
-                        .listSectionSpacing(.compact)
+                        .listSectionSpacing(theme.style.bare ? 0 : theme.style.rowHeight == nil ? 14 : 6)  // a least height leaves room round the picker
                         .id("views")
 
                         if mode == 0 {
@@ -71,6 +52,7 @@ struct GradesView: View {
                                 NavigationLink(value: s.subject) {
                                     SubjectAverageRow(subject: s.subject, grades: s.grades, classAverage: store.data.classAverages?[s.subject.id])
                                 }
+                                .plainRowLink()
                             }
                         } else if mode == 1 {
                             RecentGradeRows(grades: grades)
@@ -80,9 +62,11 @@ struct GradesView: View {
                         }
                     }
                 }
+                .environment(\.posterTop, store.data.grades.isEmpty ? PosterTop(title: 29) : PosterTop(poster: true, ink: ink(page.average), title: 29))
                 // hidden grades aren't "no grades": their rows to flip are in the list
                 .listState("grades", isEmpty: store.data.grades.isEmpty, empty: "Még nincs jegyed", image: "star")
                 .recapCover($recap)
+                .toolbarTitleDisplayMode(theme.style.inlineTitle ? .inlineLarge : .automatic)
                 .navigationTitle("Jegyek")
                 .toolbar {
                     // the statistics, once a grade counts in them
@@ -109,10 +93,28 @@ struct GradesView: View {
                     showRecent = false
                     mode = 1
                     path = NavigationPath()
-                    Task { proxy.scrollTo("views", anchor: .top) }  // after the list has its rows
+                    Task {  // after the list has its rows
+                        proxy.scrollTo("views", anchor: .top)
+                        // again once a page left open over it has gone: under one the list doesn't scroll
+                        try? await Task.sleep(for: .milliseconds(400))
+                        proxy.scrollTo("views", anchor: .top)
+                    }
                 }
             }
         }
+    }
+
+    private func ink(_ average: Double?) -> Color? { average.map { .onGrade(store.rounding.grade($0)) } }
+
+    private func facts(_ grades: [Grade], _ classes: StatsLogic.ClassComparison?) -> [AverageTopContent.Fact] {
+        var out: [AverageTopContent.Fact] = []
+        if let r = grades.reportCardAverage(store.rounding) { out.append(.init(kind: .expected, title: "Várható bizonyítvány", value: r.hu2, id: "gradesExpected")) }
+        if let c = classes {
+            // an earlier sync's, when this one couldn't download them; its subjects when not all yours
+            out.append(.init(kind: .classAverage, title: StatsLogic.classAverageTitle(current: StatsLogic.classAveragesCurrent(store.data)),
+                             detail: c.rows.count < c.subjects ? c.scope : nil, value: c.theirs.hu2, id: "gradesClassAverage"))
+        }
+        return out
     }
 }
 
@@ -122,7 +124,7 @@ private struct RecentGradeRows: View {
 
     var body: some View {
         ForEach(GradesLogic.newestFirst(grades)) { g in
-            NavigationLink(value: g) { GradeRow(grade: g) }.accessibilityIdentifier("recentGradeRow")
+            NavigationLink(value: g) { GradeRow(grade: g) }.plainRowLink().accessibilityIdentifier("recentGradeRow")
         }
     }
 }
@@ -133,7 +135,7 @@ struct AllGradesList: View {
 
     var body: some View {
         let grades = store.visibleGrades
-        List {
+        ThemeList {
             StaleRow(note: store.staleNote("grades", isEmpty: grades.isEmpty, what: "jegyek"), id: "gradesStale")
             Section { RecentGradeRows(grades: grades) }
         }
@@ -155,30 +157,10 @@ struct SubjectView: View {
         let grades = store.visibleGrades.filter { $0.subject.id == subject.id }
         let classAverage = store.data.classAverages?[subject.id]
         let sorted = GradesLogic.newestFirst(grades)
-        List {
-            Section {
-                HStack(spacing: 16) {
-                    AverageBadge(value: grades.average, size: 64, corner: Concentric.header)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Átlag").font(.headline)
-                        if let t = grades.teacher { Text(t.renamedTeacher).font(.subheadline).foregroundStyle(.secondary) }
-                    }
-                }
-                .headerBadgeRow()
-                if let a = grades.average {
-                    LabeledContent("Várható jegy", value: "\(store.rounding.grade(a))").accessibilityIdentifier("subjectExpectedGrade")
-                }
-                if grades.countedInAverage == 0, grades.average != nil {
-                    LabeledContent("Az átlag alapja", value: "súly nélküli jegy")  // its 0% or half-year grade, not "0"
-                } else {
-                    LabeledContent("Átlagba számító jegyek", value: "\(grades.countedInAverage)")  // a 0% one isn't
-                }
-                if let c = classAverage {
-                    LabeledContent(StatsLogic.classAverageTitle(current: StatsLogic.classAveragesCurrent(store.data)), value: c.hu2)
-                        .accessibilityIdentifier("subjectClassAverage")
-                }
-                AverageChart(points: grades.runningAverage, classAverage: classAverage, height: 160)
-            }
+        ThemeList {
+            AverageTop(average: grades.average, title: "Átlag", note: grades.teacher?.renamedTeacher, size: 64,
+                       facts: facts(grades, classAverage: classAverage),
+                       classAverage: classAverage, single: grades, points: grades.runningAverage, chartHeight: 160)
 
             if grades.contains(where: StatsLogic.eligible) { SubjectStatsSection(subject: subject, grades: grades) }
 
@@ -215,26 +197,42 @@ struct SubjectView: View {
                             }
                         }
                         if let a = grades.average {
-                            Text("\(a.hu2) →").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                            Text("\(a.hu2) →").font(.subheadline.monospacedDigit()).foregroundStyle(.second)
                                 .fixedSize().accessibilityIdentifier("whatIfBefore")
                         }
                         AverageBadge(value: grades.average(adding: whatIf))
                     }
                     .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
-                    Button("Mind törlése", role: .destructive) { whatIf = [] }
+                    Button(role: .destructive) { whatIf = [] } label: { DestructiveLabel("Mind törlése") }
                 }
-            } header: { Text("Mi lenne, ha…") } footer: {
+            } header: { SectionTitle("Mi lenne, ha…") } footer: { Note {
                 // only about the grades added here: never as if a recorded one could be deleted
                 if !whatIf.isEmpty { Text("A hozzáadott jegyre koppintva törölheted.").accessibilityIdentifier("whatIfHint") }
-            }
+            } }
 
             if !store.data.university { GoalSection(subject: subject, grades: grades, weight: weight) }
 
             Section("Jegyek") {
-                ForEach(sorted) { g in NavigationLink(value: g) { GradeRow(grade: g) } }
+                ForEach(sorted) { g in NavigationLink(value: g) { GradeRow(grade: g) }.plainRowLink() }
             }
         }
+        .contentMargins(.top, 8, for: .scrollContent)  // the card right under the bar
         .fullTitle(subject.name)
+        .environment(\.posterTop, PosterTop(poster: true, ink: grades.average.map { .onGrade(store.rounding.grade($0)) }))
+    }
+
+    private func facts(_ grades: [Grade], classAverage: Double?) -> [AverageTopContent.Fact] {
+        var out: [AverageTopContent.Fact] = []
+        if let a = grades.average { out.append(.init(kind: .expected, title: "Várható jegy", value: "\(store.rounding.grade(a))", id: "subjectExpectedGrade")) }
+        if grades.countedInAverage == 0, grades.average != nil {
+            out.append(.init(kind: .counted, title: "Az átlag alapja", value: "súly nélküli jegy", id: "subjectCounted"))  // its 0% or half-year grade, not "0"
+        } else {
+            out.append(.init(kind: .counted, title: "Átlagba számító jegyek", value: "\(grades.countedInAverage)", id: "subjectCounted"))  // a 0% one isn't
+        }
+        if let c = classAverage {
+            out.append(.init(kind: .classAverage, title: StatsLogic.classAverageTitle(current: StatsLogic.classAveragesCurrent(store.data)), value: c.hu2, id: "subjectClassAverage"))
+        }
+        return out
     }
 }
 
@@ -244,6 +242,7 @@ struct SubjectAverageRow: View {
     let grades: [Grade]
     let classAverage: Double?
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.theme) private var theme
 
     var body: some View {
         if typeSize.isAccessibilitySize {
@@ -254,24 +253,25 @@ struct SubjectAverageRow: View {
                 Text(subject.name)
                 GradeStrip(grades: grades)
                 if let c = classAverage {
-                    HStack { Text("osztály"); Text(c.hu2).monospacedDigit() }.font(.caption).foregroundStyle(.secondary)
+                    HStack { Text("osztály"); Text(c.hu2).monospacedDigit() }.font(.caption).foregroundStyle(.second)
                 }
             }
         } else {
             HStack(spacing: 12) {
                 AverageBadge(value: grades.average, size: 42)
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(subject.name)
+                    Text(subject.name).rowName()
                     GradeStrip(grades: grades)
                 }
+                .padding(.vertical, theme.style.rowInsets == nil ? 0 : 2)
                 Spacer(minLength: 0)
                 if let c = classAverage {
                     VStack(alignment: .trailing, spacing: 1) {
                         Text("osztály")
                         Text(c.hu2).monospacedDigit()
                     }
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(theme == .plakat ? .footnote.weight(.semibold) : .caption)
+                    .foregroundStyle(.second)
                     .fixedSize()
                 }
             }
@@ -279,39 +279,36 @@ struct SubjectAverageRow: View {
     }
 }
 
-struct Distribution: View {
-    let grades: [Grade]
-    @Environment(\.dynamicTypeSize) private var typeSize
+/// The top of Jegyek and of a subject's page: its average, facts, counts and chart, laid out by the theme.
+private struct AverageTop: View {
+    let average: Double?
+    let title: String
+    let note: String?
+    let size: CGFloat
+    let facts: [AverageTopContent.Fact]
+    let classAverage: Double?
+    /// Jegyek: the grades to count, one by one.
+    var counted: [Grade] = []
+    /// A subject's page: its grades, for a chart that shows them.
+    var single: [Grade] = []
+    let points: [(date: Date, value: Double)]
+    var chartHeight: CGFloat = 150
+    @Environment(AppStore.self) private var store
 
     var body: some View {
-        let counted = grades.filter(\.isWeighted)  // the grades "N jegy alapján" counts
-        let large = typeSize.isAccessibilitySize  // five columns would break "13" and "5-ös" in two: a line each
-        (large ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 8))) {
-            ForEach(1...5, id: \.self) { n in
-                let count = counted.filter { $0.number == n }.count
-                let number = Text("\(count)").font(.system(.headline, design: .rounded).monospacedDigit())
-                let name = Text(gradeNames[n]).font(.caption2)
-                Group {
-                    if large {
-                        HStack { name; Spacer(); number }.padding(.horizontal, 14)
-                    } else {
-                        VStack(spacing: 1) { number; name }
-                    }
-                }
-                .foregroundStyle(Color.onGrade(n))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 6)
-                .background(Color.grade(n), in: RoundedRectangle(cornerRadius: 9))
-                .opacity(count == 0 ? 0.45 : 1)
-            }
-        }
-        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }  // the line from the row's edge, not the first label
+        let weighted = counted.filter(\.isWeighted)  // the grades "N jegy alapján" counts
+        AverageTopSlot(content: AverageTopContent(
+            summary: .init(badge: .init(text: average?.hu2 ?? "–", grade: average.map(store.rounding.grade), size: size, kind: .average), title: title, note: note),
+            average: average, classAverage: classAverage, facts: facts,
+            counts: counted.isEmpty ? [] : (1...5).map { n in .init(grade: n, name: gradeNames[n], count: weighted.filter { $0.number == n }.count) },
+            points: points, grades: single.filter(\.isWeighted).compactMap { g in g.level.map { (g.date, $0) } }.sorted { $0.0 < $1.0 }, chartHeight: chartHeight))
     }
 }
 
 /// A subject's last 8 grades as small chips, oldest to newest; width shows weight (200% wide, 50% narrow).
 struct GradeStrip: View {
     let grades: [Grade]
+    @Environment(\.theme) private var theme
 
     /// The chip's width shows the weight. A percentage doesn't fit that: it drops the "%" and takes the widest chip.
     static func chip(_ g: Grade) -> (text: String, width: CGFloat, font: CGFloat) {
@@ -321,17 +318,29 @@ struct GradeStrip: View {
     }
 
     var body: some View {
-        HStack(spacing: 3) {
-            ForEach(grades.filter { $0.level != nil }.sorted { $0.date < $1.date }.suffix(8)) { g in
-                let chip = Self.chip(g)
-                Text(chip.text)
-                    .font(.system(size: chip.font, weight: .semibold, design: .rounded))
-                    .foregroundStyle(Color.onGrade(g.level!))
-                    .frame(width: chip.width, height: 17)
-                    .background(Color.grade(g.level!), in: RoundedRectangle(cornerRadius: 4))
-                    .accessibilityLabel(g.display)
+        let scale = theme.style.chipScale
+        // eight larger ones don't fit a narrow phone
+        if scale > 1 { ViewThatFits(in: .horizontal) { chips(scale); chips(1) } } else { chips(1) }
+    }
+
+    private func chips(_ scale: CGFloat) -> some View {
+        // one drawing: as eight texts in each row they were most of the list's work while it scrolls
+        let shown = Array(grades.filter { $0.level != nil }.sorted { $0.date < $1.date }.suffix(8)), chips = shown.map(Self.chip), gap: CGFloat = 3
+        let style = theme.style
+        return Canvas { ctx, size in
+            var x: CGFloat = 0
+            for (g, chip) in zip(shown, chips) {
+                let box = CGRect(x: x, y: 0, width: chip.width * scale, height: size.height)
+                ctx.fill(RoundedRectangle(cornerRadius: style.chipCorner).path(in: box), with: .color(.grade(g.level!)))
+                let text = ctx.resolve(Text(chip.text).font(Font(style.face.ui(chip.font * scale, .bold))).foregroundStyle(Color.onGrade(g.level!)))
+                ctx.draw(text, at: CGPoint(x: box.midX, y: box.midY))
+                x = box.maxX + gap
             }
         }
+        .frame(width: chips.reduce(0) { $0 + $1.width * scale } + gap * CGFloat(max(chips.count - 1, 0)), height: 17 * scale)
+        .accessibilityElement()
+        .accessibilityLabel(shown.map(\.display).joined(separator: ", "))
+        .accessibilityHidden(shown.isEmpty)
     }
 }
 
@@ -362,7 +371,7 @@ struct ReportCardSection: View {
                     Text("Év vége").frame(width: column)
                 }
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.second)
 
                 ForEach(rows) { row in
                     HStack {
@@ -381,18 +390,18 @@ struct ReportCardSection: View {
                 }
                 .font(.headline.monospacedDigit())
             }
-        } footer: {
+        } footer: { Note {
             if rows.contains(where: { $0.expected != nil }) {
                 Text("A halvány, szaggatott keretes jegy a jelenlegi átlagod alapján várható jegy.")
             }
-        }
+        } }
     }
 
     private func stacked(_ name: String, @ViewBuilder half: () -> some View, @ViewBuilder end: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(name)
-            HStack { Text("Félév").font(.caption).foregroundStyle(.secondary); Spacer(); half() }
-            HStack { Text("Év vége").font(.caption).foregroundStyle(.secondary); Spacer(); end() }
+            HStack { Text("Félév").font(.caption).foregroundStyle(.second); Spacer(); half() }
+            HStack { Text("Év vége").font(.caption).foregroundStyle(.second); Spacer(); end() }
         }
     }
 

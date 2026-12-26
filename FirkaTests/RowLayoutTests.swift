@@ -11,8 +11,8 @@ extension Global {
         nonisolated static let widths: [CGFloat] = [289, 312], sizes: [DynamicTypeSize] = [.large, .xxxLarge, .accessibility3]
         let store = AppStore(), day = budapest(2026, 12, 14)
 
-        func height(_ row: some View, _ width: CGFloat, _ size: DynamicTypeSize) -> CGFloat {
-            UIHostingController(rootView: row.environment(\.dynamicTypeSize, size).environment(store))
+        func height(_ row: some View, _ width: CGFloat, _ size: DynamicTypeSize, _ theme: AppTheme = .kihegyezve) -> CGFloat {
+            UIHostingController(rootView: row.environment(\.dynamicTypeSize, size).environment(\.theme, theme).environment(store))
                 .sizeThatFits(in: CGSize(width: width, height: 10_000)).height
         }
 
@@ -30,7 +30,10 @@ extension Global {
             let g = grade(name), due = Date().startOfDay.adding(days: 1)
             var late = AbsenceStats([])
             (late.justified, late.lates, late.unknownLates) = (1, 1, 1)
-            return [("lesson", AnyView(LessonRow(lesson: lesson("l", day: day, from: 645, subject: name)))),
+            var now = lesson("n", day: day, from: 590, subject: name)
+            now.room = "121"
+            return [("lesson card", AnyView(NowCard(card: .init(kind: .lesson, lesson: now), now: day.addingTimeInterval(600 * 60)))),
+                    ("lesson", AnyView(LessonRow(lesson: lesson("l", day: day, from: 645, subject: name)))),
                     ("grade", AnyView(GradeRow(grade: g))),
                     ("new grade", AnyView(NewGradeRow(grade: g, hidden: true, note: nil) {})),
                     ("revealed grade", AnyView(NewGradeRow(grade: g, hidden: false, note: nil, onReveal: {}, onOpen: {}))),
@@ -44,10 +47,44 @@ extension Global {
 
         @Test("AUD-003 AUD-008 a subject's one-word name is never broken up", arguments: widths, sizes)
         func oneWord(width: CGFloat, size: DynamicTypeSize) {
-            for (long, short) in zip(rows("informatika"), rows("ének")) {
-                let (a, b) = (height(long.view, width, size), height(short.view, width, size))
-                #expect(abs(a - b) < 1, "\(long.row) at \(Int(width)) pt, \(size): \(a), not \(b)")
+            for theme in AppTheme.allCases {
+                for (long, short) in zip(rows("informatika"), rows("ének")) {
+                    let (a, b) = (height(long.view, width, size, theme), height(short.view, width, size, theme))
+                    #expect(abs(a - b) < 1, "\(theme) \(long.row) at \(Int(width)) pt, \(size): \(a), not \(b)")
+                }
             }
+        }
+
+        @Test("the lesson card's subject is as large as its longest word allows")
+        func cardSubject() {
+            for theme in AppTheme.allCases {
+                #expect(Kihegyezve.NowCard.subjectSize("Magyar nyelv és irodalom", theme.style.face) == 27, "\(theme): it wraps between its words")
+                #expect(Kihegyezve.NowCard.subjectSize("Informatika", theme.style.face) > 23, "\(theme)")
+                #expect(Kihegyezve.NowCard.subjectSize("Informatika", theme.style.face, stacked: true) == 27, "\(theme)")
+                #expect(Kihegyezve.NowCard.subjectSize("Természettudomány", theme.style.face) < 27, "\(theme): smaller, not broken")
+            }
+        }
+
+        @Test("a subject of one very long word stays inside the lesson card, beside or over its room", arguments: AppTheme.allCases)
+        func cardWidth(theme: AppTheme) {
+            var l = lesson("l", day: day, from: 590, subject: "villamosenergia-rendszerek")
+            l.room = "B204"
+            for (kind, now) in [(HomeLogic.Card.Kind.before, 570.0), (.lesson, 600)] {
+                let card = NowCard(card: .init(kind: kind, lesson: l), now: day.addingTimeInterval(now * 60)).environment(\.theme, theme).environment(store)
+                let size = UIHostingController(rootView: card).sizeThatFits(in: CGSize(width: 343, height: 10_000))
+                #expect(size.width <= 343, "\(theme) \(kind): \(size.width)")
+            }
+        }
+
+        @Test("what an average is made of is never cut", arguments: AppTheme.allCases)
+        func averageBasis(theme: AppTheme) {
+            func top(_ note: String) -> CGFloat {
+                height(VStack { AverageTopSlot(content: AverageTopContent(
+                    summary: .init(badge: .init(text: "4,16", grade: 4, size: 56, kind: .average), title: "Összesített átlag", note: note),
+                    average: 4.16, classAverage: nil, facts: [], counts: [], points: [], grades: [], chartHeight: 150)) }, 343, .large, theme)
+            }
+            // several times over: longer than the badge beside it is high
+            #expect(top(String(repeating: "19 súlyozott és 1 súly nélküli jegy alapján ", count: 5)) > top("20 jegy alapján") + 20, "\(theme): on more lines")
         }
 
         @Test("AUD-008 AUD-013 a subject's full name, a message's sender and title, a new grade's type: whole, however long", arguments: widths)
@@ -62,7 +99,7 @@ extension Global {
                    NewGradeRow(grade: grade("ének"), hidden: true, note: nil) {}, .accessibility3)
         }
 
-        @Test("AUD-003 the card's \"UTÁNA\" line keeps the next subject's words whole: beside its time and room, or above them", arguments: widths, sizes)
+        @Test("AUD-003 the card's \"Utána\" line keeps the next subject's words whole: beside its time and room, or above them", arguments: widths, sizes)
         func then(width: CGFloat, size: DynamicTypeSize) {
             let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size))
             func line(_ style: UIFont.TextStyle) -> CGFloat { UIFont.preferredFont(forTextStyle: style, compatibleWith: traits).lineHeight }
@@ -70,8 +107,9 @@ extension Global {
                 for room in ["121", "Tornaterem 1"] {
                     var l = lesson("l", day: day, from: 645, subject: name)
                     l.room = room
-                    let most = line(.caption1) + lines * line(.body) + (size == .accessibility3 ? 2 : 1) * line(.subheadline) + 8
-                    #expect(height(ThenLine(then: l), width, size) <= most, "\(name), \(room) at \(Int(width)) pt, \(size)")
+                    let then = NowContent(.init(kind: .lesson, lesson: lesson("n", day: day, from: 590), then: l), now: day).then!
+                    let most = line(.subheadline) + lines * line(.body) + (size == .accessibility3 ? 2 : 1) * line(.subheadline) + 8
+                    #expect(height(ThenLine(then: then), width, size) <= most, "\(name), \(room) at \(Int(width)) pt, \(size)")
                 }
             }
         }

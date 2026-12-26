@@ -28,7 +28,8 @@ extension FirkaUITests {
             ("Órarend, egész hét", { self.tab("Órarend"); self.app.navigationBars.buttons["weekOverview"].tap() },
              { self.app.navigationBars.buttons["weekOverview"].tap() }),
             ("Órarend, hónap", { self.tab("Órarend"); self.app.buttons["Hónap"].tap() }, { self.app.buttons["Hét"].tap() }),
-            ("Jegyek", { self.tab("Jegyek") }, {}),
+            // from its top: where Matematika left it, iOS's audit never came to an end in dark mode
+            ("Jegyek", { self.tab("Jegyek"); for _ in 0..<3 { self.scrollUp() } }, {}),
             // audited where the picker leaves it: the report card's rows under it; Tantárgyak (and Matematika) right there
             ("Bizonyítvány", { self.tab("Jegyek"); _ = gradesPicker(); self.app.buttons["Bizonyítvány"].tap() },
              { self.app.buttons["Tantárgyak"].firstMatch.tap() }),
@@ -53,9 +54,9 @@ extension FirkaUITests {
         ])
     }
 
-    /// iOS's contrast audit of the refined screens, light and dark, with a picked accent.
+    /// iOS's contrast audit of the refined screens, light and dark, in Plakát.
     func testP46Contrast() throws {
-        launch(Self.december.merging(["FIRKA_HOME_SECTIONS": "messages,grades", "FIRKA_ACCENT": "FFD60A"]) { $1 })
+        launch(Self.december.merging(["FIRKA_HOME_SECTIONS": "messages,grades", "FIRKA_THEME": "plakat"]) { $1 })
         try audit([
             ("Kezdőlap", { self.tab("Kezdőlap") }, {}),
             ("Hiányzások szűrve", { self.tab("Hiányzások"); self.filterAbsences("Igazolandó") }, { self.app.buttons["absenceFilterOff"].tap() }),
@@ -63,6 +64,22 @@ extension FirkaUITests {
              { self.app.buttons["Hét"].tap() }),
             ("Statisztikák", { self.tab("Jegyek"); self.openStats() }, { self.back() }),
         ])
+    }
+
+    /// iOS's contrast audit of the other themes, on the screens a theme changes most (the default's are all of them, above).
+    func testThemesContrast() throws {
+        for theme in ["kockas", "plakat", "negyvenot"] {
+            launch(["FIRKA_THEME": theme, "FIRKA_HOME_NOW": iso(Self.monday.addingTimeInterval(34 * 3600))])  // a lesson is on
+            try audit([
+                ("\(theme): Kezdőlap", { self.tab("Kezdőlap") }, {}),
+                ("\(theme): Órarend", { self.tab("Órarend") }, {}),
+                ("\(theme): Órarend, egész hét", { self.app.navigationBars.buttons["weekOverview"].tap() }, { self.app.navigationBars.buttons["weekOverview"].tap() }),
+                ("\(theme): Jegyek", { self.tab("Jegyek") }, {}),
+                ("\(theme): Matematika", { self.openMath() }, { self.back() }),
+                ("\(theme): Hiányzások", { self.tab("Hiányzások") }, {}),
+                ("\(theme): Személyre szabás", { self.openPersonalization() }, { self.back(); self.back() }),
+            ])
+        }
     }
 
     /// The same screens at the largest text size.

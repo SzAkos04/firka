@@ -2,6 +2,7 @@ import SwiftUI
 
 struct AbsencesView: View {
     @Environment(AppStore.self) private var store
+    @Environment(\.theme) private var theme
     @State private var filter = AbsenceFilter.all
     @State private var path = NavigationPath()
     /// Set by a notification's link: the list itself, every absence, over whatever was open.
@@ -13,7 +14,7 @@ struct AbsencesView: View {
         let byDay = Dictionary(grouping: filter.apply(all)) { $0.date.startOfDay }.sorted { $0.key > $1.key }
 
         NavigationStack(path: $path) {
-            List {
+            ThemeList {
                 StaleRow(note: store.staleNote("absences", isEmpty: all.isEmpty))
                 // never downloaded (a sync that failed only for them too): no zero counters
                 if HomeLogic.absenceCounters(store.data, syncFailed: store.syncFailed) { Section { AbsenceSummary(stats: stats) }.listSectionSpacing(filter == .all ? .default : .compact) }
@@ -31,7 +32,7 @@ struct AbsencesView: View {
                         .accessibilityLabel("Szűrő: \(filter.title). Minden hiányzás mutatása")
                         .accessibilityIdentifier("absenceFilterOff")
                         .listRowBackground(Color.clear)
-                        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                        .listRowInsets(EdgeInsets(top: 0, leading: max(16, theme.style.edge), bottom: 0, trailing: 16))
                     }
                     .listSectionSpacing(.compact)
                 }
@@ -46,7 +47,7 @@ struct AbsencesView: View {
                         ForEach(StatsLogic.absenceSubjects(all), id: \.subject.id) { s in
                             AbsenceSubjectRow(name: s.subject.name, stats: s.stats).accessibilityIdentifier("absenceSubject")
                         }
-                    } footer: { Text("Mulasztott órák tantárgyanként, a késések percben.") }
+                    } footer: { Note { Text("Mulasztott órák tantárgyanként, a késések percben.") } }
                 } else {
                     ForEach(byDay, id: \.key) { day, items in
                         Section(Absence.dayHeader(day, now: HomeLogic.now(Date()))) {
@@ -91,6 +92,7 @@ struct AbsencesView: View {
                 path = NavigationPath()
             }
         }
+        .environment(\.posterTop, PosterTop(color: Plakat.absences))
     }
 }
 
@@ -100,6 +102,7 @@ struct AbsenceRow: View {
     /// In a list across days (the statistics' drill-downs): the day too.
     var showsDate = false
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.theme) private var theme
 
     var body: some View {
         let a = absence
@@ -107,8 +110,8 @@ struct AbsenceRow: View {
         let layout = AnyLayout.beside(typeSize)
         layout {
             VStack(alignment: .leading, spacing: 2) {
-                Text(a.subject.name)
-                if let detail = a.rowDetail(day: showsDate) { Text(detail).font(.subheadline).foregroundStyle(.secondary) }
+                Text(a.subject.name).fontWeight(theme.style.lead)
+                if let detail = a.rowDetail(day: showsDate) { Text(detail).font(.subheadline).foregroundStyle(.second) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Text(a.state.name)
@@ -127,7 +130,7 @@ struct AbsenceDetail: View {
 
     var body: some View {
         let a = absence
-        List {
+        ThemeList {
             LabeledContent("Dátum", value: a.date.hu("yMMMMd EEEE"))
             if let start = a.lessonStart, let end = a.lessonEnd {
                 LabeledContent("Óra", value: [a.lessonNumber.map { "\($0)." }, "\(start.time)–\(end.time)"].compactMap { $0 }.joined(separator: " "))
@@ -156,7 +159,7 @@ private struct AbsenceSummary: View {
             }
             if let late = stats.lateSummary {
                 Divider()
-                let name = Text("Késések"), length = Text(late.length).monospacedDigit().foregroundStyle(.secondary)
+                let name = Text("Késések"), length = Text(late.length).monospacedDigit().foregroundStyle(.second)
                 let pending = late.pending.map { Text($0).font(.subheadline).foregroundStyle(Color.pending) }
                 // one line while it fits, then the pending ones under it, then everything under each other
                 ViewThatFits(in: .horizontal) {
@@ -184,7 +187,7 @@ private struct AbsenceSummary: View {
             // a zero is there, not in the state's colour
             Text("\(n)").font(.title.weight(n > 0 ? .semibold : .regular).monospacedDigit()).foregroundStyle(n > 0 ? color : .secondary)
                 .frame(minWidth: large ? 44 : nil, alignment: .leading)
-            Text(label).font(.subheadline).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+            Text(label).font(.subheadline).foregroundStyle(.second).lineLimit(1).minimumScaleFactor(0.8)
             if large { Spacer(minLength: 0) }
         }
         .frame(maxWidth: .infinity)

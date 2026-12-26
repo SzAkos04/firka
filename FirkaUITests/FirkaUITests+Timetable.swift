@@ -501,7 +501,7 @@ extension FirkaUITests {
     /// #242–#247 the month: one card with its legend, the break as a band, today apart from the picked day; the rows.
     func testP46Timetable() {
         continueAfterFailure = true
-        launch(Self.december.merging(["FIRKA_ACCENT": "C0185C"]) { $1 })
+        launch(Self.december.merging(["FIRKA_THEME": "plakat"]) { $1 })
         tab("Órarend")
         app.buttons["Hónap"].tap()
         app.buttons["Előző hónap"].tap()  // opened on the first school day after the break; December opens on today
@@ -570,6 +570,10 @@ extension FirkaUITests {
 
         overview.tap()
         XCTAssertTrue(shows(selectedDays.firstMatch), "the day list again")
+        app.buttons["Hónap"].tap()
+        XCTAssertTrue(gone(weekTitle))
+        overview.tap()
+        XCTAssertTrue(shows(blocks.firstMatch) && app.buttons["Hét"].isSelected, "from the month straight to the whole week")
 
         // the largest text short of the accessibility sizes: offered, five days, the holiday named as elsewhere
         textSize = "UICTContentSizeCategoryXXXL"
@@ -658,6 +662,9 @@ extension FirkaUITests {
         // the tab bar slides back in after the turn: tapping it mid-slide fails to scroll it into view
         until(NSPredicate(format: "isHittable == true"), app.tabBars.buttons["Jegyek"].firstMatch, "the tab bar is back")
         tab("Jegyek")
+        let grades = app.tabBars.buttons["Jegyek"].firstMatch
+        if !poll(1, { grades.isSelected }) { grades.tap() }  // the first one came while the bar was still on its way
+        XCTAssertTrue(poll(3) { grades.isSelected })
         XCUIDevice.shared.orientation = .landscapeLeft
         sleep(1)  // time to turn, if it wrongly would: nothing to wait for when it doesn't
         XCTAssertEqual(app.windows.firstMatch.verticalSizeClass, .regular, "other tabs stay upright")
@@ -1019,7 +1026,7 @@ extension FirkaUITests {
         XCTAssertTrue(timetableFree.label.contains("Hétvége van") && timetableFree.label.contains("Az órarended január 3-ig érhető el"), timetableFree.exists ? timetableFree.label : "-")
         keepScreenshot("p46-week-open-weekend")
 
-        app.launchEnvironment["FIRKA_ACCENT"] = "C0185C"
+        app.launchEnvironment["FIRKA_THEME"] = "plakat"
         open("breakGap")
         for n in [22, 30] {
             day(n).tap()

@@ -77,22 +77,22 @@ struct GoalSection: View {
                         Text("\(w.count) db \(gradeNames[w.grade])").monospacedDigit().accessibilityIdentifier("goalRow")
                     }
                 }
-                Button("Cél törlése", role: .destructive) { set(nil) }.accessibilityIdentifier("goalRemove")
+                Button(role: .destructive) { set(nil) } label: { DestructiveLabel("Cél törlése") }.accessibilityIdentifier("goalRemove")
             } else {
                 Button("Cél kitűzése") { set(.suggested(for: grades, rounding: r)) }
                     .accentAction()
                     .accessibilityIdentifier("goalSet")
             }
         } header: {
-            Text("Cél")
-        } footer: {
+            SectionTitle("Cél")
+        } footer: { Note {
             if goal != nil, !reached, ways.count > 1 || weight != 100 {
                 VStack(alignment: .leading) {
                     if ways.count > 1 { Text("Bármelyik sor elég hozzá.") }
                     if weight != 100 { Text("\(weight)%-os jegyekkel számolva.").accessibilityIdentifier("goalWeight") }
                 }
             }
-        }
+        } }
     }
 
     /// Saved at once; nil removes it.
@@ -108,7 +108,7 @@ struct GoalSection: View {
         let value = Binding(get: { number }, set: { set(note == nil ? .average(Double($0) / 100) : .grade($0)) })
         let label = VStack(alignment: .leading, spacing: 2) {
             Text(title).font(.headline)
-            if let note { Text(note).font(.subheadline).foregroundStyle(.secondary) }
+            if let note { Text(note).font(.subheadline).foregroundStyle(.second) }
         }
         if typeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: 8) {

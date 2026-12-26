@@ -7,68 +7,20 @@ struct LessonRow: View {
     var active = false
     /// The test announced for it, shown as a line of its own.
     var test: AnnouncedTest?
-    /// Home: the lesson is over, so is its test; no mark for it.
-    var testOver = false
+    /// The lesson is over, so is its test; no mark for it.
+    var over = false
     /// Hidden by the student, shown by "Mutasd".
     var hidden = false
-    /// The number's circle grows with it.
-    @ScaledMetric(relativeTo: .headline) private var circle = 28.0
-    @Environment(\.dynamicTypeSize) private var typeSize
+    /// Órarend: its time to scale.
+    var rail: LessonContent.Rail?
 
     var body: some View {
-        // the substitute in the teacher's place; a missing teacher or room leaves no gap
-        let teacher: String? = lesson.substitute ?? lesson.teacher
-        let room: String? = lesson.room?.knownRoom.map { $0.roomLabel }.map { $0.count > 16 ? $0 : $0.unbroken }  // "7-es terem", not a bare "7"
-        let details: String = [lesson.status, teacher?.renamedTeacher.meaningful, room].compactMap { $0 }.joined(separator: " · ")
-        let titleColor: Color = lesson.cancelled ? .cancelled : lesson.substitute != nil ? .substituted : .primary
-        let numberBackground: Color = (active ? Color.accent : Color.secondary).opacity(0.18)
         // a test is linked but not loaded (and not over): a mark of its own
-        let bareTestMark: Bool = test == nil && lesson.testID != nil && !testOver
-        let number = Group {
-            // a university class has no lesson number: an icon instead of an empty circle
-            if let n = lesson.number { Text("\(n)") } else { Image(systemName: "book.closed").font(.caption) }
-        }
-        .font(.headline.monospacedDigit())
-        .frame(width: circle, height: circle)
-        .background(numberBackground, in: Circle())
-        let marks = [bareTestMark ? ("exclamationmark.bubble.fill", Color.red) : nil, lesson.homeworkID != nil ? ("house.fill", .blue) : nil].compactMap { $0 }
-        let name = Text(lesson.title)
-            .font(.body.weight(active ? .bold : .regular))
-            .strikethrough(lesson.cancelled)
-            .foregroundStyle(titleColor)
-        let words = VStack(alignment: .leading, spacing: 2) {
-            // at the largest sizes the marks follow the name: beside the times they cut them to "8:00–…"
-            typeSize.isAccessibilitySize ? marks.reduce(name) { Text("\($0) \(Text(Image(systemName: $1.0)).foregroundStyle($1.1))") } : name
-            if !details.isEmpty { Text(details).font(.subheadline).foregroundStyle(.secondary) }
-            if let t = test {
-                // an inline image, not a Label: in a List row a Label's icon moves the row's separator
-                Text("\(Image(systemName: "exclamationmark.bubble.fill")) \(t.line)")
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(Color.unjustified)  // the red that passes contrast
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        Group {
-            if typeSize.isAccessibilitySize {
-                // beside each other nothing would keep its width: the name under the number, the times on a line of their own
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 12) { number; Text(lesson.span).font(.subheadline.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.6) }
-                    words
-                }
-                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
-            } else {
-                HStack(spacing: 12) {
-                    number
-                    words.alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }  // every row's line from its name, whatever the number
-                    ForEach(marks, id: \.0) { Image(systemName: $0.0).foregroundStyle($0.1) }
-                    VStack(alignment: .trailing, spacing: 2) {
-                        Text(lesson.start.time)
-                        Text(lesson.end.time).foregroundStyle(.secondary)
-                    }
-                    .font(.subheadline.monospacedDigit())
-                    .fixedSize()
-                }
-            }
-        }
+        let bareTestMark: Bool = test == nil && lesson.testID != nil && !over
+        LessonRowSlot(content: LessonContent(
+            number: lesson.number, name: lesson.title, details: lesson.rowDetails, start: lesson.start.time, end: lesson.end.time, test: test?.line,
+            marks: [bareTestMark ? .init(id: "exclamationmark.bubble.fill", color: .red) : nil, lesson.homeworkID != nil ? .init(id: "house.fill", color: .blue) : nil].compactMap { $0 },
+            active: active, over: over, rail: rail, cancelled: lesson.cancelled, substituted: lesson.substitute != nil))
         .accessibilityElement(children: .combine)
         // subject, state, time, room, then the test shown in the row; the icons as their own words
         .accessibilityLabel(lesson.spokenRow(hidden: hidden, test: test))
@@ -90,7 +42,7 @@ struct GradeRow: View {
             if !grade.isMidYear { Text(grade.kindText ?? "") }
         }
         .font(.caption)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.second)
         if typeSize.isAccessibilitySize {
             // beside each other the name would break into pieces: it gets the row's width, the day goes by the badge
             VStack(alignment: .leading, spacing: 6) {
@@ -99,15 +51,15 @@ struct GradeRow: View {
                     VStack(alignment: .leading, spacing: 0) { when }.accessibilitySortPriority(-1)  // said last, as at ordinary sizes
                 }
                 Text(grade.subject.name).font(.body)  // wide enough for iOS to hyphenate a long word properly
-                Text(details).font(.caption).foregroundStyle(.secondary)
+                Text(details).font(.caption).foregroundStyle(.second)
             }
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         } else {
             HStack(spacing: 12) {
                 badge
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(grade.subject.name).font(.body)
-                    Text(details).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(grade.subject.name).rowName()
+                    Text(details).font(.subheadline).foregroundStyle(.second).lineLimit(1)
                 }
                 .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }  // from the name, as in a lesson's row
                 Spacer()
@@ -122,13 +74,14 @@ struct GradeRow: View {
 struct TestRow: View {
     let test: AnnouncedTest
     @Environment(AppStore.self) private var store
+    @Environment(\.theme) private var theme
 
     var body: some View {
         let now = HomeLogic.now(Date())
         let when = HomeLogic.testWhen(test, lessons: store.knownLessons, verified: store.trustedWeeks(at: now), now: now)
         VStack(alignment: .leading, spacing: 2) {
-            Text(test.subject.name)
-            Text(test.line).font(.caption).foregroundStyle(.secondary)
+            Text(test.subject.name).fontWeight(theme.style.lead)
+            Text(test.line).font(.caption).foregroundStyle(.second)
             Text(when).font(.caption).foregroundStyle(when.hasSuffix(Lesson.testCancelled) ? Color.cancelled : .primary)
                 .accessibilityIdentifier("testWhen")
         }
@@ -138,18 +91,19 @@ struct TestRow: View {
 struct HomeworkRow: View {
     let hw: Homework
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.theme) private var theme
 
     var body: some View {
         // the day beside the subject; under it at the largest text, so a long name keeps its width
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout())
         layout {
             VStack(alignment: .leading, spacing: 2) {
-                Text(hw.subject.name)
-                Text((hw.html ?? "").strippingTags).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                Text(hw.subject.name).fontWeight(theme.style.lead)
+                Text((hw.html ?? "").strippingTags).font(.caption).foregroundStyle(.second).lineLimit(2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let state = OwnMarks.shared.homeworkState(hw) {
-                Label(state, systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(.secondary)
+                Label(state, systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(.second)
             } else {
                 // relative, by Budapest's days ("Holnap"); the date stays on its page
                 let due = HomeLogic.dayText(hw.due, now: HomeLogic.now(Date()))

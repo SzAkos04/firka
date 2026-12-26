@@ -250,7 +250,7 @@ extension FirkaUITests {
             XCTAssertTrue(shows(row(name)), name)
             spoken[name] = row(name).label
         }
-        XCTAssertLessThan(row("Irodalom").frame.height, 70, "the compact row at ordinary sizes")
+        XCTAssertLessThan(row("Irodalom").frame.height, 74, "the compact row at ordinary sizes")
         both("p46-graderow-normal")
         textSize = Self.largestText
         relaunch(env)
@@ -523,7 +523,7 @@ extension FirkaUITests {
         relaunch(["FIRKA_CHART_PLOT": "1"])
         tab("Jegyek")
         eachRow("standard") { name, r in (spoken[name], heights[name]) = (r.label, r.frame.height) }
-        XCTAssertTrue(heights.values.allSatisfy { $0 < 90 }, "the compact rows: \(heights)")
+        XCTAssertTrue(heights.values.allSatisfy { $0 < 100 }, "the compact rows: \(heights)")
 
         textSize = Self.largestText
         relaunch(["FIRKA_CHART_PLOT": "1"])

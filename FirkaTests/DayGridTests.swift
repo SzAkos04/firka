@@ -11,6 +11,12 @@ struct DayGridTests {
         Dictionary(uniqueKeysWithValues: g.blocks.map { ($0.lesson.id, [$0.lane, $0.lanes]) })
     }
 
+    @Test("on from its first minute until its last, as in the day list")
+    func elapsed() {
+        let b = DayGrid.layout([at("a", 9, 50)]).blocks[0]
+        #expect([589, 590, 634, 635].map { b.elapsed(at: $0) } == [nil, 0, 44, nil])
+    }
+
     @Test("start and end set position and length, in the school's minutes")
     func position() {
         let g = DayGrid.layout([at("a", 8, 0), at("neptun", 10, 0, minutes: 100), at("short", 13, 0, minutes: 20)])

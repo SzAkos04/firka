@@ -59,8 +59,7 @@ enum Pref {
 
     // Személyre szabás (Personalization.swift), device-wide.
     static let appearance = "appearance"
-    static let accent = "accentColor"
-    static let customAccent = "customAccent"
+    static let theme = "theme"
     static let homeLayout = "homeLayout"
     static let homeCollapseFinished = "homeCollapseFinished"
 
