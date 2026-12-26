@@ -17,10 +17,11 @@ enum StatsPeriod: String, CaseIterable, Identifiable, Hashable {
 
 /// Whole days: from `start`'s midnight through the end of `last`'s day.
 struct DayRange: Hashable {
-    var start: Date
-    var last: Date
-    /// The midnight after `last` (exclusive).
-    var end: Date { last.adding(days: 1) }
+    let start: Date
+    let last: Date
+    /// The midnight after `last` (exclusive). Kept: `contains` is asked for every grade of every month.
+    let end: Date
+    init(start: Date, last: Date) { (self.start, self.last, end) = (start, last, last.adding(days: 1)) }
     func contains(_ d: Date) -> Bool { d >= start && d < end }
     /// "márc. 18. – ápr. 16."
     var text: String { "\(start.hu("MMMd")) – \(last.hu("MMMd"))" }

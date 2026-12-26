@@ -129,19 +129,23 @@ enum Kreta {
     static func parseDate(_ s: String) -> Date? { quickDate(s) ?? formattedDate(s) }
 
     private static let quickUTC = Date.ISO8601FormatStyle().year().month().day().time(includingFractionalSeconds: false)
+    private static let quickDay = Date.ISO8601FormatStyle(timeZone: .school).year().month().day()
     private static let quickLocal = Date.ISO8601FormatStyle(timeZone: .school).year().month().day().time(includingFractionalSeconds: false)
 
-    /// What KRÉTA's rows are full of ("2026-12-01T07:00:00Z", with a fraction, or without a zone), a hundred times as fast as the
-    /// formatters and to the same instant; a year's rows took them a third of a second on an older phone, at every sync. nil: left to them.
+    /// What KRÉTA's rows are full of ("2026-12-01T07:00:00Z", with a fraction, without a zone, or a day alone), to the same instant as
+    /// the formatters, which take a hundred times as long for each of a sync's many hundred dates. nil: left to them.
     static func quickDate(_ s: String) -> Date? {
+        if s.utf8.count == 10 {  // until 1983 the clocks changed at midnight
+            return (try? quickDay.parse(s)).flatMap { quickDay.format($0) == s && $0.timeIntervalSince1970 > 473_385_600 ? $0 : nil }
+        }
         let time = String(s.prefix(19)), rest = s.dropFirst(19), zone = rest.last == "Z", style = zone ? quickUTC : quickLocal
         // written back the same: no 25:00, no 30 February, nothing out of its place
         guard let d = try? style.parse(time), style.format(d) == time else { return nil }
         // the hour that comes twice in October: the formatters' choice
-        if rest.isEmpty { return style.format(d.addingTimeInterval(3600)) == time ? nil : d }
-        if rest == "Z" { return d }
-        let digits = rest.dropFirst().dropLast()
-        guard zone, rest.first == ".", !digits.isEmpty, digits.utf8.allSatisfy({ (48...57).contains($0) }),
+        if !zone, style.format(d.addingTimeInterval(3600)) == time { return nil }
+        if rest.isEmpty || rest == "Z" { return d }
+        let digits = rest.dropFirst().dropLast(zone ? 1 : 0)
+        guard rest.first == ".", !digits.isEmpty, digits.utf8.allSatisfy({ (48...57).contains($0) }),
               let ms = Double((digits + "00").prefix(3)) else { return nil }
         return Date(timeIntervalSince1970: d.timeIntervalSince1970 + ms / 1000)  // to the millisecond, cut, as they do
     }

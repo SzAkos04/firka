@@ -50,6 +50,7 @@ enum Background {
         guard UserDefaults.standard.object(forKey: Pref.installed) != nil, Accounts.settle() else { return false }
         UserDefaults.standard.set(Date(), forKey: Pref.lastBackgroundRun)
         let account = AppStore.account, order = SyncOrder.begin()
+        let file = Snapshot.stamp
         guard let provider = AppStore.savedProvider(), let old = Snapshot.load() else { return false }
         do {
             var new = try await provider.fetch(old: old)
@@ -57,7 +58,7 @@ enum Background {
             // Nothing awaits from here to the notifications, so no other sync can save in between. Expired, logged out,
             // another login or a newer sync: no effect; a later sync announces it.
             guard !Task.isCancelled, account == AppStore.account, SyncOrder.accepts(order) else { return false }
-            let disk = Snapshot.load()
+            let disk = Snapshot.stamp == file ? old : Snapshot.load()  // the same file as before the download
             new.keepLocalState(previous: old, saved: disk, base: old)
             guard new.save() else { return false }
             SyncOrder.commit(order)
