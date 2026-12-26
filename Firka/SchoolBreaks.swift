@@ -4,9 +4,19 @@ import SwiftUI
 // (Nem órarendi nap) (Kedd)"; the stored name stays as it came.
 
 extension Lesson {
-    /// A bracket's words as they're compared, whatever their spaces and capitals.
-    private static func note(_ bracket: Substring) -> String { String(bracket).spaced?.lowercased() ?? "" }
-    private func hasNote(_ note: String) -> Bool { (name ?? "").matches(of: /\(([^()]*)\)/).contains { Self.note($0.1) == note } }
+    /// A name's brackets without another inside, each with its words as they're compared, whatever their spaces and capitals.
+    /// By hand: every event's name is asked again and again as the timetable is drawn, and a Regex takes five times as long.
+    private static func notes(_ name: String) -> [(range: Range<String.Index>, words: String)] {
+        var out: [(range: Range<String.Index>, words: String)] = [], open: String.Index?
+        for i in name.indices {
+            if name[i] == "(" { open = i } else if name[i] == ")", let from = open {
+                out.append((from..<name.index(after: i), String(name[name.index(after: from)..<i]).spaced?.lowercased() ?? ""))
+                open = nil
+            }
+        }
+        return out
+    }
+    private func hasNote(_ note: String) -> Bool { Self.notes(name ?? "").contains { $0.words == note } }
     /// KRÉTA says the school works by the timetable that day (a working Saturday), or doesn't.
     var saysTeaching: Bool { isEvent && hasNote("órarendi nap") }
     var saysNoTeaching: Bool { isEvent && hasNote("nem órarendi nap") }
@@ -15,9 +25,12 @@ extension Lesson {
     /// news: whose timetable it is). Any other bracket is the event's own.
     var eventTitle: String {
         let raw = name ?? "", weekday = start.hu("EEEE")
-        let clean = raw.replacing(/\(([^()]*)\)/) { m -> String in
-            [weekday, "órarendi nap", "nem órarendi nap"].contains(Self.note(m.1)) ? "" : String(m.0)
+        var clean = "", rest = raw.startIndex
+        for note in Self.notes(raw) where [weekday, "órarendi nap", "nem órarendi nap"].contains(note.words) {
+            clean += raw[rest..<note.range.lowerBound]
+            rest = note.range.upperBound
         }
+        clean += raw[rest...]
         return clean.spaced ?? raw.meaningful ?? "Esemény"
     }
 

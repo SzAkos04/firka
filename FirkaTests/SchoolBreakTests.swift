@@ -19,7 +19,7 @@ struct SchoolBreakTests {
     @Test("#244 an event's name without KRÉTA's notes and the day's own weekday; its own brackets stay; the source is untouched", arguments: [
         ("Téli szünet (Nem órarendi nap) (Kedd)", "Téli szünet"), ("Téli szünet  (nem  órarendi nap)(kedd)", "Téli szünet"),
         ("Karácsonyi műsor (díszterem)", "Karácsonyi műsor (díszterem)"), ("Projektnap (Nem órarendi nap) (9. évfolyam)", "Projektnap (9. évfolyam)"),
-        ("Áthelyezett munkanap (Órarendi nap) (Hétfő)", "Áthelyezett munkanap (Hétfő)"), ("(Kedd)", "(Kedd)"), ("", "Esemény"), ("Szalagavató", "Szalagavató"),
+        ("Áthelyezett munkanap (Órarendi nap) (Hétfő)", "Áthelyezett munkanap (Hétfő)"), ("(Kedd)", "(Kedd)"), ("Nap (a (kedd) b) (c", "Nap (a b) (c"), ("Nap) (kedd", "Nap) (kedd"), ("", "Esemény"), ("Szalagavató", "Szalagavató"),
     ])
     func eventTitles(_ raw: String, _ shown: String) {
         let e = event(budapest(2026, 12, 22), raw)  // a Tuesday

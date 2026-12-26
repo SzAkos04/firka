@@ -348,12 +348,11 @@ struct StatsView: View {
     @State private var period = StatsPeriod.months3
 
     var body: some View {
-        let grades = store.visibleGrades
+        let page = store.gradesPage, grades = page.grades, running = page.running
         let r = StatsLogic.range(period, lastDay: store.statsLastDay)
-        let running = grades.overallRunning
         let change = StatsLogic.overallChange(grades, running: running, in: r)
         let months = StatsLogic.months(grades, in: r, average: { StatsLogic.overall(running, atEndOf: $0) }, minBefore: StatsLogic.minOverallBefore)
-        let classes = StatsLogic.classComparison(grades, classAverages: store.data.classAverages)
+        let classes = page.classes
 
         ThemeList {
             PeriodSection(period: $period)
@@ -597,7 +596,7 @@ struct ClassComparisonView: View {
     var body: some View {
         let current = StatsLogic.classAveragesCurrent(store.data)
         ThemeList {
-            if let c = StatsLogic.classComparison(store.visibleGrades, classAverages: store.data.classAverages) {
+            if let c = store.gradesPage.classes {
                 Section {
                     LabeledContent("Átlagod ezekből", value: c.mine.hu2)
                     LabeledContent(StatsLogic.classAverageName(current: current).capitalizedFirst, value: c.theirs.hu2)

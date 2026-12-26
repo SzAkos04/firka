@@ -126,7 +126,28 @@ enum Kreta {
         .map(DateFormatter.school)  // no zone: the school's time
 
     /// KRÉTA sends ISO-8601 with or without fractional seconds / timezone.
-    static func parseDate(_ s: String) -> Date? {
+    static func parseDate(_ s: String) -> Date? { quickDate(s) ?? formattedDate(s) }
+
+    private static let quickUTC = Date.ISO8601FormatStyle().year().month().day().time(includingFractionalSeconds: false)
+    private static let quickLocal = Date.ISO8601FormatStyle(timeZone: .school).year().month().day().time(includingFractionalSeconds: false)
+
+    /// What KRÉTA's rows are full of ("2026-12-01T07:00:00Z", with a fraction, or without a zone), a hundred times as fast as the
+    /// formatters and to the same instant; a year's rows took them a third of a second on an older phone, at every sync. nil: left to them.
+    static func quickDate(_ s: String) -> Date? {
+        let time = String(s.prefix(19)), rest = s.dropFirst(19), zone = rest.last == "Z", style = zone ? quickUTC : quickLocal
+        // written back the same: no 25:00, no 30 February, nothing out of its place
+        guard let d = try? style.parse(time), style.format(d) == time else { return nil }
+        // the hour that comes twice in October: the formatters' choice
+        if rest.isEmpty { return style.format(d.addingTimeInterval(3600)) == time ? nil : d }
+        if rest == "Z" { return d }
+        let digits = rest.dropFirst().dropLast()
+        guard zone, rest.first == ".", !digits.isEmpty, digits.utf8.allSatisfy({ (48...57).contains($0) }),
+              let ms = Double((digits + "00").prefix(3)) else { return nil }
+        return Date(timeIntervalSince1970: d.timeIntervalSince1970 + ms / 1000)  // to the millisecond, cut, as they do
+    }
+
+    /// Every other form, by the formatters.
+    static func formattedDate(_ s: String) -> Date? {
         if let d = iso.date(from: s) ?? isoFraction.date(from: s) { return d }
         for f in localFormats { if let d = f.date(from: s) { return d } }
         return nil

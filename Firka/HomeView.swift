@@ -87,7 +87,7 @@ struct HomeView: View {
             case .tests: !tests.isEmpty
             case .homework: !HomeLogic.openHomework(data.homework, today: now.startOfDay, isDone: OwnMarks.shared.isDone).isEmpty
             case .grades: !store.visibleGrades.isEmpty
-            case .messages: !data.messages.isEmpty
+            case .messages: !data.messageList.isEmpty
             case .absences: !data.absences.isEmpty
             }
         }

@@ -359,6 +359,34 @@ extension Global {
             #expect(Token.load()?.accessToken == "keep")
         }
 
+        @Test("the class averages of several education tasks are asked for together, not one after the other")
+        func classAveragesTogether() async {
+            let both = Gate(), asked = Counter()
+            Stub.start { r in
+                if r.url!.path.hasSuffix("OsztalyCsoportok") {
+                    return .init(body: #"[{"OktatasNevelesiFeladat":{"Uid":"1,F"}},{"OktatasNevelesiFeladat":{"Uid":"2,F"}}]"#)
+                }
+                if asked.next() == 1 { both.release() }
+                return .init(body: #"[{"Tantargy":\#(subjectJSON),"OsztalyCsoportAtlag":\#(both.isOpen ? 4 : 1)}]"#, until: { both.isOpen })
+            }
+            defer { Stub.stop() }
+            let started = Date()
+            _ = await Snapshot.classAverages(KretaClient(token: testToken()))
+            #expect(both.isOpen && Date().timeIntervalSince(started) < 2, "the first one's answer came only once the second was asked")
+        }
+
+        @Test("one education task's averages failing leaves them all as they were")
+        func classAveragesOneFails() async {
+            Stub.start { r in
+                if r.url!.path.hasSuffix("OsztalyCsoportok") {
+                    return .init(body: #"[{"OktatasNevelesiFeladat":{"Uid":"1,F"}},{"OktatasNevelesiFeladat":{"Uid":"2,F"}}]"#)
+                }
+                return r.query["oktatasiNevelesiFeladatUid"]?.first == "2" ? .init(status: 500, body: "") : .init(body: #"[{"Tantargy":\#(subjectJSON),"OsztalyCsoportAtlag":4}]"#)
+            }
+            defer { Stub.stop() }
+            #expect(await Snapshot.classAverages(KretaClient(token: testToken())) == nil)
+        }
+
         @Test("AUD-031 a subject two education tasks average: always the same one's, not whichever a Set gives last")
         func classAveragesOfSeveralTasks() async {
             Stub.start { r in

@@ -75,6 +75,13 @@ struct Snapshot: Codable {
         return snapshot.ownerID == owner ? snapshot : nil
     }
 
+    /// `load` without holding up the main actor, where a year's file takes a moment; read again there if it was replaced
+    /// meanwhile (every writer is on it).
+    @MainActor static func loadAside() async -> Snapshot? {
+        let file = stamp, read = await Task.detached(priority: .userInitiated) { load() }.value
+        return stamp == file ? read : load()
+    }
+
     /// false: not written (the last good file stays, atomic writes leave no half file); the widget isn't updated then.
     @discardableResult func save(widget: Bool = true) -> Bool {
         do { try write(to: Snapshot.file) } catch {

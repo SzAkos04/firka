@@ -11,6 +11,27 @@ struct DecodingTests {
         #expect(Kreta.parseDate(s) != nil)
     }
 
+    /// Each date must be the formatters' own, to the bit: a grade read a hair off would be another grade.
+    @Test("KRÉTA's dates are read the quick way, exactly as the formatters read them")
+    func quickDates() throws {
+        for s in ["2025-11-21T07:00:00Z", "2025-11-21T07:00:00.5Z", "2025-11-21T07:00:00.123Z", "2025-11-21T07:00:00.1239999Z", "2026-07-01T08:00:00", "2026-11-18T09:50:50"] {
+            #expect(Kreta.quickDate(s) != nil && Kreta.quickDate(s) == Kreta.formattedDate(s), "\(s)")
+        }
+        // around both clock changes, in both writings: the hour that comes twice too
+        for (month, day) in [(3, 29), (10, 25)] {
+            for minute in stride(from: 0, to: 24 * 60, by: 15) {
+                let s = String(format: "2026-%02d-%02dT%02d:%02d:07", month, day, minute / 60, minute % 60)
+                #expect(Kreta.parseDate(s) == Kreta.formattedDate(s), "\(s)")
+                #expect(Kreta.parseDate(s + "Z") == Kreta.formattedDate(s + "Z"), "\(s)Z")
+            }
+        }
+        // anything else is left to them
+        for s in ["2026-12-01T25:00:00Z", "2026-12-01T24:00:00Z", "2026-12-01T07:60:00Z", "2026-02-30T07:00:00Z", "2026-1-1T7:0:0Z", "12026-12-01T07:00:00Z",
+                  "2026-12-01T07:00:00Zx", "2026-12-01T07:00:00.Z", "2026-12-01T07:00:00.1x3Z", "2026-12-01T07:00:00.5", "2026-12-01T07:00:00+01:00", "2025-11-21", "Z", ""] {
+            #expect(Kreta.quickDate(s) == nil && Kreta.parseDate(s) == Kreta.formattedDate(s), "\(s)")
+        }
+    }
+
     @Test func badDateIsRejected() {
         #expect(Kreta.parseDate("nem dátum") == nil)
         #expect(throws: DecodingError.self) { let _: [Ertekeles] = try decode("[\(gradeJSON("x", 5, 100, date: "tegnap"))]") }

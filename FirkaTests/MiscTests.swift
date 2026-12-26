@@ -120,6 +120,7 @@ struct BackgroundTests {
         Background.lastScheduleOnMain = nil
         await Task.detached { await Background.schedule() }.value
         #expect(Background.lastScheduleOnMain == true)
+        #expect(Background.lastRequested.map { $0.timeIntervalSinceNow <= 15 * 60 } == true)
     }
 
     @MainActor @Test("AUD-019 what runs while the app is open learns that it came to the front")
