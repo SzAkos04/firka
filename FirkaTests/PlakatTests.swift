@@ -78,3 +78,49 @@ struct PlakatTests {
         for g in 1...5 { reads("the title on a \(g)", .primary, .grade(g)) }
     }
 }
+
+extension Global {
+    @MainActor @Suite("Plakát's field in a list", .serialized) struct PosterFieldTests {
+        struct Page: View {
+            var body: some View {
+                TabView {
+                    Tab("A", systemImage: "house") {
+                        NavigationStack {
+                            ThemeList {
+                                Section { Color.clear.frame(height: 300).listRowBackground(NowGroundSlot()) }
+                                Section("B") { ForEach(0..<60, id: \.self) { Text("\($0)") } }
+                            }
+                            .environment(\.posterTop, PosterTop(color: Plakat.home, poster: true, title: 29))
+                            .toolbarTitleDisplayMode(.inlineLarge)
+                            .navigationTitle("Cím")
+                            .toolbar { ToolbarItem(placement: .topBarTrailing) { NavigationLink("X") { Text("Y") } } }
+                        }
+                    }
+                }
+                .environment(\.theme, .plakat)
+            }
+        }
+        func all<T: UIView>(_ v: UIView, _ t: T.Type) -> [T] { ((v as? T).map { [$0] } ?? []) + v.subviews.flatMap { all($0, t) } }
+
+        @Test("the bar's and the status bar's texts are white on the poster, dark once it is scrolled away, white again back at the top")
+        func bar() async throws {
+            let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+            let window = try #require(scene.windows.first { $0.isKeyWindow }), root = window.rootViewController
+            Personalization.shared.theme = .plakat
+            defer { Personalization.shared.theme = .kihegyezve; window.rootViewController = root }
+            window.rootViewController = UIHostingController(rootView: Page())
+            try await Task.sleep(for: .seconds(1.2))
+            let bar = try #require(all(window, UINavigationBar.self).first), list = try #require(all(window, UICollectionView.self).first)
+            #expect(bar.traitCollection.userInterfaceStyle == .dark && scene.statusBarManager?.statusBarStyle == .lightContent)
+            for y in stride(from: 0.0, through: 700, by: 35) {  // as a finger does it: the poster's cell is given to other rows
+                list.contentOffset.y = y
+                try await Task.sleep(for: .milliseconds(16))
+            }
+            try await Task.sleep(for: .seconds(0.4))
+            #expect(bar.traitCollection.userInterfaceStyle == .light && scene.statusBarManager?.statusBarStyle == .default)
+            list.contentOffset.y = -list.adjustedContentInset.top
+            try await Task.sleep(for: .seconds(0.4))
+            #expect(bar.traitCollection.userInterfaceStyle == .dark && scene.statusBarManager?.statusBarStyle == .lightContent)
+        }
+    }
+}

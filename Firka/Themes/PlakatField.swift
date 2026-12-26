@@ -119,6 +119,7 @@ extension Plakat {
     struct Bar: UIViewRepresentable {
         let top: PosterTop, covered: Bool
         @Environment(\.dynamicTypeSize) private var type
+        @Environment(\.colorScheme) private var scheme
 
         func makeUIView(context: Context) -> Probe { Probe() }
         func updateUIView(_ v: Probe, context: Context) {
@@ -134,8 +135,10 @@ extension Plakat {
                     page.navigationItem[keyPath: key] = a
                 }
                 guard let bar = page.navigationController?.navigationBar else { return }
-                // the buttons' colour; the bar is all pages' own: a swipe back that is given up gives it back
-                let style: UIUserInterfaceStyle = onField ? .dark : .unspecified, before = bar.overrideUserInterfaceStyle
+                // the buttons' colour, always said: `.unspecified` leaves the bar in the last one. The bar is all pages' own: a swipe
+                // back that is given up gives it back
+                let style: UIUserInterfaceStyle = onField || scheme == .dark ? .dark : .light, before = bar.overrideUserInterfaceStyle
+                if let nav = page.navigationController { Self.colorsStatusBar(nav) }
                 defer { page.setNeedsStatusBarAppearanceUpdate() }
                 guard before != style else { return }
                 bar.overrideUserInterfaceStyle = style
@@ -145,6 +148,17 @@ extension Plakat {
         }
         static func dismantleUIView(_ v: Probe, coordinator: ()) { v.reset() }
 
+        /// White status bar texts with a bar made dark. SwiftUI has no way to say so, and iOS, which picks the colour by what is
+        /// under them, is seconds late or doesn't: SwiftUI's own navigation controller gets the answer it leaves to UIKit's.
+        private static func colorsStatusBar(_ nav: UINavigationController) {
+            guard let own = object_getClass(nav), own != UINavigationController.self else { return }
+            let style: @convention(block) (UINavigationController) -> Int = {
+                ($0.navigationBar.overrideUserInterfaceStyle == .dark ? UIStatusBarStyle.lightContent : .default).rawValue
+            }
+            // adds nothing the second time
+            class_addMethod(own, #selector(getter: UIViewController.preferredStatusBarStyle), imp_implementationWithBlock(style), "q@:")
+        }
+
         final class Probe: UIView {
             var look: ((UIViewController) -> Void)?
             private weak var page: UIViewController?
@@ -152,7 +166,8 @@ extension Plakat {
             override func didMoveToWindow() {
                 super.didMoveToWindow()
                 apply()
-                DispatchQueue.main.async { [weak self] in self?.apply() }  // the bar has its controls by then
+                // again once the page is in its place: until then the status bar asks the one before it
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.apply() }
             }
 
             func apply() {
@@ -166,7 +181,9 @@ extension Plakat {
                 guard let page, Personalization.shared.theme != .plakat else { return }
                 (page.navigationItem.scrollEdgeAppearance, page.navigationItem.standardAppearance) = (nil, nil)
                 guard let bar = page.navigationController?.navigationBar else { return }
-                bar.overrideUserInterfaceStyle = .unspecified
+                // left in the last one by `.unspecified`: that is the app's own first
+                bar.overrideUserInterfaceStyle = bar.window?.traitCollection.userInterfaceStyle ?? .unspecified
+                DispatchQueue.main.async { bar.overrideUserInterfaceStyle = .unspecified }
             }
         }
     }
@@ -220,9 +237,10 @@ extension Plakat {
 
             private func place() {
                 guard let list, window != nil else { return }
-                let place = convert(bounds, to: list), end = place.maxY, above: CGFloat = 1500
-                // scrolled away, its cell may be a later row's already
-                guard place.minY < 500 else { return }
+                // scrolled away, its cell may already have a later row's place and size, and this view still its own
+                guard let cell = sequence(first: self as UIView, next: \.superview).lazy.compactMap({ $0 as? UICollectionViewCell }).first,
+                      abs(cell.bounds.height - bounds.height) < 1 else { return }
+                let end = cell.frame.maxY, above: CGFloat = 1500
                 let frame = CGRect(x: list.bounds.minX, y: -above, width: list.bounds.width, height: above + end)
                 if field.frame != frame { field.frame = frame }
                 scroll?.poster(endsAt: end)
@@ -257,9 +275,4 @@ extension Plakat {
             .accessibilityAddTraits(on ? .isSelected : [])
         }
     }
-}
-
-extension UINavigationController {
-    /// iOS picks the status bar's colour by what is under it, seconds late or not at all: white with a bar made dark (`Plakat.Bar`).
-    open override var preferredStatusBarStyle: UIStatusBarStyle { navigationBar.overrideUserInterfaceStyle == .dark ? .lightContent : .default }
 }

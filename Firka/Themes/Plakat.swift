@@ -373,7 +373,7 @@ enum Plakat {
                 (type > .xLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .top, spacing: 0))) {
                     let size: CGFloat = subject ? 138 : 112
                     Text(c.summary.badge.text).kerning(-size / 19).themeFont(size, .black, as: .largeTitle, limit: 1.1).monospacedDigit()
-                        .lineLimit(1).minimumScaleFactor(0.5)
+                        .lineLimit(1).minimumScaleFactor(0.5).fixedSize(horizontal: false, vertical: true)
                         .padding(.vertical, -size * 0.14)  // the digits are shorter than their line
                         .padding(.leading, -5)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -450,6 +450,7 @@ enum Plakat {
     struct Setting: View {
         let title: String, symbol: String
         @ScaledMetric(relativeTo: .headline) private var grown = 36.0
+        @Environment(\.dynamicTypeSize) private var type
 
         /// The drawn ones have their own colour; another's is always the same too.
         nonisolated static func color(_ symbol: String) -> Color {
@@ -466,7 +467,8 @@ enum Plakat {
 
         var body: some View {
             let tile = min(grown, 50)
-            HStack(spacing: 13) {
+            // above the name at the largest text, which needs the width
+            (type.isAccessibilitySize ? AnyLayout.beside(type) : AnyLayout(HStackLayout(spacing: 13))) {
                 Image(systemName: symbol).font(.system(size: tile / 2)).foregroundStyle(.white)
                     .frame(width: tile, height: tile)
                     .background(Self.color(symbol), in: RoundedRectangle(cornerRadius: tile / 3, style: .continuous))
