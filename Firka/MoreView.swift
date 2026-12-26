@@ -62,15 +62,16 @@ struct HomeworkList: View {
 
     var body: some View {
         let today = HomeLogic.now(Date()).startOfDay
-        let (open, done, past) = HomeLogic.homeworkSections(store.data.homework, today: today, isDone: OwnMarks.shared.isDone)
+        let (open, done, past) = HomeLogic.homeworkSections(store.shown.homework, today: today, isDone: OwnMarks.shared.isDone)
         let rows = { (items: [Homework]) in ForEach(items) { h in NavigationLink(value: h) { HomeworkRow(hw: h) } } }
         ThemeList {
-            StaleRow(note: store.staleNote("homework", isEmpty: store.data.homework.isEmpty))
+            StaleRow(note: store.staleNote("homework", isEmpty: store.shown.homework.isEmpty))
             if !open.isEmpty { Section("Közelgő") { rows(open) } }
             if !done.isEmpty { Section { DisclosureGroup { rows(done) } label: { Text("Kész").accessibilityIdentifier("doneHomework") } } }
             if !past.isEmpty { Section("Korábbi") { rows(past) } }
         }
-        .listState("homework", isEmpty: store.data.homework.isEmpty, empty: "Nincs házi feladat", image: "party.popper")
+        .skeleton(store.firstSync)
+        .listState("homework", isEmpty: store.shown.homework.isEmpty, empty: "Nincs házi feladat", image: "party.popper")
         .navigationTitle("Házi feladatok")
         .refreshable { await store.refresh() }
     }
@@ -82,13 +83,14 @@ struct TestsList: View {
     var body: some View {
         // Home's rule: over when its certain lesson has ended, else at the end of its day
         let now = HomeLogic.now(Date())
-        let (upcoming, past) = HomeLogic.testSections(store.data.tests, lessons: store.data.lessons, verified: store.trustedWeeks(at: now), now: now)
+        let (upcoming, past) = HomeLogic.testSections(store.shown.tests, lessons: store.shown.lessons, verified: store.trustedWeeks(at: now), now: now)
         ThemeList {
-            StaleRow(note: store.staleNote("tests", isEmpty: store.data.tests.isEmpty))
+            StaleRow(note: store.staleNote("tests", isEmpty: store.shown.tests.isEmpty))
             if !upcoming.isEmpty { Section("Közelgő") { ForEach(upcoming) { t in NavigationLink(value: t) { TestRow(test: t) } } } }
             if !past.isEmpty { Section("Korábbi") { ForEach(past) { t in NavigationLink(value: t) { TestRow(test: t) } } } }
         }
-        .listState("tests", isEmpty: store.data.tests.isEmpty, empty: "Nincs bejelentett számonkérés", image: "checkmark")
+        .skeleton(store.firstSync)
+        .listState("tests", isEmpty: store.shown.tests.isEmpty, empty: "Nincs bejelentett számonkérés", image: "checkmark")
         .navigationTitle("Számonkérések")
         .refreshable { await store.refresh() }
     }

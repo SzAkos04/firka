@@ -106,7 +106,11 @@ extension FirkaUITests {
         return false
     }
 
-    private var timetableFree: XCUIElement { app.descendants(matching: .any)["timetableFree"] }
+    /// The one on screen: a week without lessons may have another beside it.
+    private var timetableFree: XCUIElement {
+        let all = app.descendants(matching: .any).matching(identifier: "timetableFree")
+        return all.allElementsBoundByIndex.first { $0.frame.minX >= 0 && $0.frame.maxX <= app.frame.maxX } ?? all.firstMatch
+    }
 
     func testEveningTimetableAndDatedLink() {
         let calendar = Self.budapest, monday = Self.monday
@@ -416,6 +420,72 @@ extension FirkaUITests {
         XCTAssertTrue(shows(selectedDay("szombat"), timeout: 10), "then its working Saturday, once the week has loaded")
     }
 
+    /// A week still loading (3 s, `FIRKA_DEMO=slowWeeks`) is drawn as grey lessons, no spinner: while the finger drags the
+    /// whole week's page in, in the day list and in the month. A swipe goes on over them, and the lessons take their place.
+    func testLoadingWeekShowsItsShape() {
+        func spinners() -> Int { app.activityIndicators.count }
+        let skeleton = any("skeleton"), blocks = app.buttons.matching(identifier: "weekBlock"), rows = app.buttons.matching(identifier: "lessonRow")
+        let env = ["FIRKA_DEMO": "slowWeeks", "FIRKA_TIMETABLE_ENTRY_NOW": iso(Self.monday)]
+        launch(env, on: "Órarend")
+        XCTAssertTrue(shows(rows.firstMatch))
+        XCTAssertFalse(skeleton.exists, "this week is here")
+        app.navigationBars.buttons["weekOverview"].tap()
+        XCTAssertTrue(shows(blocks.firstMatch))
+        let opening = weekTitle.label
+        page(0.85, 0.15)
+        until(NSPredicate(format: "label != %@", opening), weekTitle, "a swipe to the next week")
+        XCTAssertTrue(onScreen("skeleton", timeout: 1), "its shape while it loads")
+        XCTAssertEqual(skeleton.label, "Betöltés…")
+        XCTAssertEqual(spinners(), 0)
+        keepScreenshot("loading-week-light")
+        keepDark("loading-week-dark", fade: 0.5)
+        let next = weekTitle.label
+        page(0.85, 0.15)
+        until(NSPredicate(format: "label != %@", next), weekTitle, "a swipe on, over the shapes")
+        XCTAssertTrue(onScreen("weekBlock", timeout: 6), "the lessons in their place")
+        XCTAssertTrue(visible("skeleton").isEmpty)
+
+        launch(env, on: "Órarend")
+        XCTAssertTrue(shows(rows.firstMatch))
+        app.buttons["nextWeek"].tap()
+        XCTAssertTrue(shows(skeleton, timeout: 1), "the day list's rows")
+        XCTAssertEqual(spinners(), 0)
+        keepScreenshot("loading-day-list")
+        XCTAssertTrue(shows(rows.firstMatch, timeout: 6) && gone(skeleton))
+
+        app.buttons["Hónap"].tap()
+        app.buttons["Következő hónap"].tap()
+        app.buttons["Következő hónap"].tap()
+        XCTAssertTrue(shows(skeleton, timeout: 1), "the month's chosen day")
+        XCTAssertEqual(spinners(), 0)
+        keepScreenshot("loading-month")
+        XCTAssertTrue(gone(skeleton, timeout: 6))
+    }
+
+    /// The first sync after a login (3 s, `FIRKA_DEMO=slowFirst`): every screen in its own shape until it is through,
+    /// in every theme.
+    func testFirstSyncShowsEachScreensShape() {
+        let skeleton = any("skeleton")
+        for (name, tab, page) in [("home", "Kezdőlap", nil), ("grades", "Jegyek", nil), ("absences", "Hiányzások", nil), ("messages", "Egyebek", "Üzenetek"),
+                                  ("homework", "Egyebek", "Házi feladatok"), ("tests", "Egyebek", "Számonkérések")] as [(String, String, String?)] {
+            launch(["FIRKA_DEMO": "slowFirst"], on: tab)
+            if let page { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", page)).firstMatch.tap() }
+            XCTAssertTrue(shows(skeleton, timeout: 2), name)
+            XCTAssertEqual(skeleton.label, "Betöltés…")
+            XCTAssertEqual(app.activityIndicators.count, 0, name)
+            keepScreenshot("first-sync-\(name)")
+            XCTAssertTrue(gone(skeleton, timeout: 6), "\(name): the data in their place")
+            keepScreenshot("first-sync-\(name)-loaded")
+        }
+        for theme in ["kockas", "plakat", "negyvenot"] {
+            for tab in ["Kezdőlap", "Jegyek"] {
+                launch(["FIRKA_DEMO": "slowFirst", "FIRKA_THEME": theme], on: tab)
+                XCTAssertTrue(shows(skeleton, timeout: 2), theme)
+                keepScreenshot("first-sync-\(theme)-\(tab)")
+            }
+        }
+    }
+
     /// Hiding a lesson says it's only in Firka, and can be undone at once.
     func testHideLessonAndUndo() {
         launch(on: "Órarend")
@@ -627,8 +697,9 @@ extension FirkaUITests {
         until(NSPredicate(format: "label == %@", opening), weekTitle, "and back")
         app.buttons["nextWeek"].tap()
         app.buttons["nextWeek"].tap()
-        let free = app.descendants(matching: .any)["timetableFree"]
-        XCTAssertTrue(shows(free) && free.label.contains("Ezen a héten nincs órád"), "a week without lessons (a break) says so: \(free.label)")
+        XCTAssertTrue(shows(timetableFree))
+        let free = timetableFree
+        XCTAssertTrue(free.label.contains("Ezen a héten nincs órád"), "a week without lessons (a break) says so: \(free.label)")
         app.buttons["weekToday"].tap()
         XCTAssertTrue(shows(blocks.firstMatch))
 

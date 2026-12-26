@@ -62,7 +62,7 @@ struct HomeView: View {
 
     @ViewBuilder
     private func list(now: Date) -> some View {
-        let data = store.data
+        let data = store.shown, now = store.firstSync ? Skeleton.now : now
         let p = Personalization.shared
         let sections = p.home.visible(university: data.university)
         let (current, next, day, dayLessons) = HomeLogic.today(data.lessons, now: now, isHidden: HiddenLessons.shared.isHidden)
@@ -86,7 +86,7 @@ struct HomeView: View {
             case .today: !dayLessons.isEmpty || free != nil
             case .tests: !tests.isEmpty
             case .homework: !HomeLogic.openHomework(data.homework, today: now.startOfDay, isDone: OwnMarks.shared.isDone).isEmpty
-            case .grades: !store.visibleGrades.isEmpty
+            case .grades: !store.shownGrades.isEmpty
             case .messages: !data.messageList.isEmpty
             case .absences: !data.absences.isEmpty
             }
@@ -155,8 +155,8 @@ struct HomeView: View {
                     .frame(maxWidth: .infinity).listRowBackground(Color.clear)
             }
         }
+        .skeleton(store.firstSync)
         .environment(\.posterTop, PosterTop(color: Plakat.home, poster: card != nil && sections.first == .now, title: 29))
-        .overlay { if store.loading && data.updated == nil { ProgressView("Betöltés…") } }
     }
 
     private func customizeButton(_ title: String) -> some View {
@@ -264,7 +264,7 @@ struct HomeView: View {
 
     @ViewBuilder
     private func homeworkSection(now: Date, limit: Int) -> some View {
-        let homework = HomeLogic.openHomework(store.data.homework, today: now.startOfDay, isDone: OwnMarks.shared.isDone)
+        let homework = HomeLogic.openHomework(store.shown.homework, today: now.startOfDay, isDone: OwnMarks.shared.isDone)
         if !homework.isEmpty {
             let (shown, more) = HomeLogic.preview(homework, limit: limit)
             Section {
@@ -276,7 +276,7 @@ struct HomeView: View {
 
     @ViewBuilder
     private func gradesSection(limit: Int) -> some View {
-        let (shown, more) = HomeLogic.preview(GradesLogic.newestFirst(store.visibleGrades), limit: limit)
+        let (shown, more) = HomeLogic.preview(GradesLogic.newestFirst(store.shownGrades), limit: limit)
         if !shown.isEmpty {
             Section {
                 ForEach(shown) { g in NavigationLink(value: g) { GradeRow(grade: g) }.plainRowLink() }
@@ -287,13 +287,13 @@ struct HomeView: View {
 
     @ViewBuilder
     private func messagesSection(limit: Int) -> some View {
-        let messages = store.data.messages.sorted { $0.date > $1.date }
+        let messages = store.shown.messages.sorted { $0.date > $1.date }
         if !messages.isEmpty {
             let (shown, more) = HomeLogic.preview(messages, limit: limit)
             Section {
                 ForEach(shown) { m in
                     NavigationLink(value: m) {
-                        MessageRow(message: m, sender: store.data.messageList.first { $0.id == m.id }?.author?.renamedTeacher,
+                        MessageRow(message: m, sender: store.shown.messageList.first { $0.id == m.id }?.author?.renamedTeacher,
                                    starred: store.data.starredMessageIDs?.contains(m.id) == true, excerpt: false)
                     }
                     .accessibilityIdentifier("homeMessage")
@@ -305,13 +305,13 @@ struct HomeView: View {
 
     @ViewBuilder
     private func absencesSection() -> some View {
-        if !store.data.absences.isEmpty {
+        if !store.shown.absences.isEmpty {
             Section {
                 Button { openURL(AppTab.absences.url) } label: {
                     LabeledContent {
                         Disclosure()
                     } label: {
-                        Text(AbsenceStats(store.data.absences).summary).foregroundStyle(.primary)
+                        Text(AbsenceStats(store.shown.absences).summary).foregroundStyle(.primary)
                     }
                 }
                 .accessibilityIdentifier("homeAbsences")

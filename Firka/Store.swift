@@ -153,14 +153,20 @@ final class AppStore {
         var classes: StatsLogic.ClassComparison?
         var hasTermGrades: Bool
         var average: Double?, running: [(date: Date, value: Double)]
+
+        init(_ grades: [Grade], classAverages: [String: Double]?) {
+            self.grades = grades
+            subjects = GradesLogic.subjects(grades)
+            classes = StatsLogic.classComparison(grades, classAverages: classAverages)
+            hasTermGrades = grades.contains { $0.term != nil }
+            (average, running) = (grades.overallAverage, grades.overallRunning)
+        }
     }
     /// Kept until a grade, the class averages or what is revealed changes: the page asks at every visit and redraw.
     var gradesPage: GradesPage {
         let (data, _, _) = (data, seenGrades, surpriseGrades)  // read, so that a view showing it follows them
         if let madeGradesPage { return madeGradesPage }
-        let grades = visibleGrades
-        let page = GradesPage(grades: grades, subjects: GradesLogic.subjects(grades), classes: StatsLogic.classComparison(grades, classAverages: data.classAverages),
-                              hasTermGrades: grades.contains { $0.term != nil }, average: grades.overallAverage, running: grades.overallRunning)
+        let page = GradesPage(visibleGrades, classAverages: data.classAverages)
         madeGradesPage = page
         return page
     }

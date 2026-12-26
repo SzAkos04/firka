@@ -32,7 +32,7 @@ struct UniversityPicker: View {
             }
             .keyboardOverList()
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Egyetem keresése")
-            .overlay { if checking { ProgressView() } }
+            .overlay { if checking { ProgressView("Ellenőrzés…").padding().background(.regularMaterial, in: .rect(cornerRadius: 12)) } }
             .disabled(checking)
             .navigationTitle("Egyetem")
             .navigationBarTitleDisplayMode(.inline)
