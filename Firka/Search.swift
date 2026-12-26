@@ -71,6 +71,13 @@ enum SearchLogic {
         ("angol", ["angol nyelv"]), ("német", ["német nyelv"]),
     ].map { (fold($0.0), $0.1.map(fold)) })
 
+    /// The texts of messages and homework without their HTML, which `index` asks for: worked out (and remembered, `strippingTags`)
+    /// off the main thread, where a year's hold up the opening search.
+    static func prepare(_ data: Snapshot) async {
+        let texts = data.messages.map(\.html) + data.homework.compactMap(\.html)
+        await Task.detached(priority: .userInitiated) { for t in texts { _ = t.strippingTags } }.value
+    }
+
     /// Everything searchable now. `lessons`: the known timetable (every downloaded week); `verified`: the weeks downloaded
     /// today (`AppStore.trustedWeeks`); `visibleGrades`: the store's, so an unrevealed grade isn't there at all, not even in
     /// an average.
@@ -215,9 +222,11 @@ enum SearchLogic {
     }
 
     /// Whether the term's bytes are in the key's: what isn't there needs no comparison letter by letter, which takes twenty
-    /// times as long and is due for every key at every letter typed.
+    /// times as long and is due for every key at every letter typed. Only for a term that is written one way: folded, a Hungarian
+    /// one is plain ASCII, of which Unicode has a second ; and `.
     static func mayHold(_ key: String, _ term: String) -> Bool {
-        key.utf8.withContiguousStorageIfAvailable { k in
+        guard term.utf8.allSatisfy({ $0 < 128 && $0 != UInt8(ascii: ";") && $0 != UInt8(ascii: "`") }) else { return true }
+        return key.utf8.withContiguousStorageIfAvailable { k in
             term.utf8.withContiguousStorageIfAvailable { t in t.isEmpty || !k.isEmpty && memmem(k.baseAddress!, k.count, t.baseAddress!, t.count) != nil }
         }.flatMap { $0 } ?? true
     }

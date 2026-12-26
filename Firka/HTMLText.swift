@@ -146,7 +146,8 @@ extension String {
             .replacingOccurrences(of: "<br\\s*/?>|</(p|li|div|h\\d)>", with: "\n", options: [.regularExpression, .caseInsensitive])
             .replacingOccurrences(of: "<[a-zA-Z/!?][^>]*(>|$)", with: "", options: .regularExpression)  // also a tag cut off at the end; "3 < 5" is text
             .decodingEntities
-            .replacingOccurrences(of: "\\s*\n\\s*", with: "\n", options: .regularExpression)  // no blank lines in previews
+            // no blank lines in previews; from a run's first space only: tried from each of them, a message's 2000 took a sixth of a second
+            .replacingOccurrences(of: "(?<!\\s)\\s*\n\\s*", with: "\n", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

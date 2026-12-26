@@ -63,7 +63,7 @@ final class AppStore {
     }
 
     private func saveMessageState() {
-        var disk = Snapshot.load() ?? data
+        var disk = ownFile ?? Snapshot.load() ?? data
         disk.keepBodies(from: data)
         write(disk, widget: false)
     }
@@ -73,9 +73,15 @@ final class AppStore {
     @discardableResult private func write(_ snapshot: Snapshot, widget: Bool = true) -> Bool {
         let seen = Snapshot.stamp == seenFile
         guard snapshot.save(widget: widget) else { return false }
-        if seen { seenFile = Snapshot.stamp }
+        let file = Snapshot.stamp
+        if seen { seenFile = file }
+        written = file.map { ($0, snapshot) }
         return true
     }
+    /// What the store last wrote, and which writing of the file that was.
+    @ObservationIgnored private var written: (file: String, data: Snapshot)?
+    /// What the saved file holds, without reading it, while it is that one.
+    private var ownFile: Snapshot? { written.flatMap { $0.file == Snapshot.stamp ? $0.data : nil } }
 
     /// A teacher message's full text, downloaded once and cached; nil when there's nothing to download.
     func fullMessage(_ id: String) async throws -> String? {
@@ -348,6 +354,7 @@ final class AppStore {
     private func readAccount() {
         let file = Snapshot.stamp, saved = Snapshot.load()
         seenFile = saved == nil ? nil : file
+        written = nil  // another account's, perhaps
         data = saved ?? Accounts.unmoved ?? Snapshot()
         seenGrades = (UserDefaults.standard.array(forKey: Pref.seenGrades) as? [String]).map(Set.init)
         loginPostponed = UserDefaults.standard.bool(forKey: Pref.loginPostponed)
@@ -503,7 +510,7 @@ final class AppStore {
         let base = data  // what the download falls back on
         do {
             var new = try await provider.fetch(old: data)
-            let disk = await Snapshot.loadAside()  // nothing waits from here to the save
+            let disk = if let ownFile { ownFile } else { await Snapshot.loadAside() }  // nothing waits from here to the save
             guard self.provider === provider else { return }  // logged out (or switched) while downloading
             guard !Task.isCancelled else { return }
             guard SyncOrder.accepts(order) else {
@@ -591,7 +598,7 @@ final class AppStore {
         guard let u = data.updated, [u.startOfWeek, u.startOfWeek.adding(days: 7)].contains(week), !data.syncedWeeks.contains(week) else { return }
         data.lessons = data.lessons.filter { !$0.isIn(week: week) } + lessons
         data.syncedWeeks.insert(week)
-        var disk = Snapshot.load() ?? data
+        var disk = ownFile ?? Snapshot.load() ?? data
         // the same sync's file (by generation: the file keeps whole seconds); a newer sync's stands
         guard disk.generation == data.generation, disk.ownerID == data.ownerID else { return }
         (disk.lessons, disk.syncedWeeks) = (data.lessons, data.syncedWeeks)  // the rest as saved (message state kept meanwhile)

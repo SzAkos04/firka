@@ -80,6 +80,8 @@ struct SearchView: View {
         .keyboardOverList()
         .searchable(text: $query, isPresented: $active, placement: .navigationBarDrawer(displayMode: .always), prompt: "Keresés a Firkában")
         .task(id: signature) {
+            await SearchLogic.prepare(store.data)
+            guard !Task.isCancelled else { return }  // something changed meanwhile: the next one's
             let now = Date(), lessons = store.knownLessons
             index = SearchLogic.index(store.data, visibleGrades: store.visibleGrades, lessons: lessons, verified: store.trustedWeeks(at: now),
                                       isHidden: HiddenLessons.shared.isHidden, now: now)

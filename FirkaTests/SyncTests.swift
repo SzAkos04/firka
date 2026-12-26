@@ -1569,9 +1569,11 @@ extension Global {
             await s.refreshIfStale()
             #expect(Snapshot.loads == synced, "after a sync")
             s.markMessageRead("p1")
-            let read = Snapshot.loads
+            s.toggleMessageStar("p1")
             await s.refreshIfStale()
-            #expect(Snapshot.loads == read, "after a message was opened")
+            #expect(Snapshot.loads == synced, "nor for or after a message's mark")
+            #expect(Snapshot.load()?.readMessageIDs == ["p1"] && Snapshot.load()?.starredMessageIDs == ["p1"] && Snapshot.load()?.grades.count == 2)
+            s.toggleMessageStar("p1")
 
             var newer = try #require(Snapshot.load())
             newer.studentName = "Háttérben"
