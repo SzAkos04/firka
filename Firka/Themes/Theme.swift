@@ -49,6 +49,22 @@ struct ThemeStyle {
     /// Home's and Jegyek's large title in the toolbar's line instead of under it.
     var inlineTitle = false
     var chart = ChartLook()
+    /// A section's title.
+    var section: (size: CGFloat, weight: UIFont.Weight) = (19, .bold)
+    /// A title in the bar itself.
+    var bar: (size: CGFloat, weight: UIFont.Weight) = (17, .bold)
+    /// A subject's name in a grade's row and in Jegyek's.
+    var name = Font.Weight.medium
+    /// Round a row's content, where the row doesn't say; nil: iOS's.
+    var rowInsets: EdgeInsets?
+    /// How far a section's title reaches out towards the card's edges, and up.
+    var titleOut: CGFloat = 0, titleUp: CGFloat = 0
+    /// iOS's arrow at the end of a lesson's and a subject's row.
+    var arrows = true
+    /// The small grades in a subject's row: how much larger than 17 pt.
+    var strip: CGFloat = 1
+    /// The tab bar's colour on Órarend; nil: the accent.
+    var timetable: Color?
 
     static let kihegyezve = ThemeStyle(
         background: Color(.systemGroupedBackground), card: Color(.secondarySystemGroupedBackground), second: Color(light: 0x5F5F66, dark: 0xA3A3AA),
@@ -64,7 +80,8 @@ struct ThemeStyle {
         background: Color(light: 0xF1F2EE, dark: 0x000000), card: Color(light: 0xFFFFFF, dark: 0x1B1C1A), second: Color(light: 0x5E6158, dark: 0xA6A99F),
         accent: .firkaGreen, now: Color(light: 0xFFF3C4, dark: 0x3A3210), tile: Color(light: 0xE9EBE4, dark: 0x34362F),
         hero: Color(light: 0x0E5C38, dark: 0x0B4229), onHero: .white, chip: Color(hex: 0xFFB067), onChip: Color(hex: 0x4A2000),
-        face: .rounded)
+        face: .rounded, row: (17, .semibold), onStrip: .white, inlineTitle: true, chart: ChartLook(line: 7, fill: false, ring: true, dash: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [2, 6])),
+        section: (22, .black), bar: (20, .black), name: .bold, rowInsets: EdgeInsets(top: 12, leading: 18, bottom: 12, trailing: 18), titleOut: 14, titleUp: 8, arrows: false, strip: 1.18, timetable: Color(light: 0x2347D9, dark: 0x93A9FF))
     static let negyvenot = ThemeStyle(
         background: Color(light: 0xE3E7E4, dark: 0x000000), card: Color(light: 0xF4F6F4, dark: 0x161A17), second: Color(light: 0x4F5752, dark: 0x9FA9A2),
         accent: Color(light: 0x2F6B0A, dark: 0xB9F227), now: Color(light: 0xDDEBCB, dark: 0x27331A), tile: Color(light: 0xE0E5E1, dark: 0x2A312C),
@@ -87,6 +104,10 @@ struct ChartLook {
     var ruler: Color?
     /// Each grade as a small tile at its value (a subject's chart).
     var grades = false
+    /// The last average is a ring, not a dot.
+    var ring = false
+    /// The class average's line.
+    var dash = StrokeStyle(lineWidth: 1, dash: [4, 3])
 }
 
 /// The typeface of titles, names and numbers. Second lines stay San Francisco.
@@ -125,7 +146,7 @@ extension ThemeStyle {
         let size: CGFloat = switch face { case .expanded: 30; case .lexend: 32; case .rounded: 34; case .geologica: 36 }
         return face.ui(Self.scaled(size, .largeTitle, type), face == .geologica ? .light : face == .rounded ? .black : .heavy)
     }
-    func barTitle(_ type: DynamicTypeSize) -> UIFont { face.ui(Self.scaled(17, .headline, type, limit: 1.25), .bold) }
+    func barTitle(_ type: DynamicTypeSize) -> UIFont { face.ui(Self.scaled(bar.size, .headline, type, limit: 1.25), bar.weight) }
 }
 
 // MARK: - The theme in the views
@@ -160,9 +181,11 @@ struct SectionTitle: View {
     nonisolated init(_ text: String) { self.text = text }
 
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.theme) private var theme
 
     var body: some View {
-        Text(text).themeFont(19, .bold, as: .title3, limit: 1.7).foregroundStyle(Color.primary).textCase(nil)
+        Text(text).themeFont(theme.style.section.size, theme.style.section.weight, as: .title3, limit: 1.7).foregroundStyle(Color.primary).textCase(nil)
+            .padding(.leading, -theme.style.titleOut).padding(.top, -theme.style.titleUp)
             .lineLimit(type.isAccessibilitySize ? nil : 1).minimumScaleFactor(0.75)  // a long day beside its summary: smaller, not broken
     }
 }
@@ -183,7 +206,7 @@ extension ShapeStyle where Self == SecondText { static var second: SecondText { 
 /// A section's footer.
 struct Note<Content: View>: View {
     @ViewBuilder let content: Content
-    var body: some View { Group { content }.foregroundStyle(.second) }
+    var body: some View { Group { content }.font(.footnote).foregroundStyle(.second) }
 }
 
 /// Every LabeledContent's value (`personalized` sets it app-wide): iOS's own layout, the theme's second text.
@@ -214,8 +237,10 @@ private struct ThemedRows<Content: View>: View {
         Group { content }
             .listRowBackground(CardSlot())
             .listRowSeparator(theme.style.separators ? .automatic : .hidden)
+            .listRowInsets(theme.style.rowInsets)
     }
 }
+
 
 private struct ThemedGround: ViewModifier {
     @Environment(\.theme) private var theme
@@ -227,6 +252,7 @@ private struct ThemedGround: ViewModifier {
             .background { GroundSlot().ignoresSafeArea() }
             .fontDesign(theme.style.face == .rounded ? .rounded : nil)
             .font(theme.style.row.map { Font(theme.style.face.ui(ThemeStyle.scaled($0.size, .body, type, limit: 4), $0.weight)) })
+            .modifier(Plakat.Page())  // its margins and its field follow the list; nothing in the other themes
     }
 }
 

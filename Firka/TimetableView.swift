@@ -95,9 +95,9 @@ struct TimetableView: View {
             Group {
                 // one picked day for both views: the month opens on the week's day, the week on the month's
                 if landscape { weekPages(upright: false) }
-                else if monthMode { MonthTimetable(selected: $day, picked: $picked, lessonDays: $monthLessonDays) }
+                else if monthMode { MonthTimetable(selected: $day, picked: $picked, lessonDays: $monthLessonDays).environment(\.posterTop, PosterTop(color: Plakat.plan)) }
                 else if wholeWeek { uprightWeek }
-                else { weekView }
+                else { weekView.environment(\.posterTop, PosterTop(color: Plakat.plan, fixed: true)) }
             }
             .toolbar(landscape ? .hidden : .automatic, for: .navigationBar)
             .toolbar(landscape ? .hidden : .automatic, for: .tabBar)
@@ -142,7 +142,7 @@ struct TimetableView: View {
                 // arrows by the title, not over the edge days (mis-taps); the fixed width keeps them still
                 HStack(spacing: 4) {
                     WeekArrow(forward: false) { move(-1) }
-                    Text(TimetableNav.weekTitle(days.first!, days.last!)).themeFont(16.5, .bold, as: .headline)  // the days shown
+                    Text(TimetableNav.weekTitle(days.first!, days.last!)).themeFont(theme.style.onStrip == nil ? 16.5 : 22, theme.style.onStrip == nil ? .bold : .black, as: .headline)  // the days shown
                         .lineLimit(2).minimumScaleFactor(0.6).multilineTextAlignment(.center)
                         .frame(minWidth: 0, maxWidth: titleWidth)  // fixed while it fits; never pushes the arrows off screen
                         .accessibilityIdentifier("weekTitle")
@@ -179,7 +179,7 @@ struct TimetableView: View {
             .background { StripGroundSlot().ignoresSafeArea(edges: .top) }
 
             dayList
-                .contentMargins(.top, 8, for: .scrollContent)  // the strip is the header: no empty band under it
+                .contentMargins(.top, theme == .plakat ? 19 : 8, for: .scrollContent)  // the strip is the header: no empty band under it
         }
         .background { GroundSlot().ignoresSafeArea() }  // one surface with the list
         .toolbar {
@@ -405,6 +405,7 @@ private struct DayLessonRow: View {
     var next: Lesson?
     let test: AnnouncedTest?
     let hidden: Bool
+    @Environment(\.theme) private var theme
 
     var body: some View {
         NavigationLink(value: lesson) {
@@ -413,6 +414,7 @@ private struct DayLessonRow: View {
                 LessonRow(lesson: lesson, active: lesson.isOn(at: now), test: test, hidden: hidden, rail: .init(lesson, next: next, now: now))
             }
         }
+        .navigationLinkIndicatorVisibility(theme.style.arrows ? .automatic : .hidden)
         .opacity(hidden ? 0.45 : 1)
         .hideLessonActions(lesson)
     }
@@ -672,7 +674,7 @@ private struct DayButton: View {
 
     var body: some View {
         Button(action: action) {
-            DaySlot(content: DayContent(letter: date.dayLetter, number: date.hu("d"), selected: selected, today: today, hasTest: hasTest))
+            DaySlot(content: DayContent(letter: date.dayLetter, number: date.hu("d"), name: date.hu("EEEE").capitalizedFirst, selected: selected, today: today, hasTest: hasTest))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

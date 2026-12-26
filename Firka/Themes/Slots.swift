@@ -100,6 +100,8 @@ struct LessonContent {
 /// A day in the week strip.
 struct DayContent {
     var letter: String, number: String
+    /// "Kedd"
+    var name: String
     var selected: Bool, today: Bool, hasTest: Bool
 }
 

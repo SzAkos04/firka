@@ -31,6 +31,7 @@ struct LessonRow: View {
 struct GradeRow: View {
     let grade: Grade
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.theme) private var theme
 
     var body: some View {
         // text grades ("Nem írt" etc.) only have a short "-" badge, so spell them out here
@@ -58,7 +59,7 @@ struct GradeRow: View {
             HStack(spacing: 12) {
                 badge
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(grade.subject.name).fontWeight(.medium)
+                    Text(grade.subject.name).fontWeight(theme.style.name)
                     Text(details).font(.subheadline).foregroundStyle(.second).lineLimit(1)
                 }
                 .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }  // from the name, as in a lesson's row

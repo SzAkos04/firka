@@ -31,6 +31,7 @@ struct ThemePicker: View {
             .padding(20)
         }
         .background { GroundSlot().ignoresSafeArea() }
+        .modifier(Plakat.Page())
         .navigationTitle("Téma")
     }
 }
@@ -59,6 +60,7 @@ private struct ThemePreview: View {
         .fontDesign(s.face == .rounded ? .rounded : nil)
         .background { GroundSlot() }
         .environment(\.theme, theme)
+        .environment(\.posterTop, nil)
         .dynamicTypeSize(.large)  // a picture: it doesn't grow with the text
         .scaleEffect(Self.scale)
         .frame(width: Self.size.width * Self.scale, height: Self.size.height * Self.scale)

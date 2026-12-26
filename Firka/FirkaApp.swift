@@ -110,6 +110,7 @@ struct FirkaApp: App {
 
 struct MainTabs: View {
     @Environment(AppStore.self) private var store
+    @Environment(\.theme) private var theme
     // the chosen opening tab; a notification that launched the app decides over it, a link arriving later through `open`
     @State private var tab = AppTab.first(saved: UserDefaults.standard.string(forKey: Pref.startTab), link: NotificationTaps.shared.link)
     @State private var morePath = NavigationPath()
@@ -135,7 +136,7 @@ struct MainTabs: View {
         }
         // the selected tab in the accent; each tab's own content (set above) is neutral again, so its toolbars, alerts and
         // bordered buttons don't take it
-        .tint(Color.accent)
+        .tint(tab == .timetable ? theme.style.timetable ?? .accent : .accent)
         // another account (a reauthentication included): every screen starts over, no previous student's page stays
         // (on the tabs, not MainTabs: its onOpenURL must stay in place)
         .id(store.accountGeneration)

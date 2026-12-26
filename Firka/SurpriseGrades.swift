@@ -8,6 +8,7 @@ struct NewGradesSection: View {
     @Environment(AppStore.self) private var store
     @State private var expanded = false
     @State private var revealingAll = false
+    @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// More than this many new grades: the rest behind one row, so they don't push the day out of view.
     static let shown = 3
@@ -39,8 +40,9 @@ struct NewGradesSection: View {
                         Button("Mind felfedése") { revealAll() }
                             .accentAction()
                             .disabled(revealingAll)  // a second tap doesn't start another run over this one
-                            .font(.subheadline)
+                            .font(.subheadline).fontWeight(theme == .plakat ? .bold : nil)
                             .textCase(nil)
+                            .padding(.trailing, -theme.style.titleOut)
                     }
                 }
             }
@@ -91,6 +93,7 @@ struct NewGradeRow: View {
     let onReveal: () -> Void
     /// Once revealed, a tap opens it. The same row all along, not a link in its place, which would lose the reveal's animation.
     var onOpen: (() -> Void)?
+    @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -112,7 +115,7 @@ struct NewGradeRow: View {
             }
         let words = VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 4) {
-                Text(grade.subject.name).fontWeight(.medium)
+                Text(grade.subject.name).fontWeight(large ? .medium : theme.style.name)  // the wider would break at the largest text
                 if !hidden && good {
                     Image(systemName: "sparkle")
                         .font(.footnote)
@@ -130,7 +133,7 @@ struct NewGradeRow: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
-        let action = Text("Felfedés").font(.subheadline).foregroundStyle(.second)
+        let action = Text("Felfedés").font(.subheadline).fontWeight(theme == .plakat ? .semibold : nil).foregroundStyle(.second)
         let opens = !hidden && onOpen != nil
         HStack(spacing: 12) {
             if large {

@@ -90,7 +90,7 @@ struct AverageChart: View {
         if classAverage != nil {
             HStack(spacing: 5) {
                 Path { p in p.move(to: CGPoint(x: 0, y: 4)); p.addLine(to: CGPoint(x: 16, y: 4)) }
-                    .stroke(quiet, style: StrokeStyle(lineWidth: 1, dash: [4, 3])).frame(width: 16, height: 8)
+                    .stroke(quiet, style: theme.style.chart.dash).frame(width: 16, height: 8)
                 Text(StatsLogic.classAverageName(current: StatsLogic.classAveragesCurrent(store.data)).capitalizedFirst)
             }
             .font(.caption2).foregroundStyle(quiet)
@@ -107,7 +107,7 @@ struct AverageChart: View {
         // dragging along the chart: the point nearest the finger
         let picked = selected.flatMap { s in points.min { abs($0.date.timeIntervalSince(s)) < abs($1.date.timeIntervalSince(s)) } }
         if points.count < 2 {
-            Text("A grafikonhoz legalább két különböző napon kapott jegy szükséges.").font(.caption).foregroundStyle(.second)
+            Text("A grafikonhoz legalább két különböző napon kapott jegy szükséges.").font(.caption).foregroundStyle(quiet)
         } else {
             // coloured by its value at the student's own thresholds: one section per grade, cut where the curve crosses
             let curve = GradeCurve.sample(points.map { .init(x: $0.date.timeIntervalSinceReferenceDate, y: $0.value) })
@@ -149,7 +149,13 @@ struct AverageChart: View {
                 }
                 if let last = points.last, let grade = runs.last?.grade {
                     PointMark(x: .value("Dátum", last.date), y: .value("Átlag", last.value))
-                        .symbol { Circle().fill(ink ?? Color.onGrade(grade)).frame(width: 11, height: 11).padding(3).background(groundInk == nil ? theme.style.card : .clear, in: Circle()) }
+                        .symbol {
+                            if look.ring {
+                                Circle().fill(groundInk == nil ? theme.style.card : Color.grade(grade)).strokeBorder(ink ?? Color.onGrade(grade), lineWidth: 5).frame(width: 23, height: 23)
+                            } else {
+                                Circle().fill(ink ?? Color.onGrade(grade)).frame(width: 11, height: 11).padding(3).background(groundInk == nil ? theme.style.card : .clear, in: Circle())
+                            }
+                        }
                         .accessibilityHidden(true)  // the point below says it
                 }
                 // what VoiceOver reads: the averages themselves, by their day
@@ -167,7 +173,7 @@ struct AverageChart: View {
                     // named under the chart, so nothing covers the curve
                     RuleMark(y: .value("Osztályátlag", classAverage))
                         .foregroundStyle(quiet)
-                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                        .lineStyle(look.dash)
                         .accessibilityLabel(StatsLogic.classAverageName(current: StatsLogic.classAveragesCurrent(store.data)).capitalizedFirst)
                         .accessibilityValue(classAverage.hu2)
                 }
@@ -269,7 +275,7 @@ struct AverageChart: View {
             }
             #endif
             .chartYScale(domain: 1...5)
-            .chartXScale(range: .plotDimension(endPadding: 9))  // the last average's dot, clear of the axis' numbers
+            .chartXScale(range: .plotDimension(endPadding: theme.style.chart.ring ? 17 : 9))  // the last average's dot, clear of the axis' numbers
             .chartYAxis {
                 AxisMarks(values: Self.yLabels(large: typeSize.isAccessibilitySize)) { _ in
                     if look.squares == nil { AxisGridLine().foregroundStyle(groundInk?.opacity(0.2) ?? Color(.separator)) }

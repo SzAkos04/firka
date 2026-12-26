@@ -39,6 +39,7 @@ struct MoreView: View {
             .navigationDestination(for: AnnouncedTest.self) { TestDetail(test: $0) }
             .navigationDestination(for: Message.self) { MessageDetail(message: $0) }
         }
+        .environment(\.posterTop, PosterTop(color: Plakat.more))
     }
 }
 

@@ -76,13 +76,27 @@ extension String {
 extension View {
     /// A title that can be long (a subject's name): wrapped on two lines instead of cut short as a large title.
     func fullTitle(_ title: String) -> some View {
-        navigationTitle(title)
+        modifier(FullTitle(title: title))
+    }
+}
+
+private struct FullTitle: ViewModifier {
+    let title: String
+    @Environment(\.theme) private var theme
+    @Environment(\.posterTop) private var top
+    @State private var onField = false
+
+    func body(content: Content) -> some View {
+        content
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    Text(title).themeFont(17, .bold, as: .headline, limit: 1.4).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
+                    Text(title).themeFont(theme.style.bar.size, theme.style.bar.weight, as: .headline, limit: 1.4).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
+                        .foregroundStyle(theme == .plakat ? top?.ink ?? (onField ? .white : .primary) : .primary)
                 }
             }
+            .onPreferenceChange(Plakat.BarCovered.self) { on in MainActor.assumeIsolated { onField = on } }
     }
 }
 

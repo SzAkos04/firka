@@ -18,11 +18,14 @@ struct GradesView: View {
         let classes = StatsLogic.classComparison(grades, classAverages: store.data.classAverages)
         let hasTermGrades = grades.contains { $0.term != nil }
 
+        // Plakát's poster is the page's top: the new grades come under it
+        let posterFirst = theme == .plakat
+
         NavigationStack(path: $path) {
             ScrollViewReader { proxy in
                 ThemeList {
                     StaleRow(note: store.gradesNote, id: "gradesStale")
-                    NewGradesSection { path.append($0) }
+                    if !posterFirst { NewGradesSection { path.append($0) } }
 
                     // no grades at all: an empty summary would only sit under the overlay's message
                     if !store.data.grades.isEmpty {
@@ -30,6 +33,9 @@ struct GradesView: View {
                                    facts: facts(grades, classes),
                                    // the same average as the badge's (the mean of the subject averages), not all grades pooled
                                    classAverage: classes?.theirs, counted: grades, points: grades.overallRunning)
+                    }
+                    if posterFirst { NewGradesSection { path.append($0) } }
+                    if !store.data.grades.isEmpty {
 
                         // its own section: the subjects' card keeps its rounded top corners, no separator above it
                         Section {
@@ -42,7 +48,7 @@ struct GradesView: View {
                             .listRowBackground(Color.clear)
                             .listRowInsets(EdgeInsets())
                         }
-                        .listSectionSpacing(.compact)
+                        .listSectionSpacing(theme == .plakat ? .custom(12) : .compact)
                         .id("views")
 
                         if mode == 0 {
@@ -50,6 +56,7 @@ struct GradesView: View {
                                 NavigationLink(value: s.subject) {
                                     SubjectAverageRow(subject: s.subject, grades: s.grades, classAverage: store.data.classAverages?[s.subject.id])
                                 }
+                                .navigationLinkIndicatorVisibility(theme.style.arrows ? .automatic : .hidden)
                             }
                         } else if mode == 1 {
                             RecentGradeRows(grades: grades)
@@ -59,6 +66,7 @@ struct GradesView: View {
                         }
                     }
                 }
+                .environment(\.posterTop, store.data.grades.isEmpty ? PosterTop(title: 29) : PosterTop(poster: true, ink: ink(grades.overallAverage), title: 29))
                 // hidden grades aren't "no grades": their rows to flip are in the list
                 .listState("grades", isEmpty: store.data.grades.isEmpty, empty: "Még nincs jegyed", image: "star")
                 .recapCover($recap)
@@ -94,6 +102,8 @@ struct GradesView: View {
             }
         }
     }
+
+    private func ink(_ average: Double?) -> Color? { average.map { .onGrade(store.rounding.grade($0)) } }
 
     private func facts(_ grades: [Grade], _ classes: StatsLogic.ClassComparison?) -> [AverageTopContent.Fact] {
         var out: [AverageTopContent.Fact] = []
@@ -206,6 +216,7 @@ struct SubjectView: View {
             }
         }
         .fullTitle(subject.name)
+        .environment(\.posterTop, PosterTop(poster: true, ink: grades.average.map { .onGrade(store.rounding.grade($0)) }))
     }
 
     private func facts(_ grades: [Grade], classAverage: Double?) -> [AverageTopContent.Fact] {
@@ -229,6 +240,7 @@ struct SubjectAverageRow: View {
     let grades: [Grade]
     let classAverage: Double?
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.theme) private var theme
 
     var body: some View {
         if typeSize.isAccessibilitySize {
@@ -246,7 +258,7 @@ struct SubjectAverageRow: View {
             HStack(spacing: 12) {
                 AverageBadge(value: grades.average, size: 42)
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(subject.name).fontWeight(.medium)
+                    Text(subject.name).fontWeight(theme.style.name)
                     GradeStrip(grades: grades)
                 }
                 Spacer(minLength: 0)
@@ -255,7 +267,7 @@ struct SubjectAverageRow: View {
                         Text("osztály")
                         Text(c.hu2).monospacedDigit()
                     }
-                    .font(.caption)
+                    .font(theme == .plakat ? .footnote.weight(.semibold) : .caption)
                     .foregroundStyle(.second)
                     .fixedSize()
                 }
@@ -303,14 +315,20 @@ struct GradeStrip: View {
     }
 
     var body: some View {
+        let scale = theme.style.strip
+        // eight larger ones don't fit a narrow phone
+        if scale > 1 { ViewThatFits(in: .horizontal) { chips(scale); chips(1) } } else { chips(1) }
+    }
+
+    private func chips(_ scale: CGFloat) -> some View {
         HStack(spacing: 3) {
             ForEach(grades.filter { $0.level != nil }.sorted { $0.date < $1.date }.suffix(8)) { g in
                 let chip = Self.chip(g)
                 Text(chip.text)
-                    .font(Font(theme.style.face.ui(chip.font, .bold)))
+                    .font(Font(theme.style.face.ui(chip.font * scale, .bold)))
                     .foregroundStyle(Color.onGrade(g.level!))
-                    .frame(width: chip.width, height: 17)
-                    .background(Color.grade(g.level!), in: RoundedRectangle(cornerRadius: 5))
+                    .frame(width: chip.width * scale, height: 17 * scale)
+                    .background(Color.grade(g.level!), in: RoundedRectangle(cornerRadius: 5 * scale))
                     .accessibilityLabel(g.display)
             }
         }

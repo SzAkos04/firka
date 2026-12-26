@@ -152,6 +152,7 @@ struct HomeView: View {
                     .frame(maxWidth: .infinity).listRowBackground(Color.clear)
             }
         }
+        .environment(\.posterTop, PosterTop(color: Plakat.home, poster: card != nil && sections.first == .now, title: 29))
         .overlay { if store.loading && data.updated == nil { ProgressView("Betöltés…") } }
     }
 
@@ -167,7 +168,7 @@ struct HomeView: View {
             SectionTitle(title)
             if cached {
                 Spacer(minLength: 8)
-                Text("korábbi adat").font(.caption).foregroundStyle(Color.pending).textCase(nil).accessibilityIdentifier("cachedTag")
+                Text("korábbi adat").font(.caption).foregroundStyle(Color.pending).textCase(nil).padding(.trailing, -theme.style.titleOut).accessibilityIdentifier("cachedTag")
             }
         }
     }
@@ -205,7 +206,7 @@ struct HomeView: View {
                 if fresh {
                     ForEach(HomeLogic.dayChanges(lessons), id: \.text) { c in
                         Label(c.text, systemImage: c.cancelled ? "xmark.circle" : "person.2.fill")
-                            .font(.subheadline).foregroundStyle(c.cancelled ? Color.cancelled : Color.substituted)
+                            .font(.subheadline).fontWeight(theme == .plakat ? .bold : nil).foregroundStyle(c.cancelled ? Color.cancelled : Color.substituted)
                             .accessibilityIdentifier("dayChange")
                     }
                 }
@@ -226,6 +227,7 @@ struct HomeView: View {
                     NavigationLink(value: l) {
                         LessonRow(lesson: l, active: l.id == current?.id, test: over ? nil : rowTests[l], over: over)
                     }
+                    .navigationLinkIndicatorVisibility(theme.style.arrows ? .automatic : .hidden)
                 }
             } header: {
                 HStack(alignment: .firstTextBaseline) {
@@ -234,6 +236,7 @@ struct HomeView: View {
                     if let summary {
                         Text("\(summary.whole ? "" : "még ")\(summary.count) óra · \(summary.end.time)-ig")
                             .font(.subheadline.weight(.semibold)).foregroundStyle(.second)
+                            .padding(.trailing, -theme.style.titleOut)
                             .accessibilityIdentifier("daySummary")
                     }
                 }

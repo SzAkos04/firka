@@ -91,6 +91,7 @@ struct AbsencesView: View {
                 path = NavigationPath()
             }
         }
+        .environment(\.posterTop, PosterTop(color: Plakat.absences))
     }
 }
 
