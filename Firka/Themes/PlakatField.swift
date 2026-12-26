@@ -29,12 +29,26 @@ extension Plakat {
 
     /// Where the list is, for what is drawn behind it.
     @Observable final class Scroll {
+        /// The field under a title, as much of it as is seen.
+        private(set) var strip: CGFloat = 146
         /// The list's first row, from the top of the screen.
-        var top: CGFloat = 130
+        @ObservationIgnored private var top: CGFloat = 130
         /// The poster's end in the list, when it has one.
-        var poster: CGFloat?
+        @ObservationIgnored private var poster: CGFloat?
         /// The field still reaches under the bar: its texts are white.
-        var covered = true
+        private(set) var covered = true
+
+        func moved(to y: CGFloat) {
+            top = y
+            let seen = max(0, y + Plakat.titleField)
+            if strip != seen { strip = seen }
+            look()
+        }
+        func poster(endsAt end: CGFloat) { if poster != end { poster = end; look() } }
+        private func look() {
+            let now = Plakat.covers(top: top, poster: poster)
+            if covered != now { covered = now }
+        }
     }
 
     /// The room between the bar and the list's first section, and how much of it the field under a title takes.
@@ -56,12 +70,8 @@ extension Plakat {
             content
                 // no edges elsewhere: a margin set outside stays
                 .contentMargins(colored || on && poster ? .top : [], poster ? 0 : list ? Plakat.titleRoom : 12, for: .scrollContent)
-                // not followed any further than it is seen
-                .onScrollGeometryChange(for: CGFloat.self) { colored ? max(-$0.contentOffset.y - (list ? 0 : 12), -600) : 0 } action: { _, y in
-                    guard colored else { return }
-                    scroll.top = y
-                    let covered = Plakat.covers(top: y, poster: scroll.poster)
-                    if scroll.covered != covered { scroll.covered = covered }
+                .onScrollGeometryChange(for: CGFloat.self) { colored ? -$0.contentOffset.y - (list ? 0 : 12) : 0 } action: { _, y in
+                    if colored { scroll.moved(to: y) }
                 }
                 .environment(\.posterScroll, scroll)
         }
@@ -84,7 +94,7 @@ extension Plakat {
         /// A view of its own: it alone is drawn again while the list scrolls.
         private struct Strip: View {
             let color: Color, scroll: Scroll
-            var body: some View { Edge().fill(color).frame(height: max(0, scroll.top + titleField)) }
+            var body: some View { Edge().fill(color).frame(height: scroll.strip) }
         }
     }
 
@@ -151,9 +161,9 @@ extension Plakat {
                 if let page { look?(page) }
             }
 
-            /// Another theme: the bar as it was.
+            /// Another theme: the bar as it was. In this one the next view of the page has dressed it by now.
             func reset() {
-                guard let page else { return }
+                guard let page, Personalization.shared.theme != .plakat else { return }
                 (page.navigationItem.scrollEdgeAppearance, page.navigationItem.standardAppearance) = (nil, nil)
                 guard let bar = page.navigationController?.navigationBar else { return }
                 bar.overrideUserInterfaceStyle = .unspecified
@@ -210,10 +220,12 @@ extension Plakat {
 
             private func place() {
                 guard let list, window != nil else { return }
-                let end = convert(bounds, to: list).maxY, above: CGFloat = 1500
+                let place = convert(bounds, to: list), end = place.maxY, above: CGFloat = 1500
+                // scrolled away, its cell may be a later row's already
+                guard place.minY < 500 else { return }
                 let frame = CGRect(x: list.bounds.minX, y: -above, width: list.bounds.width, height: above + end)
                 if field.frame != frame { field.frame = frame }
-                if let scroll, scroll.poster != end { scroll.poster = end }
+                scroll?.poster(endsAt: end)
             }
         }
     }
@@ -243,18 +255,6 @@ extension Plakat {
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(on ? .isSelected : [])
-        }
-    }
-
-    /// The current lesson's row, whole; darkens under the finger, as the other rows' cards.
-    struct RowFill: UIViewRepresentable {
-        let color: Color, corner: CGFloat
-        func makeUIView(context: Context) -> CardBackground.Card { CardBackground.Card() }
-        func updateUIView(_ v: CardBackground.Card, context: Context) {
-            v.backgroundColor = UIColor(color)
-            v.layer.cornerRadius = corner
-            v.layer.cornerCurve = .continuous
-            v.clipsToBounds = true
         }
     }
 }

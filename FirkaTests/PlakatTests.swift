@@ -46,6 +46,15 @@ struct PlakatTests {
         #expect(Plakat.covers(top: 90, poster: 300) && Plakat.covers(top: -200, poster: 300))
         #expect(!Plakat.covers(top: -260, poster: 300))
         #expect(Plakat.covers(top: 98, poster: nil) && !Plakat.covers(top: 40, poster: nil))
+        let scroll = Plakat.Scroll()
+        scroll.moved(to: 98)
+        #expect(scroll.covered && scroll.strip == 98 + Plakat.titleField)
+        scroll.moved(to: -300)
+        #expect(!scroll.covered && scroll.strip == 0)
+        scroll.poster(endsAt: 392)
+        #expect(scroll.covered, "a poster laid out after the list moved")
+        scroll.moved(to: -500)
+        #expect(!scroll.covered)
     }
 
     @Test("its texts read on its colours", arguments: ThemeTests.modes)

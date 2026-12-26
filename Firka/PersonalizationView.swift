@@ -39,7 +39,7 @@ struct PersonalizationView: View {
             } }
 
             Section {
-                Button("Személyre szabás visszaállítása", role: .destructive) { confirmReset = true }
+                Button(role: .destructive) { confirmReset = true } label: { DestructiveLabel("Személyre szabás visszaállítása") }
                     .accessibilityIdentifier("resetPersonalization")
             } header: {
                 SectionTitle("Alapértékek visszaállítása")
@@ -112,7 +112,7 @@ struct HomeLayoutView: View {
                 Text("Ha több elem van, az „Összes…” sorral nyithatod meg a teljes listát.")
             } }
             Section {
-                Button("Kezdőlap visszaállítása", role: .destructive) { confirmReset = true }.accessibilityIdentifier("resetHome")
+                Button(role: .destructive) { confirmReset = true } label: { DestructiveLabel("Kezdőlap visszaállítása") }.accessibilityIdentifier("resetHome")
             }
         }
         .scrollDisabled(drag != nil)
@@ -157,7 +157,7 @@ struct HomeLayoutView: View {
                 .accessibilityAction(named: "Mozgatás lejjebb") { if i < count - 1 { move(1) } }
         }
         .padding(.leading, 20).padding(.trailing, 4).padding(.vertical, 4)
-        .background(p.theme.style.card)  // the dragged row covers the ones it passes
+        .background(p.theme.style.rows)  // the dragged row covers the ones it passes
     }
 }
 

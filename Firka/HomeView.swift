@@ -209,7 +209,7 @@ struct HomeView: View {
                     ForEach(HomeLogic.dayChanges(lessons), id: \.text) { c in
                         Label(c.text, systemImage: c.cancelled ? "xmark.circle" : "person.2.fill")
                             .font(.subheadline).fontWeight(theme == .plakat ? .bold : nil).foregroundStyle(c.cancelled ? Color.cancelled : Color.substituted)
-                            .labelStyle(Kockas.Mark(ground: c.cancelled ? Kockas.cancelledWash : Kockas.changedWash))
+                            .labelStyle(Kockas.Mark(ground: c.cancelled ? Kockas.cancelledWash : Kockas.changedWash)).labelStyle(Negyvenot.Mark())
                             .accessibilityIdentifier("dayChange")
                     }
                 }
@@ -220,7 +220,7 @@ struct HomeView: View {
                                 .rotationEffect(.degrees(finishedOpen ? 90 : 0))
                         }
                     }
-                    .labelStyle(Kockas.Mark(ground: .clear))
+                    .labelStyle(Kockas.Mark(ground: .clear)).labelStyle(Negyvenot.Mark())
                     .accessibilityLabel("\(finished.count) befejezett óra")
                     .accessibilityValue(finishedOpen ? "kinyitva" : "összecsukva")
                     .accessibilityHint(finishedOpen ? "Összecsukja őket." : "Megmutatja őket.")

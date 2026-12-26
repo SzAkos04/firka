@@ -74,12 +74,13 @@ struct GradeRow: View {
 struct TestRow: View {
     let test: AnnouncedTest
     @Environment(AppStore.self) private var store
+    @Environment(\.theme) private var theme
 
     var body: some View {
         let now = HomeLogic.now(Date())
         let when = HomeLogic.testWhen(test, lessons: store.knownLessons, verified: store.trustedWeeks(at: now), now: now)
         VStack(alignment: .leading, spacing: 2) {
-            Text(test.subject.name)
+            Text(test.subject.name).fontWeight(theme.style.lead)
             Text(test.line).font(.caption).foregroundStyle(.second)
             Text(when).font(.caption).foregroundStyle(when.hasSuffix(Lesson.testCancelled) ? Color.cancelled : .primary)
                 .accessibilityIdentifier("testWhen")
@@ -90,13 +91,14 @@ struct TestRow: View {
 struct HomeworkRow: View {
     let hw: Homework
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.theme) private var theme
 
     var body: some View {
         // the day beside the subject; under it at the largest text, so a long name keeps its width
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout())
         layout {
             VStack(alignment: .leading, spacing: 2) {
-                Text(hw.subject.name)
+                Text(hw.subject.name).fontWeight(theme.style.lead)
                 Text((hw.html ?? "").strippingTags).font(.caption).foregroundStyle(.second).lineLimit(2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

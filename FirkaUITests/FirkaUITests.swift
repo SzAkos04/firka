@@ -64,7 +64,12 @@ final class FirkaUITests: XCTestCase {
     static var monday: Date { budapest.dateInterval(of: .weekOfYear, for: Date())!.start }
     /// A moment, as the fixtures' clocks take it.
     func iso(_ d: Date) -> String { ISO8601DateFormatter().string(from: d) }
-    func tab(_ name: String) { app.tabBars.buttons[name].firstMatch.tap() }
+    func tab(_ name: String) {
+        let button = app.tabBars.buttons[name].firstMatch
+        // Negyvenöt's bar shrinks to its selected tab while a lesson is on and a list scrolls down; a tap on it opens it
+        if !button.exists { app.tabBars.buttons.matching(NSPredicate(format: "identifier != 'runningLesson'")).firstMatch.tap(); _ = shows(button) }
+        button.tap()
+    }
     func openSettings() {
         tab("Egyebek")
         app.buttons["Beállítások"].tap()

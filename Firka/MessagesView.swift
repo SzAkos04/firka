@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct MessagesList: View {
+    @Environment(\.theme) private var theme
     @Environment(AppStore.self) private var store
     @State private var filter = MessageFilter.all
     @State private var search = ""
@@ -29,7 +30,7 @@ struct MessagesList: View {
         let writes = Outbox.school(store) != nil
         let firstSync = store.data.updated == nil && store.loading
         let active = MessageFilter.summary(read: readFilter, starred: starredOnly, sender: selectedSender?.renamedTeacher)
-        ThemeList {
+        ThemeList(spacing: .compact) {
             // its own section: the messages' card keeps all four rounded corners
             if !all.isEmpty || !choices.isEmpty {
                 Section {
@@ -58,6 +59,7 @@ struct MessagesList: View {
                                 ForEach(choices, id: \.self) { Text($0.rawValue) }
                             }
                             .pickerStyle(.segmented)
+                            .padding(.horizontal, theme.style.edge)
                         }
                     }
                     .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 10, trailing: 0))
@@ -125,7 +127,6 @@ struct MessagesList: View {
                 }
             }
         }
-        .listSectionSpacing(.compact)
         .keyboardOverList()
         .searchable(text: $search, prompt: "Keresés")
         .navigationTitle("Üzenetek")

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct AbsencesView: View {
     @Environment(AppStore.self) private var store
+    @Environment(\.theme) private var theme
     @State private var filter = AbsenceFilter.all
     @State private var path = NavigationPath()
     /// Set by a notification's link: the list itself, every absence, over whatever was open.
@@ -31,7 +32,7 @@ struct AbsencesView: View {
                         .accessibilityLabel("Szűrő: \(filter.title). Minden hiányzás mutatása")
                         .accessibilityIdentifier("absenceFilterOff")
                         .listRowBackground(Color.clear)
-                        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                        .listRowInsets(EdgeInsets(top: 0, leading: max(16, theme.style.edge), bottom: 0, trailing: 16))
                     }
                     .listSectionSpacing(.compact)
                 }
@@ -101,6 +102,7 @@ struct AbsenceRow: View {
     /// In a list across days (the statistics' drill-downs): the day too.
     var showsDate = false
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.theme) private var theme
 
     var body: some View {
         let a = absence
@@ -108,7 +110,7 @@ struct AbsenceRow: View {
         let layout = AnyLayout.beside(typeSize)
         layout {
             VStack(alignment: .leading, spacing: 2) {
-                Text(a.subject.name)
+                Text(a.subject.name).fontWeight(theme.style.lead)
                 if let detail = a.rowDetail(day: showsDate) { Text(detail).font(.subheadline).foregroundStyle(.second) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

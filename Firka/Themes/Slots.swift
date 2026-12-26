@@ -20,6 +20,10 @@ struct NowContent: Equatable {
     var start: String
     /// "10:35-kor vége"
     var end: String
+    /// "10:35-ig"
+    var until: String
+    /// The minutes to the next lesson's start; nil during one, and before another day's.
+    var bell: Int?
     /// Before a lesson: when it is, in place of the minutes.
     var line: String?
     var then: After?
@@ -33,7 +37,9 @@ struct NowContent: Equatable {
         substitute = l.substitute.map { "Helyettesít: \($0.renamedTeacher)" }
         start = l.start.time
         end = "\(l.end.time)-kor vége"
+        until = "\(l.end.time)-ig"
         then = card.then.map { After(subject: $0.title, place: [$0.start.time, $0.room?.knownRoom].compactMap { $0 }.joined(separator: " · ")) }
+        if [.before, .gap, .free].contains(card.kind) { bell = HomeLogic.minutesLeft(until: l.start, now: now) }
         switch card.kind {
         case .lesson, .last:
             let all = Int((l.end.timeIntervalSince(l.start) / 60).rounded()), left = HomeLogic.minutesLeft(until: l.end, now: now)

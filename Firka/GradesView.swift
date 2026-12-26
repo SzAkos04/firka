@@ -45,9 +45,9 @@ struct GradesView: View {
                             }
                             .pickerStyle(.segmented)
                             .listRowBackground(Color.clear)
-                            .listRowInsets(EdgeInsets())
+                            .listRowInsets(EdgeInsets(top: 0, leading: theme.style.edge, bottom: 0, trailing: theme.style.edge))
                         }
-                        .listSectionSpacing(theme.style.rowHeight == nil ? 14 : 6)  // a least height leaves room round the picker
+                        .listSectionSpacing(theme.style.bare ? 0 : theme.style.rowHeight == nil ? 14 : 6)  // a least height leaves room round the picker
                         .id("views")
 
                         if mode == 0 {
@@ -201,7 +201,7 @@ struct SubjectView: View {
                         AverageBadge(value: grades.average(adding: whatIf))
                     }
                     .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
-                    Button("Mind törlése", role: .destructive) { whatIf = [] }
+                    Button(role: .destructive) { whatIf = [] } label: { DestructiveLabel("Mind törlése") }
                 }
             } header: { SectionTitle("Mi lenne, ha…") } footer: { Note {
                 // only about the grades added here: never as if a recorded one could be deleted

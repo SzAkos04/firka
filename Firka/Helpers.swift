@@ -92,12 +92,17 @@ private struct FullTitle: ViewModifier {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    Text(title).themeFont(theme.style.bar.size, theme.style.bar.weight, as: .headline, limit: 1.4).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
-                        .foregroundStyle(theme == .plakat ? top?.ink ?? (onField ? .white : .primary) : .primary)
+                    BarTitle(title: title, color: theme == .plakat ? top?.ink ?? (onField ? .white : .primary) : .primary)
                 }
             }
             .onPreferenceChange(Plakat.BarCovered.self) { on in MainActor.assumeIsolated { onField = on } }
     }
+}
+
+private struct BarTitle: View {
+    let title: String, color: Color
+    @Environment(\.theme) private var theme
+    var body: some View { Text(title).themeFont(theme.style.bar, theme.style.barWeight, as: .headline, limit: 1.4).foregroundStyle(color).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8) }
 }
 
 extension View {

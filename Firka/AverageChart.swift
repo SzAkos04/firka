@@ -113,6 +113,7 @@ struct AverageChart: View {
             let curve = GradeCurve.sample(points.map { .init(x: $0.date.timeIntervalSinceReferenceDate, y: $0.value) })
             let runs = GradeCurve.runs(curve, rounding: store.rounding)
             let look = theme.style.chart, ink = groundInk ?? look.ink
+            let core = look.core && grades.isEmpty
             let large = typeSize.isAccessibilitySize
             let ticks = Self.xTicks(from: points.first!.date, to: points.last!.date, count: Self.xLabelCount(large: large))
             Chart {
@@ -143,8 +144,19 @@ struct AverageChart: View {
                                  series: .value("Szakasz", "\(i)"))
                             .interpolationMethod(.linear)  // the curve is already monotone and dense
                             .foregroundStyle(ink ?? Color.onGrade(run.grade))
-                            .lineStyle(StrokeStyle(lineWidth: look.line, lineCap: .round, lineJoin: .round))
+                            .lineStyle(StrokeStyle(lineWidth: core ? 7 : look.line, lineCap: .round, lineJoin: .round))
                             .accessibilityHidden(true)  // drawn between the averages, not one of them
+                    }
+                }
+                if core {
+                    ForEach(Array(runs.enumerated()), id: \.offset) { i, run in
+                        ForEach(Array(run.points.enumerated()), id: \.offset) { _, p in
+                            LineMark(x: .value("Dátum", Date(timeIntervalSinceReferenceDate: p.x)), y: .value("Átlag", p.y), series: .value("Szakasz", "core\(i)"))
+                                .interpolationMethod(.linear)
+                                .foregroundStyle(Color.grade(run.grade))
+                                .lineStyle(StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round))
+                                .accessibilityHidden(true)
+                        }
                     }
                 }
                 if let last = points.last, let grade = runs.last?.grade {
@@ -153,7 +165,7 @@ struct AverageChart: View {
                             if look.ring {
                                 Circle().fill(groundInk == nil ? theme.style.card : Color.grade(grade)).strokeBorder(ink ?? Color.onGrade(grade), lineWidth: 5).frame(width: 23, height: 23)
                             } else {
-                                Circle().fill(ink ?? Color.onGrade(grade)).frame(width: 11, height: 11).padding(3).background(groundInk == nil && look.halo == 0 ? theme.style.card : .clear, in: Circle())
+                                Circle().fill(ink ?? Color.onGrade(grade)).frame(width: 11, height: 11).padding(3).background(groundInk == nil && look.halo == 0 ? theme.style.rows : .clear, in: Circle())
                             }
                         }
                         .accessibilityHidden(true)  // the point below says it

@@ -66,14 +66,28 @@ struct ThemeStyle {
     var noteGround: Color?
     /// The corners of a grade in a subject's strip.
     var chipCorner: CGFloat = 5
-    /// How much larger than 17 pt those grades are.
-    var chipScale: CGFloat = 1
-    /// A title in the bar itself.
-    var bar: (size: CGFloat, weight: UIFont.Weight) = (17, .bold)
-    /// `rowName`, where `row` is set.
+    /// Rows straight on the ground, from the lists' titles to the screen's margin: no cards. `card` is for what is raised.
+    var bare = false
+    /// The week's title over its days, and a page's own in its bar.
+    var week: (size: CGFloat, weight: UIFont.Weight) = (16.5, .bold)
+    var bar: CGFloat = 17, barWeight = UIFont.Weight.bold
+    /// The name that leads a row (`rowName`), and a row's number on its right.
+    var name = Font.Weight.medium
+    var value: CGFloat = 16
+
+    /// `rowName` in `row`'s typeface.
     var nameWeight = UIFont.Weight.medium
+    /// How much larger than 17 pt the grades in a subject's strip are.
+    var chipScale: CGFloat = 1
     /// The tab bar's colour on Órarend; nil: the accent.
     var timetable: Color?
+
+    /// What a list's rows stand on.
+    var rows: Color { bare ? background : card }
+    /// The margin of a row that brings its own insets: bare rows start at the screen's edge, others at their card's.
+    var edge: CGFloat { bare ? 20 : 0 }
+    /// The first line of a row whose name has iOS's weight in the other themes.
+    var lead: Font.Weight? { bare ? name : nil }
 
     static let kihegyezve = ThemeStyle(
         background: Color(.systemGroupedBackground), card: Color(.secondarySystemGroupedBackground), second: Color(light: 0x5F5F66, dark: 0xA3A3AA),
@@ -97,12 +111,15 @@ struct ThemeStyle {
         chart: ChartLook(line: 7, fill: false, average: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [2, 6]), ring: true), ink: Color(light: 0x14160F, dark: 0xFFFFFF),
         margin: 16, rowInsets: EdgeInsets(top: 12, leading: 18, bottom: 12, trailing: 18), headerInsets: EdgeInsets(top: 10, leading: 6, bottom: 10, trailing: 6),
         noteInsets: EdgeInsets(top: 9, leading: 14, bottom: 0, trailing: 14), rowHeight: 48, sectionSpacing: .custom(12), fullRows: true, rowChevrons: false, sectionTitle: (22, .black),
-        chipCorner: 6, chipScale: 1.18, bar: (20, .black), nameWeight: .bold, timetable: Color(light: 0x2347D9, dark: 0x93A9FF))
+        chipCorner: 6, week: (22, .black), bar: 20, barWeight: .black, value: 20, nameWeight: .bold, chipScale: 1.18, timetable: Color(light: 0x2347D9, dark: 0x93A9FF))
     static let negyvenot = ThemeStyle(
         background: Color(light: 0xE3E7E4, dark: 0x000000), card: Color(light: 0xF4F6F4, dark: 0x161A17), second: Color(light: 0x4F5752, dark: 0x9FA9A2),
         accent: Color(light: 0x2F6B0A, dark: 0xB9F227), now: Color(light: 0xDDEBCB, dark: 0x27331A), tile: Color(light: 0xE0E5E1, dark: 0x2A312C),
         hero: Color(light: 0x0B0E0C, dark: 0x1B211D), onHero: Color(hex: 0xF5F8F5), chip: Color(hex: 0x3A2A10), onChip: Color(hex: 0xFFB04A),
-        face: .geologica)
+        face: .geologica, chart: ChartLook(fill: false, ink: .primary, ruler: Color(light: 0xA3ABA5, dark: 0x56605A), average: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [1, 5]), grades: true, core: true),
+        titleKern: -1.1, margin: 0, rowInsets: EdgeInsets(top: 10, leading: 20, bottom: 10, trailing: 20), headerInsets: EdgeInsets(top: 10, leading: 20, bottom: 3, trailing: 20),
+        noteInsets: EdgeInsets(top: 10, leading: 20, bottom: 10, trailing: 20), rowHeight: 50, sectionSpacing: .custom(9), rowChevrons: false, sectionTitle: (21, .medium),
+        bare: true, week: (21, .medium), bar: 20, name: .semibold, value: 20, chipScale: 1.1)
 }
 
 /// How an average's chart is drawn.
@@ -124,6 +141,8 @@ struct ChartLook {
     var grades = false
     /// The last average is a ring, not a dot.
     var ring = false
+    /// Where there are none to show: the line wider, with its grades' colours inside it.
+    var core = false
 }
 
 /// The typeface of titles, names and numbers. Second lines stay San Francisco.
@@ -162,10 +181,10 @@ extension ThemeStyle {
 
     /// The navigation bar's large title: as wide as "Személyre szabás" may be on a 375 pt phone.
     func largeTitle(_ type: DynamicTypeSize) -> UIFont {
-        let size: CGFloat = switch face { case .expanded: 30; case .lexend: 32; case .rounded: 34; case .geologica: 36 }
+        let size: CGFloat = switch face { case .expanded: 30; case .lexend: 32; case .rounded: 34; case .geologica: 38 }
         return face.ui(Self.scaled(size, .largeTitle, type), face == .geologica ? .light : face == .rounded ? .black : .heavy)
     }
-    func barTitle(_ type: DynamicTypeSize) -> UIFont { face.ui(Self.scaled(bar.size, .headline, type, limit: 1.25), bar.weight) }
+    func barTitle(_ type: DynamicTypeSize) -> UIFont { face.ui(Self.scaled(bar, .headline, type, limit: 1.25), barWeight) }
 }
 
 // MARK: - The theme in the views
@@ -229,6 +248,14 @@ struct SecondText: ShapeStyle {
 }
 extension ShapeStyle where Self == SecondText { static var second: SecondText { SecondText() } }
 
+/// A list row's button that deletes or resets: iOS's red has under 3 : 1 on a bare ground, and Plakát has its own.
+struct DestructiveLabel: View {
+    let title: String
+    @Environment(\.theme) private var theme
+    init(_ title: String) { self.title = title }
+    var body: some View { if theme.style.bare || theme == .plakat { Text(title).foregroundStyle(Color.unjustified) } else { Text(title) } }
+}
+
 /// A section's footer.
 struct Note<Content: View>: View {
     @ViewBuilder let content: Content
@@ -253,8 +280,10 @@ struct ThemedLabeledContent: LabeledContentStyle {
 
 /// `List` in the theme's look, for every list: its ground, cards and typeface. Rows with a background of their own keep it.
 struct ThemeList<Content: View>: View {
+    /// In place of the theme's.
+    var spacing: ListSectionSpacing?
     @ViewBuilder let content: Content
-    var body: some View { List { ThemedRows { content } }.modifier(ThemedGround()) }
+    var body: some View { List { ThemedRows { content } }.modifier(ThemedGround(spacing: spacing)) }
 }
 
 /// `Form`, the same way.
@@ -273,11 +302,23 @@ private struct ThemedRows<Content: View>: View {
             .listRowBackground(CardSlot())
             .listRowSeparator(theme.style.separators ? .automatic : .hidden)
             .listRowInsets(theme.style.rowInsets)
+            .modifier(BareLines(bare: theme.style.bare))
             .dynamicTypeSize(...theme.style.largestText)
     }
 }
 
+/// Bare rows have no card: no lines round their sections, and those between them from edge to edge. The others' stay iOS's.
+private struct BareLines: ViewModifier {
+    let bare: Bool
+
+    func body(content: Content) -> some View {
+        content.listSectionSeparator(bare ? .hidden : .automatic)
+            .alignmentGuide(.listRowSeparatorLeading) { [bare] in bare ? $0[.leading] : $0[.listRowSeparatorLeading] }
+    }
+}
+
 private struct ThemedGround: ViewModifier {
+    var spacing: ListSectionSpacing?
     @Environment(\.theme) private var theme
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.defaultMinListRowHeight) private var least
@@ -286,7 +327,7 @@ private struct ThemedGround: ViewModifier {
         content
             .scrollContentBackground(.hidden)
             .environment(\.defaultMinListRowHeight, theme.style.rowHeight ?? least)
-            .listSectionSpacing(theme.style.sectionSpacing)
+            .listSectionSpacing(spacing ?? theme.style.sectionSpacing)
             .contentMargins(theme.style.margin == nil ? [] : .horizontal, theme.style.margin, for: .scrollContent)
             .background { GroundSlot().ignoresSafeArea() }
             .fontDesign(theme.style.face == .rounded ? .rounded : nil)
@@ -334,7 +375,7 @@ private struct RowName: ViewModifier {
     @Environment(\.theme) private var theme
     @Environment(\.dynamicTypeSize) private var type
     func body(content: Content) -> some View {
-        content.fontWeight(theme.style.row == nil ? .medium : nil)
+        content.fontWeight(theme.style.row == nil ? theme.style.name : nil)
             .transformEnvironment(\.font) { f in
                 if let row = theme.style.row { f = Font(theme.style.face.ui(ThemeStyle.scaled(row.size, .body, type, limit: ThemeStyle.nameLimit), theme.style.nameWeight)) }
             }
@@ -346,10 +387,18 @@ private struct RowName: ViewModifier {
 /// A row's card. A colour alone would lose iOS's highlight under the finger (it is the default background's): this one
 /// follows its cell's.
 struct CardBackground: UIViewRepresentable {
+    /// nil: the theme's card.
+    var fill: Color?
+    var radius: CGFloat = 0
     @Environment(\.theme) private var theme
 
     func makeUIView(context: Context) -> Card { Card() }
-    func updateUIView(_ card: Card, context: Context) { card.backgroundColor = UIColor(theme.style.card) }
+    func updateUIView(_ card: Card, context: Context) {
+        card.backgroundColor = UIColor(fill ?? theme.style.card)
+        card.layer.cornerRadius = radius
+        card.layer.cornerCurve = .circular
+        card.clipsToBounds = radius > 0
+    }
 
     final class Card: UIView {
         private let press = UIView()

@@ -99,7 +99,7 @@ enum Plakat {
                 }
                 ViewThatFits(in: .horizontal) {  // a little smaller before it takes two lines
                     ForEach([14.5, 13.8, 13.2, 12.6], id: \.self) { label($0).lineLimit(1).fixedSize() }
-                    label(14.5)
+                    label(14.5).fixedSize(horizontal: false, vertical: true)
                 }
                 .foregroundStyle(theme.style.onChip)
                 .padding(.leading, 9).padding(.trailing, 10).padding(.vertical, 6)
@@ -238,7 +238,7 @@ enum Plakat {
                 }
             }
             .padding(.horizontal, 18).padding(.vertical, 12)
-            .background { if c.active { RowFill(color: yellow, corner: 20).padding(.vertical, -1) } }  // over the line above it too
+            .background { if c.active { CardBackground(fill: yellow, radius: 20).padding(.vertical, -1) } }  // over the line above it too
         }
     }
 
