@@ -76,7 +76,7 @@ struct RecapPagesATests {
         #expect(RecapRhythmPage.name(2) == "hétfő" && RecapRhythmPage.name(1) == "vasárnap")
     }
 
-    /// The hero and the lines are pure white, the gradient nowhere.
+    /// The hero and the lines are pure white, the page's colour nowhere.
     private func hasWhite(_ image: UIImage) throws -> Bool {
         let cg = try #require(image.cgImage)
         var pixels = [UInt8](repeating: 0, count: cg.width * cg.height * 4)

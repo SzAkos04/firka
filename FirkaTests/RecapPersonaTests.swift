@@ -146,6 +146,7 @@ struct RecapPersonaTests {
         let all = Persona.allCases
         #expect(Set(all.map(\.name)).count == all.count && Set(all.map(\.emoji)).count == all.count && Set(all.map(\.text)).count == all.count)
         for p in all {
+            #expect(p.color != RecapPage.persona.color, "its card would be lost on the page")
             #expect(p.emoji.count == 1 && !p.name.isEmpty && p.name.count <= 24)
             #expect(p.text.count <= 120 && p.text.filter { ".?!".contains($0) }.count == 2, "\(p.text)")
         }

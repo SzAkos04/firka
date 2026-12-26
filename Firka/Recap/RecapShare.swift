@@ -21,7 +21,7 @@ enum RecapShare {
         var emoji: String?
         var persona: String?
         var personaText: String?
-        var personaGradient = RecapGradient.gold
+        var personaColor = RecapColor.green
         var best: String?
         var facts: [Fact] = []
         /// The top subjects with their averages, or on the summary the final grades.
@@ -38,7 +38,7 @@ enum RecapShare {
         // KRÉTA's names: the student's own ("Matek Kati nénivel") may name a teacher
         let name = { (s: Subject) in s.raw.capitalizedFirst }
         var c = Content(picture: picture, firstName: r.firstName, schoolYear: r.schoolYear)
-        if picture != .top { (c.emoji, c.persona, c.personaGradient) = (r.persona.emoji, r.persona.name, r.persona.gradient) }
+        if picture != .top { (c.emoji, c.persona, c.personaColor) = (r.persona.emoji, r.persona.name, r.persona.color) }
         switch picture {
         case .persona: c.personaText = text(r.persona)
         case .top:
@@ -103,186 +103,142 @@ struct RecapFinalePicture: View {
     let content: RecapShare.Content
 
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(alignment: .leading, spacing: 14) {
             switch content.picture {
             case .persona: persona
             case .top: top
             case .summary: RecapFinaleBoard(content: content, title: "A tanévem", big: true)
             }
-            Text("Firka").font(.system(size: 17, weight: .black, design: .rounded))
+            Spacer(minLength: 0)
+            Text("Firka").font(Font(ThemeFont.expanded.ui(17, .heavy)))
         }
         .padding(.horizontal, 26).padding(.top, 38).padding(.bottom, 24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .foregroundStyle(.white)
-        .multilineTextAlignment(.center)
-        .background {
-            gradient.fill
-            RecapFinaleRays().fill(.black.opacity(0.13))
-        }
-        .clipped()
+        .multilineTextAlignment(.leading)
+        .background { color.fill }
         .environment(\.colorScheme, .light)
         .environment(\.dynamicTypeSize, .large)
     }
 
-    private var gradient: RecapGradient {
+    private var color: RecapColor {
         switch content.picture {
-        case .persona: content.personaGradient
-        case .top: RecapPage.top.gradient
-        case .summary: RecapPage.summary.gradient
+        case .persona: content.personaColor
+        case .top: RecapPage.top.color
+        case .summary: RecapPage.summary.color
         }
     }
 
-    private var persona: some View {
-        VStack(spacing: 18) {
-            RecapFinaleHeader(name: content.firstName, year: content.schoolYear, title: "A tanévem")
-            RecapFinaleFace(emoji: content.emoji ?? "", name: content.persona ?? "", text: content.personaText, label: "Ilyen diák voltam idén")
-                .modifier(RecapFinaleCardShape(gradient: content.personaGradient))
-                .rotationEffect(.degrees(-2.5))
-                .background { RecapFinaleConfetti(seconds: 1.15).padding(-30) }
-                .padding(.vertical, 6)
-        }
+    @ViewBuilder private var persona: some View {
+        RecapFinaleHeader(name: content.firstName, year: content.schoolYear, title: "A tanévem")
+        Spacer(minLength: 0)
+        RecapFinaleFace(emoji: content.emoji ?? "", name: content.persona ?? "", text: content.personaText, label: "Ilyen diák voltam idén")
     }
 
-    private var top: some View {
-        VStack(spacing: 8) {
-            RecapFinaleHeader(name: content.firstName, year: content.schoolYear, title: "A tanévem")
-            Text("Top \(content.rows.count) tárgyam").font(.system(size: 26, weight: .heavy, design: .rounded))
-            ForEach(Array(content.rows.enumerated()), id: \.offset) { i, row in
-                if i == 0 {
-                    VStack(spacing: 0) {
-                        Text("👑").font(.system(size: 34))
-                        Text(row.subject).font(.system(size: 40, weight: .black, design: .rounded)).lineLimit(3).minimumScaleFactor(0.5)
-                        Text(row.shown).font(.system(size: 66, weight: .black, design: .rounded)).monospacedDigit()
-                        if let note = row.note { Text(note).font(.system(size: 20, weight: .bold, design: .rounded)) }
-                    }
-                    .modifier(RecapFinaleTile.Look(color: 0))
-                } else {
-                    HStack(spacing: 10) {
-                        Text("\(i + 1).").monospacedDigit()
-                        Text(row.subject).lineLimit(2).minimumScaleFactor(0.6).frame(maxWidth: .infinity, alignment: .leading)
-                        Text(row.shown).monospacedDigit()
-                    }
-                    .font(.system(size: 18, weight: .heavy, design: .rounded))
-                    .multilineTextAlignment(.leading)
-                    .frame(height: 28)
-                    .modifier(RecapFinaleTile.Look(color: i, fills: false))
-                    .padding(.horizontal, CGFloat(i) * 5)
+    @ViewBuilder private var top: some View {
+        RecapFinaleHeader(name: content.firstName, year: content.schoolYear, title: "A tanévem")
+        Text("Top \(content.rows.count) tárgyam").font(.recapTitle)
+        if let first = content.rows.first {
+            VStack(alignment: .leading, spacing: 0) {
+                RecapName(first.subject, size: 72)
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(first.shown).font(.recapHero(110)).monospacedDigit().fixedSize().foregroundStyle(Plakat.yellow)
+                    if let note = first.note { Text(note).font(.recapTitle) }
                 }
+                .padding(.vertical, -16)
+            }
+        }
+        VStack(spacing: 0) {
+            ForEach(Array(content.rows.enumerated().dropFirst()), id: \.offset) { i, row in
+                Rectangle().fill(.white.opacity(0.3)).frame(height: 1)
+                HStack(spacing: 10) {
+                    Text("\(i + 1).").monospacedDigit()
+                    Text(row.subject).lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(row.shown).monospacedDigit()
+                }
+                .font(.system(size: 18, weight: .bold))
+                .frame(height: 36)
             }
         }
     }
 }
 
-/// The first name as large as it can be, the school year stuck beside it. `title`: in place of a missing name.
+/// The first name as large as it can be, the school year beside it. `title`: in place of a missing name.
 struct RecapFinaleHeader: View {
     let name: String
     let year: String
     let title: String
-    var on = true
 
     var body: some View {
-        HStack(spacing: 12) {
-            Text(name.isEmpty ? title : name).font(.system(size: 54, weight: .black, design: .rounded)).lineLimit(1).minimumScaleFactor(0.2)
-            Text(year).font(.system(size: 20, weight: .black, design: .rounded)).fixedSize()
-                .foregroundStyle(RecapFinaleTile.ink)
-                .padding(.horizontal, 10).padding(.vertical, 5)
-                .background(Color(hex: 0xBEF264), in: .rect(cornerRadius: 10))
-                .rotationEffect(.degrees(on ? 5 : -40)).scaleEffect(on ? 1 : 0.1).recapFinale(on, after: 0.3)
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(name.isEmpty ? title : name).font(.recapHero(58)).lineLimit(1).minimumScaleFactor(0.2)
+            Text(year).font(.recapHero(58)).foregroundStyle(Plakat.yellow).fixedSize()
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: 58)
+        .dynamicTypeSize(.large)
     }
 }
 
-/// The year in tiles, on the summary page and on its picture; the picture's holds the final grades too.
+/// The year's figures, on the summary page and on its picture; the picture's holds the final grades too.
 struct RecapFinaleBoard: View {
     let content: RecapShare.Content
     let title: String
     var on = true
     /// On the picture, which has more room than a page with its buttons.
     var big = false
+    /// A small phone's.
+    var compact = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
+    private var name: CGFloat { tight ? 28 : big ? 52 : compact ? 32 : 42 }
     /// With many final grades on it everything else makes room for them.
     private var tight: Bool { content.rows.count > 5 }
 
     var body: some View {
-        VStack(spacing: 8) {
-            RecapFinaleHeader(name: content.firstName, year: content.schoolYear, title: title, on: on)
-            personaTile.pops(on, after: 0.35)
-            if let best = content.best { bestTile(best).pops(on, after: 0.55) }
-            let small = !content.rows.isEmpty, across = typeSize.isAccessibilitySize ? 1 : small ? 4 : 2
+        let small = !content.rows.isEmpty, across = typeSize.isAccessibilitySize ? 1 : small ? 4 : 2
+        VStack(alignment: .leading, spacing: tight ? 6 : compact ? 8 : 12) {
+            RecapFinaleHeader(name: content.firstName, year: content.schoolYear, title: title)
+            persona.fades(on, after: 0.2)
+            if let best = content.best {
+                rule
+                VStack(alignment: .leading, spacing: 0) {
+                    if !tight { Text("Legjobb tárgy").font(.system(.subheadline, weight: .semibold)) }
+                    RecapName(best, size: name, broken: !tight)
+                }
+                .fades(on, after: 0.35)
+            }
+            rule
             ForEach(Array(stride(from: 0, to: content.facts.count, by: across)), id: \.self) { from in
-                HStack(spacing: 8) {
+                HStack(alignment: .top, spacing: 12) {
                     ForEach(from..<min(from + across, content.facts.count), id: \.self) { i in
-                        RecapFinaleTile(fact: content.facts[i], color: i, small: small, on: on).pops(on, after: 0.75 + 0.15 * Double(i))
+                        fact(content.facts[i], small: small).fades(on, after: 0.5 + 0.1 * Double(i))
                     }
                 }
-                .fixedSize(horizontal: false, vertical: small)
             }
             if small { RecapFinaleGrades(rows: content.rows, average: content.reportAverage) }
         }
     }
 
-    private var personaTile: some View {
+    private var rule: some View { Rectangle().fill(.white.opacity(0.3)).frame(height: 1) }
+
+    private var persona: some View {
         // a year with little to tell: the personality fills the picture
-        let alone = big && content.best == nil, large = typeSize.isAccessibilitySize || alone
-        let layout = large ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))
+        let alone = big && content.best == nil && !tight
+        let layout = typeSize.isAccessibilitySize || alone ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))
         return layout {
-            Text(content.emoji ?? "").font(.system(size: tight ? 32 : alone ? 120 : big ? 72 : 48))
-            VStack(alignment: large ? .center : .leading, spacing: 0) {
-                if !tight { Text("Diákszemélyiség").font(.system(.footnote, design: .rounded, weight: .bold)).minimumScaleFactor(0.5) }
-                Text(content.persona ?? "").font(.system(tight ? .title3 : big ? .largeTitle : .title2, design: .rounded, weight: .black))
-                    .lineLimit(large ? nil : 2).minimumScaleFactor(0.5)
-            }
-            .multilineTextAlignment(large ? .center : .leading)
-            .frame(maxWidth: .infinity, alignment: large ? .center : .leading)
+            Text(content.emoji ?? "").font(.system(size: tight ? 32 : alone ? 120 : big ? 72 : 52))
+            RecapName(content.persona ?? "", size: name, broken: !tight)
         }
-        .padding(.horizontal, 14).padding(.vertical, tight ? 5 : 8)
-        .frame(maxHeight: .infinity)
-        .background(content.personaGradient.fill, in: .rect(cornerRadius: 18))
-        .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(.white, lineWidth: 3) }
     }
 
-    private func bestTile(_ best: String) -> some View {
-        VStack(spacing: 0) {
-            Text("Legjobb tárgy").font(.system(tight ? .caption2 : .footnote, design: .rounded, weight: .bold))
-            Text(best).font(.system(tight ? .headline : big ? .title : .title2, design: .rounded, weight: .black))
-                .lineLimit(typeSize.isAccessibilitySize ? nil : tight ? 1 : 2).minimumScaleFactor(0.6)
+    private func fact(_ f: RecapShare.Content.Fact, small: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            RecapCounter(value: f.value, decimals: f.decimals, on: on).font(.recapHero(small ? 30 : compact ? 44 : 62)).foregroundStyle(Plakat.yellow)
+                .lineLimit(1).minimumScaleFactor(0.5).padding(.vertical, small ? -2 : -7)
+            Text(f.label).font(.system(small ? .caption2 : .subheadline, weight: .semibold)).lineLimit(small ? 2 : nil).minimumScaleFactor(0.6)
         }
-        .modifier(RecapFinaleTile.Look(color: 4))
-    }
-}
-
-/// One number of the year on a bright shape.
-struct RecapFinaleTile: View {
-    let fact: RecapShare.Content.Fact
-    let color: Int
-    var small = false
-    var on = true
-    @Environment(\.dynamicTypeSize) private var typeSize
-    static let ink = Color(hex: 0x1A2E05)
-
-    var body: some View {
-        VStack(spacing: 0) {
-            RecapCounter(value: fact.value, decimals: fact.decimals, on: on)
-                .font(.system(size: small ? 22 : typeSize.isAccessibilitySize ? 72 : 42, weight: .black, design: .rounded)).lineLimit(1).minimumScaleFactor(0.5)
-            Text(fact.label).font(.system(small ? .caption2 : .subheadline, design: .rounded, weight: .bold))
-                .lineLimit(small ? 2 : nil).minimumScaleFactor(0.6)
-        }
-        .modifier(Look(color: color, margin: small ? 4 : 10))
-    }
-
-    /// Dark text on one of five light colours (at least 8 : 1).
-    struct Look: ViewModifier {
-        let color: Int
-        var fills = true
-        var margin: CGFloat = 10
-        func body(content: Content) -> some View {
-            content.foregroundStyle(RecapFinaleTile.ink)
-                .padding(.horizontal, margin).padding(.vertical, 5)
-                .frame(maxWidth: .infinity, maxHeight: fills ? .infinity : nil)
-                .background(Color(hex: [0xFDE047, 0xF9A8D4, 0x7DD3FC, 0xFDBA74, 0xFFFFFF][color % 5]), in: .rect(cornerRadius: 18))
-        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -299,7 +255,7 @@ private struct RecapFinaleGrades: View {
                 Spacer()
                 if let average { Text(average.hu2).monospacedDigit() }
             }
-            .font(.system(size: 17, weight: .black, design: .rounded))
+            .font(.system(size: 17, weight: .black))
             HStack(alignment: .top, spacing: 12) {
                 ForEach(0..<columns, id: \.self) { column in
                     VStack(spacing: 2) {
@@ -309,12 +265,14 @@ private struct RecapFinaleGrades: View {
                 }
             }
         }
-        .modifier(RecapFinaleTile.Look(color: 4, fills: false))
+        .foregroundStyle(Color(hex: 0x14160F))
+        .padding(10)
+        .background(.white, in: .rect(cornerRadius: 12))
     }
 
     private func line(_ row: RecapShare.Content.Row, narrow: Bool) -> some View {
         HStack(spacing: 5) {
-            Text(row.subject).font(.system(size: narrow ? 10 : 15, weight: .bold, design: .rounded)).lineLimit(2).minimumScaleFactor(0.6)
+            Text(row.subject).font(.system(size: narrow ? 10 : 15, weight: .bold)).lineLimit(2).minimumScaleFactor(0.6)
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
             RecapFinaleGrade(shown: row.shown, level: row.level, size: narrow ? 20 : 24)
@@ -332,11 +290,11 @@ struct RecapFinaleGrade: View {
     var body: some View {
         Group {
             if let level {
-                Text(shown).font(.system(size: size * 0.68, weight: .black, design: .rounded)).foregroundStyle(Color.onGrade(level))
+                Text(shown).font(.system(size: size * 0.68, weight: .black)).foregroundStyle(Color.onGrade(level))
                     .frame(width: size, height: size)
                     .background(Color.grade(level), in: .rect(cornerRadius: size * 0.3))
             } else {
-                Text(shown).font(.system(size: size * 0.42, weight: .bold, design: .rounded)).foregroundStyle(Color(hex: 0x1F2937))
+                Text(shown).font(.system(size: size * 0.42, weight: .bold)).foregroundStyle(Color(hex: 0x1F2937))
                     .lineLimit(2).minimumScaleFactor(0.7)
                     .padding(.horizontal, 5).frame(maxWidth: size * 3.1, minHeight: size)
                     .background(Color(hex: 0xE5E7EB), in: .rect(cornerRadius: size * 0.3))
@@ -360,89 +318,18 @@ struct RecapFinaleFace: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        VStack(spacing: small ? 8 : 12) {
-            if let label { Text(label).font(.system(.headline, design: .rounded, weight: .bold)) }
-            Text(emoji).font(.system(size: small ? 60 : text == nil ? 130 : 96))
-                .padding(small ? 12 : 20)
-                .background { Circle().fill(.white) }
-                .rotationEffect(.degrees(5))
-            Text(name).font(.system(.largeTitle, design: .rounded, weight: .black)).minimumScaleFactor(0.6)
+        VStack(alignment: .leading, spacing: small ? 6 : 10) {
+            if let label { Text(label).font(.system(.headline)) }
+            Text(emoji).font(.system(size: small ? 84 : 130))
+            Text(name).font(.recapHero(small ? 52 : 68)).setSolid().minimumScaleFactor(0.5)
                 .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                 .fixedSize(horizontal: false, vertical: true)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)  // "Témazáró-terminátor" would break inside its words
-            if let text { Text(text).font(.recapBody).fixedSize(horizontal: false, vertical: true) }
+            if let text { Text(text).padding(.top, small ? 2 : 6).font(.recapBody).fixedSize(horizontal: false, vertical: true) }
         }
-        .padding(.horizontal, 16).padding(.vertical, small ? 10 : 18)
     }
 }
 
-/// A trading card: a white edge around its colours.
-struct RecapFinaleCardShape: ViewModifier {
-    let gradient: RecapGradient
-    func body(content: Content) -> some View {
-        content.frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background { gradient.fill }
-            .clipShape(.rect(cornerRadius: 24))
-            .padding(8)
-            .background(.white, in: .rect(cornerRadius: 32))
-            .compositingGroup()
-            .shadow(color: .black.opacity(0.35), radius: 14, y: 8)
-    }
-}
-
-/// A burst of rays from the middle.
-struct RecapFinaleRays: Shape {
-    nonisolated func path(in rect: CGRect) -> Path {
-        var path = Path()
-        let center = CGPoint(x: rect.midX, y: rect.midY), r = hypot(rect.width, rect.height) / 2, count = 14
-        for i in 0..<count {
-            let from = Double(i) * 2 * .pi / Double(count), to = from + .pi / Double(count)
-            path.move(to: center)
-            for angle in [from, to] { path.addLine(to: CGPoint(x: center.x + cos(angle) * r, y: center.y + sin(angle) * r)) }
-            path.closeSubpath()
-        }
-        return path
-    }
-}
-
-/// The confetti as it stands `seconds` after its start; it has faded at `RecapFinaleConfetti.length`.
-struct RecapFinaleConfetti: View {
-    let seconds: Double
-    static let length = 3.0
-
-    var body: some View {
-        Canvas { context, size in
-            let colors: [UInt32] = [0xFDE047, 0xF9A8D4, 0x7DD3FC, 0xBEF264, 0xFDBA74, 0xFFFFFF]
-            for i in 0..<90 {
-                // three numbers of its own per piece, the same ones every frame
-                let a = Self.random(i), b = Self.random(i + 500), c = Self.random(i + 1000)
-                let y = (-0.55 * b - 0.05 + seconds * (0.38 + 0.25 * c) + 0.05 * seconds * seconds) * size.height
-                guard y > -20, y < size.height + 20 else { continue }
-                var piece = context
-                piece.opacity = min(1, max(0, (Self.length - seconds) / 0.6))
-                piece.translateBy(x: a * size.width + sin(seconds * 2.5 + c * 6) * 14, y: y)
-                piece.rotate(by: .radians(b * 6 + seconds * (c * 8 - 4)))
-                piece.scaleBy(x: 1, y: cos(seconds * 6 * (0.5 + a) + b * 6))  // tumbling
-                piece.fill(Path(roundedRect: CGRect(x: -5, y: -7, width: 9, height: 14), cornerRadius: 2), with: .color(Color(hex: colors[i % colors.count])))
-            }
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-
-    private static func random(_ i: Int) -> Double {
-        let x = sin(Double(i) * 12.9898 + 4.1) * 43758.5453
-        return x - x.rounded(.down)
-    }
-}
-
-extension View {
-    /// Moves to its place `after` seconds once `on`; back at once.
-    func recapFinale(_ on: Bool, after: Double, _ animation: Animation = .spring(duration: 0.5, bounce: 0.3)) -> some View {
-        self.animation(on ? animation.delay(after) : nil, value: on)
-    }
-
-    fileprivate func pops(_ on: Bool, after: Double) -> some View {
-        scaleEffect(on ? 1 : 0.4).opacity(on ? 1 : 0).recapFinale(on, after: after)
-    }
+private extension View {
+    func fades(_ on: Bool, after: Double) -> some View { opacity(on ? 1 : 0).enters(on, after: after) }
 }

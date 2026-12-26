@@ -38,15 +38,9 @@ struct ColorTests {
         for c in AppTheme.allCases.map(\.style.accent) { #expect(contrast(c, .breakBand, style) >= 3, "the outline of today") }
     }
 
-    @Test("the recap's white text reads anywhere on every gradient", arguments: RecapGradient.allCases)
-    func recapGradients(_ g: RecapGradient) {
-        for i in 0...10 {
-            let t = Double(i) / 10
-            let mix = { (shift: UInt32) -> UInt32 in
-                UInt32((Double((g.from >> shift) & 0xFF) * (1 - t) + Double((g.to >> shift) & 0xFF) * t).rounded()) << shift
-            }
-            #expect(contrast(.white, Color(hex: mix(16) | mix(8) | mix(0)), .light) >= 4.5, "\(g) at \(t)")
-        }
+    @Test("the recap's white and yellow read on every page's colour", arguments: RecapColor.allCases)
+    func recapColors(_ c: RecapColor) {
+        for text in [Color.white, Plakat.yellow] { #expect(contrast(text, c.fill, .light) >= 4.5) }
     }
 
     @Test("absence states read on the list and on the counters", arguments: [UIUserInterfaceStyle.light, .dark])

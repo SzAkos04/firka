@@ -32,7 +32,7 @@ struct RecapCard: View {
                 }
             }
             .foregroundStyle(.white)
-            .listRowBackground(RecapPage.intro.gradient.fill)
+            .listRowBackground(RecapPage.intro.color.fill)
         }
     }
 
@@ -40,7 +40,7 @@ struct RecapCard: View {
 
     private func label(_ title: String, _ text: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.system(.title2, design: .rounded, weight: .heavy))
+            Text(title).themeFont(20, .heavy, as: .title2)
             Text(text).font(.subheadline)
         }
         .padding(.vertical, 6)
