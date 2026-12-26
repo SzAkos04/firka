@@ -62,9 +62,12 @@ struct WeekLandscape<Empty: View>: View {
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 0) {
                     ForEach(weeks, id: \.self) { w in
-                        WeekPage(days: days(w), lessons: lessons(w), today: today, working: Set(days(w).filter(workingWeekend)), tests: upright?(w), insets: insets, open: open) { empty(w) }
-                            .padding(.leading, insets.leading).padding(.trailing, insets.trailing)
-                            .containerRelativeFrame(.horizontal)
+                        // a size of its own, the week drawn in it: to open on the shown week iOS measures every page before it,
+                        // and with their lessons that took over a second, while the phone was already turned
+                        Color.clear.containerRelativeFrame(.horizontal).overlay {
+                            WeekPage(days: days(w), lessons: lessons(w), today: today, working: Set(days(w).filter(workingWeekend)), tests: upright?(w), insets: insets, open: open) { empty(w) }
+                                .padding(.leading, insets.leading).padding(.trailing, insets.trailing)
+                        }
                     }
                 }
                 .scrollTargetLayout()
@@ -94,6 +97,10 @@ struct WeekLandscape<Empty: View>: View {
         }
         .onGeometryChange(for: EdgeInsets.self, of: \.safeAreaInsets) { insets = $0 }
         .background { GroundSlot().ignoresSafeArea() }
+        .toolbar {
+            // upright; sideways the bar is hidden, and it is in the header
+            if upright != nil { ToolbarItem(placement: .topBarTrailing) { Button("Ma") { turn(to: todayWeek) }.disabled(atToday) } }
+        }
         .onAppear { anchor = week }
         .onChange(of: week) {
             // shown from elsewhere (upright, a notification), or at an edge: re-centred, then put in place at once
@@ -195,9 +202,9 @@ private struct WeekPage<Empty: View>: View {
         let y = { (m: Int) in DayGrid.offset(m, top: span.lowerBound, perHour: perHour) }
         let column = (size.width - gutter) / CGFloat(max(days.count, 1))
         let x = { (d: Date) in gutter + column * CGFloat(days.firstIndex(of: d) ?? 0) }
-        // a day longer than the screen opens at the time now (this week) instead of 8:00
+        // a day longer than the screen opens at the time now (this week) instead of 8:00, unless that is in sight from there
         let opening = DayGrid.minute(TimetableNav.entryClock(now: Date()))
-        let start = perHour <= least && days.contains(today) && span.contains(opening)
+        let start = perHour <= least && days.contains(today) && span.contains(opening) && y(opening) > size.height / 2
             ? Double(opening - span.lowerBound) / Double(span.upperBound - span.lowerBound) : 0
         let look = theme.week
         return ScrollView(.vertical) {

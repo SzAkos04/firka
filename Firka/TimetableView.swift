@@ -15,7 +15,7 @@ struct TimetableView: View {
     private var lessons: [Lesson] { loader.lessons }
     private var loading: Bool { loader.loading }
     @AppStorage(Pref.timetableMonth) private var monthMode = false
-    /// The week view as the whole week on one screen (`uprightWeek`), not the day list.
+    /// The week view as the whole week on one screen (`weekPages`), not the day list.
     @State private var overview = false
     @Environment(\.dynamicTypeSize) private var typeSize
     /// Its columns hold no accessibility sizes: the day list then.
@@ -100,7 +100,7 @@ struct TimetableView: View {
                     MonthTimetable(selected: $day, picked: $picked, lessonDays: $monthLessonDays).environment(\.posterTop, PosterTop(color: Plakat.plan))
                         .zIndex(2).transition(.opacity)
                 }
-                else if wholeWeek { uprightWeek.environment(\.posterTop, PosterTop(color: Plakat.plan, fixed: true)).zIndex(1).transition(.opacity) }
+                else if wholeWeek { weekPages(upright: true).environment(\.posterTop, PosterTop(color: Plakat.plan, fixed: true)).zIndex(1).transition(.opacity) }
                 else {
                     weekView.environment(\.posterTop, PosterTop(color: Plakat.plan, fixed: true))
                         .transition(AsymmetricTransition(insertion: .identity, removal: Stays()))
@@ -213,17 +213,10 @@ struct TimetableView: View {
         }
     }
 
-    private var uprightWeek: some View {
-        weekPages(upright: true)
-            .toolbar {
-                Button("Ma") { show(today) }
-                    .disabled(TimetableNav.isAtToday(week: week, today: today, lessonDays: lessonDays, synced: store.data.syncedWeeks))
-            }
-    }
-
     /// The whole week, sideways or upright.
     private func weekPages(upright: Bool) -> some View {
         // one rule for the columns and the title: a free weekend day picked upright is no school day sideways
+        let lessonDays = lessonDays  // worked out once, not for each page and day
         let landscapeDays = { (w: Date) in TimetableNav.days(week: w, lessonDays: lessonDays) }
         return WeekLandscape(week: week, today: today,
                       days: landscapeDays,

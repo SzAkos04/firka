@@ -138,6 +138,7 @@ struct MainTabs: View {
         // bordered buttons don't take it
         .tint(tab == .timetable ? theme.style.timetable ?? .accent : .accent)
         .modifier(RunningLesson(tab: $tab))
+        .background { TurnsWhole().accessibilityHidden(true) }
         // another account (a reauthentication included): every screen starts over, no previous student's page stays
         // (on the tabs, not MainTabs: its onOpenURL must stay in place)
         .id(store.accountGeneration)
@@ -237,6 +238,38 @@ final class Orientation: NSObject, UIApplicationDelegate {
                 scene.requestGeometryUpdate(.iOS(interfaceOrientations: device == .landscapeLeft ? .landscapeRight : .landscapeLeft))
             }
             if !on { scene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait)) }
+        }
+    }
+}
+
+/// iOS turns the picture of the screen by itself; what is in it is the new layout, whole from the start. Animated as well, the
+/// week's pages slid through hundreds of others on their way to the new width: an empty screen, then a wrong week.
+struct TurnsWhole: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+    func updateUIViewController(_: Controller, context: Context) {}
+
+    final class Controller: UIViewController {
+        private var turning = false, stopped = false
+
+        override func viewDidLoad() {
+            super.viewDidLoad()
+            // inside iOS's own animation, before anything is laid out in the new size
+            registerForTraitChanges([UITraitVerticalSizeClass.self]) { (self: Self, _) in
+                guard self.turning, UIView.areAnimationsEnabled else { return }  // the UI tests' demo has none
+                self.stopped = true
+                UIView.setAnimationsEnabled(false)
+                // what holds the screen has been given its size already; the window, which iOS 18 turns, keeps its own
+                var view = self.view.superview
+                while let v = view, !(v is UIWindow) { v.layer.removeAllAnimations(); view = v.superview }
+            }
+        }
+        override func viewWillTransition(to size: CGSize, with coordinator: any UIViewControllerTransitionCoordinator) {
+            super.viewWillTransition(to: size, with: coordinator)
+            turning = true
+            coordinator.animate(alongsideTransition: nil) { _ in
+                if self.stopped { UIView.setAnimationsEnabled(true) }
+                (self.turning, self.stopped) = (false, false)
+            }
         }
     }
 }
