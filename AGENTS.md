@@ -144,6 +144,10 @@ Several agents work on this Mac at once: assume another one is working right now
   before the first step; if it ended, take it again before going on. Not around `test.sh` or `ui.sh`: they'd find it busy.
 - Never `xcodebuild test`, `simctl boot`, `shutdown`, `erase` or `install` outside the lock.
 - Between two runs of a batch another agent may get its turn: never rely on what an earlier run left on the simulator.
+- The owner's menu bar shows which T3 thread has the simulator and which ones wait: `~/.swiftbar/simulator.sh`, a SwiftBar
+  plugin on this Mac, not in git. It only reads `$LOCK.holder`, `$LOCK.waiting.<pid>` (`scripts/common.sh`) and the
+  thread's id, never takes the lock, and sleeps while nobody has it. Nothing to do or report for it; only a change to those
+  files' names or format must be made in the plugin too: tell the owner.
 
 **Pull request, merge, release**
 - Standing permission: when the task is done, commit, push your own branch and open its PR, no need to ask. No forks:
