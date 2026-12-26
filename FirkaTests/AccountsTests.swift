@@ -299,8 +299,42 @@ extension Global {
             let l = AppStore()
             #expect(!l.loggedIn && l.data.grades.isEmpty && l.parked.isEmpty && l.provider == nil)
             #expect(await !l.signedIn(testToken(user: "uj")) && who(Login.active) == "B")
+            #expect(await !l.signedIn(testToken(access: "accB2", refresh: "refB2", user: "userB")) && !l.loggedIn, "nor B itself, over A's settings")
             #expect(Keychain.save(after, account: Accounts.key))
             try checkAll(launch(), active: "B", parked: ["A"], "readable again")
+        }
+
+        @Test("a change finished only when the same student logs in again: with its own settings and data")
+        func finishedAtTheLogin() async throws {
+            let s = world("A", parked: ["B"])
+            TestFault.steps = 6
+            s.switchAccount(to: s.parked[0].id)
+            TestFault.steps = nil
+            let after = Accounts.all()!
+            struct Unreadable: Encodable { var x = 1 }
+            #expect(Keychain.save(Unreadable(), account: Accounts.key))
+            let l = AppStore()
+            #expect(!l.loggedIn && Keychain.save(after, account: Accounts.key))
+            #expect(await l.signedIn(testToken(access: "accB", refresh: "refB", user: "userB")))
+            #expect(l.loggedIn && l.data.grades.map(\.id) == ["gB"] && Renames.shared.teachers == ["Tanár": "Tanár B"])
+            #expect(l.parked.map { who($0.login) } == ["A"])
+        }
+
+        @Test("a parked snapshot that can't be moved back is still shown, and a sync keeps the student's own marks in it")
+        func moveRefusedThenSynced() async throws {
+            let s = world("A", parked: ["B"])
+            let file = Accounts.folder(s.parked[0].id).appendingPathComponent("snapshot.json")
+            var text = try String(contentsOf: file, encoding: .utf8)
+            text = text.replacingOccurrences(of: "{\"", with: "{\"starredMessageIDs\":[\"p1\"],\"", options: .anchored)
+            try text.write(to: file, atomically: true, encoding: .utf8)
+            TestFault.moves = true
+            #expect(s.switchAccount(to: s.parked[0].id))
+            #expect(s.data.starredMessageIDs == ["p1"] && s.data.grades.map(\.id) == ["gB"], "from where it is")
+            Stub.start(Self.answers)
+            await s.refresh()
+            #expect(s.error == nil && Snapshot.load()?.starredMessageIDs == ["p1"])
+            TestFault.moves = false
+            #expect(launch().data.starredMessageIDs == ["p1"])
         }
 
         @Test("a parked snapshot that can't be moved back stays whole for the next launch, and over leaving that account again")
@@ -308,7 +342,7 @@ extension Global {
             for leaves in [false, true] {
                 let s = world("A", parked: ["B"])
                 TestFault.moves = true
-                #expect(s.switchAccount(to: s.parked[0].id) && s.data.grades.isEmpty)
+                #expect(s.switchAccount(to: s.parked[0].id) && Snapshot.load() == nil)
                 _ = launch()
                 if leaves { #expect(launch().switchAccount(to: Accounts.all()![0].id)) }
                 TestFault.moves = false

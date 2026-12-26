@@ -47,7 +47,8 @@ struct Snapshot: Codable {
     /// v2: the app's own models (Domain.swift).
     static var file: URL { Shared.containerURL.appendingPathComponent("snapshot-v2.json") }
 
-    static func load() -> Snapshot? {
+    /// The active account's, or nil: another's is never read.
+    static func load(from file: URL = Snapshot.file) -> Snapshot? {
         guard let data = try? Data(contentsOf: file) else { return nil }
         let d = JSONDecoder()
         d.dateDecodingStrategy = .iso8601
