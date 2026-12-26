@@ -28,7 +28,8 @@ extension FirkaUITests {
             ("Órarend, egész hét", { self.tab("Órarend"); self.app.navigationBars.buttons["weekOverview"].tap() },
              { self.app.navigationBars.buttons["weekOverview"].tap() }),
             ("Órarend, hónap", { self.tab("Órarend"); self.app.buttons["Hónap"].tap() }, { self.app.buttons["Hét"].tap() }),
-            ("Jegyek", { self.tab("Jegyek") }, {}),
+            // from its top: where Matematika left it, iOS's audit never came to an end in dark mode
+            ("Jegyek", { self.tab("Jegyek"); for _ in 0..<3 { self.scrollUp() } }, {}),
             // audited where the picker leaves it: the report card's rows under it; Tantárgyak (and Matematika) right there
             ("Bizonyítvány", { self.tab("Jegyek"); _ = gradesPicker(); self.app.buttons["Bizonyítvány"].tap() },
              { self.app.buttons["Tantárgyak"].firstMatch.tap() }),

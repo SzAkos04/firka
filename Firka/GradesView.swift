@@ -70,7 +70,7 @@ struct GradesView: View {
                 .listState("grades", isEmpty: store.data.grades.isEmpty, empty: "Még nincs jegyed", image: "star")
                 .recapCover($recap)
                 .toolbarTitleDisplayMode(theme.style.inlineTitle ? .inlineLarge : .automatic)
-            .navigationTitle("Jegyek")
+                .navigationTitle("Jegyek")
                 .toolbar {
                     // the statistics, once a grade counts in them
                     if grades.contains(where: StatsLogic.eligible) {
@@ -96,7 +96,12 @@ struct GradesView: View {
                     showRecent = false
                     mode = 1
                     path = NavigationPath()
-                    Task { proxy.scrollTo("views", anchor: .top) }  // after the list has its rows
+                    Task {  // after the list has its rows
+                        proxy.scrollTo("views", anchor: .top)
+                        // again once a page left open over it has gone: under one the list doesn't scroll
+                        try? await Task.sleep(for: .milliseconds(400))
+                        proxy.scrollTo("views", anchor: .top)
+                    }
                 }
             }
         }
