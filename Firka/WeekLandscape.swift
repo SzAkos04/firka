@@ -366,5 +366,5 @@ extension Text {
     /// Said by a sign too: on now, its colour is that of any other.
     func substituted(_ l: Lesson) -> Text { l.substitute == nil || l.cancelled ? self : Text("\(Image(systemName: "person.2.fill")) \(self)") }
     /// Under the marker, for what is on now in Kockás füzet.
-    @ViewBuilder func marked(_ on: Bool) -> some View { if on { marked(reach: 3) } else { self } }
+    @MainActor @ViewBuilder func marked(_ on: Bool) -> some View { if on { marked(reach: 3) } else { self } }
 }

@@ -163,19 +163,25 @@ struct CountContent: Identifiable {
     var id: Int { grade }
 }
 
+/// The lesson after the card's, and where to put it to open it.
+struct NextLesson {
+    let lesson: Lesson
+    @Binding var opened: Lesson?
+}
+
 extension EnvironmentValues {
-    /// Opens the lesson after the card's; nil where nothing opens (the pictures of the card).
-    @Entry var openNext: (() -> Void)?
+    /// nil where nothing opens (the pictures of the card).
+    @Entry var nextLesson: NextLesson?
 }
 
 /// "Utána …" at the foot of the lesson card: a tap there opens that lesson, one anywhere else on the card its own.
 struct OpensNext: ViewModifier {
-    @Environment(\.openNext) private var open
+    @Environment(\.nextLesson) private var next
 
     func body(content: Content) -> some View {
         Group {
-            if let open {
-                Button(action: open) { content.padding(.vertical, 14).contentShape(Rectangle()) }  // as high as a finger
+            if let next {
+                Button { next.opened = next.lesson } label: { content.padding(.vertical, 14).contentShape(Rectangle()) }  // as high as a finger
                     .buttonStyle(.plain)
                     .padding(.vertical, -14)
             } else {

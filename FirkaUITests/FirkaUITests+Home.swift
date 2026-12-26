@@ -114,7 +114,7 @@ extension FirkaUITests {
         // the largest text: the card and the header wrap, nothing cut
         textSize = Self.largestText
         at("2026-12-16T10:00:00+01:00")
-        XCTAssertTrue(shows(card) && card.label.contains("Utána"), card.label)
+        XCTAssertTrue(shows(card) && shows(app.buttons["nowCardThen"]) && then.label.contains("Utána"), "a button of its own: \(then.label)")
         keepScreenshot("home-d3-largest")
     }
 

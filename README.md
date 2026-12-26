@@ -196,7 +196,7 @@ Neptunban érhetők el.
   látszik.
 
 **Első használat**
-- Az első bejelentkezés után legfeljebb ötoldalas bemutató (kezdőlap, meglepetésjegyek, elmaradó óra elrejtése,
+- Az első bejelentkezés után legfeljebb hatoldalas bemutató, az elején a téma választásával (kezdőlap, meglepetésjegyek, elmaradó óra elrejtése,
   widgetek, értesítések), átugorható; az értesítési engedélyt ezután kéri. A Beállításokból újra megnyitható.
 - Kezdő fül (Beállítások › Kezdő fül): melyik fülön nyíljon meg a Firka. Egy koppintott értesítés vagy widget a sajátját
   nyitja meg.

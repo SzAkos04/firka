@@ -182,7 +182,7 @@ struct HomeView: View {
     private func nowSection(card: HomeLogic.Card?, now: Date, freshness: HomeLogic.Freshness, free: TimetableNav.Ahead?) -> some View {
         Section {
             if let card {
-                NavigationLink(value: card.lesson) { NowCard(card: card, now: now).environment(\.openNext, card.then.map { l in { openedLesson = l } }) }
+                NavigationLink(value: card.lesson) { NowCard(card: card, now: now).environment(\.nextLesson, card.then.map { NextLesson(lesson: $0, opened: $openedLesson) }) }
                     .navigationLinkIndicatorVisibility(.hidden)  // iOS's grey one would be lost on the card's colour
                     .plainRowLink(full: true)
                     .listRowBackground(NowGroundSlot())
