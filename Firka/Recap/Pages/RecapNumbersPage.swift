@@ -6,32 +6,24 @@ struct RecapNumbersPage: View {
     let motion: RecapMotion
 
     var body: some View {
-        let n = recap.gradeCount, line = RecapCopy.line(.numbers, recap)
+        let n = recap.gradeCount
         let extras = Self.extras(homework: recap.homeworkCount, tests: recap.testCount)
         // by its digits, not by shrinking: the number would jump at 10 and at 100 on its way up
-        let size: CGFloat = n < 100 ? 210 : n < 1000 ? 166 : 124
+        let size: CGFloat = n < 100 ? 230 : n < 1000 ? 200 : 150
         RecapStage(motion: motion) { on in
-            RecapSheet {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("Idén").font(.recapTitle)
-                    RecapCounter(value: Double(n), on: on)
-                        .font(.system(size: size, weight: .black, design: .rounded)).lineLimit(1).minimumScaleFactor(0.3)
-                        .padding(.vertical, -size * 0.1)
-                    Text("jegyet kaptál.").font(.recapTitle)
-                    if let extras {
-                        Text("Mellé \(extras) jutott.").font(.recapBody).padding(.top, 8)
-                            .opacity(on ? 1 : 0).enters(on, after: 1.3, .easeOut(duration: 0.4))
-                    }
-                    if n > 0 {
-                        RecapTally(count: n, drawn: on ? Double(n) : 0).animation(on ? .easeOut(duration: 1.4) : nil, value: on)
-                            .frame(minHeight: 100, idealHeight: 120, maxHeight: n < 100 ? 120 : 230).padding(.vertical, 24)
-                    }
-                    RecapPunchline(text: line, on: on, after: 1.8)
+            RecapPoster(spoken: "Idén \(n) jegyet kaptál.\(extras.map { " Mellé \($0) jutott." } ?? "")", line: RecapCopy.line(.numbers, recap), on: on, after: 1.8) {
+                Text("Idén").font(.recapTitle)
+                RecapCounter(value: Double(n), on: on).font(.recapHero(size)).foregroundStyle(Plakat.yellow).lineLimit(1).minimumScaleFactor(0.3)
+                    .padding(.vertical, -size * 0.13)
+                Text("jegyet kaptál.").font(.recapTitle)
+                if let extras {
+                    Text("Mellé \(extras) jutott.").font(.recapBody).padding(.top, 8)
+                        .opacity(on ? 1 : 0).enters(on, after: 1.3, .easeOut(duration: 0.4))
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .multilineTextAlignment(.leading)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Idén \(n) jegyet kaptál.\(extras.map { " Mellé \($0) jutott." } ?? "") \(line)")
+                if n > 0 {
+                    RecapTally(count: n, drawn: on ? Double(n) : 0).animation(on ? .easeOut(duration: 1.4) : nil, value: on)
+                        .frame(minHeight: 100, idealHeight: 100, maxHeight: n < 100 ? 120 : 230).padding(.top, 20)
+                }
             }
         }
     }
@@ -65,7 +57,7 @@ private struct RecapTally: View, Animatable {
                     path.addLine(to: CGPoint(x: x + side * 0.78, y: y + side * 0.26))
                 }
             }
-            context.stroke(path, with: .color(Color(hex: 0xD9F99D)), style: StrokeStyle(lineWidth: max(1.5, grid.side * 0.085), lineCap: .round))
+            context.stroke(path, with: .color(.white), style: StrokeStyle(lineWidth: max(1.5, grid.side * 0.085), lineCap: .round))
         }
     }
 }

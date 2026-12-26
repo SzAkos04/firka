@@ -14,21 +14,20 @@ struct RecapGuessPage: View {
             // its own stage: the answer's texts are put in place first, then move
             RecapStage(motion: guess == nil ? .waiting : motion) { done in
                 RecapSheet {
-                    VStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 12) {
                         // both texts keep their room, so nothing jumps at the tap
-                        ZStack {
+                        ZStack(alignment: .topLeading) {
                             Text(question).font(.recapTitle).fixedSize(horizontal: false, vertical: true)
                                 .opacity(done ? 0 : 1).enters(done, after: 0, .easeOut(duration: 0.2))
                             // the answer isn't on the page at all before the tap, not even unseen
-                            Text(guess != nil ? Self.verdict(modes) : " ").font(.system(size: 76, weight: .black, design: .rounded))
+                            Text(guess != nil ? Self.verdict(modes) : " ").font(.recapHero(96)).foregroundStyle(Plakat.yellow)
                                 .lineLimit(1).minimumScaleFactor(0.3)
-                                .opacity(done ? 1 : 0).scaleEffect(done ? 1 : 0.4).enters(done, after: 1.5)
+                                .opacity(done ? 1 : 0).enters(done, after: 1.5)
                                 .accessibilityHidden(true)
                         }
                         ZStack {
-                            Text("?").font(.system(size: 210, weight: .black, design: .rounded))
-                                .rotationEffect(.degrees(on ? 8 : -60)).scaleEffect(on && !done ? 1 : 0.2)
-                                .enters(on, after: 0.1).opacity(done ? 0 : 1).enters(done, after: 0, .easeIn(duration: 0.2))
+                            Text("?").font(.recapHero(240)).foregroundStyle(Plakat.yellow).frame(maxWidth: .infinity, alignment: .leading)
+                                .opacity(on ? 1 : 0).enters(on, after: 0.1).opacity(done ? 0 : 1).enters(done, after: 0, .easeIn(duration: 0.2))
                                 .accessibilityHidden(true)
                             RecapRace(counts: recap.counts, reached: done ? Double(recap.counts.max() ?? 0) : 0)
                                 .animation(done ? .easeInOut(duration: 1.4).delay(0.2) : nil, value: done)
@@ -39,7 +38,7 @@ struct RecapGuessPage: View {
                         HStack(alignment: .top, spacing: RecapRace.gap) {
                             ForEach(1...5, id: \.self) { n in button(n, on) }
                         }
-                        ZStack(alignment: .top) {
+                        ZStack(alignment: .topLeading) {
                             RecapPunchline(text: RecapCopy.line(.guess, recap), on: on, after: 0.9)
                                 .opacity(done ? 0 : 1).enters(done, after: 0, .easeOut(duration: 0.2))
                             RecapPunchline(text: guess.map { RecapCopy.guessed($0, recap) } ?? " ", on: done, after: 1.9).accessibilityHidden(true)
@@ -57,8 +56,8 @@ struct RecapGuessPage: View {
         Button { choose(n) } label: {
             VStack(spacing: 4) {
                 RecapGradeTile(grade: n, size: 44).frame(height: 88)
-                    .overlay { if guess == n { RoundedRectangle(cornerRadius: 44 / 3).strokeBorder(.white, lineWidth: 4) } }
-                Text(guess == n ? "tipped" : " ").font(.system(size: 15, weight: .heavy, design: .rounded))
+                    .overlay { if guess == n { RoundedRectangle(cornerRadius: 11).strokeBorder(.white, lineWidth: 4) } }
+                Text(guess == n ? "tipped" : " ").font(.system(size: 15, weight: .heavy))
             }
             .contentShape(Rectangle())
         }
@@ -110,14 +109,11 @@ private struct RecapRace: View, Animatable {
                     let won = over && bar.0 == most
                     let share = most == 0 ? 0 : min(bar.1, reached / Double(most))
                     VStack(spacing: 2) {
-                        Image(systemName: "crown.fill").font(.system(size: 26)).foregroundStyle(Color(hex: 0xFDE047))
-                            .opacity(won ? 1 : 0)
-                        Text("\(min(bar.0, Int(reached)))").font(.system(size: 26, weight: .black, design: .rounded)).monospacedDigit()
+                        Text("\(min(bar.0, Int(reached)))").font(.system(size: 26, weight: .black)).monospacedDigit()
                             .lineLimit(1).minimumScaleFactor(0.5)
-                        UnevenRoundedRectangle(topLeadingRadius: 14, bottomLeadingRadius: 4, bottomTrailingRadius: 4, topTrailingRadius: 14)
-                            .fill(won ? AnyShapeStyle(.white) : AnyShapeStyle(Color.grade(i + 1)))
-                            .environment(\.colorScheme, .light)
-                            .frame(height: max(0, room.size.height - 66) * share)
+                        UnevenRoundedRectangle(topLeadingRadius: 8, bottomLeadingRadius: 0, bottomTrailingRadius: 0, topTrailingRadius: 8)
+                            .fill(won ? Plakat.yellow : .white.opacity(0.45))
+                            .frame(height: max(0, room.size.height - 38) * share)
                     }
                     .frame(maxWidth: .infinity)
                 }

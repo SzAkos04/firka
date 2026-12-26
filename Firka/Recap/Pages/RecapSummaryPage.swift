@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The year on one poster, to share.
+/// The year in figures, to share.
 struct RecapSummaryPage: View {
     let recap: YearRecap
     let motion: RecapMotion
@@ -11,8 +11,9 @@ struct RecapSummaryPage: View {
     var body: some View {
         RecapStage(motion: motion) { on in
             ViewThatFits(in: .vertical) {
-                sheet(on)
-                ScrollView { sheet(on) }
+                sheet(on, compact: false)
+                if !typeSize.isAccessibilitySize { sheet(on, compact: true) }
+                ScrollView { sheet(on, compact: true) }
             }
         }
         .sheet(isPresented: $sharing) { RecapFinaleShareSheet(recap: recap) }
@@ -25,14 +26,15 @@ struct RecapSummaryPage: View {
         return c
     }
 
-    private func sheet(_ on: Bool) -> some View {
+    private func sheet(_ on: Bool, compact: Bool) -> some View {
         let line = RecapCopy.line(.summary, recap)
         let buttons = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
-        return VStack(spacing: 10) {
-            RecapFinaleBoard(content: content, title: "A tanéved", on: on)
-                .frame(maxHeight: typeSize.isAccessibilitySize ? nil : 520)
+        return VStack(alignment: .leading, spacing: 14) {
+            RecapFinaleBoard(content: content, title: "A tanéved", on: on, compact: compact)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(RecapShare.spoken(content)) \(line)")
+            Spacer(minLength: 0)
+            RecapPunchline(text: line, on: on, after: 1.2).accessibilityHidden(true)
             buttons {
                 Button { sharing = true } label: {
                     RecapFinaleCapsule(title: "Megosztás", symbol: "square.and.arrow.up", bright: true)
@@ -42,12 +44,9 @@ struct RecapSummaryPage: View {
                     .accessibilityIdentifier("recapAgain")
             }
             .buttonStyle(.plain)
-            .opacity(on ? 1 : 0).recapFinale(on, after: 1.3, .easeOut(duration: 0.3))
-            Text(line).font(.recapBody).fixedSize(horizontal: false, vertical: true)
-                .opacity(on ? 1 : 0).recapFinale(on, after: 1.5, .easeOut(duration: 0.4))
-                .accessibilityHidden(true)
+            .opacity(on ? 1 : 0).enters(on, after: 1.3, .easeOut(duration: 0.3))
         }
-        .padding(.horizontal, 20).padding(.vertical, 4)
+        .padding(.horizontal, 24).padding(.vertical, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .dynamicTypeSize(...DynamicTypeSize.accessibility4)  // at the largest a long word is wider than the phone
     }
@@ -59,11 +58,11 @@ private struct RecapFinaleCapsule: View {
     var bright = false
 
     var body: some View {
-        Label(title, systemImage: symbol).font(.system(.headline, design: .rounded, weight: .heavy))
+        Label(title, systemImage: symbol).font(.system(.headline, weight: .bold))
             .padding(.horizontal, 16).padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: 48)
-            .foregroundStyle(bright ? RecapFinaleTile.ink : .white)
-            .background(bright ? Color.white : .black.opacity(0.3), in: .capsule)
+            .foregroundStyle(bright ? Plakat.onYellow : .white)
+            .background(bright ? Plakat.yellow : .white.opacity(0.18), in: .capsule)
             .contentShape(.capsule)
     }
 }
@@ -84,7 +83,7 @@ private struct RecapFinaleShareSheet: View {
             if typeSize.isAccessibilitySize { ScrollView { sheet(content) } } else { sheet(content) }
         }
         .foregroundStyle(.white)
-        .presentationBackground(Color(hex: 0x0F172A))
+        .presentationBackground(Color(hex: 0x000000))
         .environment(\.colorScheme, .dark)
         .task(id: content) {
             // the first one after the sheet has come up, the others after the tapped button has drawn itself
@@ -98,7 +97,7 @@ private struct RecapFinaleShareSheet: View {
         let ready = rendered.flatMap { $0.content == content ? $0.image : nil }
         return VStack(spacing: 14) {
             HStack {
-                Text("Mit osztasz meg?").font(.system(.title2, design: .rounded, weight: .heavy))
+                Text("Mit osztasz meg?").font(.system(.title2, weight: .heavy))
                 Spacer()
                 Button { dismiss() } label: {
                     Image(systemName: "xmark").font(.system(size: 17, weight: .bold)).frame(width: 44, height: 44).contentShape(Rectangle())
@@ -110,8 +109,8 @@ private struct RecapFinaleShareSheet: View {
             choices { ForEach(RecapShare.pictures(recap)) { choice($0) } }
             preview(rendered?.image, content)
             if picture == .summary {
-                Toggle("A jegyeim is látszódjanak", isOn: $grades).font(.system(.headline, design: .rounded))
-                    .tint(Color(hex: 0x4D7C0F))
+                Toggle("A jegyeim is látszódjanak", isOn: $grades).font(.headline)
+                    .tint(Color(hex: 0x3A7D0A))
                     .accessibilityIdentifier("recapShareGrades")
             }
             share(ready)
@@ -126,10 +125,10 @@ private struct RecapFinaleShareSheet: View {
         case .summary: "A tanévem"
         }
         return Button { picture = p } label: {
-            Text(title).font(.system(.subheadline, design: .rounded, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
+            Text(title).font(.system(.subheadline, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
                 .padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 44)
-                .foregroundStyle(p == picture ? Color(hex: 0x0F172A) : .white)
-                .background(p == picture ? Color.white : Color(hex: 0x334155), in: .capsule)
+                .foregroundStyle(p == picture ? Color(hex: 0x000000) : .white)
+                .background(p == picture ? Color.white : Color(hex: 0x2C2C2E), in: .capsule)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(p == picture ? .isSelected : [])
@@ -137,7 +136,7 @@ private struct RecapFinaleShareSheet: View {
     }
 
     private func preview(_ image: UIImage?, _ content: RecapShare.Content) -> some View {
-        RoundedRectangle(cornerRadius: 18).fill(Color(hex: 0x334155))
+        RoundedRectangle(cornerRadius: 18).fill(Color(hex: 0x2C2C2E))
             .overlay { if let image { Image(uiImage: image).resizable() } else { ProgressView() } }
             .clipShape(.rect(cornerRadius: 18))
             .aspectRatio(9 / 16, contentMode: .fit)

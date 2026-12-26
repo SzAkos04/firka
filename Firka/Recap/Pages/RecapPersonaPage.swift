@@ -6,8 +6,6 @@ struct RecapPersonaPage: View {
     let motion: RecapMotion
     let answered: () -> Void
     @State private var turned = false
-    /// The confetti falls since then.
-    @State private var burst: Date?
     /// A second tap of an excited finger is still the card's; later ones turn the page.
     @State private var settled = false
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -26,28 +24,20 @@ struct RecapPersonaPage: View {
                 }
             }
         }
-        .overlay {
-            if let burst, motion == .playing {
-                TimelineView(.animation) { RecapFinaleConfetti(seconds: $0.date.timeIntervalSince(burst)) }
-                    .allowsHitTesting(false)
-            }
-        }
         .task(id: turned) {
             guard turned else { return }
             try? await Task.sleep(for: .seconds(1))
             settled = true
-            try? await Task.sleep(for: .seconds(RecapFinaleConfetti.length - 1))
-            burst = nil
         }
     }
 
     private func sheet(_ on: Bool, small: Bool) -> some View {
         VStack(spacing: small ? 12 : 18) {
-            Text(flipped ? "Ilyen diák voltál" : "Milyen diák voltál?").font(.recapTitle).lineLimit(typeSize.isAccessibilitySize ? nil : 1).minimumScaleFactor(0.6)
+            Text(flipped ? "Ilyen diák voltál" : "Milyen diák voltál?").font(.recapTitle).frame(maxWidth: .infinity, alignment: .leading).lineLimit(typeSize.isAccessibilitySize ? nil : 1).minimumScaleFactor(0.6)
                 .contentTransition(.opacity)
                 .accessibilityHidden(true)
             RecapFinaleFlip(turn: flipped ? 1 : 0, front: front(small), back: back(small), small: small)
-                .frame(maxWidth: 340, minHeight: 280, maxHeight: typeSize.isAccessibilitySize ? nil : 470)
+                .frame(minHeight: 280, maxHeight: typeSize.isAccessibilitySize ? nil : 470)
                 // a nudge after a while: it can be touched
                 .keyframeAnimator(initialValue: 0.0, trigger: on) { $0.rotationEffect(.degrees($1)) } keyframes: { _ in
                     LinearKeyframe(0, duration: 1.6)
@@ -56,16 +46,15 @@ struct RecapPersonaPage: View {
                     CubicKeyframe(3, duration: 0.16)
                     CubicKeyframe(0, duration: 0.2)
                 }
-                .rotationEffect(.degrees(on ? 0 : 25)).offset(y: on ? 0 : 700).recapFinale(on, after: 0.1, .spring(duration: 0.8, bounce: 0.3))
-                .contentShape(.rect(cornerRadius: 32))
+                .offset(y: on ? 0 : 700).enters(on, after: 0.1)
+                .contentShape(.rect(cornerRadius: 16))
                 .gesture(TapGesture().onEnded(flip), including: settled || motion == .still ? .subviews : .all)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Self.spoken(recap, flipped: flipped))
                 .accessibilityAddTraits(flipped ? [] : .isButton)
                 .accessibilityAction { flip() }
                 .accessibilityIdentifier("recapPersonaCard")
-            Text(RecapCopy.line(.persona, recap)).font(.recapBody).fixedSize(horizontal: false, vertical: true)
-                .opacity(on ? 1 : 0).recapFinale(on, after: 0.8, .easeOut(duration: 0.4))
+            RecapPunchline(text: RecapCopy.line(.persona, recap), on: on, after: 0.8).frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityHidden(true)
         }
         .padding(.horizontal, 24).padding(.vertical, 10)
@@ -75,37 +64,31 @@ struct RecapPersonaPage: View {
 
     private func front(_ small: Bool) -> some View {
         let p = recap.persona
-        return RecapFinaleFace(emoji: p.emoji, name: p.name, text: p.text, small: small)
-            .modifier(RecapFinaleCardShape(gradient: p.gradient))
+        return RecapFinaleFace(emoji: p.emoji, name: p.name, text: p.text, small: small).padding(20)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(p.color.fill, in: .rect(cornerRadius: 16))
     }
 
     /// The same for everyone.
     private func back(_ small: Bool) -> some View {
-        VStack(spacing: small ? 4 : 16) {
-            Text("?").font(.system(size: small ? 130 : 170, weight: .black, design: .rounded)).foregroundStyle(Color(hex: 0x7C2D12))
-            let hint = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
+        VStack(alignment: .leading, spacing: 0) {
+            Text("?").font(.recapHero(small ? 180 : 260)).padding(.vertical, -20)
+            Spacer(minLength: 0)
+            let hint = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
             hint {
                 Image(systemName: "hand.tap.fill")
                 Text("Koppints a kártyára!")
             }
-            .font(.system(.title3, design: .rounded, weight: .heavy))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 18).padding(.vertical, 12)
-                .background(Color(hex: 0x7C2D12), in: .rect(cornerRadius: 26))
+            .font(.recapBody)
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background {
-            Color(hex: 0xFDE047)
-            RecapFinaleRays().fill(Color(hex: 0xFACC15))
-        }
-        .modifier(RecapFinaleCardShape(gradient: .gold))
+        .foregroundStyle(Plakat.onYellow)
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Plakat.yellow, in: .rect(cornerRadius: 16))
     }
 
     private func flip() {
         guard !turned, motion == .playing else { return }
         withAnimation(.spring(duration: 0.8, bounce: 0.25)) { turned = true }
-        burst = .now
         RevealFeel.success.play()
         answered()
         AccessibilityNotification.Announcement(Self.spoken(recap, flipped: true)).post()
@@ -129,7 +112,7 @@ private struct RecapFinaleFlip<Front: View, Back: View>: View, Animatable {
 
     var body: some View {
         ZStack {
-            RecapFinaleFace(emoji: " ", name: " \n ", text: " \n \n \n ", small: small).padding(8).hidden()
+            RecapFinaleFace(emoji: " ", name: " \n ", text: " \n \n \n ", small: small).padding(20).hidden()
             if turn < 0.5 { back.transition(.identity) } else { front.transition(.identity) }
         }
         .rotation3DEffect(.degrees(turn < 0.5 ? turn * 180 : turn * 180 - 180), axis: (0, 1, 0), perspective: 0.5)

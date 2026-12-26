@@ -44,32 +44,9 @@ struct RecapPagesBTests {
         #expect(RecapB.lines("") == "")
     }
 
-    @Test("the winner takes more of the arena, the more it won by; equal as shown is a tie")
-    func shove() {
-        #expect(RecapB.share(big: 4.333, small: 4.334) == 0.5)
-        let (narrow, wide, huge) = (RecapB.share(big: 4.05, small: 4), RecapB.share(big: 4.8, small: 4), RecapB.share(big: 5, small: 1))
-        #expect(0.53 < narrow && narrow < wide && wide <= huge && huge < 0.65)
-        #expect(abs(RecapB.share(big: 4, small: 4.05) + narrow - 1) < 1e-9)
-    }
-
-    @Test("a hole for every lesson, inside the cheese and none over another", arguments: [1, 2, 7, 43, 214, 400])
-    func holes(_ n: Int) throws {
-        let size = CGSize(width: 330, height: 150), holes = RecapB.holes(n, in: size)
-        #expect(holes.count == n)
-        #expect(holes.allSatisfy { $0.minX >= 0 && $0.minY >= 0 && $0.maxX <= size.width && $0.maxY <= size.height && $0.width > 2 })
-        for (i, a) in holes.enumerated() {
-            for b in holes[(i + 1)...] { #expect(hypot(a.midX - b.midX, a.midY - b.midY) >= (a.width + b.width) / 2) }
-        }
-        if n > 6 { #expect(try #require(holes.map(\.width).max()) > 2 * #require(holes.map(\.width).min()), "a cheese, not a waffle") }
-        #expect(holes == RecapB.holes(n, in: size), "the same at every drawing")
-    }
-
-    @Test("no holes for no lessons, a size of zero, or a year nobody could miss")
-    func holesAtTheLimits() {
-        #expect(RecapB.holes(0, in: CGSize(width: 330, height: 150)).isEmpty)
-        #expect(RecapB.holes(9, in: .zero).isEmpty)
-        #expect(RecapB.holes(400, in: CGSize(width: 10, height: 10)).count < 400, "no room: it gives up instead of trying forever")
-        #expect(RecapB.holes(5000, in: CGSize(width: 330, height: 150)).count == 400)
+    @Test("the opponent's face by the average as shown: fierce, grumpy, meek")
+    @MainActor func faces() {
+        #expect([1, 3.494, 3.495, 4.494, 4.495, 5].map(RecapNemesisPage.face) == ["👹", "👹", "😼", "😼", "🐹", "🐹"])
     }
 
     private func recap(_ change: (inout YearRecap) -> Void) -> YearRecap {

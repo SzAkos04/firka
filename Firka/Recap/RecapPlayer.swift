@@ -65,16 +65,16 @@ struct RecapPlayer: View {
                 if RecapClock.closes(dx: drag.translation.width, dy: drag.translation.height, atTop: fromTop ?? atTop) { close() }
                 fromTop = nil
             })
-        // the page's own gradient again over the bars' strip: what scrolls up goes under it, and the bars stay readable
+        // the page's own colour again over the bars' strip: what scrolls up goes under it, and the bars stay readable
         .overlay {
-            page.gradient.fill
+            page.color.fill
                 .mask(alignment: .top) { Rectangle().frame(height: topInset) }
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
         }
         .safeAreaInset(edge: .top, spacing: 0) { header }
         .safeAreaInset(edge: .bottom, spacing: 0) { if !autoplays { steps } }
-        .background { page.gradient.fill.ignoresSafeArea() }
+        .background { page.color.fill.ignoresSafeArea() }
         .background { CoverWatch { $0 ? pause(.covered) : clock.resume(.covered) } }
         .statusBarHidden()
         .accessibilityAction(.escape, close)
