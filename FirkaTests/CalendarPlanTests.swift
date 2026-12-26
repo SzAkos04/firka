@@ -42,10 +42,11 @@ struct CalendarPlanTests {
     }
 
     @Test("#252 a room of only dashes is no place; an event exported with one gets it cleared, once", arguments: ["-", "–", " - "])
-    func roomOfDashes(none: String) {
+    func roomOfDashes(none: String) throws {
         let want = CalendarPlan.wanted([l("a", room: none)])
         #expect(want.map(\.room) == [nil])
         var have = exported([l("a", room: nil)])
+        try #require(want.count == 1 && have.count == 1)
         have[0].room = none
         #expect(CalendarPlan.plan(want: want, have: have, verified: verified) == CalendarPlan.Plan(update: [.init(event: "e0", to: want[0])]))
         for cleared in [nil, ""] {
@@ -77,9 +78,10 @@ struct CalendarPlanTests {
     /// Which one is Firka's can't be told (the user's copy carries the same marker), so neither is changed or removed,
     /// and no third one is added; Settings says so and the user deletes the extra one.
     @Test("two events with one lesson's marker (a copy the user made, or an interrupted export): neither is touched")
-    func duplicate() {
+    func duplicate() throws {
         var have = exported([l("a")])
-        have.append(CalendarPlan.Event(id: "dup", key: have[0].key, title: have[0].title, start: have[0].start, end: have[0].end, room: "107"))
+        let first = try have.at(0)
+        have.append(CalendarPlan.Event(id: "dup", key: first.key, title: first.title, start: first.start, end: first.end, room: "107"))
         for want in [CalendarPlan.wanted([l("a", room: "214")]), []] {
             let p = CalendarPlan.plan(want: want, have: have, verified: verified)
             #expect(p.isEmpty && p.ambiguous == 2, "\(p)")

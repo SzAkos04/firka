@@ -13,8 +13,8 @@ struct ServerPushTests {
         let json = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(p)) as? [String: Any])
         #expect(Set(json.keys) == ["kinds", "surprise", "subjects", "teachers", "hidden"])
         let rules = try #require(json["hidden"] as? [[String: AnyHashable]])
-        #expect(rules[0] == ["kind": "weekly", "subject": "Matematika", "weekday": 5, "slot": "3"])  // Thursday; 1 = Sunday
-        #expect(rules[1] == ["kind": "subject", "subject": "Matematika"])
+        #expect(try rules.at(0) == ["kind": "weekly", "subject": "Matematika", "weekday": 5, "slot": "3"])  // Thursday; 1 = Sunday
+        #expect(try rules.at(1) == ["kind": "subject", "subject": "Matematika"])
     }
 
     @Test("the server is in charge only when confirmed")
@@ -384,7 +384,7 @@ extension Global {
             Stub.start { _ in .init(status: 412, body: "") }
             await ServerPush.sync(to: base)
             #expect(Stub.requests.count == 1, "not sent again on its own, with or without taking over")
-            #expect(try prefs(Stub.requests[0]).takeover == nil)
+            #expect(try prefs(Stub.requests.at(0)).takeover == nil)
             #expect(ServerPush.confirmedAccount == ServerPush.Prefs.Account(iss: "klik000000001", user: "B") && !phoneAnnounces(switchedOn: true),
                     "the server polls this account: it sends the notification, the phone doesn't (no double)")
             #expect(ServerPush.conflict != nil, "Settings says another installation's settings apply")
@@ -396,10 +396,10 @@ extension Global {
             #expect(UserDefaults.standard.bool(forKey: Pref.serverTakeover), "still to do: kept for the next save")
             Stub.start { status($0) ?? .init(status: 204, body: "") }
             await ServerPush.sync(to: base)
-            #expect(try prefs(Stub.requests.last!).takeover == true && ServerPush.conflict == nil)
+            #expect(try prefs(#require(Stub.requests.last)).takeover == true && ServerPush.conflict == nil)
             Stub.start { _ in .init(status: 204, body: "") }
             await ServerPush.sync(to: base)
-            #expect(try prefs(Stub.requests[0]).takeover == nil, "taken over once; ordinary saves after it")
+            #expect(try prefs(Stub.requests.at(0)).takeover == nil, "taken over once; ordinary saves after it")
         }
 
         @Test("a takeover is bound to the generation at switch-on")
@@ -413,7 +413,8 @@ extension Global {
             func serve(put: @escaping (ServerPush.Prefs) -> Stub.Reply) {
                 Stub.start { r in
                     if r.url?.path == "/api/status" { return .init(body: #"{"loggedIn":true,"generation":\#(generation)}"#) }
-                    return put((try? JSONDecoder().decode(ServerPush.Prefs.self, from: r.httpBody ?? Data()))!)
+                    guard let prefs = try? JSONDecoder().decode(ServerPush.Prefs.self, from: r.httpBody ?? Data()) else { return .init(status: 400, body: "") }
+                    return put(prefs)
                 }
             }
 
@@ -456,7 +457,7 @@ extension Global {
             let stored = Box<ServerPush.Prefs?>(nil), lost = Box(true)
             Stub.start { r in
                 if r.url?.path == "/api/status" { return .init(body: #"{"loggedIn":true,"generation":0}"#) }
-                let p = try! JSONDecoder().decode(ServerPush.Prefs.self, from: r.httpBody!)
+                guard let p = try? JSONDecoder().decode(ServerPush.Prefs.self, from: r.httpBody ?? Data()) else { return .init(status: 400, body: "") }
                 if (p.version ?? 0) > (stored.value?.version ?? 0) { stored.value = p }
                 return .init(status: lost.value ? 502 : 204, body: "")
             }

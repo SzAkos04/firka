@@ -275,7 +275,7 @@ extension Global {
             let all = try #require(outbox.recipients)
             #expect(all.map(\.name) == ["Kovács Anna", "Nagy Péter", "Varga Béla"])
             #expect(all.map(\.id) == [101, 102, 103] && all.map(\.kind.azonosito) == [9, 9, 10])
-            #expect(all[0] == anna, "the kind's whole row is kept: it goes back with the message")
+            #expect(try all.at(0) == anna, "the kind's whole row is kept: it goes back with the message")
             #expect(Recipient.search("péter", in: all).map(\.id) == [102])
         }
 

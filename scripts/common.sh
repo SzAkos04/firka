@@ -13,6 +13,9 @@
 #                  it down at its end, unless it has KEEP_SIM=1 too). A simulator already running is never shut down.
 #   SIM_WAIT=0     seconds to wait for another agent to be done with the simulator; still busy then: exit 5 (no test ran,
 #                  none failed; the build is ready, so the next try goes straight to the tests)
+#   PICTURES       the UI tests' screenshots, 1 or 0. Unset: of the journeys named to ui.sh, for whoever named them; not in a run
+#                  of every test (the complete one, ui.sh all and smoke), where nobody looks and they take three minutes.
+#                  A failing test always leaves one
 # Only the test passes hold the simulator. Builds don't: they go one at a time over every worktree (heat), next to
 # another agent's tests, and always wait for their turn.
 # Builds and tests run under nice -n 15, so the rest of the Mac stays responsive (it doesn't promise a temperature).
@@ -45,6 +48,8 @@ THERMAL_WAIT=${THERMAL_WAIT-600}
 [[ $THERMAL_WAIT == <0-> ]] || { echo "THERMAL_WAIT is a whole number of seconds from 0 (got '$THERMAL_WAIT')"; exit 2; }
 SIM_WAIT=${SIM_WAIT-0}
 [[ $SIM_WAIT == <0-> ]] || { echo "SIM_WAIT is a whole number of seconds from 0 (got '$SIM_WAIT')"; exit 2; }
+[[ -z ${PICTURES+x} || $PICTURES == [01] ]] || { echo "PICTURES is 1, 0 or unset (got '$PICTURES')"; exit 2; }
+PICTURES=${PICTURES-}
 [[ -z ${KEEP_SIM+x} || $KEEP_SIM == 1 ]] || { echo "KEEP_SIM is 1 or unset (got '$KEEP_SIM')"; exit 2; }
 RUN=(nice -n 15)
 zmodload zsh/system
@@ -59,7 +64,7 @@ unset -m 'TEST_RUNNER_*' || true   # nothing to clear is fine
 cool_down() {  # <the step about to start>
   local waited=0 state nap
   while true; do
-    state=$(scripts/thermal.sh 2>/dev/null) || state=""
+    state=$(scripts/thermal.sh "$1" 2>/dev/null) || state=""
     case $state in
       nominal|fair) return 0 ;;
       serious|critical) ;;
@@ -121,9 +126,42 @@ release_simulator() {  # <the run's exit status>
   echo "($OWNER is kept, so the next run takes it over and tries again)"
   return 1
 }
+# Steps next to the run's own, so that they cost no time of their own: beside <name> <what to say when it fails> <command…>
+# starts one, its output in build/<name>.log; finish <name…> waits for it, and stops the run when it failed (said, with its
+# output). A run that ends before that ends them too.
+typeset -A BESIDE BESIDE_FAILED
+unsetopt bg_nice   # RUN's niceness is enough
+beside() {
+  local name=$1
+  BESIDE_FAILED[$name]=$2
+  shift 2
+  mkdir -p $OUT
+  { trap - EXIT INT TERM; "$@" } > $OUT/$name.log 2>&1 &
+  BESIDE+=($name $!)
+}
+finish() {
+  local name rc
+  for name in "$@"; do
+    rc=0
+    wait $BESIDE[$name] || rc=$?
+    unset "BESIDE[$name]"
+    (( rc )) || continue
+    cat $OUT/$name.log
+    echo "$BESIDE_FAILED[$name]"
+    (( rc == 3 )) && exit 3   # too hot, for too long (cool_down)
+    exit 1
+  done
+}
+stop_beside() {
+  local pid
+  for pid in $BESIDE; do pkill -TERM -P $pid; kill $pid; done 2>/dev/null
+  return 0
+}
+
 CLEANUP_FAILED=0
 on_exit() {
   local run_status=$?
+  stop_beside
   rm -f "$LOCK.waiting.$$"
   release_simulator $run_status || CLEANUP_FAILED=1
   if (( run_status == 0 && CLEANUP_FAILED )); then exit 4; fi
@@ -164,13 +202,13 @@ pick_simulator() {
   fi
 }
 
-# The lock, then the device: unused by an xcodebuild outside the lock (another worktree's build only names it), and booted
+# The lock, then the device: unused by an xcodebuild outside the lock (another worktree's build, of the app or the tests, only names it), and booted
 # (or already running) before any test.
 take_simulator() {
   local id pid
   take_lock
   pick_simulator
-  pid=$(pgrep -lf "^[^ ]*xcodebuild .*$SIM_ID" 2>/dev/null | grep -v ' build-for-testing ' | cut -d' ' -f1) || pid=""
+  pid=$(pgrep -lf "^[^ ]*xcodebuild .*$SIM_ID" 2>/dev/null | grep -vE ' build(-for-testing)? ' | cut -d' ' -f1) || pid=""
   if [[ -n $pid ]]; then
     echo "BUSY: xcodebuild (pid ${pid//$'\n'/ }) is using $SIM without the lock: started by hand, or left by a killed run."
     echo "Nothing was run, and no test failed. Wait for it to end; stop it only if it is yours."
@@ -258,8 +296,10 @@ run_tests() {
   rm -rf "$result"
   mkdir -p "${result:h}"
   cool_down "the test pass ${result:t:r}"
-  local zone=(); [[ $tz != - ]] && zone=(env TEST_RUNNER_TZ=$tz)
-  $RUN "${zone[@]}" xcodebuild test-without-building -scheme Firka -destination "platform=iOS Simulator,id=$SIM_ID" \
+  local vars=()
+  [[ $tz != - ]] && vars+=(TEST_RUNNER_TZ=$tz)
+  [[ $PICTURES == 0 ]] && vars+=(TEST_RUNNER_FIRKA_NO_PICTURES=1)
+  $RUN env "${vars[@]}" xcodebuild test-without-building -scheme Firka -destination "platform=iOS Simulator,id=$SIM_ID" \
     -derivedDataPath $OUT/test -parallel-testing-enabled NO -collect-test-diagnostics never -resultBundlePath "$result" "$@" -quiet || rc=$?
   json=$(xcrun xcresulttool get test-results summary --path "$result" 2>/dev/null) || json=""
   p=$(print -r -- "$json" | plutil -extract passedTests raw -o - - 2>/dev/null) || p=0

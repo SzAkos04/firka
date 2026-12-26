@@ -24,7 +24,7 @@ extension Global {
 
         private func who(_ login: Login?) -> String {
             switch login {
-            case .kreta(let t)?: String(t.username.last!)
+            case .kreta(let t)?: String(t.username.suffix(1))
             case .neptun(let s)?: s.cookies["rt"] ?? "?"
             case nil: "-"
             }
@@ -153,7 +153,7 @@ extension Global {
             _ = launch()
             #expect(Token.load() == nil || NeptunSession.load() == nil, "\(note)", sourceLocation: at)
             let left = Set((try? FileManager.default.contentsOfDirectory(atPath: Accounts.folder.path)) ?? [])
-            #expect(left == Set(Accounts.all()!.map(\.id.uuidString)) && left.isSubset(of: files), "\(note): only the parked ones' folders are left", sourceLocation: at)
+            #expect(try left == Set(#require(Accounts.all()).map(\.id.uuidString)) && left.isSubset(of: files), "\(note): only the parked ones' folders are left", sourceLocation: at)
         }
 
         // MARK: There and back
@@ -169,7 +169,7 @@ extension Global {
             HTTPCookieStorage.shared.setCookie(HTTPCookie(properties: [.name: "s", .value: "A", .domain: "x.e-kreta.hu", .path: "/"])!)
             let (marker, generation) = (AppStore.account, s.accountGeneration)
             HiddenLessons.shared.undoable = HiddenLessons.shared.rules.first
-            #expect(s.switchAccount(to: s.parked[0].id))
+            #expect(try s.switchAccount(to: s.parked.at(0).id))
             #expect(AppStore.account != marker && s.accountGeneration != generation && HiddenLessons.shared.undoable == nil)
             #expect(!FileManager.default.fileExists(atPath: Firka.Attachment.folder.path))
             #expect(HTTPCookieStorage.shared.cookies?.contains { $0.domain.hasSuffix("e-kreta.hu") } != true)
@@ -179,19 +179,19 @@ extension Global {
         }
 
         @Test("the list keeps its order: the one that leaves takes the place of the one that comes; names, or the university")
-        func list() {
+        func list() throws {
             let s = world("A", parked: ["N", "M", "B"])
             #expect(s.parked.map { who($0.login) } == ["B", "M", "N"])
-            #expect(s.switchAccount(to: s.parked[1].id))
+            #expect(try s.switchAccount(to: s.parked.at(1).id))
             #expect(s.parked.map { who($0.login) } == ["B", "A", "N"] && who(s.signedInAs) == "M")
             #expect(s.label == AccountLabel(name: "", school: "Iskola M", login: nil) && s.label.title == "Iskola M" && s.label.detail == nil)
-            #expect(s.parked[1].label.title == "Diák A" && s.parked[1].label.full == "Diák A, Iskola A")
+            #expect(try s.parked.at(1).label.title == "Diák A" && s.parked.at(1).label.full == "Diák A, Iskola A")
             #expect(AccountLabel(name: "", school: nil, login: login("B")).title == "userB", "before its first sync")
         }
 
         @Test("a double tap on two accounts: both changes are whole, the last one stands; on the same one: one change")
         func doubleTap() throws {
-            let s = world("A", parked: ["N", "B"]), (b, n) = (s.parked[0].id, s.parked[1].id)
+            let s = world("A", parked: ["N", "B"]), (b, n) = try (s.parked.at(0).id, s.parked.at(1).id)
             #expect(s.switchAccount(to: b) && s.switchAccount(to: n))
             try check(s, active: "N", parked: ["A", "B"], "two")
             let marker = AppStore.account
@@ -202,27 +202,107 @@ extension Global {
 
         // MARK: Cut short
 
+        /// All that outlives a kill: the logins, the files and the settings. Taken once and put back, a start needs no building anew.
+        private struct Stored: Equatable {
+            private static let keys = Accounts.keys + [Pref.settingsOwner, Pref.installed, Pref.demo]
+            private static let roots = [Snapshot.file, Shared.widgetFile, Accounts.folder]
+            private let kreta = Token.load(), neptun = NeptunSession.load(), parked = Accounts.all()
+            /// Nobody was ever parked: no list, which isn't the same as an empty one.
+            private let noList = Keychain.isMissing(account: Accounts.key)
+            private var settings: [String: Any] = [:], files: [URL: Data] = [:]
+            private let marker = UserDefaults.standard.object(forKey: Pref.account)
+
+            init() {
+                for k in Self.keys { settings[k] = UserDefaults.standard.object(forKey: k) }
+                for root in Self.roots {
+                    files[root] = try? Data(contentsOf: root)
+                    for name in (try? FileManager.default.subpathsOfDirectory(atPath: root.path)) ?? [] {
+                        let file = root.appendingPathComponent(name)
+                        files[file] = try? Data(contentsOf: file)
+                    }
+                }
+                content = read()
+            }
+
+            /// - over: what is there now, if that is known: only the logins that differ go back to the Keychain, the slowest part.
+            func putBack(over now: Stored? = nil) throws {
+                func differs(_ login: String) -> Bool { now.map { $0.content[login] != content[login] } ?? true }
+                if differs("kreta") { #expect(kreta?.save() ?? Token.delete()) }
+                if differs("neptun") { #expect(neptun?.save() ?? NeptunSession.delete()) }
+                if differs("parked") { #expect(noList ? Keychain.delete(account: Accounts.key) : Keychain.save(try #require(parked), account: Accounts.key)) }
+                for root in Self.roots { try? FileManager.default.removeItem(at: root) }
+                for (file, data) in files {
+                    try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try data.write(to: file)
+                }
+                for k in Self.keys where UserDefaults.standard.object(forKey: k) as? NSObject != settings[k] as? NSObject {  // each one set is a trip to cfprefsd
+                    UserDefaults.standard.set(settings[k], forKey: k)
+                }
+                UserDefaults.standard.set(marker, forKey: Pref.account)
+            }
+
+            /// Not `Pref.account`: a random marker, new at every change.
+            static func == (a: Self, b: Self) -> Bool { a.content == b.content }
+            private var content: [String: String] = [:]
+            private func read() -> [String: String] {
+                var all = Dictionary(uniqueKeysWithValues: files.map { ($0.path, Self.text($1)) } + settings.map { ($0, Self.text($1)) })
+                let logins: [(String, (any Encodable)?)] = [("kreta", kreta), ("neptun", neptun), ("parked", noList ? nil : parked)]
+                for (name, login) in logins { all[name] = login.flatMap { try? JSONEncoder().encode($0) }.map(Self.text) }
+                return all
+            }
+            /// What is in it, not how it lies there: the keys of an object and the members of a Set (the only lists of plain strings) are
+            /// written in no order.
+            private static func text(_ value: Any) -> String {
+                switch value {
+                case let d as Data:
+                    ((try? JSONSerialization.jsonObject(with: d, options: .fragmentsAllowed)) ?? (try? PropertyListSerialization.propertyList(from: d, format: nil)))
+                        .map(text) ?? d.base64EncodedString()
+                case let o as [String: Any]: "{" + o.sorted { $0.key < $1.key }.map { $0 + ":" + text($1) }.joined(separator: ",") + "}"
+                case let set as [String]: "[" + set.sorted().joined(separator: ",") + "]"
+                case let list as [Any]: "[" + list.map(text).joined(separator: ",") + "]"
+                default: "\(value)"
+                }
+            }
+        }
+
         /// `act` killed after each of its steps in turn, the next launch killed after each of its own too, then a whole one.
-        private func cutShort(_ start: () -> AppStore, _ act: (AppStore) async -> Void, check: (AppStore, String) throws -> Void) async throws {
-            var seen = 0
+        /// Many of those kills leave the very same behind: a launch from that is checked once.
+        private func cutShort(_ start: () throws -> AppStore, _ act: (AppStore) async -> Void, check: (AppStore, String) throws -> Void) async throws {
+            _ = try start()
+            let begin = Stored()
+            try begin.putBack()
+            #expect(begin == Stored(), "the start, put back, is as it was")
+            var checked: [Stored] = [], seen = 0
+            var now: Stored?  // what is there, as long as that is known
+            func wholeLaunch(_ left: Stored, _ note: String) throws {
+                now = left
+                if checked.contains(left) { return }
+                checked.append(left)
+                now = nil
+                try check(launch(), note)
+            }
             for n in 0... {
-                let s = start()
+                try begin.putBack(over: now)
+                let s = AppStore()
                 TestFault.steps = n
                 await act(s)
-                let whole = TestFault.steps! > 0
+                let whole = try #require(TestFault.steps) > 0
                 TestFault.steps = nil
-                try check(launch(), "killed after step \(n)")
+                let killed = Stored()
+                try wholeLaunch(killed, "killed after step \(n)")
                 if whole { seen = n; break }
-                for m in 0..<7 {
-                    let s = start()
-                    TestFault.steps = n
-                    await act(s)
+                for m in 0... {
+                    try killed.putBack(over: now)
                     TestFault.steps = m
                     _ = AppStore()
-                    try check(launch(), "killed after step \(n), the next launch after \(m)")
+                    let through = try #require(TestFault.steps) > 0
+                    TestFault.steps = nil
+                    try wholeLaunch(Stored(), "killed after step \(n), the next launch after \(m)")
+                    if through { break }  // it wasn't killed any more
                 }
             }
             #expect(seen > 9, "steps: \(seen)")
+            #expect(checked.count > 2, "undone, done and what is in between: \(checked.count)")
         }
 
         @Test("a switch killed after any step, then a new launch: finished or undone, both accounts whole",
@@ -233,7 +313,7 @@ extension Global {
                 // `from` as an update finds it, a login from before ids, and `to` from the login page
                 let s = self.world(to, parked: [from])
                 _ = s
-                self.dropID(of: from)
+                try self.dropID(of: from)
                 return AppStore()
             }, { s in
                 if let id = Accounts.all()?.first?.id { s.switchAccount(to: id) }
@@ -245,10 +325,10 @@ extension Global {
         }
 
         /// `who`, parked, becomes the active one with a login and snapshot without an id, as an old version left them.
-        private func dropID(of name: String) {
-            let entry = Accounts.all()!.first { who($0.login) == name }!
+        private func dropID(of name: String) throws {
+            let entry = try #require(Accounts.all()?.first { who($0.login) == name })
             #expect(Accounts.change(to: entry.login, keep: true))
-            #expect(Login.active!.with(id: nil).save())
+            #expect(try #require(Login.active).with(id: nil).save())
             var data = Snapshot.load() ?? snapshot(name, id: nil)
             data.ownerID = nil
             data.save()
@@ -258,10 +338,11 @@ extension Global {
         @Test("adding an account killed after any step: it's there and empty, or it isn't; the other one is whole",
               arguments: [("A", "B", false), ("A", "N", true), ("N", "B", false), ("N", "M", false)])
         func addCutShort(from: String, to: String, legacy: Bool) async throws {
-            try await cutShort({ self.world(from, legacy: legacy) }, { s in _ = s.change(to: self.login(to), keep: true) }, check: { s, note in
+            let new = login(to)
+            try await cutShort({ self.world(from, legacy: legacy) }, { s in _ = s.change(to: new, keep: true) }, check: { s, note in
                 if who(Login.active) == to {
                     try check(s, active: to, parked: [from], new: [to], note)
-                    #expect(s.switchAccount(to: s.parked[0].id))
+                    #expect(try s.switchAccount(to: s.parked.at(0).id))
                     try check(s, active: from, parked: [to], note)
                 } else {
                     try checkAll(s, active: from, parked: [], note)
@@ -272,13 +353,14 @@ extension Global {
         @Test("the first account added and the phone dying before the settings' owner reached the disk: no account gets another's settings",
               arguments: [false, true])
         func ownerLost(legacy: Bool) async throws {
+            let new = login("B")
             try await cutShort({ self.world("A", legacy: legacy) }, { s in
-                _ = s.change(to: self.login("B"), keep: true)
+                _ = s.change(to: new, keep: true)
                 self.defaults.removeObject(forKey: Pref.settingsOwner)
             }, check: { s, note in
                 if who(Login.active) == "B" {
                     try check(s, active: "B", parked: ["A"], new: ["B"], note)
-                    #expect(s.switchAccount(to: s.parked[0].id))
+                    #expect(try s.switchAccount(to: s.parked.at(0).id))
                     try check(s, active: "A", parked: ["B"], note)
                 } else {
                     try checkAll(s, active: "A", parked: [], note)
@@ -288,12 +370,12 @@ extension Global {
 
         @Test("a change cut short that can't be finished yet: nobody is shown, the previous one's settings least of all; then it's finished")
         func unfinishable() async throws {
-            let s = world("A", parked: ["B"]), list = Accounts.all()!
+            let s = world("A", parked: ["B"]), list = try #require(Accounts.all())
             TestFault.steps = 6
-            s.switchAccount(to: s.parked[0].id)
+            try s.switchAccount(to: s.parked.at(0).id)
             TestFault.steps = nil
             #expect(who(Login.active) == "B", "past the login")
-            let after = Accounts.all()!
+            let after = try #require(Accounts.all())
             struct Unreadable: Encodable { var x = 1 }
             #expect(list.count == 1 && Keychain.save(Unreadable(), account: Accounts.key))
             let l = AppStore()
@@ -308,9 +390,9 @@ extension Global {
         func finishedAtTheLogin() async throws {
             let s = world("A", parked: ["B"])
             TestFault.steps = 6
-            s.switchAccount(to: s.parked[0].id)
+            try s.switchAccount(to: s.parked.at(0).id)
             TestFault.steps = nil
-            let after = Accounts.all()!
+            let after = try #require(Accounts.all())
             struct Unreadable: Encodable { var x = 1 }
             #expect(Keychain.save(Unreadable(), account: Accounts.key))
             let l = AppStore()
@@ -323,12 +405,12 @@ extension Global {
         @Test("a parked snapshot that can't be moved back is still shown, and a sync keeps the student's own marks in it")
         func moveRefusedThenSynced() async throws {
             let s = world("A", parked: ["B"])
-            let file = Accounts.folder(s.parked[0].id).appendingPathComponent("snapshot.json")
+            let file = try Accounts.folder(s.parked.at(0).id).appendingPathComponent("snapshot.json")
             var text = try String(contentsOf: file, encoding: .utf8)
             text = text.replacingOccurrences(of: "{\"", with: "{\"starredMessageIDs\":[\"p1\"],\"", options: .anchored)
             try text.write(to: file, atomically: true, encoding: .utf8)
             TestFault.moves = true
-            #expect(s.switchAccount(to: s.parked[0].id))
+            #expect(try s.switchAccount(to: s.parked.at(0).id))
             #expect(s.data.starredMessageIDs == ["p1"] && s.data.grades.map(\.id) == ["gB"], "from where it is")
             Stub.start(Self.answers)
             await s.refresh()
@@ -342,9 +424,9 @@ extension Global {
             for leaves in [false, true] {
                 let s = world("A", parked: ["B"])
                 TestFault.moves = true
-                #expect(s.switchAccount(to: s.parked[0].id) && Snapshot.load() == nil)
+                #expect(try s.switchAccount(to: s.parked.at(0).id) && Snapshot.load() == nil)
                 _ = launch()
-                if leaves { #expect(launch().switchAccount(to: Accounts.all()![0].id)) }
+                if leaves { #expect(try launch().switchAccount(to: #require(Accounts.all()).at(0).id)) }
                 TestFault.moves = false
                 try checkAll(launch(), active: leaves ? "A" : "B", parked: [leaves ? "B" : "A"], "leaves: \(leaves)")
             }
@@ -384,7 +466,7 @@ extension Global {
         func refused(_ refusal: Refusal, _ pair: (String, String)) async throws {
             let (from, to) = pair, s = world(from, parked: [to]), marker = AppStore.account
             refusal.set(true)
-            let done = s.switchAccount(to: s.parked[0].id)
+            let done = try s.switchAccount(to: s.parked.at(0).id)
             refusal.set(false)
             if refusal == .deletes, from == "N", to == "A" {
                 // neither login can go: the new one, which every launch would find, stands
@@ -395,7 +477,7 @@ extension Global {
             try check(s, active: from, parked: [to], "refused")
             #expect(who(s.signedInAs) == from && s.provider != nil)
             try check(launch(), active: from, parked: [to], "after a launch")
-            #expect(s.switchAccount(to: s.parked[0].id))
+            #expect(try s.switchAccount(to: s.parked.at(0).id))
             try checkAll(s, active: to, parked: [from], "again")
         }
 
@@ -414,7 +496,7 @@ extension Global {
             let s = world("A", parked: ["B"])
             TestFault.keychainWrites = true
             #expect(!s.logout() && s.error == AppStore.logoutFailed)
-            #expect(!s.logout(parked: s.parked[0].id) && s.error == AppStore.logoutFailed)
+            #expect(try !s.logout(parked: s.parked.at(0).id) && s.error == AppStore.logoutFailed)
             TestFault.keychainWrites = false
             try checkAll(s, active: "A", parked: ["B"], "refused")
         }
@@ -437,7 +519,7 @@ extension Global {
             let s = world("A", parked: ["N", "B"])
             #expect(s.logout())
             try check(s, active: "B", parked: ["N"], "the active one")
-            #expect(s.logout(parked: s.parked[0].id) && s.parked.isEmpty)
+            #expect(try s.logout(parked: s.parked.at(0).id) && s.parked.isEmpty)
             try check(s, active: "B", parked: [], "a parked one")
             #expect(s.logout() && !s.loggedIn && Login.active == nil && s.provider == nil && s.data.grades.isEmpty)
             _ = launch()
@@ -476,13 +558,13 @@ extension Global {
             #expect(await s.signedIn(testToken(access: "accB", refresh: "refB", user: "userB")))
             #expect(s.data.studentName == "Diák B" && s.data.grades.map(\.id) == ["újB"] && s.hiddenGrades.isEmpty)
             #expect(OwnMarks.shared.goals.isEmpty && defaults.object(forKey: Pref.calendarID) == nil, "A's calendar is A's")
-            #expect(s.switchAccount(to: s.parked[0].id))
+            #expect(try s.switchAccount(to: s.parked.at(0).id))
             try check(s, active: "A", parked: ["B"], "back")
         }
 
         @Test("adding an account that is there renews its login: the active one, a parked one; never a second entry")
         func addAgain() async throws {
-            let s = world("A", parked: ["B"]), b = s.parked[0].id, a = try #require(s.signedInAs?.id), generation = s.accountGeneration
+            let s = world("A", parked: ["B"]), b = try s.parked.at(0).id, a = try #require(s.signedInAs?.id), generation = s.accountGeneration
             #expect(await s.signedIn(testToken(access: "newA", refresh: "newrefA", user: "userA")))
             #expect(Token.load()?.accessToken == "newA" && Token.load()?.loginID == a && s.accountGeneration == generation)
             defaults.set(true, forKey: Pref.loginPostponed)  // the login ended it: as it was, to compare
@@ -511,7 +593,7 @@ extension Global {
 
         @Test("an expired parked login: its data, then the login page, which another account leads out of")
         func expired() async throws {
-            let s = world("A", parked: ["B"]), b = s.parked[0].id
+            let s = world("A", parked: ["B"]), b = try s.parked.at(0).id
             #expect(s.switchAccount(to: b))
             s.postponeLogin()
             var old = try #require(Snapshot.load())
@@ -519,13 +601,13 @@ extension Global {
             old.save()
             defaults.set(false, forKey: Pref.loginPostponed)
             let t = launch()
-            #expect(t.switchAccount(to: t.parked[0].id))
+            #expect(try t.switchAccount(to: t.parked.at(0).id))
             Stub.start { r in r.value(forHTTPHeaderField: "authorization")?.contains("accB") == true || r.form["refresh_token"] == "refB" ? .init(status: 401, body: "") : Self.answers(r) }
             #expect(t.switchAccount(to: b))
             #expect(t.data.grades.map(\.id) == ["gB"] && !t.needsReauth, "at once, what it had")
             await until(3) { t.needsReauth }
             #expect(t.needsReauth && t.label.title == "Diák B")
-            #expect(t.switchAccount(to: t.parked[0].id) && !t.needsReauth && who(t.signedInAs) == "A")
+            #expect(try t.switchAccount(to: t.parked.at(0).id) && !t.needsReauth && who(t.signedInAs) == "A")
             #expect(t.switchAccount(to: b))
             await until(3) { t.needsReauth }
             #expect(await t.signedIn(testToken(access: "newaccB", refresh: "new", user: "userB")))
@@ -553,8 +635,8 @@ extension Global {
                         Task { _ = try? await s.download(file) }]
             for part in ["TanuloAdatlap", "OrarendElemek", "uzenet", "/f/1"] { try await Stub.waitForRequest { FakeKreta.name($0) == part } }
             #expect(s.loading)
-            #expect(s.switchAccount(to: s.parked[0].id) && !s.loading)
-            if andBack { #expect(s.switchAccount(to: s.parked[0].id)) }
+            #expect(try s.switchAccount(to: s.parked.at(0).id) && !s.loading)
+            if andBack { #expect(try s.switchAccount(to: s.parked.at(0).id)) }
             gate.release()
             for t in work { await t.value }
             let name = andBack ? "A" : "B"
@@ -570,8 +652,8 @@ extension Global {
             Notifier.sent = []
             let run = Task.detached { await Background.run(serverSends: { false }) }
             try await Stub.waitForRequest()
-            #expect(s.switchAccount(to: s.parked[0].id))
-            if andBack { #expect(s.switchAccount(to: s.parked[0].id)) }
+            #expect(try s.switchAccount(to: s.parked.at(0).id))
+            if andBack { #expect(try s.switchAccount(to: s.parked.at(0).id)) }
             gate.release()
             #expect(await !run.value && Notifier.sent.isEmpty)
             try checkAll(s, active: andBack ? "A" : "B", parked: [andBack ? "B" : "A"], "after it came")
@@ -582,7 +664,7 @@ extension Global {
             let s = world("A", parked: ["B"])
             Stub.start(Self.answers)
             TestFault.steps = 6  // B's login is in, its settings aren't
-            #expect(!s.switchAccount(to: s.parked[0].id))
+            #expect(try !s.switchAccount(to: s.parked.at(0).id))
             TestFault.steps = nil
             #expect(who(Login.active) == "B" && defaults.string(forKey: Pref.settingsOwner) != Login.active?.id?.uuidString)
             #expect(await Background.run(serverSends: { false }))
@@ -606,7 +688,7 @@ extension Global {
               arguments: Then.allCases, [false, true])
         func renewalCrossingASwitch(_ then: Then, legacy: Bool) async throws {
             var s = world("A", parked: ["B"])
-            if legacy { dropID(of: "B"); dropID(of: "A") }
+            if legacy { try dropID(of: "B"); try dropID(of: "A") }
             expire("A")
             s = AppStore()
             let gate = Gate()
@@ -617,7 +699,7 @@ extension Global {
             }
             let old = Task { await s.refresh() }
             try await Stub.waitForRequest { $0.url?.path == "/connect/token" }
-            #expect(s.switchAccount(to: s.parked[0].id))
+            #expect(try s.switchAccount(to: s.parked.at(0).id))
             let a = try #require(s.parked.first { who($0.login) == "A" }).id
             var again: Task<Void, Never>?
             switch then {
@@ -650,7 +732,7 @@ extension Global {
             let s = world("A", parked: ["B"]), a = try #require(s.signedInAs?.id)
             Stub.start { r in r.url?.path == "/connect/token" ? .init(body: grantJSON(access: "accA2", refresh: "refA2")) : Self.answers(r) }
             guard case .kreta(let old)? = Login.active else { return }
-            #expect(s.switchAccount(to: s.parked[0].id))
+            #expect(try s.switchAccount(to: s.parked.at(0).id))
             _ = try await TokenRefresher.shared.fresh(old, force: true)
             let again = try await TokenRefresher.shared.fresh(old, force: true)  // a client that still holds the old one
             #expect(Stub.requests.filter { $0.url?.path == "/connect/token" }.map { $0.form["refresh_token"] } == ["refA"] && again.refreshToken == "refA2")
@@ -662,7 +744,7 @@ extension Global {
         func parkedRenewalRefused() async throws {
             let s = world("A", parked: ["B"])
             guard case .kreta(let old)? = Login.active else { return }
-            #expect(s.switchAccount(to: s.parked[0].id))
+            #expect(try s.switchAccount(to: s.parked.at(0).id))
             Stub.start { r in r.url?.path == "/connect/token" ? .init(body: grantJSON(access: "accA2", refresh: "refA2")) : Self.answers(r) }
             TestFault.failingWrites = [Accounts.key]
             await #expect(throws: KretaError.storage) { _ = try await TokenRefresher.shared.fresh(old, force: true) }
@@ -683,7 +765,7 @@ extension Global {
             }
             let work = Task { let _: [NeptunTerm] = try await NeptunProvider(session: old).client.get("TakenSubjects/Terms") }
             try await Stub.waitForRequest { $0.url!.path.hasSuffix("GetNewTokens") }
-            #expect(s.switchAccount(to: s.parked[0].id))
+            #expect(try s.switchAccount(to: s.parked.at(0).id))
             gate.release()
             try await work.value
             guard case .neptun(let kept)? = Accounts.all()?.first?.login else { Issue.record("no session"); return }
@@ -695,7 +777,7 @@ extension Global {
 
         @Test("drafts wait with their account; one on its way says that it may have gone; one waiting for a renewal never leaves")
         func messages() async throws {
-            let s = world("A", parked: ["B"]), outbox = Outbox.shared, b = s.parked[0].id, gate = Gate()
+            let s = world("A", parked: ["B"]), outbox = Outbox.shared, b = try s.parked.at(0).id, gate = Gate()
             let anna = Recipient(id: 1, name: "Kovács Anna", kind: CimzettTipus(azonosito: 9, kod: "TANAR"))
             let posted = { @Sendable in Stub.requests.filter { $0.url?.path.hasSuffix("/kommunikacio/uzenetek") == true } }
             let isPost = { @Sendable (r: URLRequest) in r.url?.path.hasSuffix("/kommunikacio/uzenetek") == true }
@@ -709,7 +791,7 @@ extension Global {
             gate.release()
             #expect(await !sending.value)
             #expect(outbox.entry("", s.data).draft.text == "B titka")
-            let a = s.parked[0].id
+            let a = try s.parked.at(0).id
             #expect(s.switchAccount(to: a))
             #expect(outbox.entry("", s.data).draft.text == "A titka" && outbox.entry("", s.data).unsure && !outbox.entry("", s.data).sending)
             #expect(posted().count == 1)
@@ -731,14 +813,14 @@ extension Global {
 
         @Test("Meglepetésjegyek switched on under another account hides nothing an account had shown while it was off")
         func surprisesSwitchedMeanwhile() throws {
-            let s = world("A", parked: ["B"]), b = s.parked[0].id
+            let s = world("A", parked: ["B"]), b = try s.parked.at(0).id
             s.surpriseGrades = false
             var data = try #require(Snapshot.load())
             data.grades.append(grade("nyíltan", 4, on: Date()))
             data.save()
             #expect(s.switchAccount(to: b))
             s.surpriseGrades = true
-            #expect(s.switchAccount(to: s.parked[0].id))
+            #expect(try s.switchAccount(to: s.parked.at(0).id))
             #expect(s.data.grades.count == 2 && s.hiddenGrades.isEmpty)
         }
 
@@ -751,7 +833,7 @@ extension Global {
             Stub.start { r in r.url?.host == "push.test" ? .init(status: 409, body: "", until: { gate.isOpen }) : Self.answers(r) }
             let save = Task { await ServerPush.sync(to: base) }
             try await Stub.waitForRequest { $0.url?.host == "push.test" }
-            #expect(s.switchAccount(to: s.parked[0].id))
+            #expect(try s.switchAccount(to: s.parked.at(0).id))
             let before = settings()
             gate.release()
             await save.value
@@ -790,7 +872,7 @@ extension Global {
             #expect(try files.map { try Data(contentsOf: $0) } == before)
             #expect(Token.load()?.loginID == id && Token.load()?.refreshToken == "refA" && Keychain.isMissing(account: Accounts.key))
             #expect(await s.signedIn(testToken(access: "accB", refresh: "refB", user: "userB")))
-            #expect(s.switchAccount(to: s.parked[0].id))
+            #expect(try s.switchAccount(to: s.parked.at(0).id))
             try check(s, active: "A", parked: ["B"], "and after its first change of account")
         }
 
@@ -811,7 +893,7 @@ extension Global {
         func locked() throws {
             let s = world("A", parked: ["B"])
             TestFault.steps = 6
-            s.switchAccount(to: s.parked[0].id)
+            try s.switchAccount(to: s.parked.at(0).id)
             TestFault.steps = nil
             let before = settings()
             TestFault.keychainLocked = true

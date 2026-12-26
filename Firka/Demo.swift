@@ -43,9 +43,14 @@ extension AppStore {
     //   FIRKA_MOTION=<folder>       records what the screen does (MotionRecorder)
     //   FIRKA_HOME_TICKS=<seconds since 1970>  FIRKA_HOME_NOW was at that moment, and a minute has passed with every second since
     //   FIRKA_ANIMATIONS=1          with iOS's animations, which the demo is without (testMotion)
+    //   FIRKA_STILL=1               without a demo: no animations and no flings, as in one
     /// The demo and the other flags that need the finished store, at the end of its `init`.
     func applyDemo(_ env: [String: String]) {
         if let t = env["FIRKA_THEME"].flatMap(AppTheme.init) { Personalization.shared.theme = t }
+        if env["FIRKA_STILL"] != nil {
+            UIView.setAnimationsEnabled(false)
+            _ = UIScrollView.withoutFling
+        }
         if let demo = env["FIRKA_DEMO"], demo != "loggedOut" {
             startDemo(university: demo == "neptun")
             switch demo {
@@ -772,9 +777,13 @@ final class DemoServer: @unchecked Sendable {
         }) { $1 }
     }
 
+    static func dropSettings() {
+        for key in ProcessInfo.processInfo.environment.keys where key.hasPrefix("FIRKA_") { unsetenv(key) }
+    }
+
     /// FIRKA_ARGUMENTS=<one per line>: the launch arguments, in their own defaults domain.
     static func prepare(_ env: [String: String]) {
-        for key in ProcessInfo.processInfo.environment.keys where key.hasPrefix("FIRKA_") { unsetenv(key) }
+        dropSettings()
         for (key, value) in env { setenv(key, value, 1) }
         AppStore.dropRunningWork()
         UserDefaults.standard.removeVolatileDomain(forName: UserDefaults.argumentDomain)
@@ -803,18 +812,18 @@ final class DemoServer: @unchecked Sendable {
 }
 
 extension UIScrollView {
-    /// UI tests: a list stops where the finger lifts; XCTest waits out every fling, 2 s a scroll. Not at its ends (the pull to
-    /// refresh, the bounce) nor when it pages. UIKit's own method for the lift, in debug builds only; gone from an iOS,
+    /// UI tests: a list stops where the finger lifts, or at its end when pulled past it; XCTest waits out every fling, 2 s a
+    /// scroll. Not at its top (the pull to refresh) nor when it pages. UIKit's own method for the lift, in debug builds only; gone from an iOS,
     /// lists fling again and the tests' scrolls go too far.
     static let withoutFling: Void = {
         let lifted = NSSelectorFromString("_endPanNormal:")
         guard instancesRespond(to: lifted), let original = class_getMethodImplementation(UIScrollView.self, lifted) else { return }
         let stop: @convention(block) (UIScrollView, Bool) -> Void = { list, normal in
             let y = list.contentOffset.y, inset = list.adjustedContentInset
-            let inside = y > -inset.top && y < list.contentSize.height + inset.bottom - list.bounds.height
-            let stops = inside && !list.isPagingEnabled && list.contentSize.width <= list.bounds.width
+            let stops = y > -inset.top && !list.isPagingEnabled && list.contentSize.width <= list.bounds.width
             unsafeBitCast(original, to: (@convention(c) (UIView, Selector, Bool) -> Void).self)(list, lifted, normal && !stops)
-            if stops { list.setContentOffset(list.contentOffset, animated: false) }
+            let end = max(-inset.top, list.contentSize.height + inset.bottom - list.bounds.height)
+            if stops { list.setContentOffset(CGPoint(x: list.contentOffset.x, y: min(list.contentOffset.y, end)), animated: false) }
         }
         class_replaceMethod(UIScrollView.self, lifted, imp_implementationWithBlock(stop), "v@:B")
     }()

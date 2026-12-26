@@ -15,7 +15,7 @@ struct GradesTests {
     @Test("weighted: 5@200% + 3@100% = 4,33; weightless and text grades don't count")
     func weighted() throws {
         let g = try grades(gradeJSON("a", 5, 200), gradeJSON("b", 3, 100, date: "2025-10-02T08:00:00Z"), gradeJSON("c", 1, nil), gradeJSON("d", nil, 100, valueType: "Szoveges"))
-        #expect(abs(g.average! - 13.0 / 3) < 0.0001)
+        #expect(abs(try #require(g.average) - 13.0 / 3) < 0.0001)
         #expect(g.runningAverage.map(\.value) == [5, 13.0 / 3])
         #expect(g.overallAverage == g.average)
     }
@@ -58,8 +58,8 @@ struct GradesTests {
         let expected: [Double] = [5, 3.5, (14.0 / 3 + 2.5) / 2]
         #expect(close(overall.map(\.value), expected), "\(overall.map(\.value))")
         #expect(Set(overall.map(\.date)).count == 3, "the two grades of one moment are one point")
-        #expect(close([overall.last!.value], [g.overallAverage!]), "the line ends on the badge")
-        let math = g.filter { $0.subject.id == g[0].subject.id }
+        #expect(close([try #require(overall.last).value], [try #require(g.overallAverage)]), "the line ends on the badge")
+        let first = try g.at(0), math = g.filter { $0.subject.id == first.subject.id }
         #expect(close(math.runningAverage.map(\.value), [5, 14.0 / 3]), "a subject: its weighted average")
     }
 
@@ -113,7 +113,7 @@ struct GradesTests {
         let g = try grades(gradeJSON("a", 5, 200), gradeJSON("b", 2, 100))  // 4,00
         #expect(g.average(adding: []) == g.average)
         #expect(g.average(adding: [WhatIf(5)]) == 4.25)
-        #expect(abs(g.average(adding: [WhatIf(1), WhatIf(1)])! - 14.0 / 5) < 0.0001)
+        #expect(abs(try #require(g.average(adding: [WhatIf(1), WhatIf(1)])) - 14.0 / 5) < 0.0001)
         #expect(g.average(adding: [WhatIf(5, weight: 200)]) == 4.4, "(10 + 2 + 10) / 5")
         #expect(g.average(adding: [WhatIf(1, weight: 50)]) == 12.5 / 3.5, "(10 + 2 + 0,5) / 3,5")
     }
@@ -152,11 +152,11 @@ struct GradesTests {
     }
 
     @Test("two final grades of one day: the one entered later, whatever order KRÉTA lists them in")
-    func correctedFinal() {
+    func correctedFinal() throws {
         let day = budapest(2027, 6, 15)
         var first = grade("e1", 2, nil, on: day, kind: .yearEnd), second = grade("e2", 3, nil, on: day, kind: .yearEnd)
         (first.recorded, second.recorded) = (day, day.adding(days: 3))
-        #expect([first, second].reportCard(Rounding())[0].end?.id == "e2" && [second, first].reportCard(Rounding())[0].end?.id == "e2")
+        #expect(try [first, second].reportCard(Rounding()).at(0).end?.id == "e2" && [second, first].reportCard(Rounding()).at(0).end?.id == "e2")
     }
 
     @Test("a weightless grade corrected the same day: the average falls back on the later entered, whatever the order")
@@ -171,7 +171,7 @@ struct GradesTests {
 
     @Test func reportCardBeforeAnyTerm() throws {
         let card = try grades(gradeJSON("x", 3, 100)).reportCard(r)
-        #expect(card[0].expected(.half) == 3)
+        #expect(try card.at(0).expected(.half) == 3)
     }
 
     @MainActor     @Test("a subject's chips: a percentage fits its chip, 1–5 grades as before")
@@ -190,9 +190,9 @@ struct GradesTests {
     }
 
     @Test func gradeDisplay() throws {
-        let pct = try grades(gradeJSON("p", 85, 100, valueType: "Szazalekos"))[0]
+        let pct = try grades(gradeJSON("p", 85, 100, valueType: "Szazalekos")).at(0)
         #expect(pct.display == "85%" && pct.level == 4 && !pct.countsInAverage)
-        let text = try grades(gradeJSON("t", nil, nil, valueType: "Szoveges", text: "Nem írt", short: "-"))[0]
+        let text = try grades(gradeJSON("t", nil, nil, valueType: "Szoveges", text: "Nem írt", short: "-")).at(0)
         #expect(text.display == "-" && text.level == nil)
     }
 
@@ -336,17 +336,17 @@ struct RevealNoteTests {
 
     @Test func badGradeSaysHowToRecover() throws {
         let g = try grades(gradeJSON("m1", 5, 200), gradeJSON("m2", 2, 100))
-        let note = g[1].revealNote(previous: [g[0]], rounding: r)
+        let note = try g.at(1).revealNote(previous: [g.at(0)], rounding: r)
         #expect(note == RevealNote(text: "Átlag 5,00 → 4,00 · 3 ötössel újra 5-ös", good: false))
     }
 
     @Test func goodGrades() throws {
         let m = try grades(gradeJSON("m1", 5, 200), gradeJSON("m2", 2, 100), gradeJSON("m3", 4, 100))
-        #expect(m[2].revealNote(previous: Array(m[0...1]), rounding: r)?.text == "Átlag 4,00, tartod a szintet")
-        #expect(m[2].revealNote(previous: [m[1]], rounding: r)?.text == "Átlag 2,00 → 3,00 ▲")
-        #expect(m[0].revealNote(previous: [], rounding: r)?.text == "Átlag: 5,00")
+        #expect(try m.at(2).revealNote(previous: Array(m.prefix(2)), rounding: r)?.text == "Átlag 4,00, tartod a szintet")
+        #expect(try m.at(2).revealNote(previous: [m.at(1)], rounding: r)?.text == "Átlag 2,00 → 3,00 ▲")
+        #expect(try m.at(0).revealNote(previous: [], rounding: r)?.text == "Átlag: 5,00")
         let fives = try grades(gradeJSON("g1", 5, 50), gradeJSON("g2", 5, 100), gradeJSON("g3", 5, 50))
-        #expect(fives[2].revealNote(previous: Array(fives[0...1]), rounding: r) == RevealNote(text: "Hibátlan maradt: 3/3 ötös", good: true))
+        #expect(try fives.at(2).revealNote(previous: Array(fives.prefix(2)), rounding: r) == RevealNote(text: "Hibátlan maradt: 3/3 ötös", good: true))
     }
 
     @Test("a percentage result: what it did to the subject's percentage average")
@@ -354,16 +354,16 @@ struct RevealNoteTests {
         let p = try grades(gradeJSON("p1", 60, 100, valueType: "Szazalekos"), gradeJSON("p2", 80, 100, valueType: "Szazalekos"),
                            gradeJSON("p3", 90, 100, valueType: "Szazalekos"), gradeJSON("p4", 40, 100, valueType: "Szazalekos"),
                            gradeJSON("x", 5, 100))
-        #expect(p[2].revealNote(previous: [p[0], p[1], p[4]], rounding: r) == RevealNote(text: "Átlag 70% → 77%", good: true))
-        #expect(p[3].revealNote(previous: [p[0], p[1]], rounding: r) == RevealNote(text: "Átlag 70% → 60%", good: false))
-        #expect(p[0].revealNote(previous: [p[4]], rounding: r) == RevealNote(text: "Eredmény: 60%", good: false))
+        #expect(try p.at(2).revealNote(previous: [p.at(0), p.at(1), p.at(4)], rounding: r) == RevealNote(text: "Átlag 70% → 77%", good: true))
+        #expect(try p.at(3).revealNote(previous: [p.at(0), p.at(1)], rounding: r) == RevealNote(text: "Átlag 70% → 60%", good: false))
+        #expect(try p.at(0).revealNote(previous: [p.at(4)], rounding: r) == RevealNote(text: "Eredmény: 60%", good: false))
     }
 
     @Test("text grade shows its text; half-year grade without weight has no note")
     func noAverage() throws {
-        let text = try grades(gradeJSON("t", nil, nil, valueType: "Szoveges", text: "Nem írt", short: "-"))[0]
+        let text = try grades(gradeJSON("t", nil, nil, valueType: "Szoveges", text: "Nem írt", short: "-")).at(0)
         #expect(text.revealNote(previous: [], rounding: r)?.text == "Nem írt")
-        let half = try grades(gradeJSON("h", 4, nil, kind: "felevi_jegy_ertekeles"))[0]
+        let half = try grades(gradeJSON("h", 4, nil, kind: "felevi_jegy_ertekeles")).at(0)
         #expect(half.revealNote(previous: [], rounding: r) == nil)
     }
 
@@ -381,7 +381,7 @@ struct RevealFeelTests {
     @Test("one haptic per reveal, success if any is a 4 or 5")
     func oneBuzz() throws {
         let g = try grades(gradeJSON("a", 2, 100), gradeJSON("b", 5, 100), gradeJSON("c", 3, 100))
-        #expect(RevealFeel.of([g[0], g[2]]) == .light)
+        #expect(try RevealFeel.of([g.at(0), g.at(2)]) == .light)
         #expect(RevealFeel.of(g) == .success)
         #expect(RevealFeel.of([]) == nil)
     }
@@ -474,7 +474,7 @@ struct GradeCurveTests {
     }
 
     @Test("#133 sample → runs → fillStops: a flat stretch exactly on a threshold is one grade, between a rise and a fall, at every threshold")
-    func flatOnThreshold() {
+    func flatOnThreshold() throws {
         for step in 2...19 {
             let t = Double(step) * 0.05, r = Rounding(t: [t, t, t, t])
             for n in 1...4 {
@@ -487,7 +487,7 @@ struct GradeCurveTests {
                 let runs = GradeCurve.runs(curve, rounding: r)
                 #expect(runs.map(\.grade) == [n, n + 1, n], "rise, flat \(level), fall")
                 guard runs.count == 3 else { continue }
-                #expect(runs[1].points.first?.x == 1 && runs[1].points.last?.x == 3, "exactly the flat stretch: \(level)")
+                #expect(try runs.at(1).points.first?.x == 1 && runs.at(1).points.last?.x == 3, "exactly the flat stretch: \(level)")
                 #expect(GradeCurve.fillStops(runs, soft: 0.015).map(\.grade) == [n, n, n + 1, n + 1, n, n])
                 for (a, b) in zip(curve, curve.dropFirst()) where a.x >= 1 && b.x <= 3 { #expect(a.y == level && b.y == level, "\(a)") }
             }
@@ -518,18 +518,18 @@ struct GradeCurveTests {
     }
 
     @Test("#127 a constant 3,00 is grade 3 all the way: no other colour under or along it")
-    func constant() {
+    func constant() throws {
         let runs = GradeCurve.runs(GradeCurve.sample([P(x: 0, y: 3), P(x: 0.5, y: 3), P(x: 1, y: 3)]), rounding: Rounding())
-        #expect(runs.map(\.grade) == [3] && runs[0].points.first?.x == 0 && runs[0].points.last?.x == 1)
+        #expect(try runs.map(\.grade) == [3] && runs.at(0).points.first?.x == 0 && runs.at(0).points.last?.x == 1)
     }
 
     @Test("#127 5 → 3: green, lime, yellow, each section ending exactly at its threshold, sharing the crossing point")
-    func descending() {
+    func descending() throws {
         let curve = GradeCurve.sample([P(x: 0, y: 5), P(x: 0.4, y: 4.4), P(x: 1, y: 3)])
         let runs = GradeCurve.runs(curve, rounding: Rounding())
         #expect(runs.map(\.grade) == [5, 4, 3])
-        #expect(runs[0].points.last?.y == 4.5 && runs[1].points.first == runs[0].points.last, "the crossing, on 4,50")
-        #expect(runs[1].points.last?.y == 3.5 && runs[2].points.first == runs[1].points.last)
+        #expect(try runs.at(0).points.last?.y == 4.5 && runs.at(1).points.first == runs.at(0).points.last, "the crossing, on 4,50")
+        #expect(try runs.at(1).points.last?.y == 3.5 && runs.at(2).points.first == runs.at(1).points.last)
         for r in runs { for p in r.points.dropFirst().dropLast() { #expect(Rounding().grade(p.y) == r.grade, "\(p)") } }
         #expect(runs.flatMap(\.points).map(\.x) == runs.flatMap(\.points).map(\.x).sorted(), "left to right")
     }
@@ -546,11 +546,11 @@ struct GradeCurveTests {
     }
 
     @Test("#127 one step over two thresholds: a section for each grade in between, at its own height")
-    func steep() {
+    func steep() throws {
         let runs = GradeCurve.runs([P(x: 0, y: 2), P(x: 1, y: 5)], rounding: Rounding())
         #expect(runs.map(\.grade) == [2, 3, 4, 5])
-        #expect(runs.map { $0.points.last!.y } == [2.5, 3.5, 4.5, 5])
-        #expect(abs(runs[0].points.last!.x - 1.0 / 6) < 1e-9, "2,50 a sixth of the way from 2 to 5")
+        #expect(runs.map { $0.points.last?.y } == [2.5, 3.5, 4.5, 5])
+        #expect(try abs(#require(runs.at(0).points.last).x - 1.0 / 6) < 1e-9, "2,50 a sixth of the way from 2 to 5")
     }
 
     @Test("#127 C's fill: each section's colour, blended only around the crossings; the line's sections stay exact")

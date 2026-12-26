@@ -197,11 +197,11 @@ struct TimetableNavTests {
     }
 
     @Test("sideways: a week at an edge or off the pages re-centres them on it; one with neighbours keeps them")
-    func pagerAnchor() {
+    func pagerAnchor() throws {
         let today = budapest(2026, 12, 9), monday = budapest(2026, 12, 7)
         let pages = TimetableNav.weekPages(anchor: monday, today: today)
         #expect(TimetableNav.anchor(week: monday.adding(days: 7), anchor: monday, today: today) == monday)
-        for edge in [pages.first!, pages.last!, monday.adding(days: 7 * 80)] {
+        for edge in [try pages.at(0), try #require(pages.last), monday.adding(days: 7 * 80)] {
             let a = TimetableNav.anchor(week: edge, anchor: monday, today: today)
             let again = TimetableNav.weekPages(anchor: a, today: today)
             let i = again.firstIndex(of: edge)

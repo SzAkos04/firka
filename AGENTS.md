@@ -82,7 +82,7 @@ Several agents work on this Mac at once: assume another one is working right now
 **The simulator: one agent at a time; everything else in parallel**
 - Only the simulator is waited for: write code, build, review and open PRs while another agent tests. `scripts/test.sh`
   and `ui.sh` build first, without the simulator, take the lock shared by every worktree for the test passes only, and
-  give it back before the Release build. `scripts/with-simulator.sh` alone says whether it's free, or who has it.
+  give it back after the last one, whatever still builds. `scripts/with-simulator.sh` alone says whether it's free, or who has it.
 - **Queue, don't poll**: start test runs in the background with `SIM_WAIT=3600` (`SIM_WAIT=3600 ONLY=… scripts/test.sh`)
   and go on with work that needs no simulator. Don't edit sources until it says "== built", and start no second run in
   the same worktree: it is refused, or waits too.
@@ -207,8 +207,9 @@ SIM_WAIT=3600 scripts/ui.sh smoke                              # any of them: qu
 
 On the owner's Mac `scripts/simulator.local.sh` (not in git) pins `SIM` and `SIM_UDID`; an environment naming another
 device is refused. `JOBS=2` is the default, `JOBS=1` the coolest. The scripts run under `nice -n 15`, build once per run
-and reuse that build for every pass, and hold a lock during the tests so only one simulator run goes at a time. Before booting,
-each build, each test pass and the Release build they check macOS's thermal state (`scripts/thermal.sh`): while serious
+and reuse that build for every pass, and hold a lock during the tests so only one simulator run goes at a time. The complete run's
+script tests and Release build go beside the build and the tests, each into `build/<name>.log`; their failure ends it all
+the same. Before booting, each build, each test pass and the Release build they check macOS's thermal state (`scripts/thermal.sh`): while serious
 or critical they wait up to `THERMAL_WAIT` (600 s), then stop with exit 3 ("THERMAL TIMEOUT"): rerun the same command
 later, never lower the bar to push on.
 
@@ -225,9 +226,16 @@ later, never lower the bar to push on.
   record for the next run's retry and (if the tests passed) exits 4.
 - Development runs (`FAST`, `ONLY`, `ui.sh`) end by saying they are not a release verification. `scripts/test.sh`
   alone is the complete check: Node and script tests, unit and UI tests (both bundles must have run, and every
-  EventKit adapter test: skipped ones get calendar access on the pinned simulator and run alone on the same build, each
-  checked again; otherwise the run is INCOMPLETE), the unit tests again in Los Angeles, the unsigned Release build. No
+  EventKit adapter test: calendar access is granted before the pass, and any still skipped get it again and run alone on
+  the same build, each checked again; otherwise the run is INCOMPLETE), the unit tests again in Los Angeles, the unsigned Release build. No
   development setting can trim it.
+- Screenshots are kept for whoever names journeys to `scripts/ui.sh`. A run of every test (the complete one, `all`,
+  `smoke`) leaves them out, as nobody looks at them and they take three minutes. `PICTURES=1` or `0` decides otherwise; a
+  failing test always leaves one.
+- What makes a test slow, and what to write instead: a fixed sleep → `poll`, `shows`, `gone`, `until`; `app.terminate()` or a
+  new process → `launch` (starts the demo over in place, 0.2 s instead of 5); `swipeDown()`, `press(…thenDragTo:)` → `scrollUp`,
+  `pullDown`, `drag`; an element asked for several values → one `snapshot()`. A switch is flipped with `flip()`: it misses the
+  short `tap()`. In unit tests a result is indexed with `try xs.at(0)`, not `xs[0]`: a fault must fail the test, not crash the host.
 - `scripts/test-sh.test.sh` tests the runner itself with stubs and synthetic results, without a simulator; it also
   checks that the three script test suites clean up their own temporary folders and touch nothing else.
 

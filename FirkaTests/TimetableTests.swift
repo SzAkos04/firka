@@ -79,35 +79,35 @@ struct TimetableTests {
     }
 
     @Test("Live Activity: counts down to the lesson end, or to the next start in a break")
-    func liveActivityState() {
-        let inLesson = LessonActivityAttributes.ContentState(lessons: day, now: budapest(2026, 11, 23, 8, 10))!
+    func liveActivityState() throws {
+        let inLesson = try #require(LessonActivityAttributes.ContentState(lessons: day, now: budapest(2026, 11, 23, 8, 10)))
         #expect(inLesson.inLesson && inLesson.staleDate == budapest(2026, 11, 23, 8, 45))
-        let inBreak = LessonActivityAttributes.ContentState(lessons: day, now: budapest(2026, 11, 23, 8, 50))!
+        let inBreak = try #require(LessonActivityAttributes.ContentState(lessons: day, now: budapest(2026, 11, 23, 8, 50)))
         #expect(!inBreak.inLesson && inBreak.focused.subject == "C" && inBreak.staleDate == budapest(2026, 11, 23, 9, 50))
         #expect(LessonActivityAttributes.ContentState(lessons: day, now: budapest(2026, 11, 23, 12)) == nil)
-        #expect(inLesson.sameContent(as: LessonActivityAttributes.ContentState(lessons: day, now: budapest(2026, 11, 23, 8, 20))!))
-        let cStarted = LessonActivityAttributes.ContentState(lessons: day, now: budapest(2026, 11, 23, 9, 55))!
+        #expect(inLesson.sameContent(as: try #require(LessonActivityAttributes.ContentState(lessons: day, now: budapest(2026, 11, 23, 8, 20)))))
+        let cStarted = try #require(LessonActivityAttributes.ContentState(lessons: day, now: budapest(2026, 11, 23, 9, 55)))
         #expect(cStarted.focus == inBreak.focus && !inBreak.sameContent(as: cStarted), "the break before C ending in C is an update")
     }
 
     @Test("Live Activity: next lesson and breaks")
-    func liveActivityNextAndBreak() {
-        let at = { (h: Int, m: Int) in LessonActivityAttributes.ContentState(lessons: self.day, now: budapest(2026, 11, 23, h, m))! }
-        #expect(at(8, 10).next?.subject == "C", "after A comes C: B is cancelled")
-        #expect(!at(8, 10).inBreak, "in a lesson")
-        #expect(at(8, 50).inBreak && at(8, 50).focused.subject == "C", "A is over: a break before C")
-        #expect(at(8, 50).next == nil, "C is the last one")
-        #expect(!at(7, 30).inBreak && at(7, 30).focused.subject == "A", "before the first lesson it isn't a break")
+    func liveActivityNextAndBreak() throws {
+        let at = { (h: Int, m: Int) in try #require(LessonActivityAttributes.ContentState(lessons: self.day, now: budapest(2026, 11, 23, h, m))) }
+        #expect(try at(8, 10).next?.subject == "C", "after A comes C: B is cancelled")
+        #expect(try !at(8, 10).inBreak, "in a lesson")
+        #expect(try at(8, 50).inBreak && at(8, 50).focused.subject == "C", "A is over: a break before C")
+        #expect(try at(8, 50).next == nil, "C is the last one")
+        #expect(try !at(7, 30).inBreak && at(7, 30).focused.subject == "A", "before the first lesson it isn't a break")
         let lateStart = [widgetLesson("X", budapest(2026, 11, 23, 8), cancelled: true), widgetLesson("Y", budapest(2026, 11, 23, 8, 55))]
-        #expect(!LessonActivityAttributes.ContentState(lessons: lateStart, now: budapest(2026, 11, 23, 8, 30))!.inBreak,
+        #expect(try !#require(LessonActivityAttributes.ContentState(lessons: lateStart, now: budapest(2026, 11, 23, 8, 30))).inBreak,
                 "a cancelled first lesson doesn't make the morning a break")
     }
 
     @Test("Live Activity carries the phone's light/dark mode")
-    func liveActivityAppearance() {
+    func liveActivityAppearance() throws {
         let now = budapest(2026, 11, 23, 8, 10)
-        let light = LessonActivityAttributes.ContentState(lessons: day, now: now, light: true)!
-        let dark = LessonActivityAttributes.ContentState(lessons: day, now: now, light: false)!
+        let light = try #require(LessonActivityAttributes.ContentState(lessons: day, now: now, light: true))
+        let dark = try #require(LessonActivityAttributes.ContentState(lessons: day, now: now, light: false))
         #expect(light.light && !dark.light)
         #expect(!light.sameContent(as: dark), "switching the mode redraws the activity")
     }
@@ -125,8 +125,8 @@ struct TimetableTests {
     }
 
     @Test("passive Live Activity: the held lessons give the day's span and count")
-    func passiveHeld() {
-        let s = LessonActivityAttributes.ContentState(lessons: day, now: budapest(2026, 11, 23, 8, 10))!
+    func passiveHeld() throws {
+        let s = try #require(LessonActivityAttributes.ContentState(lessons: day, now: budapest(2026, 11, 23, 8, 10)))
         #expect(s.held.map(\.subject) == ["A", "C"], "B is cancelled")
     }
 
@@ -138,7 +138,7 @@ struct TimetableTests {
     @Test("#12 a stored weekly rule with an impossible weekday reads without a crash")
     func oddWeekday() throws {
         let rules = try JSONDecoder().decode([HideRule].self, from: Data(#"[{"kind":"weekly","subject":"Matek","weekday":0,"slot":"2"}]"#.utf8))
-        #expect(rules[0].summary.contains("2. óra"))
+        #expect(try rules.at(0).summary.contains("2. óra"))
     }
 }
 
@@ -157,10 +157,10 @@ struct WidgetEdgeTests {
     }
 
     @Test("at the exact start a lesson is on; at its exact end the next one is the headline")
-    func exactEdges() {
+    func exactEdges() throws {
         let a = widgetLesson("A", budapest(2026, 12, 1, 8)), b = widgetLesson("B", budapest(2026, 12, 1, 8, 55))
-        #expect([a, b].headline(at: a.start)! == (0, true))
-        #expect([a, b].headline(at: a.end)! == (1, false))
+        #expect(try #require([a, b].headline(at: a.start)) == (0, true))
+        #expect(try #require([a, b].headline(at: a.end)) == (1, false))
     }
 
     @Test("overlapping lessons: the other one running isn't dropped from the widget")

@@ -223,7 +223,7 @@ extension Global {
         }
 
         @Test("the first sync doesn't make every existing grade a surprise; later ones are")
-        func surpriseSeeding() async {
+        func surpriseSeeding() async throws {
             let s = store()
             await s.refresh()
             #expect(s.hiddenGrades.isEmpty)
@@ -233,7 +233,7 @@ extension Global {
             await s.refresh()
             #expect(s.hiddenGrades.map(\.id) == ["g3"])
             #expect(!s.visibleGrades.contains { $0.id == "g3" }, "hidden also from the averages")
-            let g3 = s.hiddenGrades[0]
+            let g3 = try s.hiddenGrades.at(0)
             s.reveal(g3)
             #expect(s.hiddenGrades.isEmpty && s.visibleGrades.contains { $0.id == "g3" })
             #expect(s.newGradeRows.map(\.id) == ["g3"] && s.revealNotes["g3"] != nil, "stays in the list with its note")
@@ -1173,7 +1173,7 @@ extension Global {
         }
 
         @Test("university averages don't reveal hidden grades")
-        func hiddenInSummary() {
+        func hiddenInSummary() throws {
             Token.delete()
             let s = AppStore()
             func course(_ id: String, _ n: Int) -> Grade {
@@ -1189,7 +1189,7 @@ extension Global {
             #expect(s.hiddenGrades.map(\.id) == ["t2/b"])
             #expect(CreditAverages(s.forSummary(s.data.courses)).average == 5, "the hidden 2 would show as 3.5")
             #expect(!s.isHidden(course("t1/old", 4)), "another term's grade: not in the ones to flip, so never hidden")
-            s.reveal(s.hiddenGrades[0])
+            s.reveal(try s.hiddenGrades.at(0))
             #expect(CreditAverages(s.forSummary(s.data.courses)).average == 3.5)
         }
 
@@ -1961,6 +1961,17 @@ extension Global {
             s.lessonsChanged()
             try await Stub.waitForRequest { $0.url?.path == "/api/prefs" }
             #expect(Stub.requests.contains { $0.url?.path == "/api/prefs" && $0.httpMethod == "PUT" })
+        }
+
+        @Test("settings a demo left in the simulator aren't the unit tests': the login stays, and no demo starts")
+        func leftSettings() {
+            #expect(testToken().save())
+            setenv("FIRKA_DEMO", "1", 1)
+            setenv("FIRKA_HIDE_ALL", "1", 1)
+            FirkaApp.forgetLeftSettings()
+            let s = AppStore()
+            #expect(s.loggedIn && !s.isDemo && Token.load() != nil && s.data.grades.isEmpty)
+            #expect(!ProcessInfo.processInfo.environment.keys.contains { $0.hasPrefix("FIRKA_") })
         }
 
         @Test("a week load error clears on the next good load")

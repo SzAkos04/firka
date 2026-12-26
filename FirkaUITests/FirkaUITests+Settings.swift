@@ -6,13 +6,13 @@ extension FirkaUITests {
     /// in, and that it syncs through the calendar's account and stays after signing out; "Mégse" leaves it off (no
     /// system prompt, nothing written).
     func testCalendarExportExplainsBeforeAsking() {
-        app.resetAuthorizationStatus(for: .calendar)
+        resetCalendarAccess()
         launch()
         openSettings()
         let toggle = app.switches["calendarToggle"]
-        scrollDown(6) { toggle.exists && toggle.isHittable }
+        scrollDown(6) { reachable(toggle) }
         XCTAssertEqual(toggle.value as? String, "0", "opt-in")
-        toggle.switches.firstMatch.tap()
+        toggle.switches.firstMatch.flip()
         let why = app.alerts["Hozzáférés a naptárhoz"]
         XCTAssertTrue(shows(why), "the reason before the system's question")
         let says = { (text: String) in why.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch.exists }
@@ -25,16 +25,16 @@ extension FirkaUITests {
 
     /// #17: allowing full calendar access turns the export on with its refresh button and no "no access" warning.
     func testCalendarAccessGrantedLeavesNoWarning() {
-        app.resetAuthorizationStatus(for: .calendar)
+        resetCalendarAccess()
         launch()
         openSettings()
         let toggle = app.switches["calendarToggle"]
-        scrollDown(6) { toggle.exists && toggle.isHittable }
-        toggle.switches.firstMatch.tap()
+        scrollDown(6) { reachable(toggle) }
+        toggle.switches.firstMatch.flip()
         app.alerts["Hozzáférés a naptárhoz"].buttons["Tovább"].tap()
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons
             .matching(NSPredicate(format: "label CONTAINS[c] 'Full Access' OR label BEGINSWITH[c] 'Teljes'")).firstMatch
-        XCTAssertTrue(allow.waitForExistence(timeout: 10), "iOS's question")
+        XCTAssertTrue(shows(allow, timeout: 10), "iOS's question")
         // a tap while iOS's prompt still animates in is lost (and the prompt stays for the next test): tap once it
         // takes taps, and again if it's still there
         until(NSPredicate(format: "isHittable == true"), allow, "iOS's prompt settled")
@@ -53,15 +53,14 @@ extension FirkaUITests {
         let toggle = reveal(app.switches["Mai órák a zárolt képernyőn"])
         XCTAssertTrue(shows(toggle))
         let before = toggle.value as? String
-        toggle.switches.firstMatch.tap()
+        toggle.switches.firstMatch.flip()
         XCTAssertNotEqual(toggle.value as? String, before, "the switch shows the new setting")
-        toggle.switches.firstMatch.tap()
+        toggle.switches.firstMatch.flip()
         XCTAssertEqual(toggle.value as? String, before)
     }
 
     func testRenameASubject() {
-        launch()
-        tab("Egyebek")
+        launch(on: "Egyebek")
         app.buttons["Tantárgyak, tanárok átnevezése"].tap()
         let field = app.textFields["Matematika"]
         XCTAssertTrue(shows(field))
@@ -83,13 +82,12 @@ extension FirkaUITests {
 
     /// Settings with the fake server in `state` and its switch on.
     private func openServerSettings(_ state: String) {
-        launch(["FIRKA_PUSH_SERVER": "https://push.invalid", "FIRKA_SERVER": state])
-        tab("Egyebek")
+        launch(["FIRKA_PUSH_SERVER": "https://push.invalid", "FIRKA_SERVER": state], on: "Egyebek")
         reveal(app.buttons["Beállítások"]).tap()
         let toggle = app.switches["serverPushToggle"]
         XCTAssertTrue(shows(toggle))
-        scrollDown(4) { toggle.exists && toggle.isHittable }
-        if (toggle.value as? String) != "1" { toggle.switches.firstMatch.tap() }
+        scrollDown(4) { reachable(toggle) }
+        if (toggle.value as? String) != "1" { toggle.switches.firstMatch.flip() }
     }
 
     func testServerNotificationSettings() {
@@ -97,14 +95,14 @@ extension FirkaUITests {
         openSettings()
         let toggle = app.switches["serverPushToggle"]
         XCTAssertTrue(shows(toggle), "shown only when the app has a server's address")
-        if (toggle.value as? String) != "1" { toggle.switches.firstMatch.tap() }
+        if (toggle.value as? String) != "1" { toggle.switches.firstMatch.flip() }
         XCTAssertTrue(shows(app.staticTexts["A szerver nem érhető el. Ellenőrizd, hogy be van-e kapcsolva a Tailscale."]), "no server there")
         // the server can't send: the phone does (its blocker, if any, shows too: ServerPushTests.deliveryMode)
         let mode = app.descendants(matching: .any)["deliveryMode"]
         XCTAssertTrue(shows(mode) && mode.label == "Értesítéseket küld, ez a telefon", mode.label)
         app.buttons["serverPushTest"].tap()
         XCTAssertTrue(shows(app.staticTexts["Nem sikerült elküldeni. Ellenőrizd, hogy be van-e kapcsolva a Tailscale."]))
-        toggle.switches.firstMatch.tap()  // off again: the setting outlives the launch
+        toggle.switches.firstMatch.flip()  // off again: the setting outlives the launch
         XCTAssertFalse(app.buttons["serverPushTest"].exists)
     }
 
@@ -116,7 +114,7 @@ extension FirkaUITests {
         until(NSPredicate(format: "label == 'Értesítéseket küld, a szerver (ntfy)'"), mode, "healthy")
         XCTAssertTrue(shows(any("serverLastOk")) && !any("serverNotice").exists, "all well: nothing to explain")
         keepScreenshot("server-on")
-        toggle.switches.firstMatch.tap()  // this server refuses the first pause
+        toggle.switches.firstMatch.flip()  // this server refuses the first pause
         XCTAssertTrue(shows(app.staticTexts["A szerveres értesítéseket nem sikerült kikapcsolni."]))
         XCTAssertTrue(app.buttons["serverRetry"].exists && !any("serverPaused").exists)
         keepScreenshot("server-off-failed")
@@ -132,9 +130,9 @@ extension FirkaUITests {
         XCTAssertFalse(app.staticTexts["serverOffWarning"].exists || any("serverNotice").exists || mode.exists)
         keepScreenshot("server-paused")
         app.swipeDown()
-        toggle.switches.firstMatch.tap()
+        toggle.switches.firstMatch.flip()
         until(NSPredicate(format: "label == 'Értesítéseket küld, a szerver (ntfy)'"), mode, "resumed")
-        toggle.switches.firstMatch.tap()  // off again: the setting outlives the launch
+        toggle.switches.firstMatch.flip()  // off again: the setting outlives the launch
         XCTAssertTrue(shows(any("serverPaused")))
     }
 
@@ -152,7 +150,7 @@ extension FirkaUITests {
         XCTAssertTrue(any("serverNotice").frame.maxX <= app.frame.maxX && any("serverNotice").frame.minX >= 0)
         keepScreenshot("server-partial-largest")
         openServerSettings("old")
-        app.switches["serverPushToggle"].switches.firstMatch.tap()
+        app.switches["serverPushToggle"].switches.firstMatch.flip()
         let warning = app.staticTexts["serverOffWarning"]
         scrollDown(10) { warning.exists }
         XCTAssertTrue(warning.exists && !any("serverPaused").exists, "an older server can't be paused")
@@ -164,7 +162,7 @@ extension FirkaUITests {
     /// #230 The switch off with the server signed out (a session that expired while paused ends there): said, not guessed why.
     func testServerSignedOutInSettings() {
         openServerSettings("loggedOut")
-        app.switches["serverPushToggle"].switches.firstMatch.tap()
+        app.switches["serverPushToggle"].switches.firstMatch.flip()
         XCTAssertTrue(shows(app.staticTexts["A szerver nincs bejelentkezve a KRÉTÁ-ba. Jelentkeztesd be újra."]))
         XCTAssertFalse(any("serverPaused").exists || app.buttons["serverRetry"].exists, "not known to be paused, nothing to try from here")
         keepScreenshot("server-signedout")
@@ -175,7 +173,7 @@ extension FirkaUITests {
         XCUIDevice.shared.appearance = .dark
         textSize = Self.largestText
         openServerSettings("loggedOut")
-        app.switches["serverPushToggle"].switches.firstMatch.tap()
+        app.switches["serverPushToggle"].switches.firstMatch.flip()
         let warning = app.staticTexts["serverOffWarning"], notice = any("serverNotice")
         scrollTo(notice)
         bringUp(notice)
@@ -224,7 +222,7 @@ extension FirkaUITests {
             field.typeText(text)
             app.alerts.buttons["Tovább"].tap()
             // under XCUITest the first tap after typing only ends the editing (by hand one tap does it)
-            if app.alerts["Neptun címe"].waitForExistence(timeout: 1) { app.alerts["Neptun címe"].buttons["Tovább"].tap() }
+            if !gone(app.alerts["Neptun címe"], timeout: 0.7) { app.alerts["Neptun címe"].buttons["Tovább"].tap() }
         }
         func error(_ text: String) {
             let alert = app.alerts["Nem sikerült"]
@@ -282,7 +280,7 @@ extension FirkaUITests {
         launch(["FIRKA_FAIL_KEYCHAIN_DELETE": "1"])
         openSettings()
         let logout = app.buttons["Kijelentkezés"].firstMatch
-        scrollDown(6) { logout.exists && logout.isHittable }
+        scrollDown(6) { reachable(logout) }
         logout.tap()
         app.alerts.buttons["Kijelentkezés"].tap()
         let failed = app.alerts.matching(NSPredicate(format: "label BEGINSWITH 'Nem sikerült kijelentkezni'")).firstMatch
@@ -331,7 +329,7 @@ extension FirkaUITests {
         app.activate()
         sleep(2)
         XCTAssertFalse(expired.exists, "not by itself")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)))
+        pullDown()
         XCTAssertTrue(shows(expired), "a refresh asked for")
         later.tap()
         tab("Kezdőlap")
@@ -341,8 +339,7 @@ extension FirkaUITests {
 
     /// #1: another account replacing this one (as a reauthentication does) leaves none of the previous student's pages.
     func testAccountSwitchLeavesNoPreviousPage() {
-        launch()
-        tab("Egyebek")
+        launch(on: "Egyebek")
         app.buttons["messagesMenu"].tap()
         let row = app.buttons.matching(identifier: "messageRow").firstMatch
         XCTAssertTrue(shows(row))
@@ -397,23 +394,21 @@ extension FirkaUITests {
         XCTAssertTrue(gone(app.searchFields.firstMatch) && gone(app.buttons["loginNeptun"]) && app.tabBars.buttons["Kezdőlap"].isHittable)
 
         textSize = Self.largestText
-        launch(["FIRKA_DEMO": "accountsExpired"])
-        tab("Egyebek")
-        scrollDown(3) { row.exists && row.isHittable }
+        launch(["FIRKA_DEMO": "accountsExpired"], on: "Egyebek")
+        scrollDown(3) { reachable(row) }
         keepScreenshot("accounts-list-largest")
         row.tap()
         let whose = any("expiredAccount")
         XCTAssertTrue(shows(whose, timeout: 5) && whose.label.contains("Kiss Eszter"), "whose login it is")
         both("accounts-expired-largest")
         let other = app.buttons["switchAccount"]
-        scrollDown(6) { other.exists && other.isHittable }
+        scrollDown(6) { reachable(other) }
         other.tap()
         app.buttons["Nagy László, Demó Gimnázium"].tap()
         XCTAssertTrue(gone(whose) && shows(greets("László")))
 
         textSize = nil
-        launch(["FIRKA_DEMO": "accountsExpired"])
-        tab("Egyebek")
+        launch(["FIRKA_DEMO": "accountsExpired"], on: "Egyebek")
         row.tap()
         XCTAssertTrue(shows(whose, timeout: 5))
         both("accounts-expired")

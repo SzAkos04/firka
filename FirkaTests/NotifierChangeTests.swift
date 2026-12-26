@@ -43,12 +43,12 @@ struct NotifierChangeTests {
     func links(_ a: [Notifier.Alert]) -> [String?] { a.map { Notifier.link($0)?.absoluteString } }
 
     @Test("#215 another room for a known lesson; spaces, case and a missing room are no change")
-    func roomChange() {
+    func roomChange() throws {
         let m = { (room: String?) in snapshot([math(tue, room: room, number: 2)]) }
         let out = sequence([m("112a"), m(" 112A "), m(nil), m("112a"), m("204"), m("204"), m(""), m("301")])
         #expect(out.map(said) == [[], [], [], ["Teremváltozás: Matematika\nKedd, 2. óra · 8:55–9:40\n112a → 204"], [], [],
                                   ["Teremváltozás: Matematika\nKedd, 2. óra · 8:55–9:40\n204 → 301"]])
-        #expect(links(out[3]) == ["firka://timetable/2026-12-01"])
+        #expect(try links(out.at(3)) == ["firka://timetable/2026-12-01"])
         #expect(sequence([m(nil), m("112")]).map(said) == [[]], "a room first learnt is no change")
     }
 

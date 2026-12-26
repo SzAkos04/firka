@@ -3,8 +3,7 @@ import XCTest
 /// Hiányzások: the list, its filters and counters, the statistics.
 extension FirkaUITests {
     func testAbsenceFilterDetailAndSubjects() {
-        launch()
-        tab("Hiányzások")
+        launch(on: "Hiányzások")
         filterAbsences("Igazolandó")
         let rows = app.buttons.matching(identifier: "absenceRow")
         XCTAssertTrue(shows(rows.firstMatch))
@@ -21,8 +20,7 @@ extension FirkaUITests {
     /// #233 #234 #235 the absences: one summary, the list at once, the filters in the toolbar, rows and dates.
     func testP46Absences() {
         continueAfterFailure = true
-        launch(Self.december)
-        tab("Hiányzások")
+        launch(Self.december, on: "Hiányzások")
         let row = app.buttons.matching(identifier: "absenceRow")
         XCTAssertTrue(shows(row.firstMatch))
         both("p46-absences")
@@ -53,25 +51,21 @@ extension FirkaUITests {
     func testP46Lateness() {
         continueAfterFailure = true
         let late = any("absenceLates"), card = any("absenceSummary")
-        relaunch(Self.december)
-        tab("Hiányzások")
+        relaunch(Self.december, on: "Hiányzások")
         XCTAssertTrue(shows(late))
         both("p46-lates")
         XCTAssertLessThan(late.frame.height, 30, "one line: \(late.frame)")
         XCTAssertGreaterThan(late.frame.width, card.frame.width - 2, "to both edges")
         XCTAssertEqual(late.label, "Késések, 1 igazolandó, 5 perc")
-        relaunch(Self.december.merging(["FIRKA_LATE_UNKNOWN": "1"]) { $1 })
-        tab("Hiányzások")
+        relaunch(Self.december.merging(["FIRKA_LATE_UNKNOWN": "1"]) { $1 }, on: "Hiányzások")
         XCTAssertTrue(shows(late) && late.label == "Késések, 2 igazolandó, legalább 5 perc", late.label)
         keepScreenshot("p46-lates-unknown")
         textSize = "UICTContentSizeCategoryXXXL"
-        relaunch(Self.december.merging(["FIRKA_LATE_UNKNOWN": "1"]) { $1 })
-        tab("Hiányzások")
+        relaunch(Self.december.merging(["FIRKA_LATE_UNKNOWN": "1"]) { $1 }, on: "Hiányzások")
         XCTAssertTrue(shows(late))
         keepScreenshot("p46-lates-xxxl")
         textSize = Self.largestText
-        relaunch(Self.december.merging(["FIRKA_LATE_UNKNOWN": "1"]) { $1 })
-        tab("Hiányzások")
+        relaunch(Self.december.merging(["FIRKA_LATE_UNKNOWN": "1"]) { $1 }, on: "Hiányzások")
         scrollTo(late)
         XCTAssertTrue(shows(late) && late.label == "Késések, 2 igazolandó, legalább 5 perc", late.label)
         both("p46-lates-large")
@@ -80,8 +74,7 @@ extension FirkaUITests {
     /// #169 #170 the counters are missed lessons; lateness to excuse, and one of unknown length, said apart.
     func testAbsenceCountersSayWhatTheyCount() {
         continueAfterFailure = true
-        launch(["FIRKA_DEMO": "statsDecember", "FIRKA_LATE_UNKNOWN": "1"])
-        tab("Hiányzások")
+        launch(["FIRKA_DEMO": "statsDecember", "FIRKA_LATE_UNKNOWN": "1"], on: "Hiányzások")
         _ = shows(any("absenceSummary"))
         keepScreenshot("qa-absence-counters")
         XCTAssertTrue(saying("Igazolandó: 2 óra").exists, "the counter counts lessons")
@@ -90,8 +83,7 @@ extension FirkaUITests {
     }
 
     func testAbsenceStatistics() {
-        launch(["FIRKA_DEMO": "stats"])
-        tab("Hiányzások")
+        launch(["FIRKA_DEMO": "stats"], on: "Hiányzások")
         let button = app.buttons["absenceStatsButton"]
         XCTAssertTrue(shows(button))
         button.tap()

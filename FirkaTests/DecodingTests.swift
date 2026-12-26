@@ -17,7 +17,7 @@ struct DecodingTests {
     }
 
     @Test func grade() throws {
-        let g = try (decode("[\(gradeJSON("a", 5, 200))]") as [Ertekeles])[0]
+        let g = try (decode("[\(gradeJSON("a", 5, 200))]") as [Ertekeles]).at(0)
         #expect(g.szamErtek == 5 && g.sulySzazalekErteke == 200 && g.tantargy.uid == "1,MAT")
         #expect(g.mod?.leiras == "Írásbeli röpdolgozat" && g.ertekeloTanarNeve == "Kovács Anna")
     }
@@ -35,23 +35,23 @@ struct DecodingTests {
          {"Uid":"9,TanevRendjeEsemeny","Datum":"2025-11-20T23:00:00Z","KezdetIdopont":"2025-11-20T23:00:00Z","VegIdopont":"2025-11-20T23:00:00Z","Nev":"Őszi szünet (Nem órarendi nap) (Hétfő)","Tipus":{"Uid":"3","Nev":"TanevRendjeEsemeny","Leiras":"x"},"Allapot":null,"Csatolmanyok":[]}]
         """#)
         let l = lessons.map(Lesson.init(kreta:))
-        #expect(l[0].cancelled && !l[0].isEvent && lessons[0].oraszam == 1)
-        #expect(lessons[0].vegIdopont.timeIntervalSince(lessons[0].kezdetIdopont) == 45 * 60)
-        #expect(l[1].isEvent && lessons[1].tantargy == nil && !l[1].cancelled)
+        #expect(try l.at(0).cancelled && !l.at(0).isEvent && lessons.at(0).oraszam == 1)
+        #expect(try lessons.at(0).vegIdopont.timeIntervalSince(lessons.at(0).kezdetIdopont) == 45 * 60)
+        #expect(try l.at(1).isEvent && lessons.at(1).tantargy == nil && !l.at(1).cancelled)
     }
 
     @Test func classAveragesAndGroups() throws {
         let avg: [OsztalyAtlag] = try decode(#"[{"Uid":"1","Tantargy":\#(subjectJSON),"TanuloAtlag":4.5,"OsztalyCsoportAtlag":3.87}]"#)
-        #expect(avg[0].osztalyCsoportAtlag == 3.87)
+        #expect(try avg.at(0).osztalyCsoportAtlag == 3.87)
         let groups: [OsztalyCsoport] = try decode(#"[{"Uid":"9","OktatasNevelesiFeladat":{"Uid":"1,Gimnazium","Nev":"Gimnazium"},"IsAktiv":true}]"#)
-        #expect(groups[0].oktatasNevelesiFeladat?.uid == "1,Gimnazium")
+        #expect(try groups.at(0).oktatasNevelesiFeladat?.uid == "1,Gimnazium")
     }
 
     @Test("teacher message (postaláda) with attachment, camelCase keys")
     func inbox() throws {
         let m: [PostaladaElem] = try decode(#"[{"azonosito":334594519,"isElolvasva":false,"isToroltElem":false,"tipus":{"kod":"BEERKEZETT"},"uzenet":{"azonosito":60621037,"kuldesDatum":"2026-11-18T09:50:50","feladoNev":"Varga Szabolcs","szoveg":"<p>Kedves","targy":"Ne gyújts rá","csatolmanyok":[{"azonosito":98472557,"fajlNev":"Hírlevél.pdf"}]}}]"#)
-        #expect(m[0].id == "p334594519" && m[0].tipus?.kod == "BEERKEZETT")
-        #expect(m[0].uzenet.csatolmanyok?.first?.downloadURL.absoluteString == "https://eugyintezes.e-kreta.hu/api/v1/dokumentumok/uzenetek/98472557")
+        #expect(try m.at(0).id == "p334594519" && m.at(0).tipus?.kod == "BEERKEZETT")
+        #expect(try m.at(0).uzenet.csatolmanyok?.first?.downloadURL.absoluteString == "https://eugyintezes.e-kreta.hu/api/v1/dokumentumok/uzenetek/98472557")
     }
 
     @Test func snapshotRoundTrip() throws {

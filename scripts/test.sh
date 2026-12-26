@@ -10,6 +10,7 @@
 #                                         suites' own @Test declarations before anything starts, and against what ran
 #   LA=1 (with FAST or ONLY)              the same tests once more in America/Los_Angeles, without rebuilding
 # Only an unset FAST/ONLY/LA means "not given": an empty one is an error, never the complete run.
+# The complete run's script tests and Release build go beside the rest (their output: build/<name>.log), and end with it.
 # Settings (scripts/common.sh): SIM, SIM_UDID, JOBS (default 2), THERMAL_WAIT, KEEP_SIM, SIM_WAIT. Products stay in build/
 # between runs, so only what changed is compiled; the tests are built once per run and every pass reuses that build.
 # Development runs say so at the end: they never stand in for the complete run.
@@ -114,16 +115,23 @@ if [[ -n $ONLY ]]; then
 elif [[ -n $FAST ]]; then
   TESTS=(-only-testing:FirkaTests)
 else
-  echo "== push server and scripts"
-  # files, not folders: Node 22 (the server's) takes no folders. Each check stops the release on its own.
-  node --test 'server/push/*.test.mjs' 'scripts/*.test.mjs' || { echo "SERVER/SCRIPT TESTS FAILED"; exit 1; }
-  scripts/renew-on-iphone.test.sh >/dev/null || { echo "RENEW SCRIPT TESTS FAILED"; exit 1; }
-  scripts/simulator.test.sh >/dev/null || { echo "SIMULATOR SCRIPT TESTS FAILED"; exit 1; }
-  scripts/test-sh.test.sh >/dev/null || { echo "TEST.SH TESTS FAILED"; exit 1; }
+  # What needs no simulator runs beside what does, each into its own log: these checks now, the Release build once the tests
+  # are built. Each stops the release on its own (`finish`), at the latest before the "OK".
+  echo "== push server and scripts, beside the build"
+  # files, not folders: Node 22 (the server's) takes no folders
+  beside checks "SERVER/SCRIPT TESTS FAILED" node --test 'server/push/*.test.mjs' 'scripts/*.test.mjs'
+  beside renew "RENEW SCRIPT TESTS FAILED" scripts/renew-on-iphone.test.sh
+  beside simulator "SIMULATOR SCRIPT TESTS FAILED" scripts/simulator.test.sh
+  beside test-sh "TEST.SH TESTS FAILED" scripts/test-sh.test.sh
   TESTS=()
 fi
 
 build_tests "${TESTS[@]}" || { echo "BUILD FAILED"; exit 1; }
+if [[ -z $FAST$ONLY ]]; then
+  echo "== Release build for iPhone, beside the tests"
+  beside release "RELEASE BUILD FAILED" build "the Release build" build -scheme Firka -configuration Release \
+    -destination 'generic/platform=iOS' -derivedDataPath $OUT/release CODE_SIGNING_ALLOWED=NO
+fi
 take_simulator
 if [[ -n $FAST$ONLY ]]; then
   what=${${FAST:+unit}:-only}
@@ -133,19 +141,25 @@ if [[ -n $FAST$ONLY ]]; then
   exit 0
 fi
 
+finish checks renew simulator  # done by now; the runner's own tests take a minute
+# The EventKit adapter's tests need calendar access; the unit tests go first, and a UI test takes it back.
+BUNDLE=$(plutil -extract CFBundleIdentifier raw -o - $OUT/test/Build/Products/Debug-iphonesimulator/Firka.app/Info.plist 2>/dev/null) || BUNDLE=""
+grant_calendar() { [[ -n $BUNDLE ]] && xcrun simctl privacy "$SIM_ID" grant calendar "$BUNDLE" }
+xcrun simctl bootstatus "$SIM_ID" >/dev/null && grant_calendar 2>/dev/null || true   # refused: recovered below
+: ${PICTURES:=0}
 run_tests $OUT/results/all.xcresult - || { echo "TESTS FAILED"; exit 1; }
+finish test-sh
 # Both bundles must have run: judged on their own, before anything else, and never recovered here.
 gaps=$(ran_check $OUT/results/all.xcresult FirkaTests FirkaUITests | grep -v '^skipped test:') || true
 [[ -z $gaps ]] || { echo "INCOMPLETE release verification: ${(j:, :)${(f)gaps}}"; exit 1; }
-# Every EventKit adapter test (from the sources) must have run. The suite skips itself without calendar access (a UI test
-# resets it): then grant access on this simulator and run just those tests on the same build, each checked again.
+# Every EventKit adapter test (from the sources) must have run. The suite skips itself without calendar access: then grant
+# it (the app is installed by now) and run just those tests on the same build, each checked again.
 ADAPTER=(${(f)"$(inventory | awk -F'\t' '$1 == "EventKitCalendarsTests" { print "FirkaTests/" $1 "/" $2 }')"})
 (( $#ADAPTER )) || { echo "INCOMPLETE release verification: no EventKit adapter tests (EventKitCalendarsTests) in FirkaTests"; exit 1; }
 gaps=$(ran_check $OUT/results/all.xcresult $ADAPTER | grep -v '^skipped test:') || true
 if [[ -n $gaps ]]; then
   echo "== EventKit adapter tests that didn't run: ${(j:, :)${(f)gaps}}; granting calendar access and running them alone"
-  bundle=$(plutil -extract CFBundleIdentifier raw -o - $OUT/test/Build/Products/Debug-iphonesimulator/Firka.app/Info.plist 2>/dev/null) \
-    && xcrun simctl privacy "$SIM_ID" grant calendar "$bundle" \
+  grant_calendar \
     && run_tests $OUT/results/eventkit.xcresult - ${ADAPTER/#/-only-testing:} \
     || { echo "INCOMPLETE release verification: the EventKit adapter tests didn't all run (calendar access on $SIM_ID)"; exit 1; }
 fi
@@ -153,8 +167,5 @@ fi
 run_tests $OUT/results/unit-la.xcresult America/Los_Angeles -only-testing:FirkaTests || { echo "TESTS FAILED (time zone America/Los_Angeles)"; exit 1; }
 give_back_simulator
 
-echo "== Release build for iPhone"
-build "the Release build" build -scheme Firka -configuration Release -destination 'generic/platform=iOS' -derivedDataPath $OUT/release \
-  CODE_SIGNING_ALLOWED=NO || { echo "RELEASE BUILD FAILED"; exit 1; }
-
+finish release
 echo "OK: complete release verification"

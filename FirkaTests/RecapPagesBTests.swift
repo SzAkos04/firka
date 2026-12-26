@@ -53,14 +53,14 @@ struct RecapPagesBTests {
     }
 
     @Test("a hole for every lesson, inside the cheese and none over another", arguments: [1, 2, 7, 43, 214, 400])
-    func holes(_ n: Int) {
+    func holes(_ n: Int) throws {
         let size = CGSize(width: 330, height: 150), holes = RecapB.holes(n, in: size)
         #expect(holes.count == n)
         #expect(holes.allSatisfy { $0.minX >= 0 && $0.minY >= 0 && $0.maxX <= size.width && $0.maxY <= size.height && $0.width > 2 })
         for (i, a) in holes.enumerated() {
             for b in holes[(i + 1)...] { #expect(hypot(a.midX - b.midX, a.midY - b.midY) >= (a.width + b.width) / 2) }
         }
-        if n > 6 { #expect(holes.map(\.width).max()! > 2 * holes.map(\.width).min()!, "a cheese, not a waffle") }
+        if n > 6 { #expect(try #require(holes.map(\.width).max()) > 2 * #require(holes.map(\.width).min()), "a cheese, not a waffle") }
         #expect(holes == RecapB.holes(n, in: size), "the same at every drawing")
     }
 

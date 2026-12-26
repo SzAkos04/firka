@@ -34,10 +34,10 @@ struct StatsTests {
     }
 
     @Test("months: cut to the period, titled by their real dates")
-    func monthsCut() {
+    func monthsCut() throws {
         let ms = StatsLogic.months(of: StatsLogic.range(.days30, lastDay: budapest(2027, 4, 16)))
         #expect(ms.map(StatsLogic.monthTitle) == ["márc. 18–31.", "ápr. 1–16."])
-        #expect(ms[0].last == budapest(2027, 3, 31) && ms[1].start == budapest(2027, 4, 1))
+        #expect(try ms.at(0).last == budapest(2027, 3, 31) && ms.at(1).start == budapest(2027, 4, 1))
         #expect(StatsLogic.monthTitle(DayRange(start: budapest(2027, 3, 1), last: budapest(2027, 3, 31))) == "március")
         #expect(StatsLogic.months(of: StatsLogic.range(.year, lastDay: budapest(2027, 4, 16))).count == 8)
         // #150 one day is a day, not "nov. 30–30."
@@ -46,7 +46,7 @@ struct StatsTests {
     }
 
     @Test("one rule for a count and its list: mid-year 1–5 grades with a positive weight")
-    func eligibility() {
+    func eligibility() throws {
         let day = budapest(2026, 12, 10, 8)
         let all = [g("a", 5, 100, day), g("b", 4, 200, day), g("p", 86, nil, day, value: .percent), g("t", nil, nil, day, value: .text),
                    g("z", 2, 0, day), g("n", 3, -100, day), g("x", 7, 100, day), g("w", 1, nil, day),
@@ -55,9 +55,9 @@ struct StatsTests {
         #expect(StatsLogic.eligible(all, in: dec).map(\.id) == ["a", "b"])
         #expect(Set(StatsLogic.notCounted(all, in: dec).map(\.id)) == ["p", "t", "z", "n", "x", "w"])
         let m = StatsLogic.months(all, in: dec, average: { _ in nil }, minBefore: 5)
-        #expect(m.count == 1 && m[0].grades.map(\.id) == ["a", "b"], "the month's list is its count")
-        #expect(m[0].distribution == [0, 0, 0, 0, 1, 1])
-        #expect(m[0].own == 1300.0 / 300, "(5 × 100 + 4 × 200) / 300")
+        #expect(try m.count == 1 && m.at(0).grades.map(\.id) == ["a", "b"], "the month's list is its count")
+        #expect(try m.at(0).distribution == [0, 0, 0, 0, 1, 1])
+        #expect(try m.at(0).own == 1300.0 / 300, "(5 × 100 + 4 × 200) / 300")
         #expect(StatsLogic.weights(all).map(\.weight) == [100, 200])
     }
 
@@ -71,14 +71,14 @@ struct StatsTests {
     }
 
     @Test("Összesített átlag is Jegyek's, fallbacks included, whatever the half-year and year-end weights")
-    func cumulativeIsJegyek() {
+    func cumulativeIsJegyek() throws {
         for w in [nil, 0, 100, -100] as [Int?] {
             let gs = [g("a1", 5, 100, budapest(2026, 10, 1, 8)), g("a2", 3, 200, budapest(2026, 11, 3, 8)),
                       g("ah", 4, w, budapest(2027, 1, 22, 8), kind: .halfYear), g("ae", 2, w, budapest(2027, 6, 15, 8), kind: .yearEnd),
                       g("bh", 4, nil, budapest(2027, 1, 22, 8), subject: "b", kind: .halfYear),
                       g("ce", 5, 0, budapest(2027, 6, 15, 8), subject: "c", kind: .yearEnd)]
             let atEnd = StatsLogic.overall(gs.overallRunning, atEndOf: budapest(2027, 6, 30))
-            #expect(abs(atEnd! - gs.overallAverage!) < 1e-9, "weight \(String(describing: w))")
+            #expect(abs(try #require(atEnd) - #require(gs.overallAverage)) < 1e-9, "weight \(String(describing: w))")
             let year = DayRange(start: budapest(2026, 9, 1), last: budapest(2027, 6, 30))
             #expect(StatsLogic.eligible(gs, in: year).map(\.id) == ["a1", "a2"])
             #expect(StatsLogic.ownAverage(StatsLogic.eligible(gs, in: year)) == 1100.0 / 300, "(5 × 100 + 3 × 200) / 300")
@@ -140,7 +140,7 @@ struct StatsTests {
     }
 
     @Test("Javuló and Romló: only changes that way; the sorts leave the unranked apart")
-    func ranking() {
+    func ranking() throws {
         let from = budapest(2027, 1, 17)
         let row = { (id: String, before: Double, after: Double) in
             StatsLogic.SubjectRow(subject: Subject(id: id, raw: id), average: after, count: 3,
@@ -152,21 +152,21 @@ struct StatsTests {
         let up = StatsLogic.sorted(rows, by: .improvement)
         #expect(up.ranked.map(\.id) == ["b", "a"] && up.unranked.map(\.id) == ["e"], "no fall, no unchanged one among the rises")
         #expect(StatsLogic.sorted(rows, by: .decline).ranked.map(\.id) == ["c"])
-        #expect(StatsLogic.sorted([rows[2], rows[3]], by: .improvement).ranked.isEmpty, "a fall and an unchanged one: no rise at all")
+        #expect(try StatsLogic.sorted([rows.at(2), rows.at(3)], by: .improvement).ranked.isEmpty, "a fall and an unchanged one: no rise at all")
         #expect(StatsLogic.Sort.improvement.title == "Javuló" && StatsLogic.Sort.decline.title == "Romló")
         #expect(StatsLogic.sorted(rows, by: .average).ranked.first?.id == "b" && StatsLogic.sorted(rows, by: .average).unranked.isEmpty)
     }
 
     @Test("a month's change: how its average moved, with enough before it")
-    func monthChange() {
+    func monthChange() throws {
         let gs = (1...5).map { g("a\($0)", 4, 100, budapest(2026, 9, $0 + 1, 8)) } + [g("b", 5, 500, budapest(2026, 10, 5, 8))]
         let ms = StatsLogic.months(gs, in: StatsLogic.range(.year, lastDay: budapest(2026, 11, 20)),
                                    average: { StatsLogic.overall(gs.overallRunning, atEndOf: $0) }, minBefore: 5)
         #expect(ms.map(\.grades.count) == [5, 1, 0])
-        #expect(ms[0].change == nil, "nothing before September")
-        #expect(abs(ms[1].change! - 0.5) < 1e-9 && ms[1].average == 4.5)
-        #expect(ms[2].change == nil && ms[2].own == nil && ms[2].average == 4.5, "no grade: no change, the average carries on")
-        #expect(!ms[2].isWhole && ms[1].isWhole)
+        #expect(try ms.at(0).change == nil, "nothing before September")
+        #expect(try abs(#require(ms.at(1).change) - 0.5) < 1e-9 && ms.at(1).average == 4.5)
+        #expect(try ms.at(2).change == nil && ms.at(2).own == nil && ms.at(2).average == 4.5, "no grade: no change, the average carries on")
+        #expect(try !ms.at(2).isWhole && ms.at(1).isWhole)
     }
 
     @Test("next grade at the student's own rounding: its boundary, and when the shown average hides that it's below (#168)")
@@ -201,18 +201,18 @@ struct StatsTests {
     }
 
     @Test("absences: missed lessons by status, lateness apart in times and minutes, by month and subject")
-    func absences() {
+    func absences() throws {
         let all = [absence("a", budapest(2027, 3, 10, 8)), absence("b", budapest(2027, 3, 10, 9), .unexcused),
                    absence("c", budapest(2027, 4, 13, 8), subject: "bio", .pending), absence("d", budapest(2027, 4, 8, 8), late: 3, .pending),
                    absence("e", budapest(2027, 4, 9, 8), late: 12), absence("f", budapest(2026, 12, 1, 8), subject: "bio")]
         let r = DayRange(start: budapest(2027, 3, 1), last: budapest(2027, 4, 16))
         let ms = StatsLogic.absenceMonths(all, in: r)
         #expect(ms.map(\.stats.missed) == [2, 1])
-        #expect(ms[0].stats.justified == 1 && ms[0].stats.unjustified == 1 && ms[1].stats.pending == 1)
-        #expect(ms[1].stats.lates == 2 && ms[1].stats.lateMinutes == 15)
+        #expect(try ms.at(0).stats.justified == 1 && ms.at(0).stats.unjustified == 1 && ms.at(1).stats.pending == 1)
+        #expect(try ms.at(1).stats.lates == 2 && ms.at(1).stats.lateMinutes == 15)
         #expect(ms.flatMap(\.items).count == 5, "December's is outside")
         let s = StatsLogic.absenceSubjects(all, in: r)
-        #expect(s.map(\.subject.id) == ["mat", "bio"] && s[0].stats.lates == 2 && s[0].stats.missed == 2)
+        #expect(try s.map(\.subject.id) == ["mat", "bio"] && s.at(0).stats.lates == 2 && s.at(0).stats.missed == 2)
         // Hiányzások' list by subject is the same one, over everything; equally many missed: the later one first
         #expect(StatsLogic.absenceSubjects(all).map(\.stats.missed) == [2, 2])
         #expect(StatsLogic.absenceSubjects(all).map(\.subject.id) == ["mat", "bio"], "mat has the lateness")
@@ -389,30 +389,31 @@ struct StatsTests {
     }
 
     @Test("#237 the months' own averages, exactly; an empty month has none; the colours follow the student's own rounding")
-    func monthAverages() {
+    func monthAverages() throws {
         let s = Snapshot.decemberDemo(), r = StatsLogic.range(.year, lastDay: budapest(2026, 12, 22))
         let own = StatsLogic.months(s.grades, in: r, average: { _ in nil }, minBefore: 5).map(\.own)
         #expect(own.map { $0?.hu2 } == ["4,90", "4,40", "4,42", "4,00"])
         var strict = Rounding()
         strict.t[3] = 0.3
-        #expect(Rounding().grade(own[1]!) == 4 && strict.grade(own[1]!) == 5, "4,40 is a 5 from 4,30")
+        let second = try #require(try own.at(1))
+        #expect(Rounding().grade(second) == 4 && strict.grade(second) == 5, "4,40 is a 5 from 4,30")
         let many = StatsLogic.months(Snapshot.decemberDemo(manyMonths: true).grades, in: StatsLogic.range(.year, lastDay: budapest(2027, 6, 20)), average: { _ in nil }, minBefore: 5)
-        #expect(many.count == 10 && many[0].own == 5 && many[1].own == 1 && many[5].own == nil)
+        #expect(try many.count == 10 && many.at(0).own == 5 && many.at(1).own == 1 && many.at(5).own == nil)
     }
     #if DEBUG
     @Test("the statistics demo is the prototype's Nagy László year, value for value")
-    func demo() {
+    func demo() throws {
         let s = Snapshot.statsDemo
         #expect(s.grades.count == 160 && s.grades.filter(\.isMidYear).count == 150 && s.grades.filter(StatsLogic.eligible).count == 146)
         let visible = s.grades.filter { !["h1", "h2"].contains($0.id) }
-        #expect(abs(visible.overallAverage! - 4.160946136205736) < 1e-9)
+        #expect(abs(try #require(visible.overallAverage) - 4.160946136205736) < 1e-9)
         let ms = StatsLogic.months(visible, in: StatsLogic.range(.year, lastDay: s.updated!), average: { _ in nil }, minBefore: 5)
         #expect(ms.map(\.grades.count) == [19, 20, 20, 9, 29, 26, 14, 7])
         #expect(s.grades.filter { $0.kind == .halfYear }.count == 10 && s.absences.count == 32)
     }
 
     @Test("the December QA case: September 21 onwards, falls only, December's evaluations uncounted, lateness apart")
-    func decemberDemo() {
+    func decemberDemo() throws {
         let s = Snapshot.statsDecemberDemo, r = StatsLogic.range(.months3, lastDay: s.updated!)
         #expect(r.start == budapest(2026, 9, 21) && s.failed == ["absences", "classAverages"])
         let rows = StatsLogic.subjectRows(s.grades, classAverages: s.classAverages, in: r)
@@ -420,15 +421,15 @@ struct StatsTests {
         #expect(StatsLogic.classComparison(s.grades, classAverages: s.classAverages)?.rows.first { $0.subject.id == "mozgo" }.map { ($0.mine - $0.theirs).signedHu2 } == "−1,16")
         let running = s.grades.overallRunning
         let ms = StatsLogic.months(s.grades, in: r, average: { StatsLogic.overall(running, atEndOf: $0) }, minBefore: 5)
-        #expect(ms.map(\.grades.count) == [0, 5, 2, 0] && StatsLogic.emptyNote(s.grades, in: ms[3].range, month: true) == "Ebben a hónapban nincs az átlagba beszámító évközi jegy.")
+        #expect(try ms.map(\.grades.count) == [0, 5, 2, 0] && StatsLogic.emptyNote(s.grades, in: ms.at(3).range, month: true) == "Ebben a hónapban nincs az átlagba beszámító évközi jegy.")
         // #148a December: no own average, but the 0% physics 2 is fizika's fallback (Grades.swift): the cumulative 4,08 → 3,74
-        #expect(ms[3].own == nil && ms[3].average.map(\.hu2) == "3,74" && ms[2].average.map(\.hu2) == "4,08")
+        #expect(try ms.at(3).own == nil && ms.at(3).average.map(\.hu2) == "3,74" && ms.at(2).average.map(\.hu2) == "4,08")
         // 4,0833 → 3,7361: −0,3472, shown −0,35 (the exact change, not the difference of the two rounded figures)
-        #expect(ms[3].change.map(\.signedHu2) == "−0,35", "the cumulative's change is shown even without a grade in the month's own average")
-        #expect(ms[0].change == nil && ms[0].average != nil, "an empty September: the average, no change")
-        let dec = StatsLogic.absenceMonths(s.absences, in: r).last!
+        #expect(try ms.at(3).change.map(\.signedHu2) == "−0,35", "the cumulative's change is shown even without a grade in the month's own average")
+        #expect(try ms.at(0).change == nil && ms.at(0).average != nil, "an empty September: the average, no change")
+        let dec = try #require(StatsLogic.absenceMonths(s.absences, in: r).last)
         #expect(dec.stats.missed == 2 && dec.stats.pending == 2 && dec.stats.lates == 1 && dec.stats.lateMinutes == 5)
-        let nov = StatsLogic.absenceMonths(s.absences, in: r)[2]
+        let nov = try StatsLogic.absenceMonths(s.absences, in: r).at(2)
         #expect(nov.stats.missed == 0 && nov.stats.lates == 1, "late only")
     }
 

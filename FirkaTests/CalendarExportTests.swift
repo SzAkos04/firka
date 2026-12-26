@@ -110,10 +110,10 @@ struct CalendarExportTests {
     }
 
     @Test("a calendar deleted in the Calendar app is made again")
-    func calendarGone() {
+    func calendarGone() throws {
         let e = export
         _ = e.refresh([week(0, [math("a")])])
-        let first = cal.calendars.keys.first!
+        let first = try cal.calendars.keys.at(0)
         cal.calendars[first] = nil
         cal.events[first] = nil
         #expect(e.refresh([week(0, [math("a")])]).added == 1 && cal.created == 2)
@@ -140,11 +140,11 @@ struct CalendarExportTests {
     }
 
     @Test("two calendars of the same name in two accounts: only the one Firka made is touched")
-    func sameNameElsewhere() {
+    func sameNameElsewhere() throws {
         let e = export
         e.source = "local"
         _ = e.refresh([week(0, [math("a")])])
-        let ours = defaults.string(forKey: Pref.calendarID)!
+        let ours = try #require(defaults.string(forKey: Pref.calendarID))
         let copied = CalendarPlan.Event(id: "c", key: CalendarPlan.key(math("a")), title: "Matek", start: monday, end: monday, room: nil)
         cal.calendars["google"] = (CalendarExport.title, "icloud")
         cal.events["google"] = [personal, copied]
@@ -155,11 +155,11 @@ struct CalendarExportTests {
     }
 
     @Test("a renamed Firka calendar is still Firka's: reused, not made again")
-    func renamed() {
+    func renamed() throws {
         let e = export
         _ = e.refresh([week(0, [math("a")])])
-        let id = defaults.string(forKey: Pref.calendarID)!
-        cal.calendars[id]!.title = "Suli"
+        let id = try #require(defaults.string(forKey: Pref.calendarID))
+        cal.calendars[id]?.title = "Suli"
         #expect(e.refresh([week(0, [math("a", room: "214")])]).updated == 1 && cal.created == 1)
         #expect(e.remove() == nil && cal.events[id] == [])
     }
@@ -192,11 +192,11 @@ struct CalendarExportTests {
     }
 
     @Test("removing: Firka's events go; the user's and the calendar stay, as an empty read can't prove it empty")
-    func remove() {
+    func remove() throws {
         let e = export
         _ = e.refresh([week(0, [math("a")])])
-        let id = cal.calendars.keys.first!
-        cal.events[id]!.append(personal)
+        let id = try cal.calendars.keys.at(0)
+        cal.events[id]?.append(personal)
         #expect(e.remove() == nil)
         #expect(cal.events[id] == [personal] && cal.calendars[id] != nil, "800 days back, outside any query: still there")
         #expect(!defaults.bool(forKey: Pref.calendarSync))
@@ -245,41 +245,41 @@ struct CalendarExportTests {
     }
 
     @Test("a copied marker: neither copy is changed or removed, nothing is added, and Settings says so")
-    func copiedMarker() {
+    func copiedMarker() throws {
         let e = export
         _ = e.refresh([week(0, [math("a")])])
-        let id = defaults.string(forKey: Pref.calendarID)!
-        var copy = cal.events[id]![0]
+        let id = try #require(defaults.string(forKey: Pref.calendarID))
+        var copy = try #require(cal.events[id]?.first)
         copy.id = "copy"
         copy.room = "a saját jegyzetem"
-        cal.events[id]!.append(copy)
+        cal.events[id]?.append(copy)
         let r = e.refresh([week(0, [math("a", room: "214")])])
         #expect(r.changed == 0 && r.ambiguous == 2 && r.text.contains("2 bejegyzés"), "\(r.text)")
-        #expect(Set(cal.events[id]!.map(\.room)) == ["107", "a saját jegyzetem"])
+        #expect(Set((cal.events[id] ?? []).map(\.room)) == ["107", "a saját jegyzetem"])
         #expect(e.remove()?.contains("2 bejegyzés") == true && cal.events[id]!.count == 2, "not removed either")
     }
 
     /// Between the read and the write the user moves Firka's event to another calendar, or edits its marker: the write
     /// changes neither (the moved one is made again in Firka's calendar), and a user's event is never taken for one.
     @Test("an event moved away or re-marked between the read and the write isn't changed or removed")
-    func ownershipAtTheWrite() {
+    func ownershipAtTheWrite() throws {
         let e = export
         _ = e.refresh([week(0, [math("a"), math("b", week: 0, room: "1"), math("c", week: 0, room: "2")])])
-        let id = defaults.string(forKey: Pref.calendarID)!
+        let id = try #require(defaults.string(forKey: Pref.calendarID))
         cal.calendars["users"] = ("Munka", "icloud")
         let key = { (l: Lesson) in CalendarPlan.key(l) }
         cal.beforeApply = {
             let i = self.cal.events[id]!.firstIndex { $0.key == key(self.math("a")) }!
             self.cal.events["users", default: []].append(self.cal.events[id]!.remove(at: i))  // moved to "Munka"
             let j = self.cal.events[id]!.firstIndex { $0.key == key(self.math("b")) }!
-            self.cal.events[id]![j].key = "f" + String(repeating: "0", count: 31)  // re-marked: no longer this lesson's
+            self.cal.events[id]?[j].key = "f" + String(repeating: "0", count: 31)  // re-marked: no longer this lesson's
         }
         // a's room changed (update), b and c gone (removals)
         let r = e.refresh([week(0, [math("a", room: "214")])])
         #expect(r.added == 1 && r.updated == 0 && r.removed == 1, "\(r)")
         #expect(cal.events["users"]!.map(\.room) == ["107"], "the moved one, as the user left it")
-        #expect(cal.events[id]!.contains { $0.room == "1" }, "the re-marked one stays")
-        #expect(cal.events[id]!.contains { $0.key == key(math("a")) && $0.room == "214" }, "a made again in Firka's calendar")
+        #expect((cal.events[id] ?? []).contains { $0.room == "1" }, "the re-marked one stays")
+        #expect((cal.events[id] ?? []).contains { $0.key == key(math("a")) && $0.room == "214" }, "a made again in Firka's calendar")
     }
 
     @Test("access lost between the read and the write, with changes to make or none: said, nothing written")
@@ -306,10 +306,10 @@ struct CalendarExportTests {
     }
 
     @Test("what Settings reports is what was written, not what was planned")
-    func reportsApplied() {
+    func reportsApplied() throws {
         _ = export.refresh([week(0, [math("a"), math("b", week: 0, room: "1")])])
-        let id = defaults.string(forKey: Pref.calendarID)!
-        cal.beforeApply = { self.cal.events[id]!.removeAll { $0.key == CalendarPlan.key(math("b")) } }  // deleted by hand meanwhile
+        let id = try #require(defaults.string(forKey: Pref.calendarID))
+        cal.beforeApply = { self.cal.events[id]?.removeAll { $0.key == CalendarPlan.key(math("b")) } }  // deleted by hand meanwhile
         let r = export.refresh([week(0, [math("a", room: "214")])])
         #expect(r.updated == 1 && r.removed == 0, "the deleted one wasn't removed by Firka")
     }
@@ -400,15 +400,16 @@ struct CalendarExportTests {
     }
 
     @Test("no room, whether missing or empty, is one value in either order; read back empty, it is no change")
-    func emptyRoom() {
+    func emptyRoom() throws {
         var none = math("a"), blank = math("a")
         none.room = nil
         blank.room = ""
         #expect(CalendarPlan.wanted([none, blank]) == CalendarPlan.wanted([blank, none]))
         #expect(CalendarPlan.wanted([blank]).first?.room == nil, "no room: nil, not \"\"")
         #expect(export.refresh([week(0, [blank])]).added == 1)
-        let id = defaults.string(forKey: Pref.calendarID)!
-        cal.events[id]![0].room = ""  // as a calendar may hand an empty location back
+        let id = try #require(defaults.string(forKey: Pref.calendarID))
+        try #require(cal.events[id]?.isEmpty == false)
+        cal.events[id]?[0].room = ""  // as a calendar may hand an empty location back
         #expect(export.refresh([week(0, [none])]).changed == 0 && export.refresh([week(0, [blank])]).changed == 0)
     }
 
@@ -557,10 +558,10 @@ struct CalendarExportTests {
     }
 
     @Test("after a sync: a calendar deleted in the Calendar app isn't made again, and the section says so")
-    func autoCalendarGone() async {
+    func autoCalendarGone() async throws {
         let e = exporting([math("a")])
         #expect(e.gone == nil)
-        let id = cal.calendars.keys.first!
+        let id = try cal.calendars.keys.at(0)
         cal.calendars[id] = nil
         #expect(await synced(e, [math("b")]) == 0 && cal.created == 1 && cal.applied == 1)
         #expect(e.gone?.contains("nincs meg") == true)
@@ -600,12 +601,12 @@ struct CalendarExportTests {
     }
 
     @Test("#38 removal reaches events exported more than two years ago")
-    func removeOldEvents() {
+    func removeOldEvents() throws {
         let e = CalendarExport(backend: cal, defaults: defaults)
         _ = e.refresh([.init(start: monday, lessons: [lesson("a", day: monday.adding(days: 1), from: 480)], loaded: true)])
-        let id = defaults.string(forKey: Pref.calendarID)!
+        let id = try #require(defaults.string(forKey: Pref.calendarID))
         let old = Date().adding(days: -731)
-        cal.events[id]!.append(.init(id: "old", key: String(repeating: "b", count: 32), title: "Régi", start: old, end: old.addingTimeInterval(2700), room: nil))
+        cal.events[id]?.append(.init(id: "old", key: String(repeating: "b", count: 32), title: "Régi", start: old, end: old.addingTimeInterval(2700), room: nil))
         #expect(e.remove() == nil)
         #expect(cal.events[id]!.filter { $0.key != nil }.isEmpty, "\(cal.events[id]!)")
     }
@@ -686,6 +687,7 @@ struct EventKitCalendarsTests {
         try ek.apply(CalendarPlan.plan(want: want, have: [], verified: verified), to: id)
         let have = try ek.events(in: id, from: monday, to: monday.adding(days: 7))
         #expect(Set(have.compactMap(\.key)) == Set(want.map(\.key)), "the key survives in the URL")
+        try #require(want.count == 2)
         #expect(have.first { $0.key == want[0].key }?.room == "107")
         #expect(CalendarPlan.plan(want: want, have: have, verified: verified).isEmpty, "read back as written")
         #expect(have.first { $0.key == want[1].key }?.room == nil)
@@ -696,10 +698,10 @@ struct EventKitCalendarsTests {
         #expect(after.map(\.room) == ["214"] && after.count == 1, "updated in place, the other one removed")
 
         // deleted by hand between the read and the write: an update makes it again, a removal isn't counted
-        let gone = CalendarPlan.Ref(id: after[0].id, key: after[0].key!)
+        let gone = try CalendarPlan.Ref(id: after.at(0).id, key: #require(after.at(0).key))
         try ek.apply(CalendarPlan.Plan(remove: [gone]), to: id)
         #expect(try ek.apply(CalendarPlan.Plan(remove: [gone]), to: id) == .init())
-        #expect(try ek.apply(CalendarPlan.Plan(update: [.init(event: after[0].id, to: CalendarPlan.wanted([a])[0])]), to: id) == .init(added: 1))
+        #expect(try ek.apply(CalendarPlan.Plan(update: [.init(event: after.at(0).id, to: CalendarPlan.wanted([a]).at(0))]), to: id) == .init(added: 1))
         #expect(try ek.events(in: id, from: monday, to: monday.adding(days: 7)).map(\.room) == ["214"])
     }
 
@@ -740,7 +742,7 @@ struct EventKitCalendarsTests {
         #expect(plan.update.count == 1 && plan.remove.count == 2 && plan.add.isEmpty)
 
         // between the read and the write: a moved to the other calendar, b re-marked by the user
-        let a = try #require(store.event(withIdentifier: plan.update[0].event))
+        let a = try #require(store.event(withIdentifier: plan.update.at(0).event))
         let elsewhere: EKCalendar = try #require(store.calendar(withIdentifier: other))
         a.calendar = elsewhere
         try store.save(a, span: .thisEvent, commit: true)

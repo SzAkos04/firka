@@ -56,7 +56,7 @@ struct NotifierTests {
     @Test("a verified empty list (nothing yet) announces the first four grades")
     func verifiedEmptyBaseline() throws {
         let empty = snapshot()
-        var four = snapshot(grades: try (1...4).map { try grades(gradeJSON("g\($0)", 5, 100))[0] })
+        var four = snapshot(grades: try (1...4).map { try grades(gradeJSON("g\($0)", 5, 100)).at(0) })
         four.keepBaseline(from: empty)
         #expect(four.knownIDs == nil)
         #expect(changes(empty, four).first?.title == "4 új jegy érkezett")
@@ -64,7 +64,7 @@ struct NotifierTests {
 
     @Test("an empty list right after grades keeps the old baseline")
     func suspectEmptyKeepsBaseline() throws {
-        let history = snapshot(grades: try (1...4).map { try grades(gradeJSON("g\($0)", 5, 100))[0] })
+        let history = snapshot(grades: try (1...4).map { try grades(gradeJSON("g\($0)", 5, 100)).at(0) })
         var empty = snapshot()
         empty.keepBaseline(from: history)
         #expect(empty.knownIDs == ["grades": ["g1", "g2", "g3", "g4"]])
@@ -82,7 +82,7 @@ struct NotifierTests {
 
     @Test("the suspect-empty baseline survives the cache file")
     func baselineSurvivesTheCache() throws {
-        let history = snapshot(grades: try (1...4).map { try grades(gradeJSON("g\($0)", 5, 100))[0] })
+        let history = snapshot(grades: try (1...4).map { try grades(gradeJSON("g\($0)", 5, 100)).at(0) })
         var empty = snapshot()
         empty.keepBaseline(from: history)
         let loaded = try reloaded(empty)
@@ -93,7 +93,7 @@ struct NotifierTests {
 
     @Test func manyGradesAreCappedAtFiveLines() throws {
         let old = snapshot(grades: try grades(gradeJSON("x", 3, 100)))
-        let new = snapshot(grades: old.grades + (try (1...7).map { try grades(gradeJSON("g\($0)", 5, 100))[0] }))
+        let new = snapshot(grades: old.grades + (try (1...7).map { try grades(gradeJSON("g\($0)", 5, 100)).at(0) }))
         let a = try #require(changes(old, new).first)
         #expect(a.title == "7 új jegy érkezett" && a.lines.count == 5)
     }
@@ -153,7 +153,7 @@ struct NotifierTests {
     @Test("an absence the school turns unexcused is news; turning excused isn't")
     func absenceTurnsUnexcused() throws {
         func absence(_ uid: String, _ state: String) throws -> Absence {
-            try absences(#"[{"Uid":"\#(uid)","Tantargy":\#(subjectJSON),"Datum":"2026-11-16T23:00:00Z","IgazolasAllapota":"\#(state)"}]"#)[0]
+            try absences(#"[{"Uid":"\#(uid)","Tantargy":\#(subjectJSON),"Datum":"2026-11-16T23:00:00Z","IgazolasAllapota":"\#(state)"}]"#).at(0)
         }
         var old = snapshot(), new = snapshot()
         old.absences = [try absence("a", "Igazolando"), try absence("b", "Igazolando"), try absence("c", "Igazolatlan")]

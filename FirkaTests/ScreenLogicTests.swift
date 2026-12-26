@@ -422,9 +422,9 @@ struct ScreenLogicTests {
     @Test("grade details: topic, mode, weight only when it adds something")
     func gradeDetails() throws {
         let g = try grades(gradeJSON("a", 5, 200), gradeJSON("b", 5, 100), gradeJSON("c", 5, 50))
-        #expect(g[0].details == "Törtek · Írásbeli röpdolgozat · 200%")
-        #expect(g[1].details == "Törtek · Írásbeli röpdolgozat")
-        var c = g[2]
+        #expect(try g.at(0).details == "Törtek · Írásbeli röpdolgozat · 200%")
+        #expect(try g.at(1).details == "Törtek · Írásbeli röpdolgozat")
+        var c = try g.at(2)
         c.mode = "Szóbeli felelet 50%"
         c.topic = nil
         #expect(c.details == "Szóbeli felelet 50%", "KRÉTA already wrote the weight into the mode")

@@ -47,7 +47,7 @@ struct ThemeTests {
     }
 
     @Test("the whole week: every lesson, its room, the time now and today read, in every theme", arguments: AppTheme.allCases, modes)
-    func week(_ t: AppTheme, _ mode: UIUserInterfaceStyle) {
+    func week(_ t: AppTheme, _ mode: UIUserInterfaceStyle) throws {
         let s = t.style
         for state in BlockLook.State.allCases {
             let look = t.block(state), ground = look.fill == .clear ? s.background : look.fill
@@ -55,7 +55,7 @@ struct ThemeTests {
             #expect(ColorTests().contrast(look.second, ground, mode) >= 4.5, "\(state): the room")
         }
         // over the part of the lesson that is behind it
-        if t == .plakat { for ink in [t.block(.now).ink, t.block(.now).second] { #expect(ColorTests().contrast(ink, t.block(.now).passed!, mode) >= 4.5) } }
+        if t == .plakat { for ink in [t.block(.now).ink, t.block(.now).second] { #expect(ColorTests().contrast(ink, try #require(t.block(.now).passed), mode) >= 4.5) } }
         #expect(ColorTests().contrast(t.week.onChip, t.week.chip, mode) >= 4.5, "the time now")
         #expect(t.block(.now).fill != t.block(.ahead).fill || t.block(.now).marked, "the lesson on now stands out")
     }
