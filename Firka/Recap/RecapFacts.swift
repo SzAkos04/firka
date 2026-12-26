@@ -104,10 +104,10 @@ extension YearRecap {
 
     private static func duel(_ grades: [Grade], classAverages: [String: Double]?) -> Duel? {
         guard let c = StatsLogic.classComparison(grades, classAverages: classAverages), c.rows.count >= 3 else { return nil }
-        // equal as shown (4,333… against 4,33) counts for neither; the rows come with the largest lead first
-        let leads = c.rows.map { $0.mine.hundredths - $0.theirs.hundredths }
-        return Duel(won: leads.filter { $0 > 0 }.count, lost: leads.filter { $0 < 0 }.count, best: c.rows[0].subject,
-                    lead: c.rows[0].mine - c.rows[0].theirs)
+        // equal as shown (4,333… against 4,33) counts for neither, and is no lead
+        let leads = c.rows.map { $0.mine.hundredths - $0.theirs.hundredths }, most = leads.max()!
+        return Duel(won: leads.filter { $0 > 0 }.count, lost: leads.filter { $0 < 0 }.count, best: c.rows[leads.firstIndex(of: most)!].subject,
+                    lead: most / 100)
     }
 
     private static func missed(_ absences: [Absence]) -> Missed {

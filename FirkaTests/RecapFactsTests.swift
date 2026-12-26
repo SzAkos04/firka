@@ -254,6 +254,9 @@ struct RecapFactsTests {
         // 3,625 shows as 3,63, the class's
         let shown = try recap(days([4, 4, 4, 4, 4, 3, 3, 3], "a") + days([4], "b") + days([3], "c")) { $0.classAverages = ["a": 3.63, "b": 4, "c": 3] }
         #expect(shown.duel?.won == 0 && shown.duel?.lost == 0)
+        // 3,333… and 3,325 both show as 3,33: no lead of a hundredth either
+        let tied = try recap(days([4, 3, 3], "a") + days([4], "b") + days([3], "c")) { $0.classAverages = ["a": 3.325, "b": 4, "c": 3] }
+        #expect(tied.duel?.won == 0 && tied.duel?.lead == 0)
     }
 
     @Test("no duel: under 3 subjects, no class averages, or ones kept from before")
