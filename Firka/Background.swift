@@ -23,16 +23,22 @@ enum Background {
     #if DEBUG
     /// Tests: whether the last schedule() ran on the main thread (it reads the UI's hidden lessons and renames).
     @MainActor static var lastScheduleOnMain: Bool?
+    /// ...and the earliest time it asked for.
+    @MainActor static var lastRequested: Date?
     #endif
 
-    @MainActor static func schedule() {
+    /// - data: what the open app shows, not to read the saved file again as it closes; nil: that file.
+    @MainActor static func schedule(_ data: Snapshot? = nil) {
         #if DEBUG
         lastScheduleOnMain = Thread.isMainThread
         #endif
         let r = BGAppRefreshTaskRequest(identifier: id)
         // iOS decides the real timing; ask for the next lesson change so the Live Activity headline keeps up
-        let next = Snapshot.load().flatMap { LessonLive.nextChange($0.widgetLessons) }
+        let next = (data ?? Snapshot.load()).flatMap { LessonLive.nextChange($0.widgetLessons) }
         r.earliestBeginDate = min(next ?? .distantFuture, Date().addingTimeInterval(15 * 60))
+        #if DEBUG
+        lastRequested = r.earliestBeginDate
+        #endif
         do { try BGTaskScheduler.shared.submit(r) } catch { log.error("background refresh not scheduled: \(logSummary(error), privacy: .public)") }
     }
 

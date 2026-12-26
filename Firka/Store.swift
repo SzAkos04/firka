@@ -65,7 +65,16 @@ final class AppStore {
     private func saveMessageState() {
         var disk = Snapshot.load() ?? data
         disk.keepBodies(from: data)
-        disk.save(widget: false)
+        write(disk, widget: false)
+    }
+
+    /// The store's own writing of the saved file: nothing to read back at the next return to the app, unless what it was
+    /// written over (a background sync's) hasn't been seen here.
+    @discardableResult private func write(_ snapshot: Snapshot, widget: Bool = true) -> Bool {
+        let seen = Snapshot.stamp == seenFile
+        guard snapshot.save(widget: widget) else { return false }
+        if seen { seenFile = Snapshot.stamp }
+        return true
     }
 
     /// A teacher message's full text, downloaded once and cached; nil when there's nothing to download.
@@ -268,7 +277,7 @@ final class AppStore {
     func afterLogin() async {
         // after the first login the tutorial asks as it closes, having said what the question is for
         if UserDefaults.standard.bool(forKey: Pref.tutorial) { await Notifier.askPermission() }
-        Background.schedule()
+        Background.schedule(data)
     }
 
     // MARK: Accounts (Accounts.swift has the stored part)
@@ -380,7 +389,7 @@ final class AppStore {
     }
 
     private func followUp() {
-        Background.schedule()
+        Background.schedule(data)
         Task { await refreshIfStale() }
         Task { await ServerPush.sync() }
     }
@@ -490,6 +499,7 @@ final class AppStore {
         let base = data  // what the download falls back on
         do {
             var new = try await provider.fetch(old: data)
+            let disk = await Snapshot.loadAside()  // nothing waits from here to the save
             guard self.provider === provider else { return }  // logged out (or switched) while downloading
             guard !Task.isCancelled else { return }
             guard SyncOrder.accepts(order) else {
@@ -499,10 +509,10 @@ final class AppStore {
             appliedOrder = order
             SyncOrder.commit(order)
             log.info("refresh ok: \(new.grades.count, privacy: .public) grades, \(new.lessons.count, privacy: .public) lessons, \(new.absences.count, privacy: .public) absences")
-            new.keepLocalState(previous: data, saved: Snapshot.load(), base: base)
+            new.keepLocalState(previous: data, saved: disk, base: base)
             new.keepBodies(from: data)  // a message opened while it downloaded
             data = new
-            let saved = data.save()
+            let saved = write(data)
             OwnMarks.shared.dropOldTicks(after: new)
             seedSeenGrades()
             weeks = [:]
@@ -575,7 +585,7 @@ final class AppStore {
         // the same sync's file (by generation: the file keeps whole seconds); a newer sync's stands
         guard disk.generation == data.generation, disk.ownerID == data.ownerID else { return }
         (disk.lessons, disk.syncedWeeks) = (data.lessons, data.syncedWeeks)  // the rest as saved (message state kept meanwhile)
-        guard disk.save() else { error = Self.cacheNotSaved; return }
+        guard write(disk) else { error = Self.cacheNotSaved; return }
         await LessonLive.sync(data.widgetLessons, canStart: true)
     }
 

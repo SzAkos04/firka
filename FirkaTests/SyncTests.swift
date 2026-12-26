@@ -1522,6 +1522,40 @@ extension Global {
             #expect(Snapshot.loads == before + 1)
         }
 
+        @Test("the open app schedules the background refresh by the lessons it has, without reading the saved file")
+        func scheduledFromTheStore() {
+            let soon = Date().addingTimeInterval(300)
+            var data = Snapshot()
+            data.lessons = [Lesson(id: "l", start: soon, end: soon.addingTimeInterval(2700), subject: Subject(id: "m", raw: "matematika"))]
+            let loads = Snapshot.loads
+            Background.schedule(data)
+            #expect(Snapshot.loads == loads)
+            #expect(Background.lastRequested == soon, "the next lesson's start")
+        }
+
+        @Test("what the store saved itself isn't read back; what a background sync saved before that still is")
+        func ownFileNotRead() async throws {
+            var fake = FakeKreta()
+            fake.inbox = [inboxJSON(1, read: false)]
+            let s = store(cache: nil, fake)
+            await s.refresh()
+            let synced = Snapshot.loads
+            await s.refreshIfStale()
+            #expect(Snapshot.loads == synced, "after a sync")
+            s.markMessageRead("p1")
+            let read = Snapshot.loads
+            await s.refreshIfStale()
+            #expect(Snapshot.loads == read, "after a message was opened")
+
+            var newer = try #require(Snapshot.load())
+            newer.studentName = "Háttérben"
+            newer.generation += 1
+            newer.save(widget: false)
+            s.toggleMessageStar("p1")  // written over a file the store hasn't seen
+            await s.refreshIfStale()
+            #expect(s.data.studentName == "Háttérben" && s.data.starredMessageIDs == ["p1"])
+        }
+
         @Test("a saved file that couldn't be read is read the next time, though it is the same one")
         func unreadableFileReadLater() async throws {
             let c = cachedSnapshot("Régi", age: 60)

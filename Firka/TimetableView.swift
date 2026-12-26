@@ -46,7 +46,8 @@ struct TimetableView: View {
     /// Where "Ma" leads and shows it the way it opened: a day picked there on purpose in a week with no lessons, or the
     /// break's weekend day picked as a column, looks different, so "Ma" can still bring the overview back.
     private var atOverview: Bool {
-        TimetableNav.isAtToday(day: day, today: today, lessonDays: lessonDays, synced: store.data.syncedWeeks)
+        let lessonDays = lessonDays  // worked out once
+        return TimetableNav.isAtToday(day: day, today: today, lessonDays: lessonDays, synced: store.data.syncedWeeks)
             && !(picked && (weekEmpty || TimetableNav.kept(day: day, today: today, lessonDays: lessonDays, synced: store.data.syncedWeeks, picked: false) == nil))
     }
     /// The shown week loaded, with no lesson, school-calendar event or test in it: the week's state, nothing selected.
@@ -152,7 +153,8 @@ struct TimetableView: View {
     }
 
     private var weekView: some View {
-        VStack(spacing: 0) {
+        let days = days, nothingPicked = weekEmpty && !picked  // worked out once, not for each day
+        return VStack(spacing: 0) {
             VStack(spacing: 0) {
                 // arrows by the title, not over the edge days (mis-taps); the fixed width keeps them still
                 HStack(spacing: 4) {
@@ -175,7 +177,7 @@ struct TimetableView: View {
                 let testDays = Set(store.data.tests.map { $0.date.startOfDay })
                 HStack(spacing: 0) {
                     ForEach(days, id: \.self) { d in
-                        DayButton(date: d, selected: d == day && (picked || !weekEmpty), today: d == today, hasTest: testDays.contains(d)) {
+                        DayButton(date: d, selected: d == day && !nothingPicked, today: d == today, hasTest: testDays.contains(d)) {
                             day = d
                             picked = true
                         }

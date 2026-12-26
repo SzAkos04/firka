@@ -11,7 +11,7 @@ struct MessagesList: View {
 
     var body: some View {
         let all = store.data.messages
-        let unread = store.data.unreadCount
+        let unread = all.count(where: \.unread)  // as `unreadCount`
         let stars = store.data.starredMessageIDs ?? []
         let authors = Dictionary(store.data.messageList.compactMap { m in m.author.map { (m.id, $0) } },
                                  uniquingKeysWith: { first, _ in first })
@@ -120,7 +120,7 @@ struct MessagesList: View {
                         .accessibilityIdentifier("messageRow")
                 }
             }
-            if NeptunProvider.onlyNewest(store.data.messages) {
+            if NeptunProvider.onlyNewest(all) {
                 Section {
                     Text("Csak a legutóbbi \(NeptunProvider.messagePage) Neptun-üzenet jelenik meg.")
                         .font(.footnote).foregroundStyle(.second).listRowBackground(Color.clear)

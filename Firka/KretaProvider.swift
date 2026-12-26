@@ -175,12 +175,20 @@ extension Snapshot {
             let groups: [OsztalyCsoport] = try await c.get("OsztalyCsoportok")
             let tasks = Set(groups.filter { $0.isAktiv != false }
                 .compactMap { $0.oktatasNevelesiFeladat?.uid?.split(separator: ",").first.map(String.init) })
+            // together: they come last in a sync, which waits for them
+            let answers = try await withThrowingTaskGroup(of: (String, [OsztalyAtlag]).self) { group in
+                for t in tasks {
+                    group.addTask {
+                        // the parameter is sent twice, like firka (and the official app) do
+                        let q = [URLQueryItem(name: "oktatasiNevelesiFeladatUid", value: t), URLQueryItem(name: "oktatasiNevelesiFeladatUid", value: t)]
+                        return (t, try await c.list("Ertekelesek/Atlagok/OsztalyAtlagok", query: q))
+                    }
+                }
+                return try await group.reduce(into: [:]) { $0[$1.0] = $1.1 }
+            }
             var result: [String: Double] = [:]
             for t in tasks.sorted() {  // two tasks averaging one subject: the first one's, not a Set's random last
-                // the parameter is sent twice, like firka (and the official app) do
-                let q = [URLQueryItem(name: "oktatasiNevelesiFeladatUid", value: t), URLQueryItem(name: "oktatasiNevelesiFeladatUid", value: t)]
-                let avgs: [OsztalyAtlag] = try await c.list("Ertekelesek/Atlagok/OsztalyAtlagok", query: q)
-                for a in avgs { if let v = a.osztalyCsoportAtlag, v > 0, result[a.tantargy.uid] == nil { result[a.tantargy.uid] = v } }
+                for a in answers[t] ?? [] { if let v = a.osztalyCsoportAtlag, v > 0, result[a.tantargy.uid] == nil { result[a.tantargy.uid] = v } }
             }
             log.info("class averages: \(result.count, privacy: .public) subjects from \(tasks.count, privacy: .public) groups")
             return result
