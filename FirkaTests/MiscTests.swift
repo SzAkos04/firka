@@ -43,10 +43,18 @@ struct MiscTests {
         ("<style><!-- p{} </style>42. oldal<!-->, 3. feladat", "42. oldal, 3. feladat"),  // no comment runs on into the text
         ("Ha 3 < 5, akkor igaz", "Ha 3 < 5, akkor igaz"),
         ("<p>Ha 3 < 5, akkor <b>igaz</b></p>", "Ha 3 < 5, akkor igaz"),
+        ("<p>bal   \t jobb</p> \n\t \r\n <p> 2.  sor</p>&nbsp;\n&nbsp;<p>vége</p>", "bal   \t jobb\n2.  sor\nvége"),
     ])
     func stripTags(_ html: String, _ text: String) {
         #expect(html.strippingTags == text)
         #expect(html.strippingTags == text, "the remembered one")
+    }
+
+    @Test("a long run of spaces in a message doesn't hold the app up")
+    func stripLongSpaces() {
+        let spaces = String(repeating: " ", count: 8000), started = Date()
+        #expect("<p>bal\(spaces)jobb</p>".strippingTags == "bal\(spaces)jobb")
+        #expect(Date().timeIntervalSince(started) < 0.5, "a hundredth of a second, not two and a half")
     }
 
     @Test func cancellationIsNotAnError() {

@@ -222,6 +222,9 @@ import UIKit
         // the quick look at the bytes first never says no to what is there
         let texts = ["Történelem", "Mozgóképkultúra és médiaismeret", "e\u{301}cole", "ŐŰ", "Straße", "👨‍👩‍👧 család", "\r\nsor", "", "5.b – terem"].map(SearchLogic.fold)
         for k in texts { for t in (texts + ["t", "e", "o", "ss", "👩", "\n", "\u{301}", "5."]) where !t.isEmpty && k.contains(t) { #expect(SearchLogic.mayHold(k, t), "\(t) in \(k)") } }
+        // the same letters in other bytes
+        let (one, other) = (SearchLogic.fold("한글"), SearchLogic.fold("한글".decomposedStringWithCanonicalMapping))
+        #expect(SearchLogic.score(one, [other]) == 100 && SearchLogic.score(other, [one]) == 100 && SearchLogic.score(";", ["\u{37E}"]) == 100)
         #expect(!SearchLogic.mayHold("tortenelem", "matek") && !SearchLogic.mayHold("", "a"))
     }
 }
