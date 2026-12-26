@@ -33,7 +33,7 @@ struct NewGradesSection: View {
                 }
             } header: {
                 HStack {
-                    SectionTitle(hidden == 0 ? "Új jegyek" : "\(hidden) új jegy")
+                    SectionTitle(hidden == 0 ? "Új jegyek" : "\(hidden) új jegy").contentTransition(reduceMotion ? .identity : .numericText(countsDown: true))
                     Spacer()
                     if hidden > 1 {
                         Button("Mind felfedése") { revealAll() }
@@ -101,17 +101,22 @@ struct NewGradeRow: View {
     var body: some View {
         let large = typeSize.isAccessibilitySize
         // hidden: neutral "?" so neither the number nor the color gives it away
-        let badge = BadgeSlot(content: .init(text: hidden ? "?" : grade.display, grade: hidden ? nil : grade.level, size: 42, kind: hidden ? .hidden : .grade))
+        let badge = TurningBadge(text: grade.display, grade: grade.level, size: 42, turn: hidden ? 0 : 1)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.45), value: hidden)
+            .geometryGroup()  // it moves with its row, at the row's pace
             .accessibilityHidden(hidden)
-            // a short pop when revealed, bigger for good grades; none with Reduce Motion
+            // a short pop as the grade comes round, bigger for good ones; none with Reduce Motion
             .keyframeAnimator(initialValue: 1.0, trigger: reduceMotion ? false : hidden) { view, scale in
                 view.scaleEffect(scale)
             } keyframes: { _ in
                 KeyframeTrack {
-                    SpringKeyframe(good ? 1.18 : 1.05, duration: 0.12)
+                    SpringKeyframe(good ? 1.18 : 1.05, duration: 0.25)
                     SpringKeyframe(1.0, duration: 0.3)
                 }
             }
+        // what belongs to the "?" goes first, what the grade brings comes once there is room for it: they'd lie over each other
+        let gone = AnyTransition.opacity.animation(reduceMotion ? nil : .easeOut(duration: 0.1))
+        let late = AnyTransition.opacity.animation(reduceMotion ? nil : .easeOut(duration: 0.2).delay(0.25))
         let words = VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 4) {
                 Text(grade.subject.name).rowName()
@@ -119,7 +124,7 @@ struct NewGradeRow: View {
                     Image(systemName: "sparkle")
                         .font(.footnote)
                         .foregroundStyle(Color.accent)
-                        .transition(.scale.combined(with: .opacity))
+                        .transition(.scale.combined(with: .opacity).animation(reduceMotion ? nil : .bouncy(duration: 0.35).delay(0.25)))
                 }
             }
             if !grade.details.isEmpty { Text(grade.details).font(.subheadline).foregroundStyle(.second).lineLimit(large ? nil : 1) }
@@ -127,12 +132,12 @@ struct NewGradeRow: View {
                 Text(note.text)
                     .font(.caption)
                     .foregroundStyle(note.good ? Color.firkaGreen : .secondary)  // "better": Firka green, whatever the accent
-                    .transition(.opacity)
+                    .transition(late)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
-        let action = Text("Felfedés").font(.subheadline).fontWeight(theme == .plakat ? .semibold : nil).foregroundStyle(.second)
+        let action = Text("Felfedés").font(.subheadline).fontWeight(theme == .plakat ? .semibold : nil).foregroundStyle(.second).transition(gone)
         let opens = !hidden && onOpen != nil
         HStack(spacing: 12) {
             if large {
@@ -144,7 +149,7 @@ struct NewGradeRow: View {
             } else {
                 HStack(spacing: 12) { badge; words; if hidden { action } }
             }
-            if opens { Disclosure() }
+            if opens { Disclosure().transition(late) }
         }
         .padding(.vertical, large || theme.style.rowInsets != nil ? 0 : -4)  // the badge fills the row: iOS's own margins would be too much around it
         .contentShape(Rectangle())
@@ -160,5 +165,27 @@ struct NewGradeRow: View {
     /// hidden: no value, but what the row shows of it.
     static func spoken(_ g: Grade, hidden: Bool) -> String {
         [hidden ? "Új \(g.subject.name) jegy, rejtve" : "\(g.subject.name): \(g.display)", g.details.nilIfEmpty].compactMap { $0 }.joined(separator: ", ")
+    }
+}
+
+/// A new grade's badge: a card with "?" on its face and the grade on its back, turned over by the reveal. Both are there all
+/// along, in one place: the themes draw them in different shapes, which would else cross-fade beside each other.
+struct TurningBadge: View, Animatable {
+    let text: String, grade: Int?
+    let size: CGFloat
+    /// 0: the "?", 1: the grade.
+    nonisolated var turn: Double
+    nonisolated var animatableData: Double { get { turn } set { turn = newValue } }
+
+    /// Which side shows at a moment of the turn, and its angle: edge-on in the middle, flat at both ends.
+    nonisolated static func side(_ turn: Double) -> (back: Bool, angle: Double) { turn < 0.5 ? (false, 180 * turn) : (true, 180 * (turn - 1)) }
+
+    var body: some View {
+        let side = Self.side(turn)
+        ZStack {
+            BadgeSlot(content: .init(text: "?", grade: nil, size: size, kind: .hidden)).opacity(side.back ? 0 : 1)
+            BadgeSlot(content: .init(text: text, grade: grade, size: size, kind: .grade)).opacity(side.back ? 1 : 0)
+        }
+        .rotation3DEffect(.degrees(side.angle), axis: (0, 1, 0), perspective: 0.5)
     }
 }
