@@ -161,7 +161,7 @@ struct AverageChart: View {
                 }
                 if let last = points.last, let grade = runs.last?.grade {
                     PointMark(x: .value("Dátum", last.date), y: .value("Átlag", last.value))
-                        .symbol { Circle().fill(ink ?? Color.onGrade(grade)).frame(width: 11, height: 11).padding(3).background(groundInk == nil ? theme.style.rows : .clear, in: Circle()) }
+                        .symbol { Circle().fill(ink ?? Color.onGrade(grade)).frame(width: 11, height: 11).padding(3).background(groundInk == nil && look.halo == 0 ? theme.style.rows : .clear, in: Circle()) }
                         .accessibilityHidden(true)  // the point below says it
                 }
                 // what VoiceOver reads: the averages themselves, by their day

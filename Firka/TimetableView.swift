@@ -318,7 +318,6 @@ struct TimetableView: View {
                 }
                 DayLessonRow(lesson: l, next: shown.after(l), test: tests.inLesson[l.id], hidden: hidden.contains(l)).accessibilityIdentifier("lessonRow")
             }
-            .rulerRows()
             HiddenFooter(count: hidden.count, showing: $showHidden)
             if !tests.rest.isEmpty {
                 Section("Számonkérés") { ForEach(tests.rest) { t in NavigationLink(value: t) { TestRow(test: t) } } }
@@ -390,10 +389,10 @@ private struct BreakRow: View {
     let now: Date
     /// The lesson before it, with the time to the next one.
     let rail: LessonContent.Rail?
-    @Environment(\.theme) private var theme
     /// The lesson rows' number circle: the text starts where their names do.
     @ScaledMetric(relativeTo: .headline) private var circle = 28.0
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.theme) private var theme
 
     var body: some View {
         let text = "\(pause.kind == .free ? "Lyukasóra" : "Szünet") · még \(HomeLogic.duration(until: pause.lesson.start, now: now))"
@@ -404,9 +403,10 @@ private struct BreakRow: View {
                 Text(text)
                     .font(.subheadline.monospacedDigit()).foregroundStyle(.second)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.leading, typeSize.isAccessibilitySize ? 0 : circle + 12)
+                    .padding(.leading, typeSize.isAccessibilitySize ? 0 : circle + (theme.style.fullRows ? 23 : 12))
             }
         }
+        .rulerRow()
         .accessibilityIdentifier("breakRow")
     }
 }
@@ -418,7 +418,6 @@ private struct DayLessonRow: View {
     var next: Lesson?
     let test: AnnouncedTest?
     let hidden: Bool
-    @Environment(\.theme) private var theme
 
     var body: some View {
         NavigationLink(value: lesson) {
@@ -427,7 +426,8 @@ private struct DayLessonRow: View {
                 LessonRow(lesson: lesson, active: lesson.isOn(at: now), test: test, hidden: hidden, rail: .init(lesson, next: next, now: now))
             }
         }
-        .navigationLinkIndicatorVisibility(theme.style.bare ? .hidden : .automatic)
+        .rulerRow(full: true)
+        .plainRowLink(full: true)
         .opacity(hidden ? 0.45 : 1)
         .hideLessonActions(lesson)
     }
@@ -439,6 +439,7 @@ private extension [Lesson] {
 
 /// Calendar month: dots for lessons, tests, changes and school-calendar events; the chosen day's lessons below.
 struct MonthTimetable: View {
+    @Environment(\.theme) private var theme
     @Environment(AppStore.self) private var store
     @Binding var selected: Date
     /// A day tapped here is chosen on purpose (the week view keeps its column); "Ma" and another month aren't.
@@ -505,7 +506,7 @@ struct MonthTimetable: View {
                     MonthLegend()
                 }
                 .listRowSeparator(.hidden)
-                .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 14, trailing: 20))
+                .listRowInsets(EdgeInsets(top: theme.style.fullRows ? 14 : 0, leading: 20, bottom: 14, trailing: 20))
             }
 
             let items = (byDay[selected] ?? []).sorted { $0.start < $1.start }
@@ -525,7 +526,6 @@ struct MonthTimetable: View {
                 ForEach(shown) { l in
                     DayLessonRow(lesson: l, next: shown.after(l), test: dayTests.inLesson[l.id], hidden: hidden.contains(l))
                 }
-                .rulerRows()
                 ForEach(dayTests.rest) { t in NavigationLink(value: t) { TestRow(test: t) } }
                 if nothing {
                     HStack {

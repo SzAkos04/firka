@@ -8,7 +8,6 @@ struct NewGradesSection: View {
     @Environment(AppStore.self) private var store
     @State private var expanded = false
     @State private var revealingAll = false
-    @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// More than this many new grades: the rest behind one row, so they don't push the day out of view.
     static let shown = 3
@@ -33,17 +32,18 @@ struct NewGradesSection: View {
                         .accessibilityIdentifier("moreNewGrades")
                 }
             } header: {
-                HStack(alignment: theme.style.bare ? .firstTextBaseline : .center) {
+                HStack {
                     SectionTitle(hidden == 0 ? "Új jegyek" : "\(hidden) új jegy")
                     Spacer()
                     if hidden > 1 {
                         Button("Mind felfedése") { revealAll() }
                             .accentAction()
                             .disabled(revealingAll)  // a second tap doesn't start another run over this one
-                            .font(.subheadline.weight(.semibold))
+                            .headerSide(.semibold)
                             .textCase(nil)
                     }
                 }
+                .headerRow()
             }
         }
     }
@@ -92,9 +92,9 @@ struct NewGradeRow: View {
     let onReveal: () -> Void
     /// Once revealed, a tap opens it. The same row all along, not a link in its place, which would lose the reveal's animation.
     var onOpen: (() -> Void)?
-    @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.theme) private var theme
 
     private var good: Bool { (grade.level ?? 0) >= 4 }
 
@@ -114,7 +114,7 @@ struct NewGradeRow: View {
             }
         let words = VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 4) {
-                Text(grade.subject.name).fontWeight(theme.style.name)
+                Text(grade.subject.name).rowName()
                 if !hidden && good {
                     Image(systemName: "sparkle")
                         .font(.footnote)
@@ -146,7 +146,7 @@ struct NewGradeRow: View {
             }
             if opens { Disclosure() }
         }
-        .padding(.vertical, large || theme.style.bare ? 0 : -4)  // the badge fills the row: iOS's own margins would be too much around it
+        .padding(.vertical, large || theme.style.rowInsets != nil ? 0 : -4)  // the badge fills the row: iOS's own margins would be too much around it
         .contentShape(Rectangle())
         .onTapGesture { if hidden { onReveal() } else { onOpen?() } }
         .accessibilityElement(children: hidden ? .ignore : .combine)

@@ -49,17 +49,30 @@ struct ThemeStyle {
     /// Home's and Jegyek's large title in the toolbar's line instead of under it.
     var inlineTitle = false
     var chart = ChartLook()
+    /// Of titles and names; nil: iOS's label colour.
+    var ink: Color?
+    var titleKern: CGFloat = 0
+    /// The side margin of a list, the margins of its rows, headers and footers, and a row's least height; nil: iOS's.
+    var margin: CGFloat?, rowInsets: EdgeInsets?, headerInsets: EdgeInsets?, noteInsets: EdgeInsets?, rowHeight: CGFloat?
+    var sectionSpacing = ListSectionSpacing.default
+    /// The lesson card and lesson rows reach their row's edges, with margins of their own.
+    var fullRows = false
+    /// iOS's chevron on lesson and grade rows.
+    var rowChevrons = true
+    var sectionTitle: (size: CGFloat, weight: UIFont.Weight) = (19, .bold)
+    /// The largest text size its lists follow: past it a wide typeface breaks words into letters.
+    var largestText = DynamicTypeSize.accessibility5
+    /// Behind a section's title and footer, to cover what the ground has there.
+    var noteGround: Color?
+    /// The corners of a grade in a subject's strip.
+    var chipCorner: CGFloat = 5
     /// Rows straight on the ground, from the lists' titles to the screen's margin: no cards. `card` is for what is raised.
     var bare = false
-    /// A section's title, the week's over its days, and a page's own in its bar.
-    var section: (size: CGFloat, weight: UIFont.Weight) = (19, .bold)
+    /// The week's title over its days, and a page's own in its bar.
     var week: (size: CGFloat, weight: UIFont.Weight) = (16.5, .bold)
     var bar: CGFloat = 17
-    /// The large title's letters closer, in points.
-    var tightTitle: CGFloat = 0
-    /// The name that leads a row.
+    /// The name that leads a row (`rowName`), and a row's number on its right.
     var name = Font.Weight.medium
-    /// A row's number on its right.
     var value: CGFloat = 16
 
     /// What a list's rows stand on.
@@ -78,7 +91,11 @@ struct ThemeStyle {
         background: Color(light: 0xE9F0EE, dark: 0x10201A), card: Color(light: 0xFFFFFF, dark: 0x1C322A), second: Color(light: 0x52635B, dark: 0xA9BDB2),
         accent: .firkaGreen, now: Color(light: 0xF1F8CF, dark: 0x22381C), tile: Color(light: 0xE6EDEA, dark: 0x2B453A),
         hero: .firkaGreen, onHero: Color(light: 0xFFFFFF, dark: 0x0E1B10), chip: Color(light: 0xFCE9D6, dark: 0x4A3820), onChip: Color(light: 0x8A3F00, dark: 0xFFB04A),
-        face: .lexend)
+        face: .lexend, separators: false, row: (16.5, .regular),
+        chart: ChartLook(line: 3, halo: 13, fill: false, ink: Kockas.pen, squares: Kockas.cell, average: StrokeStyle(lineWidth: 1.7, dash: [5, 5])),
+        ink: Kockas.ink, titleKern: -0.8,
+        margin: 16, rowInsets: EdgeInsets(top: 11.5, leading: 16, bottom: 11.5, trailing: 16), headerInsets: EdgeInsets(top: 8, leading: 6, bottom: 9, trailing: 6),
+        noteInsets: EdgeInsets(top: 9, leading: 0, bottom: 0, trailing: 0), rowHeight: 49, sectionSpacing: .custom(14), fullRows: true, rowChevrons: false, sectionTitle: (16, .semibold), largestText: .accessibility3, noteGround: Color(light: 0xE9F0EE, dark: 0x10201A), chipCorner: 9)
     static let plakat = ThemeStyle(
         background: Color(light: 0xF1F2EE, dark: 0x000000), card: Color(light: 0xFFFFFF, dark: 0x1B1C1A), second: Color(light: 0x5E6158, dark: 0xA6A99F),
         accent: .firkaGreen, now: Color(light: 0xFFF3C4, dark: 0x3A3210), tile: Color(light: 0xE9EBE4, dark: 0x34362F),
@@ -88,8 +105,10 @@ struct ThemeStyle {
         background: Color(light: 0xE3E7E4, dark: 0x000000), card: Color(light: 0xF4F6F4, dark: 0x161A17), second: Color(light: 0x4F5752, dark: 0x9FA9A2),
         accent: Color(light: 0x2F6B0A, dark: 0xB9F227), now: Color(light: 0xDDEBCB, dark: 0x27331A), tile: Color(light: 0xE0E5E1, dark: 0x2A312C),
         hero: Color(light: 0x0B0E0C, dark: 0x1B211D), onHero: Color(hex: 0xF5F8F5), chip: Color(hex: 0x3A2A10), onChip: Color(hex: 0xFFB04A),
-        face: .geologica, chart: ChartLook(fill: false, ink: .primary, ruler: Color(light: 0xA3ABA5, dark: 0x56605A), grades: true, core: true, average: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [1, 5])),
-        bare: true, section: (21, .medium), week: (21, .medium), bar: 20, tightTitle: 1.1, name: .semibold, value: 20)
+        face: .geologica, chart: ChartLook(fill: false, ink: .primary, ruler: Color(light: 0xA3ABA5, dark: 0x56605A), average: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [1, 5]), grades: true, core: true),
+        titleKern: -1.1, margin: 0, rowInsets: EdgeInsets(top: 10, leading: 20, bottom: 10, trailing: 20), headerInsets: EdgeInsets(top: 10, leading: 20, bottom: 3, trailing: 20),
+        noteInsets: EdgeInsets(top: 10, leading: 20, bottom: 10, trailing: 20), rowHeight: 50, sectionSpacing: .custom(9), rowChevrons: false, sectionTitle: (21, .medium),
+        bare: true, week: (21, .medium), bar: 20, name: .semibold, value: 20)
 }
 
 /// How an average's chart is drawn.
@@ -105,12 +124,12 @@ struct ChartLook {
     var squares: Color?
     /// Ticks along the bottom, as on a ruler.
     var ruler: Color?
+    /// The class average's line.
+    var average = StrokeStyle(lineWidth: 1, dash: [4, 3])
     /// Each grade as a small tile at its value (a subject's chart).
     var grades = false
     /// Where there are none to show: the line wider, with its grades' colours inside it.
     var core = false
-    /// The class average's line.
-    var average = StrokeStyle(lineWidth: 1, dash: [4, 3])
 }
 
 /// The typeface of titles, names and numbers. Second lines stay San Francisco.
@@ -138,6 +157,9 @@ enum ThemeFont {
 }
 
 extension ThemeStyle {
+    /// How far `row` grows: "Mozgóképkultúra" whole on a 375 pt phone at the largest text.
+    static let nameLimit: CGFloat = 2
+
     /// A size at a text size setting, grown as `style` grows, at most to `limit` times itself.
     static func scaled(_ size: CGFloat, _ style: UIFont.TextStyle, _ type: DynamicTypeSize, limit: CGFloat = 1.4) -> CGFloat {
         let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(type))
@@ -159,6 +181,8 @@ extension EnvironmentValues {
     @Entry var theme = AppTheme.kihegyezve
     /// A chart on a coloured ground: its line, numbers and grid in this colour.
     @Entry var chartInk: Color?
+    /// A section's title beside something else in its header (`headerRow`).
+    @Entry var headerPart = false
 }
 
 private struct ThemeFontModifier: ViewModifier {
@@ -185,11 +209,16 @@ struct SectionTitle: View {
 
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.theme) private var theme
+    @Environment(\.headerPart) private var part
 
     var body: some View {
-        Text(text).themeFont(theme.style.section.size, theme.style.section.weight, as: .title3, limit: 1.7).foregroundStyle(Color.primary).textCase(nil)
+        let s = theme.style
+        let title = Text(text).themeFont(s.sectionTitle.size, s.sectionTitle.weight, as: .title3, limit: 1.7).foregroundStyle(s.ink ?? .primary).textCase(nil)
             .lineLimit(type.isAccessibilitySize ? nil : 1).minimumScaleFactor(0.75)  // a long day beside its summary: smaller, not broken
-            .padding(.bottom, theme.style.bare ? -7 : 0)  // nearer to its rows than to the ones before
+        if part { title } else {
+            // the whole header is one element: the ground's lines in it would count as its text in a contrast audit
+            title.frame(maxWidth: s.noteGround == nil ? nil : .infinity, alignment: .leading).background(s.noteGround ?? .clear, in: RoundedRectangle(cornerRadius: 4)).headerRow()
+        }
     }
 }
 
@@ -206,18 +235,6 @@ struct SecondText: ShapeStyle {
 }
 extension ShapeStyle where Self == SecondText { static var second: SecondText { SecondText() } }
 
-/// A list row's symbol and words; where rows are bare, in line with the lessons' numbers and names.
-struct RowLabelStyle: LabelStyle {
-    @Environment(\.theme) private var theme
-    func makeBody(configuration: Configuration) -> some View {
-        if theme.style.bare {
-            HStack(spacing: 14) { configuration.icon.frame(minWidth: 34); configuration.title }
-        } else {
-            Label(configuration)
-        }
-    }
-}
-
 /// A list row's button that deletes or resets: iOS's red has under 3 : 1 on a bare ground.
 struct DestructiveLabel: View {
     let title: String
@@ -229,7 +246,16 @@ struct DestructiveLabel: View {
 /// A section's footer.
 struct Note<Content: View>: View {
     @ViewBuilder let content: Content
-    var body: some View { Group { content }.foregroundStyle(.second) }
+    @Environment(\.theme) private var theme
+    var body: some View {
+        let s = theme.style
+        Group { content }.foregroundStyle(.second)
+            .transformEnvironment(\.font) { if s.row != nil { $0 = .footnote } }
+            .frame(maxWidth: s.noteGround == nil ? nil : .infinity, alignment: .leading)
+            .padding(.horizontal, s.noteGround == nil ? 0 : 8)
+            .background(s.noteGround ?? .clear, in: RoundedRectangle(cornerRadius: 4))
+            .listRowInsets(s.noteInsets)
+    }
 }
 
 /// Every LabeledContent's value (`personalized` sets it app-wide): iOS's own layout, the theme's second text.
@@ -241,7 +267,8 @@ struct ThemedLabeledContent: LabeledContentStyle {
 
 /// `List` in the theme's look, for every list: its ground, cards and typeface. Rows with a background of their own keep it.
 struct ThemeList<Content: View>: View {
-    var spacing = ListSectionSpacing.default
+    /// In place of the theme's.
+    var spacing: ListSectionSpacing?
     @ViewBuilder let content: Content
     var body: some View { List { ThemedRows { content } }.modifier(ThemedGround(spacing: spacing)) }
 }
@@ -261,40 +288,85 @@ private struct ThemedRows<Content: View>: View {
         Group { content }
             .listRowBackground(CardSlot())
             .listRowSeparator(theme.style.separators ? .automatic : .hidden)
-            .modifier(BareRows(bare: theme.style.bare))
+            .listRowInsets(theme.style.rowInsets)
+            .modifier(BareLines(bare: theme.style.bare))
+            .dynamicTypeSize(...theme.style.largestText)
     }
 }
 
-/// Bare rows' insets, their sections being as wide as the screen, and the lines between them from edge to edge; nil and the
-/// row's own guide leave the others as iOS draws them.
-private struct BareRows: ViewModifier {
+/// Bare rows have no card: no lines round their sections, and those between them from edge to edge. The others' stay iOS's.
+private struct BareLines: ViewModifier {
     let bare: Bool
 
     func body(content: Content) -> some View {
-        let lines = content.listSectionSeparator(bare ? .hidden : .automatic).alignmentGuide(.listRowSeparatorLeading) { [bare] in bare ? $0[.leading] : $0[.listRowSeparatorLeading] }
-        if #available(iOS 26, *) {
-            lines.listRowInsets(.horizontal, bare ? 20 : nil).listRowInsets(.vertical, bare ? 10 : nil)
-        } else {
-            lines.listRowInsets(bare ? EdgeInsets(top: 10, leading: 20, bottom: 10, trailing: 20) : nil)
-        }
+        content.listSectionSeparator(bare ? .hidden : .automatic)
+            .alignmentGuide(.listRowSeparatorLeading) { [bare] in bare ? $0[.leading] : $0[.listRowSeparatorLeading] }
     }
 }
 
 private struct ThemedGround: ViewModifier {
-    var spacing = ListSectionSpacing.default
-    @Environment(\.defaultMinListRowHeight) private var rowHeight
+    var spacing: ListSectionSpacing?
     @Environment(\.theme) private var theme
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.defaultMinListRowHeight) private var least
 
     func body(content: Content) -> some View {
         content
             .scrollContentBackground(.hidden)
-            .listSectionSpacing(theme.style.bare ? .custom(9) : spacing)
-            .contentMargins(.horizontal, theme.style.bare ? 0 : nil, for: .scrollContent)
-            .environment(\.defaultMinListRowHeight, theme.style.bare ? 50 : rowHeight)
+            .environment(\.defaultMinListRowHeight, theme.style.rowHeight ?? least)
+            .listSectionSpacing(spacing ?? theme.style.sectionSpacing)
+            .contentMargins(theme.style.margin == nil ? [] : .horizontal, theme.style.margin, for: .scrollContent)
             .background { GroundSlot().ignoresSafeArea() }
             .fontDesign(theme.style.face == .rounded ? .rounded : nil)
-            .font(theme.style.row.map { Font(theme.style.face.ui(ThemeStyle.scaled($0.size, .body, type, limit: 4), $0.weight)) })
+            .font(theme.style.row.map { Font(theme.style.face.ui(ThemeStyle.scaled($0.size, .body, type, limit: ThemeStyle.nameLimit), $0.weight)) })
+    }
+}
+
+extension View {
+    /// A lesson's or a grade's row: with iOS's chevron, or without one where the theme leaves the name its width. `full`: the
+    /// lesson card and a lesson, which may reach the row's edges (`ThemeStyle.fullRows`).
+    func plainRowLink(full: Bool = false) -> some View { modifier(PlainRowLink(full: full)) }
+    /// A section's header, where it's more than a title.
+    func headerRow() -> some View { modifier(HeaderRow()) }
+    /// What stands at the end of a section's header.
+    func headerSide(_ weight: UIFont.Weight = .medium) -> some View { modifier(HeaderSide(weight: weight)) }
+    /// A row's name, a little heavier than its other text: a bundled font has a file for that, no `.fontWeight`.
+    func rowName() -> some View { modifier(RowName()) }
+}
+
+private struct PlainRowLink: ViewModifier {
+    let full: Bool
+    @Environment(\.theme) private var theme
+    func body(content: Content) -> some View {
+        content.navigationLinkIndicatorVisibility(theme.style.rowChevrons ? .automatic : .hidden)
+            .listRowInsets(full && theme.style.fullRows ? EdgeInsets() : theme.style.rowInsets)
+    }
+}
+
+private struct HeaderRow: ViewModifier {
+    @Environment(\.theme) private var theme
+    func body(content: Content) -> some View { content.environment(\.headerPart, true).listRowInsets(theme.style.headerInsets) }
+}
+
+private struct HeaderSide: ViewModifier {
+    let weight: UIFont.Weight
+    @Environment(\.theme) private var theme
+    @Environment(\.dynamicTypeSize) private var type
+    func body(content: Content) -> some View {
+        content.font(theme.style.row == nil ? .subheadline.weight(.semibold) : Font(theme.style.face.ui(ThemeStyle.scaled(14.5, .subheadline, type, limit: 1.7), weight)))
+    }
+}
+
+private struct RowName: ViewModifier {
+    @Environment(\.theme) private var theme
+    @Environment(\.dynamicTypeSize) private var type
+    func body(content: Content) -> some View {
+        content.fontWeight(theme.style.row == nil ? theme.style.name : nil)
+            .transformEnvironment(\.font) { f in
+                if let row = theme.style.row { f = Font(theme.style.face.ui(ThemeStyle.scaled(row.size, .body, type, limit: ThemeStyle.nameLimit), .medium)) }
+            }
+            .tracking(theme.style.row == nil ? 0 : -0.3)
+            .foregroundStyle(theme.style.ink ?? .primary)
     }
 }
 
@@ -346,7 +418,9 @@ struct CardBackground: UIViewRepresentable {
 /// set by hand.
 enum ThemeBars {
     @MainActor static func apply(_ theme: AppTheme, _ type: DynamicTypeSize) {
-        let large: [NSAttributedString.Key: Any] = [.font: theme.style.largeTitle(type)].merging(theme.style.tightTitle == 0 ? [:] : [.tracking: -theme.style.tightTitle]) { $1 }, small: [NSAttributedString.Key: Any] = [.font: theme.style.barTitle(type)]
+        var large: [NSAttributedString.Key: Any] = [.font: theme.style.largeTitle(type)], small: [NSAttributedString.Key: Any] = [.font: theme.style.barTitle(type)]
+        if theme.style.titleKern != 0 { large[.kern] = theme.style.titleKern }
+        if let ink = theme.style.ink { (large[.foregroundColor], small[.foregroundColor]) = (UIColor(ink), UIColor(ink)) }
         let new = UINavigationBar.appearance()
         (new.largeTitleTextAttributes, new.titleTextAttributes) = (large, small)
         func bars(_ v: UIView) -> [UINavigationBar] { (v as? UINavigationBar).map { [$0] } ?? v.subviews.flatMap(bars) }

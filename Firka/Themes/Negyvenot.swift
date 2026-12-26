@@ -285,6 +285,23 @@ enum Negyvenot {
         }
     }
 
+    /// A note's label among the day's lessons, its symbol in the numbers' column. The other themes keep theirs.
+    struct Mark: LabelStyle {
+        func makeBody(configuration: Configuration) -> some View { Row(label: configuration) }
+
+        private struct Row: View {
+            let label: Configuration
+            @Environment(\.theme) private var theme
+            var body: some View {
+                if theme == .negyvenot {
+                    HStack(spacing: 14) { label.icon.frame(minWidth: 34); label.title }
+                } else {
+                    Label(label)
+                }
+            }
+        }
+    }
+
     // MARK: A day
 
     struct Day: View {
@@ -662,14 +679,16 @@ struct GradeSquares: Equatable {
 
 // MARK: - Around the lists
 
-/// A day's lessons on the ruler touch each other, with no lines between them; in the other themes nothing changes.
-private struct RulerRows: ViewModifier {
+/// A day's lessons on the ruler touch each other, with no lines between them; in the other themes nothing changes. `full`: a
+/// lesson, as in `plainRowLink`, whose margins this one goes before.
+private struct RulerRow: ViewModifier {
+    let full: Bool
     @Environment(\.theme) private var theme
 
     func body(content: Content) -> some View {
         let s = theme.style
         content
-            .listRowInsets(s.bare ? EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20) : nil)
+            .listRowInsets(s.bare ? EdgeInsets(top: 0, leading: s.edge, bottom: 0, trailing: s.edge) : full && s.fullRows ? EdgeInsets() : s.rowInsets)
             .listRowSeparator(s.bare || !s.separators ? .hidden : .automatic)
             .listRowBackground(Ground())
     }
@@ -682,7 +701,7 @@ private struct RulerRows: ViewModifier {
 }
 
 extension View {
-    func rulerRows() -> some View { modifier(RulerRows()) }
+    func rulerRow(full: Bool = false) -> some View { modifier(RulerRow(full: full)) }
 }
 
 /// The lesson that is on, over the tab bar on the tabs that don't show it; a tap opens Kezdőlap. Only in Negyvenöt, and
