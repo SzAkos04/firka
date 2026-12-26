@@ -299,6 +299,12 @@ actor TokenRefresher {
     }
 }
 
+/// A sent message isn't led on: whatever another page says, a 401 too, is no answer to the message. The redirect itself is
+/// what the caller gets.
+private final class NoRedirect: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest) async -> URLRequest? { nil }
+}
+
 /// Decodes one element, or nil if it's malformed, so one odd item doesn't wipe a whole list.
 struct Lossy<T: Decodable>: Decodable {
     let value: T?
@@ -433,16 +439,11 @@ actor KretaClient {
             req.httpBody = json
             let data: Data, resp: URLResponse
             do {
-                (data, resp) = try await URLSession.shared.data(for: req)
+                (data, resp) = try await URLSession.shared.data(for: req, delegate: NoRedirect())
             } catch let e as URLError where Self.notLeft.contains(e.code) {
                 throw e
             } catch {
                 log.error("message: no answer: \(logSummary(error), privacy: .public)")
-                throw MessageError.maybeSent
-            }
-            // led elsewhere: whatever that page says, a 401 too, is no answer to the message
-            guard resp.url == url else {
-                log.error("message: redirected")
                 throw MessageError.maybeSent
             }
             let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
@@ -460,7 +461,7 @@ actor KretaClient {
             }
             if (200..<300).contains(status), data.isEmpty || answer != nil { return }
             log.error("message: HTTP \(status, privacy: .public) without a known answer")
-            // a page instead of an answer, a server that broke down or gave up on it: it may have been taken
+            // a page instead of an answer, a redirect, a server that broke down or gave up on it: it may have been taken
             throw (400..<500).contains(status) && status != 408 ? KretaError.http(status) : MessageError.maybeSent
         }
         throw KretaError.reauth

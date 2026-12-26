@@ -134,6 +134,10 @@ extension Global {
             Stub.route = { r in r.url?.path == "/bejelentkezes" ? .init(status: status, body: "{}") : answers(r) }
             #expect(await !outbox.send("", s))
             #expect(outbox.entry("", s.data).unsure && posts.count == 1)
+            // led back to the same address, which then turns the page's request away
+            Stub.start(kreta { r in r.httpMethod == "POST" ? .init(status: 303, location: r.url!.absoluteString) : .init(status: status, body: "{}") })
+            #expect(await !outbox.send("", s))
+            #expect(outbox.entry("", s.data).unsure && posts.count { $0.httpMethod == "POST" } == 1)
         }
 
         @Test("asked before it goes: to several people, or when it may have gone already")
