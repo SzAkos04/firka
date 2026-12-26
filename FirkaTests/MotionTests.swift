@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import Firka
 
@@ -25,6 +26,13 @@ struct MotionTests {
     func flash() {
         let m = Motion([frame(0, 0.2), frame(0.02, 1), frame(0.03, 0.4)])
         #expect(m.way > 5 && m.foreign == 1 && m.strange == 1)
+    }
+
+    @Test("a flash that ends where it began is foreign, and can be written for the test")
+    func thereAndBack() throws {
+        let m = Motion([frame(0, 0.2), frame(0.02, 1), frame(0.03, 0.2)])
+        #expect(m.foreign == 1 && m.change == 0 && m.seconds > 0)
+        #expect(try JSONDecoder().decode(Motion.self, from: JSONEncoder().encode(m)) == m)
     }
 
     @Test("nothing happened: no change, no steps")

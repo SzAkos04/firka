@@ -1522,6 +1522,23 @@ extension Global {
             #expect(Snapshot.loads == before + 1)
         }
 
+        @Test("a saved file that couldn't be read is read the next time, though it is the same one")
+        func unreadableFileReadLater() async throws {
+            let c = cachedSnapshot("Régi", age: 60)
+            let s = store(cache: c)
+            var newer = c
+            newer.studentName = "Újabb"
+            newer.updated = Date()
+            newer.save(widget: false)
+            let file = Snapshot.file.path
+            try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file)
+            await s.refreshIfStale()
+            #expect(s.data.studentName == "Régi")
+            try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file)
+            await s.refreshIfStale()
+            #expect(s.data.studentName == "Újabb")
+        }
+
         @Test("#195a a background sync saved after a failed one in front: its data, no failed sync left; an unrelated error stays")
         func backgroundSuccessClearsFailure() async {
             let c = cachedSnapshot("Régi")

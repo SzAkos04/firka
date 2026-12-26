@@ -12,7 +12,8 @@ struct UprightLabel: View {
         VStack(alignment: .leading, spacing: 0) {
             // the user's own name for it as it is
             let name = (lesson.subject?.raw ?? lesson.name ?? "Óra").capitalizedFirst
-            Text(lesson.title == name ? DayGrid.shortSubject(name) : lesson.title)
+            let title = Text(lesson.title == name ? DayGrid.shortSubject(name) : lesson.title)
+            (room == nil ? title.substituted(lesson) : title)
                 .marked(look.marked).blockName().lineLimit(2)
             if let room { Text(room).substituted(lesson).font(.caption2.weight(.medium)).foregroundStyle(look.second).lineLimit(2) }
             if test { Image(systemName: "exclamationmark.bubble.fill").font(.caption2).foregroundStyle(Color.unjustified) }

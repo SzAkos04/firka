@@ -106,15 +106,6 @@ struct AverageChart: View {
     private func onPlot(_ scale: PlotScale, ticks: [Date], picked: (date: Date, value: Double)?) -> some View {
         GeometryReader { geo in
             let plot = CGRect(origin: .zero, size: geo.size), large = typeSize.isAccessibilitySize
-            #if DEBUG
-            // UI tests (FIRKA_CHART_PLOT): the plot's own frame, without the axes
-            if ProcessInfo.processInfo.environment["FIRKA_CHART_PLOT"] != nil {
-                Color.clear.accessibilityElement()
-                    .accessibilityLabel(ticks.map { String(format: "%.1f", scale.x($0, plot.width)) }.joined(separator: " "))
-                    .accessibilityIdentifier("chartPlot")
-                    .allowsHitTesting(false)
-            }
-            #endif
             // the dates, each centred under its own grid line (Charts starts a date's label at the line); one at the chart's
             // edge, past the plot's, moves in as far as it must. The axis keeps their room.
             let marks = ticks.map { (text: Self.xLabel($0), x: scale.x($0, plot.width)) }, width = max(width, plot.width)
@@ -209,6 +200,20 @@ struct AverageChart: View {
             .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
             .chartXSelection(value: $selected)
             #if DEBUG
+            .chartOverlay { proxy in
+                // UI tests (FIRKA_CHART_PLOT): the plot's own frame, without the axes, and where Charts itself puts the dates
+                if ProcessInfo.processInfo.environment["FIRKA_CHART_PLOT"] != nil {
+                    GeometryReader { geo in
+                        if let plot = proxy.plotFrame.map({ geo[$0] }) {
+                            Color.clear.accessibilityElement()
+                                .accessibilityLabel(ticks.compactMap { proxy.position(forX: $0) }.map { String(format: "%.1f", $0) }.joined(separator: " "))
+                                .accessibilityIdentifier("chartPlot")
+                                .frame(width: plot.width, height: plot.height).offset(x: plot.minX, y: plot.minY)
+                        }
+                    }
+                    .allowsHitTesting(false)
+                }
+            }
             .overlay(alignment: .topLeading) {
                 // UI tests (FIRKA_CHART_RUNS): the sections drawn, "grade@start" with the start as a share of the width
                 if ProcessInfo.processInfo.environment["FIRKA_CHART_RUNS"] != nil, let x0 = curve.first?.x, let x1 = curve.last?.x {

@@ -233,7 +233,7 @@ private struct WeekPage<Empty: View>: View {
                         ForEach(layout.blocks, id: \.lesson.id) { b in
                             let lane = (column - 4) / CGFloat(b.lanes)
                             WeekBlock(block: b, group: layout.group(of: b.lesson.id), over: d < today || d == today && now >= b.to,
-                                      elapsed: d == today && now > b.from && now < b.to ? y(now) - y(b.from) : nil,
+                                      elapsed: (d == today ? b.elapsed(at: now) : nil).map { y(b.from + $0) - y(b.from) },
                                       test: tests.map { $0.contains(b.lesson.occurrence) }, open: open)
                                 .frame(width: lane - 3, height: max(y(b.to) - y(b.from) - 2, 1))
                                 .offset(x: x(d) + 2 + lane * CGFloat(b.lane), y: y(b.from) + 1)
@@ -298,9 +298,10 @@ private struct WeekBlock: View {
                     if let test {
                         UprightLabel(lesson: l, room: room, test: test, look: look)
                     } else if short {
-                        (Text(l.title) + Text(narrow ? "" : room.map { " · \($0)" } ?? "").foregroundStyle(look.second)).blockName().lineLimit(1)
+                        (Text(l.title).substituted(l) + Text(narrow ? "" : room.map { " · \($0)" } ?? "").foregroundStyle(look.second)).blockName().lineLimit(1)
                     } else {
-                        Text(l.title).marked(look.marked).blockName().lineLimit(2)
+                        // the sign at the room, or here when that isn't shown
+                        (narrow || room == nil ? Text(l.title).substituted(l) : Text(l.title)).marked(look.marked).blockName().lineLimit(2)
                         if !narrow, let room { Text(room).substituted(l).font(.caption2).foregroundStyle(look.second).lineLimit(1) }
                     }
                 }

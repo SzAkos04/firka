@@ -333,8 +333,9 @@ final class AppStore {
 
     /// The account's stored part as it is now.
     private func readAccount() {
-        seenFile = Snapshot.stamp
-        data = Snapshot.load() ?? Accounts.unmoved ?? Snapshot()
+        let file = Snapshot.stamp, saved = Snapshot.load()
+        seenFile = saved == nil ? nil : file
+        data = saved ?? Accounts.unmoved ?? Snapshot()
         seenGrades = (UserDefaults.standard.array(forKey: Pref.seenGrades) as? [String]).map(Set.init)
         loginPostponed = UserDefaults.standard.bool(forKey: Pref.loginPostponed)
     }
@@ -525,8 +526,9 @@ final class AppStore {
         // the same file as the last time has nothing new; reading it takes a moment, at every return to the app
         let file = Snapshot.stamp
         guard file != seenFile else { return }
+        guard let disk = Snapshot.load() else { return }  // couldn't be read this time: not seen
         seenFile = file
-        guard let disk = Snapshot.load(), disk.updated != nil,
+        guard disk.updated != nil,
               SyncOrder.committed > appliedOrder || disk.isNewer(than: data) else { return }
         data = disk
         appliedOrder = SyncOrder.committed

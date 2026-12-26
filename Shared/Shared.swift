@@ -267,6 +267,9 @@ final class HourStarts: @unchecked Sendable {
     static let days = HourStarts { Calendar.hu.startOfDay(for: $0) }
     static let weeks = HourStarts { Calendar.hu.dateInterval(of: .weekOfYear, for: $0)!.start }
 
+    /// The README's screenshots have a zone of their own (`TimeZone.school`), minutes off the hour.
+    private static let wholeHours = TimeZone.school.secondsFromGMT(for: Date()) % 3600 == 0
+
     private let work: @Sendable (Date) -> Date
     private let lock = NSLock()
     private var known: [Int: Date] = [:]  // only under `lock`
@@ -275,7 +278,7 @@ final class HourStarts: @unchecked Sendable {
     func start(_ d: Date) -> Date {
         let t = d.timeIntervalSince1970
         // from 1985 on (whole hours for sure) to 2100; anything else is the calendar's
-        guard t > 473_385_600, t < 4_102_444_800 else { return work(d) }
+        guard t > 473_385_600, t < 4_102_444_800, Self.wholeHours else { return work(d) }
         let hour = Int(t / 3600)
         lock.lock()
         defer { lock.unlock() }

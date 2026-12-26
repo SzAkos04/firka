@@ -57,7 +57,7 @@ struct Motion: Codable, Equatable {
         let total = steps.reduce(0, +)
         largestStep = (steps.max() ?? 0) / total
         let straight = Self.distance(first.pixels, last.pixels)
-        way = straight > 0 ? total / straight : .infinity
+        way = straight > 0 ? total / straight : 1000  // back where it began; JSON has no infinity
         longestGap = (from...to).map { all[$0 + 1].time - all[$0].time }.max() ?? 0
         let foreigns = all[from...to].map { f in
             var n = 0
@@ -99,6 +99,8 @@ struct Motion: Codable, Equatable {
     private func start() {
         link?.invalidate()
         (frames, pictures, moved) = ([], [], false)
+        // not taken for this one's if it can't be written
+        for old in ["last.json", "last.png"] { if let folder { try? FileManager.default.removeItem(at: folder.appendingPathComponent(old)) } }
         began = CACurrentMediaTime()
         changed = began
         take()
