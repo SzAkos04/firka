@@ -79,6 +79,15 @@ struct KockasTests {
         #expect(v.layer.mask == nil && v.layer.sublayers?.allSatisfy { $0.mask == nil } == true)
         #expect(v.card.path?.boundingBox == Tile.shape(CGSize(width: 300, height: 60), first: true, last: true).boundingRect && v.press.path == v.card.path)
         #expect(v.press.opacity == 0)
+        // the highlight follows its cell's
+        let cell = UICollectionViewCell(frame: v.frame)
+        v.removeFromSuperview()
+        cell.contentView.addSubview(v)
+        window.addSubview(cell)  // they come together, as in a list
+        cell.isHighlighted = true
+        #expect(v.press.opacity == 1)
+        cell.isHighlighted = false
+        #expect(v.press.opacity == 0)
     }
 
     @Test("a square's column to a minute, to two in a long lesson; as high as a line of writing whatever the length")
