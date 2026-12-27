@@ -216,6 +216,11 @@ struct RecapStudentsTests {
         #expect(exempt.contains("Egy tárgy nem sikerült.") && !exempt.contains("egyik tárgy sem") && !exempt.contains("viszont"), "\(exempt)")
         let short = worded([("Nem felelt meg", short: "Nmf."), ("Jól megfelelt", short: "Jól")])
         #expect(short.failed.count == 1 && says(short).contains("egy viszont igen"), "\(says(short))")
+        // a subject still without its final grade may yet be passed
+        let waiting = InventedStudent("", [.init("matematika", "1 1 2", nil, 1), .init("rajz", "4 5 4")])
+        #expect(waiting.recap.unfinished)
+        let told = waiting.told.map(\.text).joined(separator: " ").replacingOccurrences(of: "**", with: "")
+        #expect(told.contains("Egy tárgy nem sikerült.") && !told.contains("egyik tárgy sem"), "\(told)")
     }
 
     @Test("a subject not assessed at the year's end is no best subject, however good its average")
