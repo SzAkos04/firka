@@ -912,10 +912,10 @@ extension FirkaUITests {
         launch(["FIRKA_DEMO": "1", "FIRKA_HIDE_ALL": "1"])
         openTurning()
         XCUIDevice.shared.orientation = .landscapeLeft
-        let free = any("timetableFree")
-        _ = shows(free)
+        // the page on screen: the week after it, ready beside it, has no lessons and may say so
+        XCTAssertTrue(poll(3) { self.visible("timetableFree").contains { $0.label.contains("elrejtetted") } }, "every lesson hidden is no free week: \(visible("timetableFree").map(\.label))")
         keepScreenshot("qa-landscape-hidden")
-        XCTAssertTrue(free.exists && !free.label.contains("nincs órád"), "every lesson hidden is no free week: \(free.label)")
+        XCTAssertFalse(visible("timetableFree").contains { $0.label.contains("nincs órád") })
         XCUIDevice.shared.orientation = .portrait
         app.launchEnvironment["FIRKA_HIDE_ALL"] = nil
         // from Monday: at the weekend it opens at the next week, and the one after that was never downloaded
