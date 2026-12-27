@@ -272,5 +272,21 @@ extension Global {
             }
             #expect(abs(h("állampolgári ismeretek") - h("ének")) < 0.5, "\(h("állampolgári ismeretek")), \(h("ének"))")
         }
+
+        @Test("a long subject's name takes a second line in its page's title instead of ending in \"…\"", arguments: AppTheme.allCases)
+        func longTitleWraps(theme: AppTheme) async throws {
+            func control(_ v: UIView) -> UIView? { "\(type(of: v))".contains("TitleControl") ? v : v.subviews.lazy.compactMap(control).first }
+            let window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+            window.frame = CGRect(x: 0, y: 0, width: 375, height: 812)
+            window.rootViewController = UIHostingController(rootView: NavigationStack(path: .constant([1])) {
+                Color.clear.navigationDestination(for: Int.self) { _ in Color.clear.fullTitle("Történelem, társadalmi és állampolgári ismeretek") }
+            }.environment(\.theme, theme))
+            window.isHidden = false
+            defer { window.isHidden = true }
+            let line = theme.style.barTitle(.large).lineHeight
+            await until(3) { (control(window)?.frame.height ?? 0) > line * 1.8 }
+            let height = try #require(control(window)).frame.height
+            #expect(height > line * 1.8, "\(height), a line is \(line)")
+        }
     }
 }
