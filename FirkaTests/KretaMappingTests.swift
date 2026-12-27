@@ -42,6 +42,16 @@ struct KretaMappingTests {
         #expect(try g.at(3).kind == .halfYear && g.at(4).kind == .yearEnd)
     }
 
+    @Test("a blank label is none: no empty line, no loose dot, no badge with nothing on it")
+    func blankLabels() throws {
+        let blank = { (json: String) in json.replacingOccurrences(of: "\"Törtek\"", with: "\" \"") }
+        let g = try grades(blank(gradeJSON("a", 4, 100)), blank(gradeJSON("b", nil, nil, valueType: "Szoveges", text: "Dicséret", short: "")))
+        #expect(try g.at(0).details == "Írásbeli röpdolgozat" && g.at(0).topic == nil)
+        #expect(try g.at(1).display == "Dicséret")
+        let note: Feljegyzes = try decode(#"{"Uid":"1","Cim":"","Datum":"2026-11-12T08:00:00Z","Tipus":{"Leiras":"Dicséret"},"Tartalom":"Szép munka!","TartalomFormazott":""}"#)
+        #expect(Message(kreta: note).title == "Dicséret" && Message(kreta: note).html == "Szép munka!")
+    }
+
     @Test("absences: lateness, excuse state, lesson times")
     func absences() throws {
         let a: [Mulasztas] = try decode(#"[{"Uid":"1","Tantargy":\#(subjectJSON),"Ora":{"KezdoDatum":"2026-11-23T07:00:00Z","VegDatum":"2026-11-23T07:45:00Z","Oraszam":1},"Datum":"2026-11-22T23:00:00Z","RogzitoTanarNeve":"Kovács Anna","Tipus":{"Nev":"hianyzas"},"IgazolasAllapota":"Igazolt","IgazolasTipusa":{"Leiras":"Orvosi igazolás"}},{"Uid":"2","Tantargy":\#(subjectJSON),"Datum":"2026-11-22T23:00:00Z","Tipus":{"Nev":"keses"},"KesesPercben":7,"IgazolasAllapota":"Igazolando"},{"Uid":"3","Tantargy":\#(subjectJSON),"Datum":"2026-11-22T23:00:00Z","KesesPercben":3,"IgazolasAllapota":"Igazolatlan"}]"#)
