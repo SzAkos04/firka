@@ -49,6 +49,13 @@ struct RecapClockTests {
         #expect(time < 30)
     }
 
+    @Test("the page of the growing number waits for it too, before its text can be read")
+    func growing() {
+        var few = YearRecap.sample
+        few.gradeCount = 3
+        #expect(RecapClock.time(.numbers, .sample) > RecapClock.time(.numbers, few) + 3)
+    }
+
     @Test("more subjects on the report card and against the class: more time")
     func rows() {
         var r = YearRecap.sample

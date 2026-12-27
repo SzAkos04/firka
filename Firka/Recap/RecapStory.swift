@@ -25,7 +25,7 @@ extension RecapCopy {
         case .numbers:
             let more = [r.homeworkCount > 0 ? "**\(r.homeworkCount) házi feladatot**" : nil, r.testCount > 0 ? "**\(r.testCount) bejelentett dolgozatot**" : nil]
                 .compactMap { $0 }
-            return (r.gradeCount == 0 ? "Idén egyetlen évközi jegyet sem kaptál." : "Idén \(r.gradeCount) jegyet kaptál.",
+            return (r.gradeCount == 0 ? "Idén egyetlen évközi jegyet sem kaptál." : "Ennyi jegyet kaptál idén:",  // the picture tells it
                     more.isEmpty ? [] : ["Közben túléltél \(more.joined(separator: " és "))."])
         case .guess:
             guard let guess else { return ("Szerinted melyik jegyet kaptad a legtöbbször?", []) }

@@ -77,6 +77,8 @@ struct RecapTold<Picture: View>: View {
     var whole = true
     /// For a page whose story changes: the new words come in as at a page's start, in place of the old ones.
     var changes: RecapMotion?
+    /// When the sentences begin: later where the picture has something to tell first.
+    var saysAfter = 0.35
     @ViewBuilder let picture: Picture
 
     var body: some View {
@@ -92,10 +94,10 @@ struct RecapTold<Picture: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             ZStack(alignment: .topLeading) {
                 if let changes {
-                    RecapStage(motion: changes) { RecapWords(story: story, on: on && $0, small: small) }
+                    RecapStage(motion: changes) { RecapWords(story: story, on: on && $0, small: small, after: saysAfter) }
                         .id(story).transition(.asymmetric(insertion: .identity, removal: .opacity.animation(.easeOut(duration: 0.15))))
                 } else {
-                    RecapWords(story: story, on: on, small: small)
+                    RecapWords(story: story, on: on, small: small, after: saysAfter)
                 }
             }
             Spacer(minLength: small ? 12 : 18)
@@ -112,14 +114,14 @@ struct RecapTold<Picture: View>: View {
 /// A page's title and its sentences, one after the other.
 private struct RecapWords: View {
     let story: RecapStory
-    let on: Bool, small: Bool
+    let on: Bool, small: Bool, after: Double
 
     var body: some View {
         VStack(alignment: .leading, spacing: small ? 8 : 12) {
             Text(story.title).font(.recap(small ? .title2 : .title)).tracking(-0.6).lineLimit(4).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true)
                 .opacity(on ? 1 : 0).offset(y: on ? 0 : 20).enters(on, after: 0.05)
             RecapSays(says: story.says, style: small ? .callout : .title3, t: on ? Double(story.says.count) : 0)
-                .animation(on ? .linear(duration: 0.75 * Double(story.says.count)).delay(0.35) : nil, value: on)
+                .animation(on ? .linear(duration: 0.75 * Double(story.says.count)).delay(after) : nil, value: on)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(story.spoken)
