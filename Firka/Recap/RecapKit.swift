@@ -45,9 +45,10 @@ struct RecapCounter: View {
     let value: Double
     var decimals = 0
     let on: Bool
+    var after = 0.0
 
     var body: some View {
-        Counting(value: on ? value : 0, decimals: decimals).animation(on ? .easeOut(duration: 1.4) : nil, value: on)
+        Counting(value: on ? value : 0, decimals: decimals).enters(on, after: after, .easeOut(duration: 1.4))
             .accessibilityElement()
             .accessibilityLabel(Counting.text(value, decimals))  // not the numbers on the way
     }
@@ -158,8 +159,8 @@ extension View {
     func enters(_ on: Bool, after: Double, _ animation: Animation = .snappy(duration: 0.5)) -> some View {
         self.animation(on ? animation.delay(after) : nil, value: on)
     }
-    /// Comes up from a little lower.
-    func rises(_ on: Bool, after: Double) -> some View { opacity(on ? 1 : 0).offset(y: on ? 0 : 26).enters(on, after: after) }
+    /// Comes up from a little lower, as one piece: what moves inside it by itself (a bar, a number) stays in its place in it.
+    func rises(_ on: Bool, after: Double) -> some View { geometryGroup().opacity(on ? 1 : 0).offset(y: on ? 0 : 26).enters(on, after: after) }
 }
 
 /// A grade on its own light colour, whichever mode the phone is in; as large as its frame.

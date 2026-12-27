@@ -5,7 +5,7 @@ import Testing
 /// The recap player's logic: what time, taps, holds, answers and leaving the app do to the story.
 @Suite("Recap clock")
 struct RecapClockTests {
-    private let six = RecapClock.pageTime, four = RecapClock.answeredTime
+    private let six = RecapClock.pageTime
 
     private func clock(_ pages: [RecapPage] = [.intro, .numbers, .guess, .summary], start: RecapPage = .intro,
                        autoplay: Bool = true) -> RecapClock {
@@ -28,14 +28,34 @@ struct RecapClockTests {
         #expect(c.page == .numbers && c.elapsed == 0)
     }
 
-    @Test("the report card, with the most to read, stays longer")
-    func reportCard() {
-        var c = clock([.intro, .reportCard, .summary], start: .reportCard)
-        #expect(c.left > six)
+    @Test("each page has its own time")
+    func times() {
+        var c = RecapClock(pages: [.intro, .duel, .summary], start: .intro, autoplay: true, times: [.duel: 17])
+        #expect(c.left == six)
         c.pass(six)
-        #expect(c.page == .reportCard && c.running)
-        c.pass(c.left)
+        c.pass(16)
+        #expect(c.page == .duel && c.running && c.left == 1)
+        c.pass(1)
         #expect(c.page == .summary)
+    }
+
+    @Test("a page stays long enough to read all of it, slowly, with time for its picture", arguments: RecapPage.allCases)
+    func reading(_ page: RecapPage) {
+        let r = YearRecap.sample, time = RecapClock.time(page, r)
+        var texts = [RecapCopy.story(page, r).spoken]
+        if page == .guess { texts = (1...5).map { RecapCopy.story(page, r, guess: $0).spoken } }
+        if page == .persona { texts = [r.persona.text] }
+        for text in texts { #expect(time >= 4 + Double(text.split(separator: " ").count) / 2.5, "\(page): \(time) s for \(text)") }  // 150 words a minute
+        #expect(time < 30)
+    }
+
+    @Test("more subjects on the report card and against the class: more time")
+    func rows() {
+        var r = YearRecap.sample
+        let before = (RecapClock.time(.reportCard, r), RecapClock.time(.duel, r))
+        r.reportCard += r.reportCard
+        r.duel?.rows = []
+        #expect(RecapClock.time(.reportCard, r) > before.0 + 2 && RecapClock.time(.duel, r) < before.1 - 2)
     }
 
     @Test("one large step goes on by one page only")
@@ -117,8 +137,8 @@ struct RecapClockTests {
         c.pass(1000)
         #expect(c.page == page && c.progress == 0 && !c.running && c.waiting)
         c.answer()
-        #expect(c.running && !c.waiting && c.left == four)
-        c.pass(four)
+        #expect(c.running && !c.waiting && c.left == six)
+        c.pass(six)
         #expect(c.page == .summary)
     }
 
@@ -146,7 +166,7 @@ struct RecapClockTests {
         c.answer()
         c.next()
         c.back()
-        #expect(c.answered && c.running && c.left == four, "as it was left")
+        #expect(c.answered && c.running && c.left == six, "as it was left")
         c.again()
         #expect(c.answers.isEmpty)
     }
