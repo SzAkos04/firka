@@ -102,6 +102,7 @@ extension Global {
         @Test("no word of a settings row is broken at a large text on a 375 pt phone, beside a count, a switch or a handle",
               arguments: AppTheme.allCases, [DynamicTypeSize.accessibility1, .accessibility3, .accessibility5])
         func settingsWords(theme: AppTheme, size: DynamicTypeSize) async throws {
+            store.data = Snapshot()  // not what a test before left: a university's Egyebek has other rows
             store.data.messageList = (0..<12).map { Message(id: "m\($0)", title: "Szia", author: "Éva", date: day, html: "Szia", unread: true) }
             let screens: [(AnyView, [String])] = [
                 (AnyView(MoreView(path: .constant(NavigationPath()))),
