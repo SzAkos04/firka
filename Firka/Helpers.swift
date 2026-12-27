@@ -106,7 +106,10 @@ private struct FullTitle: ViewModifier {
 private struct BarTitle: View {
     let title: String, color: Color
     @Environment(\.theme) private var theme
-    var body: some View { Text(title).themeFont(theme.style.bar, theme.style.barWeight, as: .headline, limit: 1.4).foregroundStyle(color).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8) }
+    var body: some View {
+        Text(title).themeFont(theme.style.bar, theme.style.barWeight, as: .headline, limit: 1.4).foregroundStyle(color).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
+            .fixedSize(horizontal: false, vertical: true)  // the bar offers one line's height: the second would never come
+    }
 }
 
 extension View {
