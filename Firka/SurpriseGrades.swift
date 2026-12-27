@@ -101,7 +101,7 @@ struct NewGradeRow: View {
     var body: some View {
         let large = typeSize.isAccessibilitySize
         // hidden: neutral "?" so neither the number nor the color gives it away
-        let badge = TurningBadge(text: grade.display, grade: grade.level, size: 42, turn: hidden ? 0 : 1)
+        let badge = TurningBadge(text: grade.badge, grade: grade.level, size: 42, turn: hidden ? 0 : 1)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.45), value: hidden)
             .geometryGroup()  // it moves with its row, at the row's pace
             .accessibilityHidden(hidden)

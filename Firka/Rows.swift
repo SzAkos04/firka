@@ -35,7 +35,7 @@ struct GradeRow: View {
     var body: some View {
         // text grades ("Nem írt" etc.) only have a short "-" badge, so spell them out here
         let details = [grade.level == nil ? grade.text : nil, grade.topic ?? grade.mode ?? grade.kindText].compactMap { $0 }.joined(separator: " · ")
-        let badge = GradeBadge(text: grade.display, grade: grade.level)
+        let badge = GradeBadge(text: grade.badge, grade: grade.level)
         let when = Group {
             Text(grade.date.hu("MMMd").unbroken)
             if let w = grade.weight, w != 100 { Text("\(w)%") }

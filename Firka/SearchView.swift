@@ -100,7 +100,7 @@ struct SearchView: View {
         let label = layout {
             switch item.target {
             case .subject: AverageBadge(value: item.average, size: 34)
-            case .grade(let g): GradeBadge(text: g.display, grade: g.level, size: 34)
+            case .grade(let g): GradeBadge(text: g.badge, grade: g.level, size: 34)
             default: EmptyView()
             }
             VStack(alignment: .leading, spacing: 2) {

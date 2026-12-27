@@ -204,8 +204,10 @@ struct GradesTests {
         let dash = try final("Jól megfelelt", "-"), bare = try final("Jól megfelelt", nil), short = try final("Kiválóan megfelelt", "KM")
         #expect([dash, bare, short].map(\.said) == ["Jól megfelelt", "Jól megfelelt", "KM"])
         #expect([dash, bare, short].map(\.words) == ["Jól megfelelt", "Jól megfelelt", nil], "KM fits its badge")
+        let brief = try final("Jó", "-")
+        #expect(brief.words == nil && brief.badge == "Jó" && short.badge == "KM", "a badge alone never says a dash for it")
         let number = try grades(gradeJSON("n", 4, nil, kind: "evvegi_jegy_ertekeles"), gradeJSON("p", 85, 100, valueType: "Szazalekos"))
-        #expect(number.map(\.said) == ["4", "85%"] && number.allSatisfy { $0.words == nil })
+        #expect(number.map(\.badge) == ["4", "85%"] && number.map(\.said) == ["4", "85%"] && number.allSatisfy { $0.words == nil })
         #expect([[dash], [bare], [short], [try number.at(0)]].map { $0.reportCard(Rounding()).contains(where: \.inWords) } == [true, true, false, false])
         #expect(NewGradeRow.spoken(dash, hidden: false).hasPrefix("Matematika: Jól megfelelt"))
     }
