@@ -295,7 +295,7 @@ struct RecapFactsTests {
         }
         let said = { (mode: String, topic: String) in year(mode).map { var g = $0; g.topic = topic; return g } }
         for topic in ["Röpdolgozat", "Szóbeli felelet", "házi feladat"] { #expect(try recap(said("Írásbeli", topic)).pressure == nil, "\(topic)") }
-        for (mode, topic) in [("Írásbeli", "Háziállatok"), ("Írásbeli témazáró dolgozat", "Röpdolgozatok anyaga")] {
+        for (mode, topic) in [("Írásbeli", "Háziállatok"), ("Írásbeli", "Feleletválasztós teszt az ókorról"), ("Írásbeli témazáró dolgozat", "Röpdolgozatok anyaga")] {
             #expect(try recap(said(mode, topic)).pressure != nil, "\(topic): what the test was about")
         }
     }
