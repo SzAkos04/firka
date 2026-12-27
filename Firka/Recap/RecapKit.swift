@@ -76,6 +76,8 @@ struct RecapTold<Picture: View>: View {
     let story: RecapStory
     let on: Bool
     var whole = true
+    /// What the picture shows beyond the words, read out after them (`RecapCopy.pictured`).
+    var pictured = ""
     /// For a page whose story changes: the new words come in as at a page's start, in place of the old ones.
     var changes: RecapMotion?
     /// When the sentences begin: later where the picture has something to tell first.
@@ -108,7 +110,7 @@ struct RecapTold<Picture: View>: View {
         .padding(.horizontal, 24).padding(.vertical, 8).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .dynamicTypeSize(...DynamicTypeSize.accessibility4)  // at the largest a long word is wider than the phone
         .accessibilityElement(children: whole ? .ignore : .contain)
-        .accessibilityLabel(whole ? story.spoken : "")
+        .accessibilityLabel(whole ? [story.spoken, pictured].filter { !$0.isEmpty }.joined(separator: " ") : "")
     }
 }
 

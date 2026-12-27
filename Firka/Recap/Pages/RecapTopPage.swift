@@ -12,7 +12,7 @@ struct RecapTopPage: View {
 
     var body: some View {
         RecapStage(motion: motion) { on in
-            RecapTold(story: RecapCopy.story(.top, recap), on: on) {
+            RecapTold(story: RecapCopy.story(.top, recap), on: on, pictured: RecapCopy.pictured(.top, recap)) {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(Self.heading(recap.top)).font(.system(.subheadline, weight: .semibold)).foregroundStyle(RecapLook.soft).padding(.bottom, 10)
                         .rises(on, after: 1.6)

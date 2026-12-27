@@ -15,7 +15,7 @@ struct RecapGuessPage: View {
 
     var body: some View {
         RecapStage(motion: motion) { on in
-            RecapTold(story: RecapCopy.story(.guess, recap, guess: guess), on: on, whole: guess != nil, changes: motion) {
+            RecapTold(story: RecapCopy.story(.guess, recap, guess: guess), on: on, whole: guess != nil, pictured: RecapCopy.pictured(.guess, recap), changes: motion) {
                 RecapGuessTiles(counts: recap.counts, modes: recap.modes, guess: guess, on: on, choose: choose, grown: guess != nil && (grown || motion == .still) ? 1 : 0)
                     .frame(minHeight: 210, idealHeight: 270, maxHeight: .infinity)  // at the page's foot, whatever the words above need
             }

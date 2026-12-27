@@ -10,7 +10,7 @@ struct RecapDuelPage: View {
 
     var body: some View {
         RecapStage(motion: motion) { on in
-            RecapTold(story: RecapCopy.story(.duel, recap), on: on) {
+            RecapTold(story: RecapCopy.story(.duel, recap), on: on, pictured: RecapCopy.pictured(.duel, recap)) {
                 if let d = recap.duel, !d.rows.isEmpty { RecapLeads(rows: d.rows, on: on) }
             }
         }

@@ -7,7 +7,7 @@ struct RecapRhythmPage: View {
 
     var body: some View {
         RecapStage(motion: motion) { on in
-            RecapTold(story: RecapCopy.story(.rhythm, recap), on: on) {
+            RecapTold(story: RecapCopy.story(.rhythm, recap), on: on, pictured: RecapCopy.pictured(.rhythm, recap)) {
                 if let r = recap.rhythm { RecapColumns(columns: Self.columns(r.week, best: r.weekday), on: on, after: 0.6).frame(minHeight: 170, idealHeight: 230, maxHeight: 300) }
             }
         }
