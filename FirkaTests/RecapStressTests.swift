@@ -3,7 +3,7 @@ import Testing
 @testable import Firka
 
 /// A small fixed random source: the same made-up years at every run.
-private struct Dice {
+struct Dice {
     var state: UInt64
     mutating func roll(_ range: ClosedRange<Int>) -> Int {
         state = state &* 6364136223846793005 &+ 1442695040888963407

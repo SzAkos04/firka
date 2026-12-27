@@ -35,7 +35,9 @@ extension RecapCopy {
     /// the question's page. Numbers never take a suffix of their own ("3,93-ra"): it would have to follow how they are said.
     static func story(_ page: RecapPage, _ r: YearRecap, guess: Int? = nil) -> RecapStory {
         let (title, facts) = facts(page, r, guess: guess)
-        return RecapStory(title: title, says: facts + [guess.map { guessed($0, r) } ?? line(page, r)])
+        // "IKT projektmunka I." at a sentence's end brings the full stop with it
+        let end = { (s: String) in s.replacingOccurrences(of: ".**.", with: ".**").replacingOccurrences(of: "..", with: ".") }
+        return RecapStory(title: end(title), says: (facts + [guess.map { guessed($0, r) } ?? line(page, r)]).map(end))
     }
 
     private static func facts(_ page: RecapPage, _ r: YearRecap, guess: Int?) -> (String, [String]) {
@@ -74,8 +76,9 @@ extension RecapCopy {
                     ["Volt, hogy csak **\(c.from.hu2)** volt az átlagod.", "Nem hagytad annyiban: a végére **\(c.to.hu2)** lett belőle."] + (c.to >= 3 || c.from < 2 && c.to >= 2 && !r.isFailed(c.subject) ? ["Erre büszke lehetsz."] : []))
         case .rhythm:
             guard let t = r.rhythm else { return ("A te napod", []) }
+            let month = t.month.hu("MMMM")
             return ("A \(Calendar.hu.weekdaySymbols[t.weekday - 1]) a te napod.",
-                    ["A \(Calendar.hu.weekdaySymbols[t.weekday - 1])i napokon összesen **\(t.weekdayFives) ötöst** kaptál, ennél többet egyik másikon sem.", "A legsűrűbb hónapod a \(t.month.hu("MMMM")) volt, **\(t.monthGrades) jeggyel**."])
+                    ["A \(Calendar.hu.weekdaySymbols[t.weekday - 1])i napokon összesen **\(t.weekdayFives) ötöst** kaptál, ennél többet egyik másikon sem.", "A legsűrűbb hónapod \(startsWithVowel(month) ? "az" : "a") \(month) volt, **\(t.monthGrades) jeggyel**."])
         case .pressure:
             guard let p = r.pressure else { return ("Nagy tét, kis tét", []) }
             let gap = (p.big - p.small).hundredths
