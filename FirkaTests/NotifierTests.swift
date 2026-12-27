@@ -180,6 +180,14 @@ struct NotifierTests {
         #expect(changes(old, new, off: ["notifyGrades"]).isEmpty)
     }
 
+    @Test("a grade in words with other spaces around it is the same grade")
+    func gradeSpaces() throws {
+        let now = try grades(gradeJSON("a", nil, nil, valueType: "Szoveges", text: "Kiválóan teljesített"))
+        var was = now
+        was[0].text = "Kiválóan  teljesített "  // as saved by a version that kept KRÉTA's spaces
+        #expect(changes(snapshot(grades: was), snapshot(grades: now)).isEmpty)
+    }
+
     @Test("the first sync that has teacher messages doesn't announce years of them")
     func inboxBaseline() throws {
         var old = snapshot()
