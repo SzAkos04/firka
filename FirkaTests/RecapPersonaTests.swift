@@ -2,13 +2,7 @@ import Foundation
 import Testing
 @testable import Firka
 
-/// A small fixed random source: the same made-up students at every run.
-private struct Dice {
-    var state: UInt64
-    mutating func roll(_ range: ClosedRange<Int>) -> Int {
-        state = state &* 6364136223846793005 &+ 1442695040888963407
-        return range.lowerBound + Int((state >> 33) % UInt64(range.count))
-    }
+private extension Dice {
     mutating func average(_ from: Int = 100, _ to: Int = 500) -> Double { Double(roll(from...to)) / 100 }
 }
 

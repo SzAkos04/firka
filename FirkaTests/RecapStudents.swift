@@ -147,18 +147,18 @@ struct InventedStudent: CustomTestStringConvertible {
 
 @Suite("Recap: invented students")
 struct RecapStudentsTests {
-    private static let failing = InventedStudent.all.filter { !$0.recap.failed.isEmpty }
+    private static let failing = (InventedStudent.all + InventedStudent.random).filter { !$0.recap.failed.isEmpty }
     private func student(_ about: String) throws -> YearRecap { try #require(InventedStudent.all.first { $0.about == about }).recap }
 
     @Test("whoever failed reads it plainly on the report card, with what was passed beside it, and nowhere that all is well", arguments: failing)
     func failed(_ s: InventedStudent) {
         let r = s.recap, card = RecapCopy.story(.reportCard, r).spoken
         #expect(card.contains("nem sikerült") || card.contains("sem sikerült"), "\(card)")
-        let passed = r.reportCard.filter { $0.level ?? 0 >= 2 }.count
+        let passed = r.reportCard.filter { $0.level ?? 0 >= 2 || $0.shown.hasPrefix("Jól") || $0.shown.hasPrefix("Részt") }.count
         #expect(passed == 0 || card.contains(passed == 1 ? "egy viszont igen" : "\(passed) viszont igen"), "\(card)")
         let end = RecapCopy.story(.summary, r).title
         #expect(!end.contains("Megcsináltad") && !end.contains("Szép év"), "\(end)")
-        #expect(![.saver, .middle].contains(r.persona), "neither just enough nor a year without a drama")
+        #expect(![.suspect, .extremes, .finisher, .saver, .middle].contains(r.persona), "no word of a subject to avoid, a sprint, just enough or no drama")
     }
 
     @Test("no joke about failing: the lines a passing student gets are none of a failing one's", arguments: failing)
@@ -196,7 +196,7 @@ struct RecapStudentsTests {
         #expect(try student("not one 5 all year").pages.contains(.duel))
     }
 
-    @Test("no failed average among the best subjects", arguments: InventedStudent.all)
+    @Test("no failed average among the best subjects", arguments: InventedStudent.all + InventedStudent.random)
     func top(_ s: InventedStudent) { #expect(s.recap.top.allSatisfy { $0.average >= 2 }) }
 
     /// Subjects with nothing but words at the end, `short`: KRÉTA's abbreviation beside them.
@@ -250,7 +250,7 @@ struct RecapStudentsTests {
         #expect(r.allFives && r.persona == .machine && RecapCopy.variants(.reportCard, r).contains { $0.contains("Csupa ötös") })
     }
 
-    @Test("praise is for what is true of it: strong, quality, could teach it", arguments: InventedStudent.all)
+    @Test("praise is for what is true of it: strong, quality, could teach it", arguments: InventedStudent.all + InventedStudent.random)
     func praise(_ s: InventedStudent) {
         let r = s.recap, all = s.told.map(\.text).joined(separator: " ")
         if all.contains("igazán erős") { #expect(r.pressure!.small >= 3.5) }
