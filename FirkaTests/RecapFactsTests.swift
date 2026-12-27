@@ -254,6 +254,17 @@ struct RecapFactsTests {
 
     // MARK: Class averages
 
+    @Test("a double weight alone makes no big test: an oral, a quick quiz or homework is none, whatever its weight")
+    func bigTests() throws {
+        let year = { (mode: String?) in
+            days([2, 2, 2], weight: 200, on: budapest(2026, 11, 2)).map { var g = $0; g.id += "b"; g.mode = mode; return g } + days([4, 4, 4])
+        }
+        for mode in ["Írásbeli témazáró dolgozat", "Témazáró", "Írásbeli", nil] { #expect(try recap(year(mode)).pressure == .init(big: 2, small: 4), "\(mode ?? "")") }
+        for mode in ["Szóbeli felelet", "Írásbeli röpdolgozat", "Házi dolgozat", "Projektmunka", "Gyakorlati feladat", "Órai munka"] {
+            #expect(try recap(year(mode)).pressure == nil, "\(mode)")
+        }
+    }
+
     @Test("subjects against the class: a score and the largest lead; an equal one counts for neither")
     func duel() throws {
         let grades = days([5, 5], "a") + days([4, 4], "b") + days([3, 3, 4], "c") + days([2, 2], "d") + [end("e", 5)]

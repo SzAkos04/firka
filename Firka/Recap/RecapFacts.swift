@@ -106,8 +106,14 @@ extension YearRecap {
             .map { ($0.key, $0.value.count) }
     }
 
+    /// 200% and up. Some teachers weigh an oral or a quiz so too: KRÉTA's own word for it, when there is one, goes before the weight.
+    private static func isBigTest(_ g: Grade) -> Bool {
+        let mode = g.mode?.lowercased() ?? ""
+        return g.weight! >= 200 && !["röp", "szóbeli", "felelet", "házi", "projekt", "gyakorlati", "órai"].contains(where: mode.contains)
+    }
+
     private static func pressure(_ counted: [Grade]) -> Pressure? {
-        let big = counted.filter { $0.weight! >= 200 }, small = counted.filter { $0.weight! <= 100 }
+        let big = counted.filter(isBigTest), small = counted.filter { $0.weight! <= 100 }
         guard big.count >= 3, small.count >= 3, let b = StatsLogic.ownAverage(big), let s = StatsLogic.ownAverage(small) else { return nil }
         return Pressure(big: b, small: s)
     }
