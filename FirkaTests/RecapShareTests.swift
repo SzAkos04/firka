@@ -174,6 +174,72 @@ struct RecapShareTests {
         #expect(try named - whites(#require(RecapShare.image(c)?.cgImage)) > 12_000)
     }
 
+    /// Real ones, the kind a technikum's report card is full of.
+    private static let longNames = ["Ipari robotok alkalmazásának alapjai", "Anyag- és gyártásismeret", "Informatikai és távközlési alapok I", "A vendégtéri értékesítés alapjai"]
+
+    /// The names whose end isn't drawn: with another last letter the picture stays the same.
+    private func cut(_ names: [String], _ draw: ([String]) throws -> CGImage) throws -> [String] {
+        let whole = try ink(draw(names))
+        return try names.indices.filter { i in
+            var other = names
+            other[i] = String(names[i].dropLast()) + "w"
+            return try ink(draw(other)) == whole
+        }.map { names[$0] }
+    }
+
+    private func ink(_ cg: CGImage) throws -> Data { try #require(cg.dataProvider?.data) as Data }
+
+    private func drawn(_ page: RecapPage, _ r: YearRecap) throws -> CGImage {
+        let renderer = ImageRenderer(content: RecapPageView(page: page, recap: r, motion: .still, answered: {}, again: {}).environment(\.dynamicTypeSize, .large).environment(\.colorScheme, .dark))
+        renderer.proposedSize = ProposedViewSize(width: 375, height: 520)
+        return try #require(renderer.uiImage?.cgImage)
+    }
+
+    @Test("a long subject's name is there to its end: on the class average's page of 20 subjects, the best subjects' picture, the summary's of 20")
+    func wholeNames() throws {
+        #expect(try cut(Self.longNames) { names in
+            var r = YearRecap.sample
+            r.duel?.rows = (0..<20).map { .init(subject: subject(names[$0 % names.count]), lead: $0 < names.count ? 1 - Double($0) / 10 : 0.1) }
+            return try drawn(.duel, r)
+        } == [], "duel")
+        for first in Self.longNames {
+            #expect(try cut([first]) { names in
+                var c = RecapShare.content(.top, of: .sample, grades: false)
+                c.rows[0].subject = names[0]
+                return try #require(RecapShare.image(c)?.cgImage)
+            } == [], "top")
+        }
+        #expect(try cut(Self.longNames) { names in
+            var c = RecapShare.content(.summary, of: crowded, grades: true)
+            for i in names.indices { c.rows[i + 3].subject = names[i] }
+            return try #require(RecapShare.image(c)?.cgImage)
+        } == [], "summary")
+    }
+
+    @Test("a grade in words doesn't shrink its subject's name on the report card: it takes a second line")
+    func nameBesideWords() throws {
+        let name = { (raw: String, shown: String) in
+            var r = YearRecap.sample
+            r.reportCard = [.init(subject: subject(raw), shown: shown)]
+            return try whites(drawn(.reportCard, r))
+        }
+        let words = try name("Magyar nyelv és irodalom", "Jól megfelelt") - name(" ", "Jól megfelelt")
+        let short = try name("Magyar nyelv és irodalom", "Jó") - name(" ", "Jó")
+        #expect(Double(words) > Double(short) * 0.9, "\(words) of \(short)")
+    }
+
+    @Test("the personality's picture keeps its margins with a name of two lines and every number", arguments: Persona.allCases)
+    func personaMargins(_ p: Persona) throws {
+        var c = RecapShare.content(.persona, of: .sample, grades: false)
+        (c.persona, c.emoji, c.personaText) = (p.name, p.emoji, RecapShare.text(p))
+        for best in ["Matematika", "Asztali és mobil alkalmazások fejlesztése és tesztelése"] {
+            c.best = best
+            let renderer = ImageRenderer(content: RecapFinalePicture(content: c).frame(width: 360))
+            renderer.proposedSize = ProposedViewSize(width: 360, height: 640)
+            #expect(try #require(renderer.uiImage).size.height <= 640, "\(best)")
+        }
+    }
+
     @Test("the arrow: up or down against the half-year grade, none without one, without a number, or unchanged")
     func arrows() {
         let final = { (level: Int?, half: Int?) in YearRecap.Final(subject: subject("etika"), shown: level.map(String.init) ?? "Megfelelt", level: level, half: half) }
