@@ -432,7 +432,7 @@ struct ReportCardSection: View {
         if let words = g?.words {
             Text(words).font(.subheadline)
         } else if let g {
-            GradeBadge(text: g.display, grade: g.level, size: 34)
+            GradeBadge(text: g.badge, grade: g.level, size: 34)
         } else if let e = expected {
             let s = typeSize.isAccessibilitySize ? scale : 1  // as big as the given grades beside it
             Text("\(e)")

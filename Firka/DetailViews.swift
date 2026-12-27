@@ -51,7 +51,7 @@ struct GradeDetail: View {
         ThemeList {
             HStack {
                 Spacer()
-                GradeBadge(text: grade.display, grade: grade.level, size: 90)
+                GradeBadge(text: grade.badge, grade: grade.level, size: 90)
                 Spacer()
             }
             .listRowBackground(Color.clear)
