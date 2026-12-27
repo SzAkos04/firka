@@ -7,6 +7,7 @@ final class FirkaUITests: XCTestCase {
     /// One for the whole run: the app stays open between tests (`launch`).
     let app = shared
     private static let shared = {
+        Pace.boundRest()
         let app = XCUIApplication()
         // XCTest looks before every tap whether an alert is in the way, and closes it by itself: a tenth of each tap, for what
         // these tests answer themselves, or should fail over
@@ -51,8 +52,8 @@ final class FirkaUITests: XCTestCase {
             let ids = ["Kezdőlap": "home", "Órarend": "timetable", "Jegyek": "grades", "Hiányzások": "absences", "Vizsgák": "absences", "Egyebek": "more"]
             app.launchArguments += ["-startTab", ids[tab]!]
         }
-        if Self.open, app.launchEnvironment["FIRKA_DEMO"] != nil, app.state == .runningForeground, startOver() { return }
-        app.launch()
+        if Self.open, !Pace.lost, app.launchEnvironment["FIRKA_DEMO"] != nil, app.state == .runningForeground, startOver() { return }
+        Pace.launching { app.launch() }
         Self.open = true
     }
 
@@ -103,8 +104,9 @@ final class FirkaUITests: XCTestCase {
         }
         return true
     }
-    func shows(_ e: XCUIElement, timeout: TimeInterval = 3) -> Bool { poll(timeout) { e.exists } }
-    func gone(_ e: XCUIElement, timeout: TimeInterval = 3) -> Bool { poll(timeout) { !e.exists } }
+    /// By its first match, which is there exactly when it is: XCTest then stops looking, a third sooner.
+    func shows(_ e: XCUIElement, timeout: TimeInterval = 3) -> Bool { let e = e.firstMatch; return poll(timeout) { e.exists } }
+    func gone(_ e: XCUIElement, timeout: TimeInterval = 3) -> Bool { let e = e.firstMatch; return poll(timeout) { !e.exists } }
     /// Lists animate: until the query has `n` matches.
     func wait(_ q: XCUIElementQuery, count op: String, _ n: Int, _ message: String = "") {
         let p = NSPredicate(format: "count \(op) \(n)")
@@ -173,14 +175,7 @@ final class FirkaUITests: XCTestCase {
 
     /// Until two pictures of the screen in a row are the same, at most a second: a fade inside a page moves no frame, and XCTest
     /// doesn't wait for it.
-    func still() {
-        var last = XCUIScreen.main.screenshot().pngRepresentation
-        _ = poll(1) {
-            let now = XCUIScreen.main.screenshot().pngRepresentation
-            defer { last = now }
-            return now == last
-        }
-    }
+    func still() { Pace.still(1) }
 
     /// Until `e` stops moving (a scroll coming to rest), at most a second.
     func settle(_ e: XCUIElement) {
@@ -352,6 +347,58 @@ extension XCUIElement {
     func tap() { press(forDuration: 0.01) }
     /// A switch needs the longer one.
     func flip() { perform(NSSelectorFromString("tap")) }
+}
+
+/// XCTest's own pauses, no longer than what they are for. Private parts of it, in the test runner only: one that is gone from
+/// another Xcode leaves that pause as it was.
+@MainActor enum Pace {
+    /// This process has lost count of its animations: XCTest, inside the app, counts every start and end, and an end iOS never told
+    /// it of (a keyboard leaving, a turn) makes it wait its whole minute before and after each touch, until the process ends.
+    private(set) static var lost = false
+    private static let setLimit = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "_XCTSetApplicationStateTimeout")
+        .map { unsafeBitCast($0, to: (@convention(c) (Double) -> Void).self) }
+
+    /// The app at rest comes within 3 s in every test. After 10 the count is lost: from there on two pictures alike say that it
+    /// rests, and the next `launch` is a new process.
+    static func boundRest() {
+        typealias Wait = @convention(c) (NSObject, Selector, Bool, Bool) -> Void
+        let wait = NSSelectorFromString("waitForQuiescenceIncludingAnimationsIdle:isPreEvent:")
+        guard let setLimit, let type = NSClassFromString("XCUIApplicationProcess"), let method = class_getInstanceMethod(type, wait),
+              type.instancesRespond(to: NSSelectorFromString("animationsHaveFinished")) else { return }
+        setLimit(10)
+        let original = unsafeBitCast(method_getImplementation(method), to: Wait.self)
+        let bounded: @convention(block) (NSObject, Bool, Bool) -> Void = { process, animations, before in
+            MainActor.assumeIsolated {
+                original(process, wait, animations && !lost, before)
+                if animations, !lost, process.value(forKey: "foreground") as? Bool == true, process.value(forKey: "animationsHaveFinished") as? Bool == false {
+                    lost = true
+                    XCTContext.runActivity(named: "iOS lost an animation's end: at rest is what two pictures show from here on") { _ in }
+                }
+                if lost { still(5) }
+            }
+        }
+        method_setImplementation(method, imp_implementationWithBlock(bounded))
+    }
+
+    /// A launch may take its minute.
+    static func launching(_ launch: () -> Void) {
+        setLimit?(60)
+        lost = false
+        launch()
+        setLimit?(10)
+    }
+
+    /// Until two pictures of the screen in a row are the same.
+    static func still(_ most: TimeInterval) {
+        let end = Date().addingTimeInterval(most)
+        var last = XCUIScreen.main.screenshot().pngRepresentation
+        while Date() < end {
+            Thread.sleep(forTimeInterval: 0.03)
+            let now = XCUIScreen.main.screenshot().pngRepresentation
+            if now == last { return }
+            last = now
+        }
+    }
 }
 
 /// A drag as one event of XCTest's. Its public one looks the app up four times and rests after it: 0.7 s, this 0.3.

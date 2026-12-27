@@ -145,7 +145,8 @@ finish checks renew simulator  # done by now; the runner's own tests take a minu
 # The EventKit adapter's tests need calendar access; the unit tests go first, and a UI test takes it back.
 BUNDLE=$(plutil -extract CFBundleIdentifier raw -o - $OUT/test/Build/Products/Debug-iphonesimulator/Firka.app/Info.plist 2>/dev/null) || BUNDLE=""
 grant_calendar() { [[ -n $BUNDLE ]] && xcrun simctl privacy "$SIM_ID" grant calendar "$BUNDLE" }
-xcrun simctl bootstatus "$SIM_ID" >/dev/null && grant_calendar 2>/dev/null || true   # refused: recovered below
+show_keyboard
+grant_calendar 2>/dev/null || true   # refused: recovered below
 : ${PICTURES:=0}
 run_tests $OUT/results/all.xcresult - || { echo "TESTS FAILED"; exit 1; }
 finish test-sh

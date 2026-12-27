@@ -136,8 +136,8 @@ Several agents work on this Mac at once: assume another one is working right now
   the same worktree: it is refused, or waits too.
 - **Exit 5, "BUSY"**: the wait ran out, or there was none. No test ran and none failed, so don't report or fix anything;
   the build is kept. Never pick another simulator, delete a lock, set `SIM_LOCK` or stop the other run.
-- Keep the turn short: one batch with every selected test, not one run per test. The complete `scripts/test.sh` (about a
-  quarter of an hour of simulator) is one agent's, on `ios`; never on a task branch.
+- Keep the turn short: one batch with every selected test, not one run per test. The complete `scripts/test.sh` (about 23
+  minutes of simulator) is one agent's, on `ios`; never on a task branch.
 - Any other use (demo, screenshots, `simctl`, Simulator or device tools of your own) goes under the same lock:
   `scripts/with-simulator.sh <command>`, or for work in several steps `scripts/with-simulator.sh sleep 1800` in the
   background, stopped as soon as you're done. It boots the simulator and shuts it down. Wait for its "== simulator" line
@@ -284,7 +284,8 @@ later, never lower the bar to push on.
 - What makes a test slow, and what to write instead: a fixed sleep → `poll`, `shows`, `gone`, `until`; `app.terminate()` or a
   new process → `launch` (starts the demo over in place, 0.2 s instead of 5); `swipeDown()`, `press(…thenDragTo:)` → `scrollUp`,
   `pullDown`, `drag`; an element asked for several values → one `snapshot()`. A switch is flipped with `flip()`: it misses the
-  short `tap()`. In unit tests a result is indexed with `try xs.at(0)`, not `xs[0]`: a fault must fail the test, not crash the host.
+  short `tap()`. In unit tests a result is indexed with `try xs.at(0)`, not `xs[0]`: a fault must fail the test, not crash the host. Going down a view tree: `firstHit`, not `lazy.compactMap(…).first` (doubles per level).
+- "iOS lost an animation's end" in a UI test's log: XCTest's stall, which `Pace` ends after 10 s; no fault of the app.
 - `scripts/test-sh.test.sh` tests the runner itself with stubs and synthetic results, without a simulator; it also
   checks that the three script test suites clean up their own temporary folders and touch nothing else.
 

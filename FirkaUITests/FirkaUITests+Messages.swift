@@ -293,7 +293,7 @@ extension FirkaUITests {
             // The field's frame ends at the keyboard whatever is behind it, so only its top tells
             let key = { (n: String) in keyboard.descendants(matching: .any).matching(NSPredicate(format: "identifier ==[c] %@ OR label ==[c] %@", n, n)).firstMatch }
             let newLine = key("Return").exists ? key("Return") : key("return")
-            for _ in 1...20 { newLine.tap() }
+            for _ in 1...2 { newLine.tap(withNumberOfTaps: 10, numberOfTouches: 1) }  // ten in one event
             key("a").tap()
             XCTAssertTrue(up())
             settle(text)

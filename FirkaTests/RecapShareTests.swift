@@ -384,7 +384,16 @@ struct RecapShareTests {
         let context = CGContext(data: &pixels, width: cg.width, height: cg.height, bitsPerComponent: 8, bytesPerRow: cg.width * 4,
                                 space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
         try #require(context).draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
-        return stride(from: 0, to: pixels.count, by: 4).lazy.filter { pixels[$0] > 250 && pixels[$0 + 1] > 250 && pixels[$0 + 2] > 250 }.count
+        // a plain loop over the memory: these tests look at a hundred million pixels, in a debug build
+        return pixels.withUnsafeBufferPointer { all in
+            let p = all.baseAddress!, end = all.count
+            var i = 0, n = 0
+            while i < end {
+                if p[i] > 250, p[i + 1] > 250, p[i + 2] > 250 { n += 1 }
+                i += 4
+            }
+            return n
+        }
     }
 }
 

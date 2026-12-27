@@ -33,9 +33,22 @@ struct Motion: Codable, Equatable {
     /// Colours this close are the same: glass and antialiasing never come out twice alike.
     static let same = 14
 
+    /// Plain loops over the memory here and in `foreign`: this is a debug build, and the app is watched while they run.
     static func distance(_ a: [UInt8], _ b: [UInt8]) -> Double {
-        var sum = 0
-        for i in 0..<min(a.count, b.count) { let d = abs(Int(a[i]) - Int(b[i])); if d > same { sum += d } }
+        let n = min(a.count, b.count), same = Self.same
+        let sum = a.withUnsafeBufferPointer { a in
+            b.withUnsafeBufferPointer { b -> Int in
+                guard n > 0, memcmp(a.baseAddress!, b.baseAddress!, n) != 0 else { return 0 }
+                let p = a.baseAddress!, q = b.baseAddress!
+                var sum = 0, i = 0
+                while i < n {
+                    let d = Int(p[i]) - Int(q[i])
+                    if d > same { sum += d } else if -d > same { sum -= d }
+                    i += 1
+                }
+                return sum
+            }
+        }
         return Double(sum) / Double(max(a.count, 1) * 255)
     }
     /// The share of pixels that differ.
@@ -45,13 +58,39 @@ struct Motion: Codable, Equatable {
         return Double(n) / Double(max(a.count / 3, 1))
     }
 
-    init(_ all: [Frame], restless: Bool = false) {
+    /// The share of pixels that are neither as in the first picture nor as in the last, nor between them.
+    private static func foreign(_ f: [UInt8], _ first: [UInt8], _ last: [UInt8]) -> Double {
+        let count = min(f.count, first.count, last.count), slack = same * 2
+        let n = f.withUnsafeBufferPointer { f in
+            first.withUnsafeBufferPointer { first in
+                last.withUnsafeBufferPointer { last -> Int in
+                    guard count > 2 else { return 0 }
+                    let v = f.baseAddress!, a = first.baseAddress!, b = last.baseAddress!
+                    var n = 0, p = 0
+                    while p < count - 2 {
+                        var c = p
+                        while c < p + 3 {
+                            let x = Int(v[c]), y = Int(a[c]), z = Int(b[c])
+                            if x < y - slack && x < z - slack || x > y + slack && x > z + slack { n += 1; break }
+                            c += 1
+                        }
+                        p += 3
+                    }
+                    return n
+                }
+            }
+        }
+        return Double(n) / Double(max(f.count / 3, 1))
+    }
+
+    /// `steps`: the distance from each frame to the next one, if it is known.
+    init(_ all: [Frame], steps known: [Double]? = nil, restless: Bool = false) {
         self.restless = restless
         frames = all.count
         guard let first = all.first, let last = all.last else { return }
         end = last.pixels
         change = Self.differing(first.pixels, last.pixels)
-        let steps = zip(all, all.dropFirst()).map { Self.distance($0.pixels, $1.pixels) }
+        let steps = known ?? zip(all, all.dropFirst()).map { Self.distance($0.pixels, $1.pixels) }
         guard let from = steps.firstIndex(where: { $0 > 0 }), let to = steps.lastIndex(where: { $0 > 0 }) else { return }
         seconds = all[to + 1].time - all[from].time
         let total = steps.reduce(0, +)
@@ -59,14 +98,7 @@ struct Motion: Codable, Equatable {
         let straight = Self.distance(first.pixels, last.pixels)
         way = straight > 0 ? total / straight : 1000  // back where it began; JSON has no infinity
         longestGap = (from...to).map { all[$0 + 1].time - all[$0].time }.max() ?? 0
-        let foreigns = all[from...to].map { f in
-            var n = 0
-            for p in stride(from: 0, to: f.pixels.count - 2, by: 3) where (0..<3).contains(where: { c in
-                let v = Int(f.pixels[p + c]), a = Int(first.pixels[p + c]), b = Int(last.pixels[p + c])
-                return v < min(a, b) - Self.same * 2 || v > max(a, b) + Self.same * 2
-            }) { n += 1 }
-            return Double(n) / Double(max(f.pixels.count / 3, 1))
-        }
+        let foreigns = all[from...to].map { Self.foreign($0.pixels, first.pixels, last.pixels) }
         foreign = foreigns.max() ?? 0
         strange = foreigns.count { $0 > 0.125 }
     }
@@ -86,6 +118,8 @@ struct Motion: Codable, Equatable {
     private var link: CADisplayLink?
     private var frames: [Motion.Frame] = []
     private var pictures: [CGImage] = []
+    private var steps: [Double] = []
+    private var onTime = 0, tick = 0.0, asked = 0.0
     private var began = 0.0, changed = 0.0, moved = false, unchanged = 0
 
     static func prepare() {
@@ -98,9 +132,26 @@ struct Motion: Codable, Equatable {
 
     private func start() {
         link?.invalidate()
-        (frames, pictures, moved) = ([], [], false)
+        (frames, pictures, steps, moved) = ([], [], [], false)
         // not taken for this one's if it can't be written
         for old in ["last.json", "last.png"] { if let folder { try? FileManager.default.removeItem(at: folder.appendingPathComponent(old)) } }
+        (onTime, tick, asked) = (0, 0, CACurrentMediaTime())
+        let l = CADisplayLink(target: self, selector: #selector(keepsUp))
+        l.add(to: .main, forMode: .common)
+        link = l
+    }
+
+    /// Still busy with what the last movement brought, the app would drop the first pictures of this one, which looks like a cut: it
+    /// begins once six in a row came on time.
+    @objc private func keepsUp(_ l: CADisplayLink) {
+        onTime = l.timestamp - tick < l.duration * 1.5 ? onTime + 1 : 0
+        tick = l.timestamp
+        guard onTime >= 6 || CACurrentMediaTime() - asked > 1 else { return }
+        l.invalidate()
+        watch()
+    }
+
+    private func watch() {
         began = CACurrentMediaTime()
         changed = began
         take()
@@ -120,7 +171,8 @@ struct Motion: Codable, Equatable {
             window.drawHierarchy(in: CGRect(origin: .zero, size: Self.size), afterScreenUpdates: false)
         }
         guard let image = picture.cgImage, let pixels = Self.pixels(image) else { return }
-        if let last = frames.last?.pixels, Motion.distance(last, pixels) > 0 { (changed, moved, unchanged) = (now, true, 0) } else { unchanged += 1 }
+        if let last = frames.last?.pixels { steps.append(Motion.distance(last, pixels)) }
+        if let step = steps.last, step > 0 { (changed, moved, unchanged) = (now, true, 0) } else { unchanged += 1 }
         frames.append(.init(time: now - began, pixels: pixels))
         pictures.append(image)
         // nothing yet: the finger is still to come
@@ -143,9 +195,9 @@ struct Motion: Codable, Equatable {
         link?.invalidate()
         link = nil
         guard let folder else { return }
-        let motion = Motion(frames, restless: restless)
+        let motion = Motion(frames, steps: steps, restless: restless)
         // the frames that moved, side by side, for the test's report
-        let shown = zip(frames.indices, frames).filter { i, f in i == 0 || Motion.distance(frames[i - 1].pixels, f.pixels) > 0 }.map(\.0).prefix(48)
+        let shown = frames.indices.filter { $0 == 0 || steps[$0 - 1] > 0 }.prefix(48)
         let columns = 12, cell = Self.size
         let rows = max((shown.count + columns - 1) / columns, 1)
         let format = UIGraphicsImageRendererFormat(); format.scale = 1

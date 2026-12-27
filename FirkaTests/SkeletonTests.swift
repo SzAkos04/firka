@@ -99,7 +99,7 @@ extension Global {
             window.rootViewController = UIHostingController(rootView: page.view.environment(s))
             window.isHidden = false
             defer { window.isHidden = true }
-            func control(_ v: UIView) -> UIRefreshControl? { (v as? UIScrollView)?.refreshControl ?? v.subviews.lazy.compactMap(control).first }
+            func control(_ v: UIView) -> UIRefreshControl? { (v as? UIScrollView)?.refreshControl ?? v.subviews.firstHit(control) }
             await until(2) { control(window) != nil }
             (provider.fetchError, provider.gate) = (nil, Gate())
             provider.snapshot.updated = Date()
@@ -121,7 +121,7 @@ extension Global {
             window.rootViewController = UIHostingController(rootView: Page.messages.view.environment(s))
             window.isHidden = false
             defer { window.isHidden = true }
-            func find<V: UIView>(_ v: UIView) -> V? { v as? V ?? v.subviews.lazy.compactMap { find($0) as V? }.first }
+            func find<V: UIView>(_ v: UIView) -> V? { v as? V ?? v.subviews.firstHit { find($0) as V? } }
             func rows() -> Int { (find(window) as UICollectionView?).map { l in (0..<l.numberOfSections).map(l.numberOfItems).reduce(0, +) } ?? 0 }
             await until(2) { rows() > 8 && (find(window) as UISearchTextField?) != nil }
             let before = rows(), field = try #require(find(window) as UISearchTextField?)

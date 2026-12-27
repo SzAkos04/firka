@@ -266,13 +266,13 @@ extension Global {
         }
 
         /// `act` killed after each of its steps in turn, the next launch killed after each of its own too, then a whole one.
-        /// Many of those kills leave the very same behind: a launch from that is checked once.
+        /// Many of those kills leave the very same behind: a launch from that is checked once, and killed after each of its steps once.
         private func cutShort(_ start: () throws -> AppStore, _ act: (AppStore) async -> Void, check: (AppStore, String) throws -> Void) async throws {
             _ = try start()
             let begin = Stored()
             try begin.putBack()
             #expect(begin == Stored(), "the start, put back, is as it was")
-            var checked: [Stored] = [], seen = 0
+            var checked: [Stored] = [], swept: [Stored] = [], seen = 0
             var now: Stored?  // what is there, as long as that is known
             func wholeLaunch(_ left: Stored, _ note: String) throws {
                 now = left
@@ -291,6 +291,8 @@ extension Global {
                 let killed = Stored()
                 try wholeLaunch(killed, "killed after step \(n)")
                 if whole { seen = n; break }
+                if swept.contains(killed) { continue }
+                swept.append(killed)
                 for m in 0... {
                     try killed.putBack(over: now)
                     TestFault.steps = m

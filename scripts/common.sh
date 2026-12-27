@@ -261,6 +261,14 @@ build_tests() {
   echo "== built: the tests run from this build, whatever changes in the sources now"
 }
 
+# iOS keeps the on-screen keyboard away for good once anything was typed on a real one in the simulator, and the UI tests that
+# look at it fail: before every run of UI tests it is told to show it.
+show_keyboard() {
+  xcrun simctl bootstatus "$SIM_ID" >/dev/null \
+    && xcrun simctl spawn "$SIM_ID" defaults write com.apple.keyboard.preferences AutomaticMinimizationEnabled -bool NO \
+    || echo "== couldn't tell the simulator to show its keyboard"
+}
+
 # What a result bundle says ran: each <selector> (FirkaTests/Suite, FirkaTests/Global/Suite/test(), FirkaUITests/…)
 # must have at least one test case that ran (passed or failed) at or under it; prints "missing <selector>" or "skipped
 # <selector>" for each one that didn't, and "skipped test: <id>" for every skipped test. Status 1 if any is missing.
