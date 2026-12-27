@@ -222,7 +222,7 @@ enum Notifier {
             // the same grade with another value: the teacher corrected it
             let was = Dictionary(old.grades.map { ($0.id, $0.display) }, uniquingKeysWith: { a, _ in a })
             add("edited", "Módosult egy jegy", { "\($0) jegy módosult" }, new.grades.compactMap { g in
-                guard let before = was[g.id], before != g.display else { return nil }
+                guard let before = was[g.id], before.spaced != g.display.spaced else { return nil }
                 return "\(g.subject.name): \(surprise ? "módosult" : "\(before) → \(g.display)")"
             })
         }
