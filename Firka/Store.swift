@@ -213,7 +213,7 @@ final class AppStore {
     }
 
     private func seedSeenGrades() {
-        if seenGrades == nil, data.loadedHistory.contains("grades") { seenGrades = Set(data.grades.map(\.id)) }
+        if seenGrades == nil, data.loadedHistory.contains("grades") { seenGrades = data.usableIDs("grades", data.grades) }
     }
 
     /// The Keychain outlives a deleted app, settings don't: a fresh install forgets old logins (the parked ones too), an update

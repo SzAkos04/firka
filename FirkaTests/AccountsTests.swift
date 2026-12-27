@@ -824,6 +824,20 @@ extension Global {
             #expect(s.data.grades.count == 2 && s.hiddenGrades.isEmpty)
         }
 
+        @Test("…nor when KRÉTA's last answer was empty: the grades it had are no new ones once the list is back")
+        func surprisesSwitchedOverAnEmptyAnswer() throws {
+            let s = world("A", parked: ["B"]), b = try s.parked.at(0).id
+            s.surpriseGrades = false
+            var data = try #require(Snapshot.load())
+            (data.knownIDs, data.grades) = (["grades": ["r1", "r2"]], [])
+            data.save()
+            #expect(s.switchAccount(to: b))
+            s.surpriseGrades = true
+            #expect(try s.switchAccount(to: s.parked.at(0).id))
+            s.data.grades = [grade("r1", 4, on: Date()), grade("r2", 5, on: Date()), grade("uj", 5, on: Date())]
+            #expect(s.hiddenGrades.map(\.id) == ["uj"])
+        }
+
         @Test("the server's late answer to the previous account's settings confirms nothing for this one, nor does the switch's own change count as a tap")
         func serverPushCrossingASwitch() async throws {
             let s = world("A", parked: ["B"]), gate = Gate(), base = URL(string: "https://push.test:8446")!

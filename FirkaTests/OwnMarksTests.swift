@@ -76,6 +76,25 @@ extension Global {
             #expect(OwnMarks.shared.doneHomework == ["h1"] && OwnMarks.shared.isDone(s.data.homework[0]))
         }
 
+        @Test("…also when the sync before it couldn't be saved, so the file knows nothing of that homework")
+        func ticksOverAnEmptyAnswerAfterAFailedSave() async throws {
+            let s = store(cache: nil, FakeKreta())
+            func sync(_ rows: String) async {
+                Stub.start { r in FakeKreta.name(r) == "HaziFeladatok" ? .init(body: "[\(rows)]") : FakeKreta().reply(r) }
+                await s.refresh()
+            }
+            await sync("")
+            TestFault.cacheWrites = true
+            defer { TestFault.cacheWrites = false }
+            await sync(homeworkRow)
+            OwnMarks.shared.doneHomework = ["h1", "regi"]
+            TestFault.cacheWrites = false
+            await sync("")
+            await sync(homeworkRow)
+            #expect(try OwnMarks.shared.isDone(s.data.homework.at(0)))
+            #expect(OwnMarks.shared.doneHomework == ["h1"], "a list that has homework in it still drops the ones gone")
+        }
+
         @Test("another student's login starts without them, the first one's wait; the same student's login again keeps them; logout clears them")
         func accounts() async {
             var fake = FakeKreta()
