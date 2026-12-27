@@ -10,6 +10,9 @@ struct RecapPageView: View {
     let answered: () -> Void
     /// `summary`: the story from the start.
     let again: () -> Void
+    /// The grade guessed, kept for when the student comes back to the page; `known`: the page was answered before.
+    var guess = Binding<Int?>.constant(nil)
+    var known = false
 
     var body: some View {
         content
@@ -23,7 +26,7 @@ struct RecapPageView: View {
         switch page {
         case .intro: RecapIntroPage(recap: recap, motion: motion)
         case .numbers: RecapNumbersPage(recap: recap, motion: motion)
-        case .guess: RecapGuessPage(recap: recap, motion: motion, answered: answered)
+        case .guess: RecapGuessPage(recap: recap, motion: motion, answered: answered, guess: guess)
         case .top: RecapTopPage(recap: recap, motion: motion)
         case .streak: RecapStreakPage(recap: recap, motion: motion)
         case .comeback: RecapComebackPage(recap: recap, motion: motion)
@@ -33,7 +36,7 @@ struct RecapPageView: View {
         case .missed: RecapMissedPage(recap: recap, motion: motion)
         case .nemesis: RecapNemesisPage(recap: recap, motion: motion)
         case .reportCard: RecapReportCardPage(recap: recap, motion: motion)
-        case .persona: RecapPersonaPage(recap: recap, motion: motion, answered: answered)
+        case .persona: RecapPersonaPage(recap: recap, motion: motion, answered: answered, turned: known)
         case .summary: RecapSummaryPage(recap: recap, motion: motion, again: again)
         }
     }

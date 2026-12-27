@@ -70,6 +70,26 @@ extension FirkaUITests {
         on("intro")
     }
 
+    /// The guess is answered on the page itself and is still there when the student comes back to it.
+    func testRecapRemembersTheGuess() {
+        launch(["FIRKA_DEMO": "yearEnd", "FIRKA_RECAP_STILL": "1"])
+        XCTAssertTrue(shows(app.buttons["recapOpen"]))
+        app.buttons["recapOpen"].tap()
+        let next = app.buttons["recapNext"], back = app.buttons["recapBack"]
+        XCTAssertTrue(shows(next))
+        next.tap()
+        next.tap()
+        XCTAssertTrue(shows(app.buttons["recapGuess5"]))
+        app.buttons["recapGuess5"].tap()
+        let told = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Te ötösre tippeltél'")).firstMatch
+        XCTAssertTrue(shows(told))
+        keepScreenshot("recap-guessed")
+        next.tap()
+        XCTAssertTrue(gone(told))
+        back.tap()
+        XCTAssertTrue(shows(told), "not asked again")
+    }
+
     /// A final grade still behind its "?": the card says so and opens nothing, until it is revealed.
     func testRecapWaitsForReveals() {
         launch(Self.recap.merging(["FIRKA_HIDE_NEWEST": "2"]) { $1 })

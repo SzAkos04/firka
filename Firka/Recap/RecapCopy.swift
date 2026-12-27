@@ -91,14 +91,14 @@ enum RecapCopy {
         guard let mode = modes.first, let most = r.counts.max() else { return ["Itt nem lehetett nyerni: idén nem volt évközi jegyed."] }
         switch (modes.contains(guess), modes.count > 1) {
         case (true, false): return [
-            "Eltaláltad. Önismeretből ötös.",
+            "Önismeretből ötös.",
             "Pontosan. Ezt \(most) jegy után már nehéz lett volna letagadni.",
             "Telitalálat, és senki sem súgott. Remélhetőleg.",
         ]
         case (true, true): return [
             "Jó válasz, és nem is az egyetlen. Matekon ilyenkor indoklást is kérnek.",
             "Talált. Holtverseny van az élen, te az egyik győztesre tettél.",
-            "Eltaláltad, igaz, több jó válasz is volt. Dolgozatban ez ritkább.",
+            "Több jó válasz is volt. Dolgozatban ez ritkább.",
         ]
         case (false, true): return [
             "Holtverseny lett. Ennyi jó válasz mellett tévedni már teljesítmény.",
@@ -110,7 +110,7 @@ enum RecapCopy {
         let name = ["egyes", "kettes", "hármas", "négyes", "ötös"][mode - 1], article = [1, 5].contains(mode) ? "az" : "a"
         return switch guess - mode {
         case 1: [
-            "Majdnem: \(article) \(name) nyert. Kerekíteni itt sajnos nem lehet.",
+            "Kerekíteni itt sajnos nem lehet.",
             "Eggyel fölé lőttél. Az önbizalmad egészséges.",
             "Egy jeggyel szebb évre emlékszel. Tartsd meg ezt az emléket.",
         ]

@@ -74,6 +74,8 @@ struct RecapTold<Picture: View>: View {
     let story: RecapStory
     let on: Bool
     var whole = true
+    /// For a page whose story changes: the new words come in as at a page's start, in place of the old ones.
+    var changes: RecapMotion?
     @ViewBuilder let picture: Picture
 
     var body: some View {
@@ -87,14 +89,14 @@ struct RecapTold<Picture: View>: View {
     /// `small`: a small phone's.
     private func sheet(small: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: small ? 8 : 12) {
-                Text(story.title).font(.recap(small ? .title2 : .title)).tracking(-0.6).lineLimit(4).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true)
-                    .opacity(on ? 1 : 0).offset(y: on ? 0 : 20).enters(on, after: 0)
-                RecapSays(says: story.says, style: small ? .callout : .title3, t: on ? Double(story.says.count) : 0)
-                    .animation(on ? .linear(duration: 0.75 * Double(story.says.count)).delay(0.35) : nil, value: on)
+            ZStack(alignment: .topLeading) {
+                if let changes {
+                    RecapStage(motion: changes) { RecapWords(story: story, on: on && $0, small: small) }
+                        .id(story).transition(.asymmetric(insertion: .identity, removal: .opacity.animation(.easeOut(duration: 0.15))))
+                } else {
+                    RecapWords(story: story, on: on, small: small)
+                }
             }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(story.spoken)
             Spacer(minLength: small ? 12 : 18)
             picture.environment(\.recapSmall, small).frame(maxWidth: .infinity)
             Spacer(minLength: 8)
@@ -103,6 +105,23 @@ struct RecapTold<Picture: View>: View {
         .dynamicTypeSize(...DynamicTypeSize.accessibility4)  // at the largest a long word is wider than the phone
         .accessibilityElement(children: whole ? .ignore : .contain)
         .accessibilityLabel(whole ? story.spoken : "")
+    }
+}
+
+/// A page's title and its sentences, one after the other.
+private struct RecapWords: View {
+    let story: RecapStory
+    let on: Bool, small: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: small ? 8 : 12) {
+            Text(story.title).font(.recap(small ? .title2 : .title)).tracking(-0.6).lineLimit(4).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true)
+                .opacity(on ? 1 : 0).offset(y: on ? 0 : 20).enters(on, after: 0.05)
+            RecapSays(says: story.says, style: small ? .callout : .title3, t: on ? Double(story.says.count) : 0)
+                .animation(on ? .linear(duration: 0.75 * Double(story.says.count)).delay(0.35) : nil, value: on)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(story.spoken)
     }
 }
 
