@@ -65,6 +65,15 @@ extension Global {
             }
         }
 
+        @Test("all five grades of „Mi lenne, ha…” are on the card, the 1 and the 5 whole, at every text size", arguments: DynamicTypeSize.allCases)
+        func whatIfButtons(size: DynamicTypeSize) {
+            for theme in AppTheme.allCases {
+                let row = WhatIfButtons { _ in }.environment(\.dynamicTypeSize, size).environment(\.theme, theme).environment(store)
+                let width = UIHostingController(rootView: row).sizeThatFits(in: CGSize(width: 311, height: 10_000)).width
+                #expect(width <= 311, "\(theme), \(size): \(width)")
+            }
+        }
+
         @Test("a subject of one very long word stays inside the lesson card, beside or over its room", arguments: AppTheme.allCases)
         func cardWidth(theme: AppTheme) {
             var l = lesson("l", day: day, from: 590, subject: "villamosenergia-rendszerek")
