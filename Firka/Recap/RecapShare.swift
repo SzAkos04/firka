@@ -245,7 +245,7 @@ struct RecapFinalePicture: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("A \(week.day) volt az én napom").font(.recap(17)).tracking(-0.4).lineLimit(1).minimumScaleFactor(0.6)
                     Text("Ötöseim napok szerint").font(.system(size: 13, weight: .medium)).foregroundStyle(RecapLook.soft)
-                    RecapColumns(columns: RecapRhythmPage.columns(week.fives, best: week.best), on: true).frame(minHeight: 110, maxHeight: .infinity)
+                    RecapColumns(columns: RecapRhythmPage.columns(week.fives, best: week.best), on: true).frame(minHeight: 90, maxHeight: .infinity)
                 }
             }
         }

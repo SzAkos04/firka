@@ -146,7 +146,7 @@ struct RecapShareTests {
         for (name, r) in [("sample", .sample), ("thin", thin()), ("crowded", crowded)] {
             let image = try #require(RecapShare.image(RecapShare.content(picture, of: r, grades: grades))), cg = try #require(image.cgImage)
             #expect(cg.width == 1080 && cg.height == 1920 && image.scale == 1, "\(name)")
-            #expect(try whites(cg) > 2000, "\(name): only the background")
+            #expect(try Self.whites(cg) > 2000, "\(name): only the background")
         }
     }
 
@@ -169,9 +169,9 @@ struct RecapShareTests {
     func readableNames() throws {
         // a name alone at its size against the same rows with no name: the difference is the ink of the names
         var c = RecapShare.content(.top, of: .sample, grades: false)
-        let named = try whites(#require(RecapShare.image(c)?.cgImage))
+        let named = try Self.whites(#require(RecapShare.image(c)?.cgImage))
         for i in c.rows.indices { c.rows[i].subject = " " }
-        #expect(try named - whites(#require(RecapShare.image(c)?.cgImage)) > 12_000)
+        #expect(try named - Self.whites(#require(RecapShare.image(c)?.cgImage)) > 12_000)
     }
 
     /// Real ones, the kind a technikum's report card is full of.
@@ -221,7 +221,7 @@ struct RecapShareTests {
         let name = { (raw: String, shown: String) in
             var r = YearRecap.sample
             r.reportCard = [.init(subject: subject(raw), shown: shown)]
-            return try whites(drawn(.reportCard, r))
+            return try Self.whites(drawn(.reportCard, r))
         }
         let words = try name("Magyar nyelv és irodalom", "Jól megfelelt") - name(" ", "Jól megfelelt")
         let short = try name("Magyar nyelv és irodalom", "Jó") - name(" ", "Jó")
@@ -237,6 +237,13 @@ struct RecapShareTests {
             let renderer = ImageRenderer(content: RecapFinalePicture(content: c).frame(width: 360))
             renderer.proposedSize = ProposedViewSize(width: 360, height: 640)
             #expect(try #require(renderer.uiImage).size.height <= 640, "\(best)")
+
+            var year = RecapShare.content(.summary, of: .sample, grades: false)
+            (year.persona, year.emoji, year.best) = (p.name, p.emoji, best)
+            let whole = ImageRenderer(content: RecapFinalePicture(content: year).frame(width: 360))
+            whole.proposedSize = ProposedViewSize(width: 360, height: 640)
+            let height = try #require(whole.uiImage).size.height
+            #expect(height <= 640, "the year, \(best): \(height)")
         }
     }
 
@@ -275,7 +282,7 @@ struct RecapShareTests {
             renderer.proposedSize = ProposedViewSize(width: width, height: 520)
             let image = try #require(renderer.uiImage)
             #expect(image.size.height <= 520.5 && image.size.width <= width + 0.5, "\(r.reportCard.count): \(image.size)")
-            #expect(try whites(#require(image.cgImage)) > 300, "\(page) \(r.firstName): it had to scroll")
+            #expect(try Self.whites(#require(image.cgImage)) > 300, "\(page) \(r.firstName): it had to scroll")
         }
     }
 
@@ -293,7 +300,7 @@ struct RecapShareTests {
     }
 
     /// How many pixels are pure white: text and shapes, never the page's colour (nor a ScrollView, which isn't drawn).
-    private func whites(_ cg: CGImage) throws -> Int {
+    static func whites(_ cg: CGImage) throws -> Int {
         var pixels = [UInt8](repeating: 0, count: cg.width * cg.height * 4)
         let context = CGContext(data: &pixels, width: cg.width, height: cg.height, bitsPerComponent: 8, bytesPerRow: cg.width * 4,
                                 space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
