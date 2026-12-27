@@ -226,6 +226,18 @@ struct RecapStudentsTests {
         #expect(told.contains("Egy tárgy nem sikerült.") && !told.contains("egyik tárgy sem"), "\(told)")
     }
 
+    @Test("a first-grader's evaluations in words, or marks without a weight, are not a year without any")
+    func uncounted() throws {
+        var s = InventedStudent("", [.init("matematika", "4 5 5", words: "Jól megfelelt"), .init("rajz", "5 5", words: "Kiválóan megfelelt")]).data
+        for i in s.grades.indices where s.grades[i].isMidYear { (s.grades[i].value, s.grades[i].number, s.grades[i].text) = (.text, nil, "Jól megfelelt") }
+        let words = RecapCopy.story(.numbers, try #require(YearRecap.make(s, visible: s.grades))).spoken
+        #expect(words.contains("Idén 5 értékelést kaptál.") && !words.contains("egyetlen") && !words.contains("Tiszta lappal"), "\(words)")
+        let bare = RecapCopy.story(.numbers, InventedStudent("", [.init("rajz", "5 5 1", nil, 4)], weight: nil).recap).spoken
+        #expect(bare.contains("Idén 3 értékelést kaptál.") && !bare.contains("Se ötös, se egyes"), "\(bare)")
+        let none = RecapCopy.story(.numbers, InventedStudent("", [.init("rajz", "", nil, 4)]).recap).spoken
+        #expect(none.contains("Idén egyetlen évközi jegyet sem kaptál."), "\(none)")
+    }
+
     @Test("a subject not assessed at the year's end is no best subject, however good its average")
     func failedBest() throws {
         let r = InventedStudent("", [.init("fizika", "5 5 5", words: "Nem osztályozható"), .init("matematika", "4 4", nil, 4), .init("rajz", "4 5", nil, 4),

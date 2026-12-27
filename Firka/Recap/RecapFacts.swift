@@ -33,6 +33,7 @@ extension YearRecap {
             firstName: HomeLogic.firstName(data.studentName),
             schoolYear: schoolYear(final),
             gradeCount: counted.count,
+            otherCount: grades.filter(\.isMidYear).count - counted.count,
             counts: Array(StatsLogic.distribution(counted).dropFirst()),
             homeworkCount: data.homework.filter { StatsLogic.schoolYearStart($0.given) == year }.count,
             testCount: data.tests.filter { StatsLogic.schoolYearStart($0.date) == year }.count,

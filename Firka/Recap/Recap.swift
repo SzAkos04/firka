@@ -30,6 +30,8 @@ struct YearRecap: Equatable {
     /// "2026/27"
     var schoolYear: String
     var gradeCount: Int
+    /// Mid-year evaluations that no average counts: in words, a percentage, without a weight.
+    var otherCount = 0
     /// How many 1-es, …, 5-ös.
     var counts: [Int]
     var homeworkCount: Int
