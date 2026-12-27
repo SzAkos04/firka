@@ -55,20 +55,20 @@ enum RecapShare {
         switch picture {
         case .persona:
             c.personaText = text(r.persona)
-            c.facts = facts([(r.gradeCount, "jegy"), (r.counts.last ?? 0, "ötös"), (r.streak?.length ?? 0, "ötös egymás után"), (r.reportCard.count, "tantárgy")])
+            c.facts = facts([(r.gradeCount, "jegy"), (r.counts.last ?? 0, "ötös"), (r.streak?.length ?? 0, "ötös egymás után"), (r.subjectCount, "tantárgy")])
         case .top:
             c.rows = r.top.map { .init(subject: name($0.subject), shown: $0.average.hu2, note: $0.fives > 0 ? "\($0.fives) ötös" : nil, emoji: RecapCopy.emoji($0.subject), value: $0.average) }
         case .summary:
             if grades {
                 let average = r.average.map { Content.Fact(value: $0, decimals: 2, label: "átlag") }
                 c.facts = facts([(r.gradeCount, "jegy"), (r.streak?.length ?? 0, "ötös egymás után"), (r.homeworkCount, "házi feladat"), (r.testCount, "dolgozat"),
-                                 (r.reportCard.count, "tantárgy")], most: average == nil ? 4 : 3)
+                                 (r.subjectCount, "tantárgy")], most: average == nil ? 4 : 3)
                 if let average { c.facts.insert(average, at: min(1, c.facts.count)) }
                 c.counts = r.gradeCount > 0 ? r.counts : []
                 c.rows = r.reportCard.map { .init(subject: name($0.subject), shown: shown($0), level: $0.level) }
                 c.reportAverage = r.reportAverage
             } else {
-                c.facts = facts([(r.gradeCount, "jegy"), (r.counts.last ?? 0, "ötös"), (r.homeworkCount, "házi feladat"), (r.testCount, "dolgozat"), (r.reportCard.count, "tantárgy")])
+                c.facts = facts([(r.gradeCount, "jegy"), (r.counts.last ?? 0, "ötös"), (r.homeworkCount, "házi feladat"), (r.testCount, "dolgozat"), (r.subjectCount, "tantárgy")])
                 c.streak = r.streak?.length ?? 0
                 c.week = r.rhythm.map { .init(best: $0.weekday, fives: $0.week) }
             }

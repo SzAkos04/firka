@@ -61,7 +61,9 @@ enum RecapCopy {
     private static func numbers(_ r: YearRecap) -> [String] {
         let n = r.gradeCount
         var all = switch n {
-        case 0 where r.otherCount > 0: ["Átlag nem jött ki belőlük, így elrontani sem lehetett."]
+        case 0 where r.otherCount > 0 && r.average == nil: ["Átlag nem jött ki belőlük, így elrontani sem lehetett."]
+        // a weightless mark or a half-year grade is an average all the same
+        case 0 where r.otherCount > 0: ["Ennyi visszajelzésből már kiderült, mi megy. A többi is."]
         case 0: [
             "Se ötös, se egyes. Diplomatikusan oldottad meg az évet.",
             "Évközi jegy egy sem, mégis van bizonyítvány. Ezt sokan megirigyelnék.",
