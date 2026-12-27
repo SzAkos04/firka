@@ -385,7 +385,8 @@ struct RecapFactsTests {
 
     @Test("the first name as Home greets with it: the first given name")
     func firstName() throws {
-        for (name, first) in [("Nagy László", "László"), ("Nagy Anna  Mária", "Anna"), ("László", "László"), ("Nagy\u{00A0}Anna", "Anna"), ("Dr.\u{00A0}Nagy Anna", "Anna"), ("", "")] {
+        for (name, first) in [("Nagy László", "László"), ("Nagy Anna  Mária", "Anna"), ("László", "László"), ("Nagy\u{00A0}Anna", "Anna"), ("Dr.\u{00A0}Nagy Anna", "Anna"), ("", ""),
+                              ("Kovács B. Anna", "Anna"), ("Cs. Nagy Anna", "Anna"), ("Kovács Anna B.", "Anna")] {
             #expect(try recap([end()]) { $0.studentName = name }.firstName == first)
         }
     }
