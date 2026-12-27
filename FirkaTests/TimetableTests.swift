@@ -118,6 +118,8 @@ struct TimetableTests {
         ("Osztályfőnöki", "Ofő"), ("Digitális kultúra", "Digi"), ("Természettudomány", "Termtud"),
         ("Magyar nyelv és irodalom", "Magyar"), ("Magyar nyelv", "Nyelvtan"), ("Irodalom", "Irodalom"),
         ("Fizika", "Fizika"), ("Német 2", "Német 2"), ("Angol nyelv", "Angol"),  // short enough: as it is; else the first word
+        ("1. idegen nyelv", "Idegen"), ("II. idegen nyelv", "Idegen"), ("A munka világa", "Munka"),  // not "1.", "A" or "Az"
+        ("Az ételkészítés alapjai", "Ételké."), ("a matematika alapjai", "Matek"), ("IKT projektmunka I.", "IKT"),
         ("Matek", "Matek"), ("Kommunikáció", "Kommun."), ("", ""),  // an own rename; a long unknown one is cut with a dot
     ])
     func shortSubject(_ name: String, _ short: String) {

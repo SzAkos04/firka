@@ -117,6 +117,7 @@ struct DayGridTests {
           arguments: [("Matematika", "Matek"), ("Történelem", "Töri"), ("Testnevelés és sport", "Tesi"), ("Informatika", "Infó"),
                       ("Biológia", "Bio"), ("Földrajz", "Föci"), ("Magyar nyelv és irodalom", "Magyar"), ("Angol nyelv", "Angol"),
                       ("Magyar irodalom", "Irodalom"), ("Magyar nyelvtan", "Nyelvtan"), ("Fizika", "Fizika"),
+                      ("Magyar korrepetálás", "Magyar korrepetálás"), ("Magyar fakultáció", "Magyar fakultáció"),  // whose, else?
                       ("Idegen nyelv", "Idegen nyelv"), ("Digitális kultúra", "Digitális kultúra"), ("", "")])
     func shortSubject(_ c: (String, String)) {
         #expect(DayGrid.shortSubject(c.0) == c.1)
