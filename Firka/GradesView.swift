@@ -264,7 +264,7 @@ struct SubjectAverageRow: View {
                     GradeStrip(grades: grades)
                 }
                 .padding(.vertical, theme.style.rowInsets == nil ? 0 : 2)
-                Spacer(minLength: 0)
+                .frame(maxWidth: .infinity, alignment: .leading)  // a Spacer would take half of the name's room
                 if let c = classAverage {
                     VStack(alignment: .trailing, spacing: 1) {
                         Text("osztály")
@@ -305,7 +305,8 @@ private struct AverageTop: View {
     }
 }
 
-/// A subject's last 8 grades as small chips, oldest to newest; width shows weight (200% wide, 50% narrow).
+/// A subject's last 8 grades as small chips, oldest to newest; width shows weight (200% wide, 50% narrow). Where they don't
+/// all fit beside the class average, the oldest ones are left out.
 struct GradeStrip: View {
     let grades: [Grade]
     @Environment(\.theme) private var theme
@@ -327,9 +328,11 @@ struct GradeStrip: View {
         // one drawing: as eight texts in each row they were most of the list's work while it scrolls
         let shown = Array(grades.filter { $0.level != nil }.sorted { $0.date < $1.date }.suffix(8)), chips = shown.map(Self.chip), gap: CGFloat = 3
         let style = theme.style
+        let full = chips.reduce(0) { $0 + $1.width * scale } + gap * CGFloat(max(chips.count - 1, 0))
         return Canvas { ctx, size in
-            var x: CGFloat = 0
-            for (g, chip) in zip(shown, chips) {
+            var x: CGFloat = 0, over = full - size.width, from = 0
+            while over > 0.5, from < chips.count - 1 { over -= chips[from].width * scale + gap; from += 1 }
+            for (g, chip) in zip(shown, chips).dropFirst(from) {
                 let box = CGRect(x: x, y: 0, width: chip.width * scale, height: size.height)
                 ctx.fill(RoundedRectangle(cornerRadius: style.chipCorner).path(in: box), with: .color(.grade(g.level!)))
                 let text = ctx.resolve(Text(chip.text).font(Font(style.face.ui(chip.font * scale, .bold))).foregroundStyle(Color.onGrade(g.level!)))
@@ -337,7 +340,8 @@ struct GradeStrip: View {
                 x = box.maxX + gap
             }
         }
-        .frame(width: chips.reduce(0) { $0 + $1.width * scale } + gap * CGFloat(max(chips.count - 1, 0)), height: 17 * scale)
+        .frame(minWidth: 0, idealWidth: full, maxWidth: full)
+        .frame(height: 17 * scale)
         .accessibilityElement()
         .accessibilityLabel(shown.map(\.display).joined(separator: ", "))
         .accessibilityHidden(shown.isEmpty)
