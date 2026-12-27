@@ -238,6 +238,13 @@ struct RecapStudentsTests {
         #expect(none.contains("Idén egyetlen évközi jegyet sem kaptál."), "\(none)")
     }
 
+    @Test("the first page speaks of no grades to someone the next page tells had none")
+    func introWithoutGrades() {
+        let intro = { (grades: String) in RecapCopy.story(.intro, InventedStudent("", [.init("rajz", grades, nil, 4)]).recap).spoken }
+        #expect(intro("").contains("Volt benne jó nap és rossz nap is.") && !intro("").contains("jegy"), "\(intro(""))")
+        #expect(intro("4 5").contains("Volt benne jó nap, rossz nap és néhány jegy is."))
+    }
+
     @Test("a subject not assessed at the year's end is no best subject, however good its average")
     func failedBest() throws {
         let r = InventedStudent("", [.init("fizika", "5 5 5", words: "Nem osztályozható"), .init("matematika", "4 4", nil, 4), .init("rajz", "4 5", nil, 4),

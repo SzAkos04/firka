@@ -44,7 +44,7 @@ extension RecapCopy {
         switch page {
         case .intro:
             return (r.firstName.isEmpty ? "Szia!" : "Szia, \(r.firstName)!",
-                    ["Vége a tanévnek.", "Volt benne jó nap, rossz nap\(r.gradeCount >= 50 ? " és rengeteg jegy" : " és néhány jegy is")."])
+                    ["Vége a tanévnek.", "Volt benne jó nap" + (r.gradeCount == 0 ? " és rossz nap is." : ", rossz nap és \(r.gradeCount >= 50 ? "rengeteg jegy" : "néhány jegy is").")])
         case .numbers:
             let more = [r.homeworkCount > 0 ? "**\(r.homeworkCount) házi feladatot**" : nil, r.testCount > 0 ? "**\(r.testCount) bejelentett dolgozatot**" : nil]
                 .compactMap { $0 }
