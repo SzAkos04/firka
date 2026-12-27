@@ -522,7 +522,8 @@ struct MonthTimetable: View {
                         ForEach(0..<leadingBlanks, id: \.self) { i in Color.clear.frame(height: 44).id(-1 - i) }
                         ForEach(days, id: \.self) { d in
                             DayCell(date: d, lessons: byDay[d] ?? [], hasTest: tests[d] != nil,
-                                    selected: d == selected, today: d == now, schoolBreak: breaks.first { $0.contains(d) }, awaited: awaited(d))
+                                    selected: d == selected, today: d == now, schoolBreak: breaks.first { $0.contains(d) },
+                                    awaited: awaited(d), loaded: store.isLoaded(week: d.startOfWeek))
                                 .onTapGesture { selected = d; picked = true }
                         }
                     }
@@ -615,6 +616,7 @@ private struct DayCell: View {
     let schoolBreak: SchoolBreak?
     /// Its week is still loading: a grey dot on a school day until it's known.
     let awaited: Bool
+    let loaded: Bool
 
     var body: some View {
         let real = lessons.filter { !$0.isEvent && !HiddenLessons.shared.isHidden($0) }
@@ -643,7 +645,7 @@ private struct DayCell: View {
         .frame(maxWidth: .infinity, minHeight: 44)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(["\(date.hu("MMMMd"))", today ? "ma" : nil, "\(real.count) óra", hasTest ? "számonkérés" : nil, changed ? "változás" : nil, schoolBreak?.title]
+        .accessibilityLabel(["\(date.hu("MMMMd"))", today ? "ma" : nil, TimetableNav.spokenLessons(real.count, loaded: loaded, awaited: awaited), hasTest ? "számonkérés" : nil, changed ? "változás" : nil, schoolBreak?.title]
             .compactMap { $0 }.joined(separator: ", ") + events.map { ", " + $0.eventTitle }.joined())
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("monthDay")

@@ -73,7 +73,7 @@ struct HomeworkList: View {
         .skeleton(store.firstSync)
         .listState("homework", isEmpty: store.shown.homework.isEmpty, empty: "Nincs házi feladat", image: "party.popper")
         .navigationTitle("Házi feladatok")
-        .refreshable { await store.refresh() }
+        .refreshable { await store.pulled() }
     }
 }
 
@@ -92,6 +92,6 @@ struct TestsList: View {
         .skeleton(store.firstSync)
         .listState("tests", isEmpty: store.shown.tests.isEmpty, empty: "Nincs bejelentett számonkérés", image: "checkmark")
         .navigationTitle("Számonkérések")
-        .refreshable { await store.refresh() }
+        .refreshable { await store.pulled() }
     }
 }

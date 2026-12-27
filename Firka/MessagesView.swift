@@ -18,7 +18,8 @@ struct MessagesList: View {
                                  uniquingKeysWith: { first, _ in first })
         let senders = Message.senderOrder(Set(authors.values))
         let selectedSender = sender.flatMap { senders.contains($0) ? $0 : nil }
-        let messages = filter.apply(all, search: search).filter { m in
+        // the shapes stay whatever is typed or picked over them
+        let messages = store.firstSync ? all : filter.apply(all, search: search).filter { m in
             readFilter.includes(m) && (!starredOnly || stars.contains(m.id)) &&
                 (selectedSender == nil || authors[m.id] == selectedSender)
         }
@@ -167,7 +168,7 @@ struct MessagesList: View {
             }
         }
         .navigationDestination(for: MessagePage.self) { $0.screen }
-        .refreshable { await store.refresh() }
+        .refreshable { await store.pulled() }
     }
 
     private func clearFilters() { (readFilter, starredOnly, sender) = (.all, false, nil) }

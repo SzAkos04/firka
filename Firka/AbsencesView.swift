@@ -85,7 +85,7 @@ struct AbsencesView: View {
             }
             .navigationDestination(for: Absence.self) { AbsenceDetail(absence: $0) }
             .navigationDestination(for: StatsRoute.self) { StatsDestination(route: $0) }
-            .refreshable { await store.refresh() }
+            .refreshable { await store.pulled() }
             .onChange(of: showList, initial: true) { _, show in
                 guard show else { return }
                 showList = false

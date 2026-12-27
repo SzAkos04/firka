@@ -312,7 +312,7 @@ struct RecipientPicker: View {
 
     var body: some View {
         let loading = outbox.recipients == nil && failure == nil
-        let all = loading ? Skeleton.recipients : outbox.recipients ?? [], found = Recipient.search(search, in: all), draft = outbox.entry(id, store.data).draft
+        let all = loading ? Skeleton.recipients : outbox.recipients ?? [], found = loading ? all : Recipient.search(search, in: all), draft = outbox.entry(id, store.data).draft
         ThemeList {
             ForEach(CimzettTipus.writable, id: \.kod) { kind in
                 let rows = found.filter { $0.kind.kod == kind.kod }

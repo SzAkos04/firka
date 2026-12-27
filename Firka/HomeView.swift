@@ -38,7 +38,7 @@ struct HomeView: View {
                         }
                     }
             }
-            .refreshable { await store.refresh() }
+            .refreshable { await store.pulled() }
             // past a break, the next school day: once per sync, whichever of Home and Órarend asks first
             .task(id: store.data.updated) { store.searchAhead(from: HomeLogic.now(Date())) }
             .navigationDestination(for: Lesson.self) { LessonDetail(lesson: $0) }

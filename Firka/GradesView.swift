@@ -81,7 +81,7 @@ struct GradesView: View {
                     }
                 }
                 .onChange(of: hasTermGrades, initial: true) { _, has in if !has && mode == 2 { mode = 0 } }
-                .refreshable { await store.refresh() }
+                .refreshable { await store.pulled() }
                 .navigationDestination(for: Grade.self) { GradeDetail(grade: $0) }
                 .navigationDestination(for: Subject.self) { SubjectView(subject: $0) }
                 .navigationDestination(for: StatsRoute.self) { StatsDestination(route: $0) }
@@ -145,7 +145,7 @@ struct AllGradesList: View {
         // it may be that only grades still to reveal are left: neither "no grades" nor a word about them
         .listState("grades", isEmpty: grades.isEmpty, empty: "Nincs megjeleníthető jegy", image: "star")
         .navigationTitle("Összes jegy")
-        .refreshable { await store.refresh() }
+        .refreshable { await store.pulled() }
     }
 }
 
