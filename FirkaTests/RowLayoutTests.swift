@@ -74,6 +74,33 @@ extension Global {
             }
         }
 
+        @Test("no real subject's longest word is broken on the lesson card, beside the number on a 375 pt phone",
+              arguments: ["történelem és társadalomismeret", "mozgóképkultúra és médiaismeret", "testnevelés és egészségfejlesztés", "komplex természettudomány",
+                          "környezetvédelem", "munkavállalói idegen nyelv", "anyagismeret", "élelmiszerismeret", "közlekedésismeret", "számítástechnika"])
+        func cardRealWords(subject: String) {
+            let face = AppTheme.kihegyezve.style.face
+            for (minutes, room) in [(false, 167.0), (true, 182)] {
+                let font = face.ui(Kihegyezve.NowCard.subjectSize(subject, face, minutes: minutes), .heavy)
+                let word = subject.split(separator: " ").map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max()!
+                #expect(word <= room, "\(word) at \(font.pointSize)")
+            }
+        }
+
+        @Test("the lesson card's subject is whole in a row a hair too low for it, as a list's can be with a larger text", arguments: DynamicTypeSize.allCases)
+        func cardSubjectWhole(size: DynamicTypeSize) {
+            for theme in AppTheme.allCases {
+                for subject in ["állampolgári ismeretek", "történelem és társadalomismeret"] {
+                    var l = lesson("l", day: day, from: 535, subject: subject)
+                    l.room = "F9"
+                    let card = NowCard(card: .init(kind: .lesson, lesson: l), now: day.addingTimeInterval(560 * 60))
+                    let full = height(card, 307, size, theme)
+                    let low = UIHostingController(rootView: card.environment(\.dynamicTypeSize, size).environment(\.theme, theme).environment(store))
+                        .sizeThatFits(in: CGSize(width: 307, height: full - 1)).height
+                    #expect(low > full - 2, "\(theme), \(size), \(subject): \(low), not \(full)")
+                }
+            }
+        }
+
         @Test("a subject of one very long word stays inside the lesson card, beside or over its room", arguments: AppTheme.allCases)
         func cardWidth(theme: AppTheme) {
             var l = lesson("l", day: day, from: 590, subject: "villamosenergia-rendszerek")

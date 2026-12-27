@@ -23,11 +23,20 @@ enum Kihegyezve {
         @Environment(\.accessibilityReduceMotion) private var still
         @Environment(\.dynamicTypeSize) private var type
 
-        /// The subject's size: its longest word whole on a 375 pt phone, beside the minutes or on a line of its own.
-        static func subjectSize(_ subject: String, _ face: ThemeFont, stacked: Bool = false) -> CGFloat {
-            let font = face.ui(27, .heavy)
-            let word = subject.split(separator: " ").map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
-            return min(27, max(17, 27 * (stacked ? 190 : 166) / max(word, 1)))
+        /// The subject's size: its longest word whole on a 375 pt phone, beside the number or on a line of its own. A very long one goes
+        /// under the room's 17 pt, by no more than it must: beside the minutes there is more room than beside a room's number.
+        static func subjectSize(_ subject: String, _ face: ThemeFont, stacked: Bool = false, minutes: Bool = false) -> CGFloat {
+            func fits(_ room: CGFloat) -> CGFloat {
+                var size: CGFloat = 27
+                for _ in 0..<2 {  // again at the size it gave: a typeface isn't exactly as much narrower as it is smaller
+                    let font = face.ui(size, .heavy)
+                    let word = subject.split(separator: " ").map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+                    if word > room { size *= room / word }
+                }
+                return size
+            }
+            let size = fits(stacked ? 190 : 166)
+            return size >= 17 ? size : min(17, max(12, minutes && !stacked ? fits(180) : size))
         }
 
         var body: some View {
@@ -35,7 +44,7 @@ enum Kihegyezve {
             let stacked = stackedNumber  // beside each other neither the name nor the number would keep its width
             let words = VStack(alignment: .leading, spacing: 2) {
                 Text(c.title).font(.subheadline.weight(.semibold))
-                Text(c.subject).themeFont(Self.subjectSize(c.subject, s.face, stacked: stacked), .heavy, as: .title1, limit: 1.5)
+                Text(c.subject).themeFont(Self.subjectSize(c.subject, s.face, stacked: stacked, minutes: c.minutesLeft != nil), .heavy, as: .title1, limit: 1.5)
                 if let room = c.room, c.minutesLeft != nil || c.shortRoom == nil { Text(room).themeFont(17, .bold, as: .headline, limit: 1.6) }
                 if let line = c.line { Text(line).font(.subheadline.weight(.semibold)).padding(.top, 2) }
             }
@@ -66,6 +75,7 @@ enum Kihegyezve {
                         .modifier(OpensNext())
                 }
             }
+            .fixedSize(horizontal: false, vertical: true)  // a list's row is a hair too low for it with a larger text: the subject ended in "…"
             .foregroundStyle(s.onHero)
             .padding(.vertical, 6)
         }

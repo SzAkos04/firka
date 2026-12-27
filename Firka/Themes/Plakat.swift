@@ -64,6 +64,7 @@ enum Plakat {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)  // a list's row can be a hair too low for it: a text would end in "…"
             .foregroundStyle(s.onHero)
             // at the page's top edge to edge, elsewhere in a card
             .padding(.horizontal, top?.poster == true ? 4 : 18).padding(.top, top?.poster == true ? 10 : 12).padding(.bottom, top?.poster == true ? 20 : 14)
