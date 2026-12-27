@@ -105,6 +105,21 @@ struct NegyvenotTests {
         }
     }
 
+    @Test("a day's number grows from thin to bold: its outlines match in every digit, and halfway it is between the two")
+    func dayNumber() {
+        let thin = ThemeFont.geologica.ui(32, .light), bold = ThemeFont.geologica.ui(32, .black)
+        func parts(_ p: Path) -> Int { var n = 0; p.forEach { _ in n += 1 }; return n }
+        /// How much of its box is ink.
+        func ink(_ p: Path) -> Int { (-25...25).reduce(0) { n, x in n + (-40...10).count { p.contains(CGPoint(x: Double(x), y: Double($0))) } } }
+        for text in (0...9).map(String.init) + ["28", "31"] {
+            let a = Negyvenot.outline(text, thin), b = Negyvenot.outline(text, bold), half = Negyvenot.blend(a, b, 0.5)
+            #expect(parts(a) == parts(b) && parts(a) > 3, "\(text)")
+            #expect(Negyvenot.blend(a, b, 0).boundingRect == a.boundingRect && Negyvenot.blend(a, b, 1).boundingRect == b.boundingRect)
+            #expect(ink(a) < ink(half) && ink(half) < ink(b), "\(text)")
+        }
+        #expect(abs(Negyvenot.outline("28", bold).boundingRect.midX) < 1.5, "centred")
+    }
+
     @Test("the card's words for a break: its minutes to the bell, and until when a lesson lasts")
     func words() {
         let l = lesson("l", day: day, from: 590)

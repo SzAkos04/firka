@@ -3,11 +3,13 @@ import SwiftUI
 struct MoreView: View {
     enum Page: Hashable { case homework, tests, messages, settings, rename, hidden, personalization }
     @Environment(AppStore.self) private var store
+    @Environment(\.theme) private var theme
     @Binding var path: NavigationPath
 
     var body: some View {
         NavigationStack(path: $path) {
-            ThemeList {
+            // its groups have no titles: without cards only the room between them tells them apart
+            ThemeList(spacing: theme.style.bare ? .custom(34) : nil) {
                 AccountsSection()
                 Section {
                     if !store.data.university {  // Neptun has no homework or announced tests

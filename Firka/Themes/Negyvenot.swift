@@ -306,16 +306,19 @@ enum Negyvenot {
     struct Day: View {
         let c: DayContent
         @Environment(\.theme) private var theme
+        @Environment(\.dynamicTypeSize) private var type
+        @Environment(\.accessibilityReduceMotion) private var still
 
         var body: some View {
-            let s = theme.style
+            let s = theme.style, size = ThemeStyle.scaled(32, .title3, type, limit: 1.3)
+            let thin = s.face.ui(size, .light), bold = s.face.ui(size, .black)
             VStack(spacing: 0) {
                 Text(c.letter).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.5).dynamicTypeSize(...DynamicTypeSize.accessibility2)
                     .foregroundStyle(c.selected ? s.onHero : s.second)
                 // lit only today; today is dark green while another day is picked
-                Text(c.number).tracking(-2).themeFont(32, c.selected ? .black : c.today ? .bold : .light, as: .title3, limit: 1.3).monospacedDigit()
-                    .lineLimit(1).minimumScaleFactor(0.4)
-                    .foregroundStyle(c.selected ? (c.today ? live : s.onHero) : c.today ? s.accent : .primary)
+                Number(thin: outline(c.number, thin), bold: outline(c.number, bold), weight: c.selected ? 1 : c.today ? 2 / 3 : 0, line: bold.ascender / bold.lineHeight)
+                    .fill(c.selected ? (c.today ? live : s.onHero) : c.today ? s.accent : .primary)
+                    .frame(height: bold.lineHeight)
             }
             .padding(.top, 9).padding(.bottom, 9)
             .frame(maxWidth: .infinity, minHeight: 74)
@@ -324,7 +327,61 @@ enum Negyvenot {
                 if c.hasTest { RoundedRectangle(cornerRadius: 2).fill(c.selected ? Color(hex: 0xFF7267) : .unjustified).frame(width: 6, height: 6).padding(.bottom, c.selected ? 5 : 2) }
             }
             .padding(.horizontal, 2)
+            .animation(still ? nil : .easeOut(duration: 0.25), value: c.selected)  // the day left as the one picked
         }
+    }
+
+    /// A day's number, growing from thin to bold as it is picked: two texts would fade through each other. The font's files are
+    /// cut from one variable font, so their outlines have the same points, and what is between them is the weight between.
+    private struct Number: Shape {
+        let thin: Path, bold: Path
+        nonisolated var weight: Double
+        /// The baseline, as a share of the height.
+        let line: CGFloat
+        nonisolated var animatableData: Double { get { weight } set { weight = newValue } }
+
+        nonisolated func path(in r: CGRect) -> Path {
+            let p = Negyvenot.blend(thin, bold, weight), fit = min(1, r.width / max(bold.boundingRect.width, 1))
+            return p.applying(CGAffineTransform(translationX: r.midX, y: r.minY + line * r.height).scaledBy(x: fit, y: fit))
+        }
+    }
+
+    /// A text's outline, its middle at 0 and its baseline too.
+    nonisolated static func outline(_ text: String, _ font: UIFont) -> Path {
+        let kern: CGFloat = -2
+        var letters = Array(text.utf16), glyphs = [CGGlyph](repeating: 0, count: letters.count), steps = [CGSize](repeating: .zero, count: letters.count)
+        CTFontGetGlyphsForCharacters(font, &letters, &glyphs, letters.count)
+        CTFontGetAdvancesForGlyphs(font, .horizontal, glyphs, &steps, glyphs.count)
+        var x = -(steps.reduce(0) { $0 + $1.width + kern } - kern) / 2
+        return Path { p in
+            for (glyph, step) in zip(glyphs, steps) {
+                if let g = CTFontCreatePathForGlyph(font, glyph, nil) { p.addPath(Path(g), transform: CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: x, ty: 0)) }
+                x += step.width + kern
+            }
+        }
+    }
+
+    /// The outline `t` of the way from `a` to `b`, which have the same points; else the nearer one.
+    nonisolated static func blend(_ a: Path, _ b: Path, _ t: Double) -> Path {
+        if t <= 0 { return a }
+        if t >= 1 { return b }
+        var from: [Path.Element] = [], to: [Path.Element] = [], same = true
+        a.forEach { from.append($0) }
+        b.forEach { to.append($0) }
+        func mid(_ p: CGPoint, _ q: CGPoint) -> CGPoint { CGPoint(x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t) }
+        let path = Path { p in
+            for pair in zip(from, to) {
+                switch pair {
+                case (.move(let a), .move(let b)): p.move(to: mid(a, b))
+                case (.line(let a), .line(let b)): p.addLine(to: mid(a, b))
+                case (.quadCurve(let a, let c), .quadCurve(let b, let d)): p.addQuadCurve(to: mid(a, b), control: mid(c, d))
+                case (.curve(let a, let c, let e), .curve(let b, let d, let f)): p.addCurve(to: mid(a, b), control1: mid(c, d), control2: mid(e, f))
+                case (.closeSubpath, .closeSubpath): p.closeSubpath()
+                default: same = false
+                }
+            }
+        }
+        return same && from.count == to.count ? path : t < 0.5 ? a : b
     }
 
     // MARK: Averages and grades
