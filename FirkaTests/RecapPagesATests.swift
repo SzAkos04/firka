@@ -67,7 +67,7 @@ struct RecapPagesATests {
     func fits(_ width: CGFloat, _ page: RecapPage) throws {
         for (name, year) in Self.years {
             var guesses = [AnyView(RecapPageView(page: page, recap: year, motion: .still, answered: {}, again: {}))]
-            if page == .guess { guesses.append(AnyView(RecapGuessPage(recap: year, motion: .still, answered: {}, guess: 1).foregroundStyle(RecapLook.fg))) }
+            if page == .guess { guesses.append(AnyView(RecapGuessPage(recap: year, motion: .still, answered: {}, guess: .constant(1)).foregroundStyle(RecapLook.fg))) }
             for view in guesses {
                 let r = ImageRenderer(content: view.environment(\.dynamicTypeSize, .large).environment(\.colorScheme, .dark))
                 r.proposedSize = ProposedViewSize(width: width, height: 520)

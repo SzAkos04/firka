@@ -3,8 +3,8 @@ import Foundation
 /// The story player's logic: which page is up, how long it has been, and why it stands. The view draws it and forwards
 /// what happens; time is handed in (`pass`).
 struct RecapClock: Equatable {
-    /// A page's time; for one that asks, the time left after the answer (its comment lands some 2 s after the tap).
-    static let pageTime: TimeInterval = 8, answeredTime: TimeInterval = 7
+    /// A page's time; for one that asks, the time left after the answer (the bars have grown some 2 s after the tap).
+    static let pageTime: TimeInterval = 8, answeredTime: TimeInterval = 9
     /// The report card's: a dozen subjects or more to read.
     static let reportTime: TimeInterval = 11
     /// A finger held down, something over the player, the app left.
@@ -15,7 +15,8 @@ struct RecapClock: Equatable {
     private(set) var index = 0
     private(set) var elapsed: TimeInterval = 0
     private(set) var pauses: Set<Pause> = []
-    private(set) var answered = false
+    /// The pages answered: one gone back to is as it was left.
+    private(set) var answers: Set<RecapPage> = []
     /// Counts the pages shown, the same one shown again too: the view draws the page and its bar anew for each.
     private(set) var visit = 0
 
@@ -24,6 +25,7 @@ struct RecapClock: Equatable {
     }
 
     var page: RecapPage { pages[index] }
+    var answered: Bool { answers.contains(page) }
     var waiting: Bool { page.asks && !answered }
     private var length: TimeInterval { page.asks ? Self.answeredTime : page == .reportCard ? Self.reportTime : Self.pageTime }
     var left: TimeInterval { length - elapsed }
@@ -45,7 +47,10 @@ struct RecapClock: Equatable {
 
     mutating func next() { if index + 1 < pages.count { show(index + 1) } }
     mutating func back() { show(max(index - 1, 0)) }
-    mutating func again() { show(0) }
+    mutating func again() {
+        answers = []
+        show(0)
+    }
     /// A tap: the left third goes back, the rest goes on.
     mutating func tap(x: Double, width: Double) { if x < width / 3 { back() } else { next() } }
     /// A swipe across: to the right the page before, to the left the next one; false: it wasn't one.
@@ -59,10 +64,11 @@ struct RecapClock: Equatable {
 
     mutating func answer() {
         guard waiting else { return }
-        (answered, elapsed) = (true, 0)
+        answers.insert(page)
+        elapsed = 0
     }
 
     private mutating func show(_ i: Int) {
-        (index, elapsed, answered, visit) = (i, 0, false, visit + 1)
+        (index, elapsed, visit) = (i, 0, visit + 1)
     }
 }
