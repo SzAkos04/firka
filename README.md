@@ -149,7 +149,7 @@ Neptunban érhetők el.
 - Az éved (KRÉTA): az év végi jegyek után történetként lejátszható visszatekintés a tanévre, a kezdőlapról, utána a
   Bizonyítvány nézetből: számok, legjobb tárgyak, sorozatok, hiányzások, diákszemélyiség. Csak a letöltött adatokból
   számol, és ami azokból nem biztos, azt kihagyja. A végén képként megosztható; a hiányzások és az osztályátlag sosem
-  kerül a képre, a bizonyítvány jegyei és az összesített átlag csak akkor, ha bekapcsolod.
+  kerül a képre, a bizonyítvány jegyei és az összesített átlag alapból igen, de egy kapcsolóval lehagyhatók.
 - Meglepetésjegyek: az új jegyek kérdőjellel várnak a kezdőlapon és a Jegyek fül tetején, amíg fel nem fedi őket egy
   koppintás. Addig az értesítés sem mondja meg az értéküket. A felfedett jegyre koppintva a részletei nyílnak meg.
 

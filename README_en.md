@@ -146,7 +146,7 @@ available in Neptun for now.
 - Your year ("Az éved", KRÉTA): once the year-end grades are in, a look back at the school year that plays as a story, from
   Home and afterwards from the report card: numbers, best subjects, streaks, absences, your student type. It counts only
   from the downloaded data and leaves out what that can't tell for certain. At the end it can be shared as a picture; absences and the
-  class average are never on it, the final grades and the overall average only if you switch them on.
+  class average are never on it, the final grades and the overall average are, unless you switch them off.
 - Surprise grades: new grades wait as a question mark on Home and at the top of the Grades tab until a tap reveals them.
   Until then, notifications don't show their value either. A tap on a revealed grade opens its details.
 
