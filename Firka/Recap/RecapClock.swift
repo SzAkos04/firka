@@ -4,9 +4,9 @@ import Foundation
 /// what happens; time is handed in (`pass`).
 struct RecapClock: Equatable {
     /// A page's time; for one that asks, the time left after the answer (its comment lands some 2 s after the tap).
-    static let pageTime: TimeInterval = 6, answeredTime: TimeInterval = 6
+    static let pageTime: TimeInterval = 8, answeredTime: TimeInterval = 7
     /// The report card's: a dozen subjects or more to read.
-    static let reportTime: TimeInterval = 9
+    static let reportTime: TimeInterval = 11
     /// A finger held down, something over the player, the app left.
     enum Pause { case held, covered, background }
 
@@ -48,6 +48,12 @@ struct RecapClock: Equatable {
     mutating func again() { show(0) }
     /// A tap: the left third goes back, the rest goes on.
     mutating func tap(x: Double, width: Double) { if x < width / 3 { back() } else { next() } }
+    /// A swipe across: to the right the page before, to the left the next one; false: it wasn't one.
+    @discardableResult mutating func swipe(dx: Double, dy: Double) -> Bool {
+        guard abs(dx) > 60, abs(dx) > 1.5 * abs(dy) else { return false }
+        if dx > 0 { back() } else { next() }
+        return true
+    }
     mutating func pause(_ why: Pause) { pauses.insert(why) }
     mutating func resume(_ why: Pause) { pauses.remove(why) }
 

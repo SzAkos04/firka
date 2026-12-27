@@ -1,9 +1,9 @@
 import Foundation
 
-/// The story's sentences and jokes. The page shows the number or the name, the line comments on it. No page borrows another's
+/// The story's jokes: what the page tells (RecapStory.swift) ends in one, which comments on it. No page borrows another's
 /// kind of joke: they are read one after the other.
 enum RecapCopy {
-    /// The page's line under its number. The same recap always gives the same one.
+    /// The page's joke. The same recap always gives the same one.
     static func line(_ page: RecapPage, _ r: YearRecap) -> String { pick(variants(page, r), page.rawValue, r) }
     /// The comment once the grade given most often was guessed.
     static func guessed(_ guess: Int, _ r: YearRecap) -> String { pick(guessVariants(guess, r), "guessed\(guess)", r) }
@@ -74,6 +74,7 @@ enum RecapCopy {
         case ..<140: [
             "Mindegyik mögött van egy történet. Némelyik mögött egy otthon felejtett füzet is.",
             "Ennyiszer került szám a neved mellé. Egy focista beéri eggyel.",
+            "Ekkora paklival már kártyázni is lehetne.",
         ] + (r.fullYear ? ["Átlagosan heti \(Int((Double(n) / 36).rounded())) jegy. Van rokon, aki ritkábban jelentkezik."] : [])
         default: [
             (n < 200 ? "Szinte minden tanítási napra jut egy." : "Minden tanítási napra jut egy, és még marad is.") + " A menza nem ilyen következetes.",
@@ -81,8 +82,7 @@ enum RecapCopy {
             "Ekkora ellenőrzőhöz már tartalomjegyzék is járna.",
         ]
         }
-        if n > 0, r.homeworkCount >= 10 { all.append("\(r.homeworkCount) házit adtak fel mellé. Hogy hány készült a buszon, maradjon titok.") }
-        if r.testCount >= 5, n > r.testCount { all.append("\(r.testCount) dolgozatot előre bejelentettek. A többi jegy meglepetés volt.") }
+        if n > 0, r.homeworkCount >= 10 { all.append("Hogy hány házi készült a buszon, maradjon titok.") }
         return all
     }
 
@@ -176,7 +176,7 @@ enum RecapCopy {
         ]
         }
         if s.length == 3 { all.append("Három, mint a mesékben. A fele királyság még úton van.") }
-        if Calendar.hu.isDate(s.from, inSameDayAs: s.to) { all.append("Mindet egyetlen nap alatt szedted össze. Az a nap szobrot érdemel.") }
+        if Calendar.hu.isDate(s.from, inSameDayAs: s.to) { all.append("Az a nap szobrot érdemel.") }
         return all
     }
 
@@ -232,8 +232,8 @@ enum RecapCopy {
         ]
         }
         switch Calendar.hu.component(.month, from: r.month) {
-        case 12: all.append("Decemberben volt a legtöbb jegyed. Ez is egyfajta adventi naptár.")
-        case 1: all.append("Januárban jött a legtöbb jegy. A félév mindig váratlanul érkezik.")
+        case 12: all.append("Decemberben ez is egyfajta adventi naptár.")
+        case 1: all.append("A félév mindig váratlanul érkezik.")
         case 5: all.append("Májusban valakinek feltűnt, hogy mindjárt vége az évnek.")
         default: break
         }

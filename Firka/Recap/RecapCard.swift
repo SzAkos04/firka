@@ -32,7 +32,7 @@ struct RecapCard: View {
                 }
             }
             .foregroundStyle(.white)
-            .listRowBackground(RecapPage.intro.color.fill)
+            .listRowBackground(RecapGround().environment(\.colorScheme, .dark))
         }
     }
 

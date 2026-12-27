@@ -1,31 +1,30 @@
 import SwiftUI
 
-// What the recap's pages share: colours, type, the counter and the way a page starts.
+// What the recap's pages share: colours, type, how a page tells its story, and the parts several of them draw.
 
-/// A page's one flat colour, those of the poster theme's tabs and a red: white and `Plakat.yellow` read on each (ColorTests),
-/// in light and dark mode alike.
-enum RecapColor: UInt32, CaseIterable {
-    case green = 0x0E5C38, blue = 0x2347D9, berry = 0xA3195B, navy = 0x1D1B4B, red = 0xA82A1B
-    var fill: Color { Color(hex: rawValue) }
+/// The story's colours: Firka's light look, or deep green in dark mode.
+enum RecapLook {
+    static let fg = Color(light: 0x121612, dark: 0xFFFFFF)
+    static let soft = Color(light: 0x565E57, dark: 0xC3CEC7)
+    static let card = Color(light: 0xFFFFFF, dark: 0x21432F)
+    /// Thin lines, empty bars, what isn't the point of a chart.
+    static let rail = Color(light: 0xDFE4DC, dark: 0x3A5747)
+    static let dim = Color(light: 0xB9BFB8, dark: 0x5B7466)
+    /// The button that goes on, and the chart's line.
+    static let go = Color(light: 0x2F7D0B, dark: 0xFFFFFF), onGo = Color(light: 0xFFFFFF, dark: 0x0C2E1E)
+    static let line = Color(light: 0x2F7D0B, dark: 0xC9E66B)
+    /// The ground from top to bottom.
+    static let ground = [Color(light: 0xF5F7F3, dark: 0x14492F), Color(light: 0xF5F7F3, dark: 0x0C2E1E), Color(light: 0xF5F7F3, dark: 0x081A12)]
 }
 
-extension RecapPage {
-    var color: RecapColor {
-        switch self {
-        case .intro, .top, .pressure, .summary: .green
-        case .numbers, .streak, .duel, .persona: .navy
-        case .guess, .comeback, .reportCard: .blue
-        case .rhythm, .missed: .berry
-        case .nemesis: .red
-        }
-    }
+struct RecapGround: View {
+    var body: some View { LinearGradient(colors: RecapLook.ground, startPoint: .top, endPoint: .bottom).ignoresSafeArea() }
 }
 
 extension Font {
-    /// The page's huge number or word; give a name `lineLimit` and `minimumScaleFactor`, it can be long.
-    static func recapHero(_ size: CGFloat) -> Font { .system(size: size, weight: .black).width(.compressed) }
-    static let recapTitle = Font.system(.title, weight: .heavy)
-    static let recapBody = Font.system(.title3, weight: .semibold)
+    /// Firka's wide type.
+    static func recap(_ size: CGFloat, _ weight: Font.Weight = .heavy) -> Font { .system(size: size, weight: weight).width(.expanded) }
+    static func recap(_ style: Font.TextStyle, _ weight: Font.Weight = .heavy) -> Font { .system(style, weight: weight).width(.expanded) }
 }
 
 /// A page's one switch, `on`: false before its turn, then true, so that `.animation(_:value: on)` moves things in; true
@@ -64,79 +63,84 @@ struct RecapCounter: View {
     }
 }
 
-/// A page: what it tells, its joke under it. As tall as the screen, or it scrolls when its text needs more. One element for
-/// VoiceOver.
-struct RecapPoster<Content: View>: View {
-    let spoken: String, line: String, on: Bool
-    /// When the joke comes: after everything else has landed.
-    let after: Double
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        RecapSheet {
-            VStack(alignment: .leading, spacing: 0) {
-                content
-                RecapPunchline(text: line, on: on, after: after).padding(.top, 28)
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(spoken) \(line)")
-        }
-    }
+extension EnvironmentValues {
+    /// The page is drawn for a small phone: its picture takes less room.
+    @Entry var recapSmall = false
 }
 
-/// The content over the whole page; it scrolls only when it doesn't fit, as ImageRenderer draws no ScrollView.
-struct RecapSheet<Content: View>: View {
-    @ViewBuilder let content: Content
+/// A page: it tells its story on top, sentence after sentence, over the picture that goes with it. As tall as the screen, or it
+/// scrolls when its text needs more. `whole`: one element for VoiceOver; else the picture has something to tap.
+struct RecapTold<Picture: View>: View {
+    let story: RecapStory
+    let on: Bool
+    var whole = true
+    @ViewBuilder let picture: Picture
 
     var body: some View {
         ViewThatFits(in: .vertical) {
-            sheet
-            ScrollView { sheet }.scrollBounceBehavior(.basedOnSize)
+            sheet(small: false)
+            sheet(small: true)
+            ScrollView { sheet(small: true) }.scrollBounceBehavior(.basedOnSize)
         }
     }
-    private var sheet: some View {
-        content.padding(.horizontal, 24).padding(.vertical, 16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .dynamicTypeSize(...DynamicTypeSize.accessibility4)  // at the largest a long word ("következetes") is wider than the phone
+
+    /// `small`: a small phone's.
+    private func sheet(small: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: small ? 8 : 12) {
+                Text(story.title).font(.recap(small ? .title2 : .title)).tracking(-0.6).lineLimit(4).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true)
+                    .opacity(on ? 1 : 0).offset(y: on ? 0 : 20).enters(on, after: 0)
+                RecapSays(says: story.says, style: small ? .callout : .title3, t: on ? Double(story.says.count) : 0)
+                    .animation(on ? .linear(duration: 0.75 * Double(story.says.count)).delay(0.35) : nil, value: on)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(story.spoken)
+            Spacer(minLength: small ? 12 : 18)
+            picture.environment(\.recapSmall, small).frame(maxWidth: .infinity)
+            Spacer(minLength: 8)
+        }
+        .padding(.horizontal, 24).padding(.vertical, 8).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility4)  // at the largest a long word is wider than the phone
+        .accessibilityElement(children: whole ? .ignore : .contain)
+        .accessibilityLabel(whole ? story.spoken : "")
     }
 }
 
-struct RecapPunchline: View {
-    let text: String
-    let on: Bool
-    let after: Double
+/// The sentences as one text; `t`: how many of them are there yet, the next one fading in.
+struct RecapSays: View, Animatable {
+    let says: [String]
+    var style = Font.TextStyle.title3
+    nonisolated var t: Double
+    nonisolated var animatableData: Double { get { t } set { t = newValue } }
 
     var body: some View {
-        Text(text).font(.recapBody).fixedSize(horizontal: false, vertical: true)
-            .opacity(on ? 1 : 0).enters(on, after: after, .easeOut(duration: 0.4))
+        Text(text).fixedSize(horizontal: false, vertical: true)
     }
-}
 
-/// A subject's name as large as it fits, never broken inside a word.
-struct RecapName: View {
-    let name: String
-    @ScaledMetric private var size: CGFloat
-    init(_ name: String, size: CGFloat, broken: Bool = true) {
-        self.name = broken ? RecapB.lines(name) : name
-        _size = ScaledMetric(wrappedValue: size, relativeTo: .largeTitle)
-    }
-    var body: some View { Text(name).font(.recapHero(size)).setSolid().lineLimit(name.contains("\n") ? 2 : 1).minimumScaleFactor(0.2) }
-}
-
-/// One of Apple's own pictures, where a page has a character or a thing to show.
-struct RecapEmoji: View {
-    let emoji: String, size: CGFloat, on: Bool
-    var body: some View {
-        Text(emoji).font(.system(size: size)).scaleEffect(on ? 1 : 0.3, anchor: .leading).opacity(on ? 1 : 0).enters(on, after: 0.1)
+    private var text: AttributedString {
+        var all = AttributedString()
+        for (i, s) in says.enumerated() {
+            let shown = min(max(t - Double(i), 0), 1)
+            for (n, part) in s.components(separatedBy: "**").enumerated() where !part.isEmpty {
+                var run = AttributedString(part)
+                let strong = n % 2 == 1
+                run.foregroundColor = (strong ? RecapLook.fg : RecapLook.soft).opacity(shown)
+                run.font = .system(style, weight: strong ? .bold : .medium)
+                all += run
+            }
+            if i < says.count - 1 { all += AttributedString(" ") }
+        }
+        return all
     }
 }
 
 extension View {
-    /// Two lines of a huge name close together: the font's own height leaves a gap between them.
-    @ViewBuilder func setSolid() -> some View { if #available(iOS 26, *) { lineHeight(.multiple(factor: 0.98)) } else { self } }
     /// Moves to its place `after` seconds once `on`; back at once.
-    func enters(_ on: Bool, after: Double, _ animation: Animation = .snappy(duration: 0.45)) -> some View {
+    func enters(_ on: Bool, after: Double, _ animation: Animation = .snappy(duration: 0.5)) -> some View {
         self.animation(on ? animation.delay(after) : nil, value: on)
     }
+    /// Comes up from a little lower.
+    func rises(_ on: Bool, after: Double) -> some View { opacity(on ? 1 : 0).offset(y: on ? 0 : 26).enters(on, after: after) }
 }
 
 /// A grade on its own light colour, whichever mode the phone is in; as large as its frame.
@@ -145,9 +149,61 @@ struct RecapGradeTile: View {
     let size: CGFloat
 
     var body: some View {
-        RoundedRectangle(cornerRadius: size / 4).fill(Color.grade(grade))
-            .overlay { Text("\(grade)").font(.system(size: size, weight: .black)).foregroundStyle(Color.onGrade(grade)) }
+        RoundedRectangle(cornerRadius: size * 0.42, style: .continuous).fill(Color.grade(grade))
+            .overlay { Text("\(grade)").font(.recap(size)).foregroundStyle(Color.onGrade(grade)) }
             .environment(\.colorScheme, .light)
+    }
+}
+
+/// An average or a final grade on its grade's colour. `grade` nil: a text one, on grey.
+struct RecapPill: View {
+    let text: String, grade: Int?
+    var size: CGFloat = 17
+
+    var body: some View {
+        Text(text).font(.recap(size)).tracking(-0.3).lineLimit(1).minimumScaleFactor(0.6)
+            .foregroundStyle(grade.map { Color.onGrade($0) } ?? RecapLook.fg)
+            .padding(.horizontal, size * 0.55).padding(.vertical, size * 0.3)
+            .background(grade.map { Color.grade($0) } ?? RecapLook.rail, in: .rect(cornerRadius: size * 0.6, style: .continuous))
+            .environment(\.colorScheme, grade == nil ? scheme : .light)
+    }
+    @Environment(\.colorScheme) private var scheme
+}
+
+/// Columns with their numbers on top, each growing to its share of the largest.
+struct RecapColumns: View {
+    struct Column { var label: String; var count: Int; var grade: Int? }
+    let columns: [Column]
+    let on: Bool
+    var after = 0.3
+
+    var body: some View {
+        let most = max(columns.map(\.count).max() ?? 0, 1)
+        GeometryReader { room in
+            HStack(alignment: .bottom, spacing: 10) {
+                ForEach(Array(columns.enumerated()), id: \.offset) { _, c in
+                    VStack(spacing: 7) {
+                        Text("\(c.count)").font(.recap(20)).foregroundStyle(RecapLook.fg).lineLimit(1).minimumScaleFactor(0.5)
+                        RoundedRectangle(cornerRadius: 11, style: .continuous).fill(c.grade.map { Color.grade($0) } ?? RecapLook.dim)
+                            .environment(\.colorScheme, c.grade == nil ? scheme : .light)
+                            .frame(height: 10 + max(room.size.height - 66, 0) * (on ? Double(c.count) / Double(most) : 0))
+                        Text(c.label).font(.system(size: 15, weight: .semibold)).foregroundStyle(RecapLook.soft).lineLimit(1).minimumScaleFactor(0.6)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            .frame(maxHeight: .infinity, alignment: .bottom)
+        }
+        .enters(on, after: after, .easeOut(duration: 1))
+    }
+    @Environment(\.colorScheme) private var scheme
+}
+
+/// A raised part of a page.
+struct RecapCardGround: ViewModifier {
+    func body(content: Content) -> some View {
+        content.background(RecapLook.card, in: .rect(cornerRadius: 28, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(RecapLook.rail.opacity(0.7), lineWidth: 1) }
     }
 }
 
@@ -168,7 +224,7 @@ struct RecapGrid: Equatable {
     }
 }
 
-/// The logic behind the comeback's line and the long names.
+/// The logic behind the comeback's line.
 enum RecapB {
     /// The line in `box`, lowest value at the bottom. A rise under 0,3 (the smallest comeback) stays a small one.
     static func points(_ line: [Double], in box: CGRect) -> [CGPoint] {
@@ -185,11 +241,6 @@ enum RecapB {
         return (i, at - Double(i))
     }
 
-    static func value(_ line: [Double], at t: Double) -> Double {
-        guard line.count > 1 else { return line.first ?? 0 }
-        let (i, rest) = place(t, line.count)
-        return rest == 1 ? line[i + 1] : line[i] + (line[i + 1] - line[i]) * rest
-    }
 
     /// The points passed by `t`, and the tip.
     static func path(_ points: [CGPoint], to t: Double) -> [CGPoint] {
@@ -199,14 +250,4 @@ enum RecapB {
         return points[...i] + [rest == 1 ? b : CGPoint(x: a.x + (b.x - a.x) * rest, y: a.y + (b.y - a.y) * rest)]
     }
 
-    /// A long name in two lines, broken at the space that leaves the shorter longest line.
-    static func lines(_ name: String) -> String {
-        guard name.count > 14 else { return name }
-        let breaks = name.indices.filter { name[$0] == " " }
-        guard let best = breaks.min(by: { longest(name, $0) < longest(name, $1) }) else { return name }
-        return name[..<best] + "\n" + name[name.index(after: best)...]
-    }
-    private static func longest(_ name: String, _ i: String.Index) -> Int {
-        max(name.distance(from: name.startIndex, to: i), name.distance(from: i, to: name.endIndex) - 1)
-    }
 }

@@ -146,7 +146,6 @@ struct RecapPersonaTests {
         let all = Persona.allCases
         #expect(Set(all.map(\.name)).count == all.count && Set(all.map(\.emoji)).count == all.count && Set(all.map(\.text)).count == all.count)
         for p in all {
-            #expect(p.color != RecapPage.persona.color, "its card would be lost on the page")
             #expect(p.emoji.count == 1 && !p.name.isEmpty && p.name.count <= 24)
             #expect(p.text.count <= 120 && p.text.filter { ".?!".contains($0) }.count == 2, "\(p.text)")
         }
@@ -185,6 +184,41 @@ struct RecapPersonaTests {
                 #expect(all.contains(RecapCopy.guessed(guess, r)) && (r.gradeCount == 0 || Set(all).count >= 3))
             }
         }
+    }
+
+    @Test("what a page tells: whole sentences for any year, the joke last, and the title for how it went")
+    func stories() {
+        for r in students + Self.ways.map(\.1) + [.sample] {
+            for page in r.pages {
+                let s = RecapCopy.story(page, r)
+                #expect(s.says.last == RecapCopy.line(page, r))
+                for t in [s.title] + s.says {
+                    #expect(!t.isEmpty && t.count <= 130 && !t.contains("  ") && ".?!:".contains(t.last!), "\(page.rawValue): \(t)")
+                    #expect(t.components(separatedBy: "**").count % 2 == 1, "an open mark, \(page.rawValue): \(t)")
+                    for bad in ["nil", "Optional", " 0 ", "**0 "] { #expect(!t.contains(bad), "\(page.rawValue): \(t)") }
+                }
+                #expect(!s.spoken.contains("*"))
+            }
+            for guess in 1...5 { #expect(RecapCopy.story(.guess, r, guess: guess).says.last == RecapCopy.guessed(guess, r)) }
+        }
+        let title = { (page: RecapPage, change: (inout YearRecap) -> Void) in RecapCopy.story(page, with(change)).title }
+        #expect(title(.summary) { $0.average = 4.4 } == "Szép év volt, László." && title(.summary) { $0.average = 2.2 }.hasPrefix("Nehéz év volt"))
+        #expect(title(.intro) { $0.firstName = "" } == "Szia!")
+        #expect(title(.pressure) { $0.pressure = .init(big: 4, small: 4.5) } == "A kis jegyekben vagy igazán erős.")
+        #expect(title(.duel) { $0.duel?.lost = 9 } == "Az osztályátlag idén erősebb volt.")
+        #expect(title(.nemesis) { $0.nemesis = score(2.1, "angol nyelv") } == "Az angol nyelv nem könnyítette meg a dolgod.")
+        #expect(title(.top) { $0.top = [score(2.8)] } == "Idén a matematika ment a legjobban.")
+    }
+
+    @Test("absences and lateness are told as KRÉTA knows them")
+    func missedStories() {
+        let told = { (m: YearRecap.Missed) in RecapStory(title: "", says: RecapCopy.story(.missed, with { $0.missed = m }).says.dropLast()).spoken.trimmingCharacters(in: .whitespaces) }
+        #expect(told(.init(lessons: 43, lates: 9, lateMinutes: 74)) == "9 alkalommal késtél, összesen 74 percet.")
+        #expect(told(.init(lessons: 5)) == "Összesen 5 óráról maradtál távol. Viszont egyszer sem késtél.")
+        #expect(told(.init(lates: 1, lateMinutes: 4)) == "Egyszer késtél, 4 percet.")
+        #expect(told(.init(lates: 2, lateMinutes: 7, unknownLates: 1)) == "2 alkalommal késtél, összesen legalább 7 percet.")
+        #expect(told(.init(lates: 3)) == "3 alkalommal késtél.", "minutes unknown")
+        #expect(told(.init()) == "Se hiányzás, se késés egész évben.")
     }
 
     @Test("the line fits the result: its ranges don't share a sentence")
