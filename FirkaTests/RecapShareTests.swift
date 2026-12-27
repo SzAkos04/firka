@@ -189,9 +189,11 @@ struct RecapShareTests {
 
     private func ink(_ cg: CGImage) throws -> Data { try #require(cg.dataProvider?.data) as Data }
 
-    private func drawn(_ page: RecapPage, _ r: YearRecap) throws -> CGImage {
-        let renderer = ImageRenderer(content: RecapPageView(page: page, recap: r, motion: .still, answered: {}, again: {}).environment(\.dynamicTypeSize, .large).environment(\.colorScheme, .dark))
-        renderer.proposedSize = ProposedViewSize(width: 375, height: 520)
+    /// `height`: with a large text more than any phone's, as what scrolls isn't drawn.
+    private func drawn(_ page: RecapPage, _ r: YearRecap, size: DynamicTypeSize = .large, height: Double = 520) throws -> CGImage {
+        let renderer = ImageRenderer(content: RecapPageView(page: page, recap: r, motion: .still, answered: {}, again: {}).environment(\.dynamicTypeSize, size).environment(\.colorScheme, .dark))
+        renderer.proposedSize = ProposedViewSize(width: 375, height: height)
+        renderer.scale = 2  // set, it draws again: a ScaledMetric is still unscaled in the first pass
         return try #require(renderer.uiImage?.cgImage)
     }
 
@@ -214,6 +216,68 @@ struct RecapShareTests {
             for i in names.indices { c.rows[i + 3].subject = names[i] }
             return try #require(RecapShare.image(c)?.cgImage)
         } == [], "summary")
+    }
+
+    @Test("a page's title is there to its end with a long subject in it, at every text size", arguments: [DynamicTypeSize.large, .xxxLarge, .accessibility1, .accessibility5],
+          ["Informatikai és távközlési alapok I.", "Asztali és mobil alkalmazások fejlesztése és tesztelése"])
+    func wholeTitles(_ size: DynamicTypeSize, _ raw: String) throws {
+        var r = YearRecap.sample
+        r.nemesis?.subject = subject(raw)
+        #expect(try cut([RecapCopy.story(.nemesis, r).title]) { titles in
+            let page = RecapTold(story: .init(title: titles[0], says: []), on: true) { EmptyView() }.foregroundStyle(.white)
+            let renderer = ImageRenderer(content: page.environment(\.dynamicTypeSize, size).environment(\.colorScheme, .dark))
+            renderer.proposedSize = ProposedViewSize(width: 375, height: 1500)
+            return try #require(renderer.uiImage?.cgImage)
+        } == [])
+    }
+
+    @Test("with a large text the names on the class average's page and the best subject on the last one are there to their end too",
+          arguments: [DynamicTypeSize.large, .xLarge, .xxxLarge, .accessibility2, .accessibility4])
+    func wholeNamesLarge(_ size: DynamicTypeSize) throws {
+        let short = try cut(Self.longNames) { names in
+            var r = YearRecap.sample
+            r.duel?.rows = names.enumerated().map { .init(subject: subject($1), lead: 1 - Double($0) / 10) }
+            return try drawn(.duel, r, size: size, height: 2400)
+        }
+        #expect(short.isEmpty, "duel: \(short)")
+        for name in Self.longNames {
+            #expect(try cut([name]) { names in
+                var r = YearRecap.sample
+                r.top[0].subject = subject(names[0])
+                return try drawn(.summary, r, size: size, height: 2400)
+            } == [], "summary")
+        }
+    }
+
+    @Test("the personality's name on the last page keeps its size beside a best subject of several lines", arguments: [DynamicTypeSize.large, .xxxLarge, .accessibility4])
+    func personaBesideBest(_ size: DynamicTypeSize) throws {
+        let ink = { (best: String) in
+            let drawn = { (persona: String) in
+                var c = RecapShare.content(.summary, of: .sample, grades: true)
+                (c.persona, c.best, c.rows) = (persona, best, [])
+                let renderer = ImageRenderer(content: RecapFinaleBoard(content: c).foregroundStyle(.white).background(.black).environment(\.dynamicTypeSize, size).environment(\.colorScheme, .dark))
+                renderer.proposedSize = ProposedViewSize(width: 291, height: nil)
+                return try Self.whites(#require(renderer.uiImage?.cgImage))
+            }
+            return try drawn("Négyeskirály") - drawn(" ")
+        }
+        let long = try ink(Self.longNames[0]), short = try ink("Rajz")
+        #expect(Double(long) > Double(short) * 0.8, "\(long) of \(short)")
+    }
+
+    @Test("a button's word stays in one line, whatever the text size", arguments: [DynamicTypeSize.large, .xxxLarge, .accessibility1, .accessibility4])
+    func buttons(_ size: DynamicTypeSize) throws {
+        let height = { (title: String) in
+            let renderer = ImageRenderer(content: RecapFinaleCapsule(title: title, symbol: "square.and.arrow.up").environment(\.dynamicTypeSize, size))
+            renderer.proposedSize = ProposedViewSize(width: 158, height: nil)  // half of the smallest phone's
+            return try #require(renderer.uiImage).size.height
+        }
+        #expect(try height("Megosztás") == height("Új"))
+    }
+
+    @Test("with the largest text the number's sentences don't wait for it to stop: it is under them, off the screen")
+    func numbersLarge() {
+        #expect(RecapNumbersPage.saysAfter(164, large: true) < 0.5 && RecapNumbersPage.saysAfter(164, large: false) > RecapGrowth(164).duration)
     }
 
     @Test("a grade in words doesn't shrink its subject's name on the report card: it takes a second line")

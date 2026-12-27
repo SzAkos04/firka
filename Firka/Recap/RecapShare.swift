@@ -266,8 +266,10 @@ struct RecapFinaleBoard: View {
                 Text(content.emoji ?? "").font(.system(size: tight || small ? 34 : 54))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(content.persona ?? "").font(.recap(tight || small ? 18 : 23)).tracking(-0.5).lineLimit(typeSize.isAccessibilitySize ? nil : 2).minimumScaleFactor(0.5)
+                        .fixedSize(horizontal: false, vertical: typeSize > .large)
                     if let best = content.best {
-                        Text("Legjobb tárgy: \(best)").font(.system(tight ? .caption : .subheadline, weight: .medium)).foregroundStyle(RecapLook.soft).lineLimit(2).minimumScaleFactor(0.7)
+                        Text("Legjobb tárgy: \(best)").font(.system(tight ? .caption : .subheadline, weight: .medium)).foregroundStyle(RecapLook.soft).lineLimit(typeSize > .large ? nil : 2).minimumScaleFactor(0.7)
+                            .fixedSize(horizontal: false, vertical: typeSize > .large)
                     }
                 }
             }

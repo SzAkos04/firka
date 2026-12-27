@@ -118,10 +118,12 @@ struct RecapTold<Picture: View>: View {
 private struct RecapWords: View {
     let story: RecapStory
     let on: Bool, small: Bool, after: Double
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: small ? 8 : 12) {
-            Text(story.title).font(.recap(small ? .title2 : .title)).tracking(-0.6).lineLimit(4).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true)
+            Text(story.title).font(.recap(small ? .title2 : .title)).tracking(-0.6).lineLimit(typeSize > .large ? nil : 4).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true)
+                .dynamicTypeSize(...DynamicTypeSize.accessibility2)  // wide type: a long word would break
                 .opacity(on ? 1 : 0).offset(y: on ? 0 : 20).enters(on, after: 0.05)
             RecapSays(says: story.says, style: small ? .callout : .title3, t: on ? Double(story.says.count) : 0)
                 .animation(on ? .linear(duration: 0.75 * Double(story.says.count)).delay(after) : nil, value: on)
