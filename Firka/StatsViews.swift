@@ -317,7 +317,26 @@ private struct MonthHeader: View {
         }
         .buttonStyle(.borderless)
         .font(.headline)
+        .background { ListPlace(month: selected) }
         .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }  // the line from the row's edge, not the title's
+    }
+}
+
+/// Holds the list where it is as another month brings other rows. Near its end iOS's list guesses its rows' heights anew
+/// then, takes itself for shorter than it is and moves up by hundreds of points: the arrows jumped away from the finger.
+private struct ListPlace: UIViewRepresentable {
+    let month: Int
+
+    func makeUIView(context: Context) -> UIView { UIView() }
+
+    func updateUIView(_ view: UIView, context: Context) {
+        guard let list = sequence(first: view, next: \.superview).lazy.compactMap({ $0 as? UIScrollView }).first else { return }
+        let y = list.contentOffset.y
+        Task {
+            list.layoutIfNeeded()
+            let place = min(y, list.contentSize.height + list.adjustedContentInset.bottom - list.bounds.height)
+            if list.contentOffset.y < place, !list.isTracking { list.contentOffset.y = place }
+        }
     }
 }
 
