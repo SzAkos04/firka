@@ -24,6 +24,22 @@ struct RecapPagesATests {
         #expect(RecapGrid(0, in: .zero, largest: 64).columns == 1)
     }
 
+    @Test("the number of grades gives nothing away of the next page's question: only fives look like only fours")
+    func secret() throws {
+        let story = { (counts: [Int]) in
+            var r = YearRecap.sample
+            (r.counts, r.gradeCount) = (counts, counts.reduce(0, +))
+            return r
+        }
+        // the joke is picked by the grades: a pair with the same one, so that only the picture could differ
+        let fives = story([0, 0, 0, 0, 100])
+        let other = try #require((0...50).map { story([$0, 0, 0, 100 - $0, 0]) }.first { RecapCopy.story(.numbers, $0) == RecapCopy.story(.numbers, fives) })
+        let drawn = try [fives, other].map { r in
+            try #require(ImageRenderer(content: RecapNumbersPage(recap: r, motion: .still).frame(width: 375, height: 520)).uiImage?.pngData())
+        }
+        #expect(drawn[0] == drawn[1])
+    }
+
     @Test("streak: however long, the fives have all landed within 1.3 seconds")
     func landing() {
         for n in [3, 9, 25, 80] { #expect(RecapStreakPage.delay(n - 1, of: n) <= 1.3 && RecapStreakPage.delay(0, of: n) == 0) }
