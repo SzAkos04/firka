@@ -5,7 +5,7 @@ struct RecapPersonaPage: View {
     let recap: YearRecap
     let motion: RecapMotion
     let answered: () -> Void
-    @State private var turned = false
+    @State var turned = false
     /// A second tap of an excited finger is still the card's; later ones turn the page.
     @State private var settled = false
     @Environment(\.dynamicTypeSize) private var typeSize

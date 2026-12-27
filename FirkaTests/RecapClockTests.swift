@@ -136,7 +136,7 @@ struct RecapClockTests {
         #expect(intro.elapsed == 2 && intro.left == six - 2)
     }
 
-    @Test("a tap goes on without an answer, and the page asks again when it comes back")
+    @Test("a tap goes on without an answer, and the page asks again; once answered it stays answered, until the story starts over")
     func unanswered() {
         var c = clock(start: .guess)
         c.next()
@@ -146,7 +146,9 @@ struct RecapClockTests {
         c.answer()
         c.next()
         c.back()
-        #expect(c.waiting, "the page is drawn anew")
+        #expect(c.answered && c.running && c.left == four, "as it was left")
+        c.again()
+        #expect(c.answers.isEmpty)
     }
 
     @Test("again starts from the first page, a pause that is still on stays")

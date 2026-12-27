@@ -1,7 +1,7 @@
 import Foundation
 
 /// What a page says, as told to the student: its title, then sentence after sentence. `**…**`: the numbers that matter.
-struct RecapStory: Equatable {
+struct RecapStory: Hashable {
     var title: String
     var says: [String]
 
@@ -13,11 +13,11 @@ extension RecapCopy {
     /// The title and the facts fit how the year went, good or hard; `line`, the joke, closes them. `guess`: the grade tapped on
     /// the question's page. Numbers never take a suffix of their own ("3,93-ra"): it would have to follow how they are said.
     static func story(_ page: RecapPage, _ r: YearRecap, guess: Int? = nil) -> RecapStory {
-        let (title, facts) = facts(page, r, guessed: guess != nil)
+        let (title, facts) = facts(page, r, guess: guess)
         return RecapStory(title: title, says: facts + [guess.map { guessed($0, r) } ?? line(page, r)])
     }
 
-    private static func facts(_ page: RecapPage, _ r: YearRecap, guessed: Bool) -> (String, [String]) {
+    private static func facts(_ page: RecapPage, _ r: YearRecap, guess: Int?) -> (String, [String]) {
         switch page {
         case .intro:
             return (r.firstName.isEmpty ? "Szia!" : "Szia, \(r.firstName)!",
@@ -28,14 +28,16 @@ extension RecapCopy {
             return (r.gradeCount == 0 ? "Idén egyetlen évközi jegyet sem kaptál." : "Idén \(r.gradeCount) jegyet kaptál.",
                     more.isEmpty ? [] : ["Közben túléltél \(more.joined(separator: " és "))."])
         case .guess:
-            guard guessed else { return ("Szerinted melyik jegyből kaptad a legtöbbet?", []) }
-            let from = r.modes.map { ["egyesből", "kettesből", "hármasból", "négyesből", "ötösből"][$0 - 1] }
-            return switch from.count {
-            case 0: ("Idén nem volt mit számolni.", [])
-            case 1: ("\(from[0].capitalizedFirst) kaptad a legtöbbet.", ["Összesen **\(r.counts.max()!)** volt belőle."])
-            case 2: ("\(from[0].capitalizedFirst) és \(from[1]) kaptad a legtöbbet.", ["Mindkettőből **\(r.counts.max()!)** volt."])
-            default: ("Holtverseny lett a vége.", ["Mindegyikből **\(r.counts.max()!)** volt."])
+            guard let guess else { return ("Szerinted melyik jegyből kaptad a legtöbbet?", []) }
+            let from = r.modes.map { ["egyesből", "kettesből", "hármasból", "négyesből", "ötösből"][$0 - 1] }, most = r.counts.max() ?? 0
+            guard let first = from.first else { return ("Itt nem lehetett nyerni.", []) }
+            let winners = from.count == 1 ? first : from.count == 2 ? "\(first) és \(from[1])" : "több jegyből"
+            if r.modes.contains(guess) {
+                return ("Eltaláltad!", [from.count == 1 ? "Tényleg \(winners) volt a legtöbb: **\(most)**." : "Igaz, holtverseny lett: \(winners) is **\(most)** volt."])
             }
+            let mine = r.counts[guess - 1], to = ["egyesre", "kettesre", "hármasra", "négyesre", "ötösre"][guess - 1]
+            return (from.count == 1 && abs(guess - r.modes[0]) == 1 ? "Majdnem!" : "Ezt nem találtad el.",
+                    ["Te **\(to)** tippeltél, de abból \(mine == 0 ? "egy sem" : "csak **\(mine)**") volt.", "\(winners.capitalizedFirst) viszont **\(most)**."])
         case .top:
             guard let s = r.top.first else { return ("A legjobb tárgyaid", []) }
             return (s.average.hundredths >= 350 ? "\(the(s.subject).capitalizedFirst) volt a te tárgyad." : "Idén \(the(s.subject)) ment a legjobban.",

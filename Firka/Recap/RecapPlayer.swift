@@ -11,6 +11,7 @@ struct RecapPlayer: View {
     /// The last touch down: a lift long after it was a hold, not a tap.
     @State private var pressed: ContinuousClock.Instant?
     @State private var width: CGFloat = 0
+    @State private var guess: Int?
     @State private var topInset: CGFloat = 0
     /// The page's scroll view, if it has one, is at its top; `fromTop`: it was when the drag began.
     @State private var atTop = true
@@ -40,7 +41,7 @@ struct RecapPlayer: View {
         let page = clock.page, still = reduceMotion || Self.still
         ZStack {
             RecapPageView(page: page, recap: recap, motion: still ? .still : .playing,
-                          answered: { clock.answer() }, again: { clock.again() })
+                          answered: { clock.answer() }, again: { (guess, _) = (nil, clock.again()) }, guess: $guess, known: clock.answered)
                 .id(clock.visit)
                 .transition(.opacity)
         }
@@ -73,7 +74,7 @@ struct RecapPlayer: View {
                 .allowsHitTesting(false)
         }
         .safeAreaInset(edge: .top, spacing: 0) { header }
-        .safeAreaInset(edge: .bottom, spacing: 0) { if !autoplays { steps } else if page != .summary && !clock.waiting { on } }
+        .safeAreaInset(edge: .bottom, spacing: 0) { if !autoplays { steps } else if page != .summary { on.opacity(clock.waiting ? 0 : 1).disabled(clock.waiting).accessibilityHidden(clock.waiting) } }
         .background { RecapGround() }
         .background { CoverWatch { $0 ? pause(.covered) : clock.resume(.covered) } }
         .statusBarHidden()
@@ -140,7 +141,8 @@ struct RecapPlayer: View {
         .foregroundStyle(RecapLook.fg)
     }
 
-    /// The way on for whoever doesn't know that a tap goes on (and one on the left goes back).
+    /// The way on for whoever doesn't know that a tap goes on (and one on the left goes back). Its room stays while a page waits
+    /// for its answer: nothing jumps when it comes.
     private var on: some View {
         Button { clock.next() } label: {
             Image(systemName: "arrow.right").font(.system(size: 20, weight: .bold)).foregroundStyle(RecapLook.onGo).frame(width: 54, height: 54).background(RecapLook.go, in: .circle)

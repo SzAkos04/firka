@@ -263,6 +263,19 @@ struct RecapPersonaTests {
         #expect(Set(RecapCopy.guessVariants(4, tie)).isDisjoint(with: RecapCopy.guessVariants(3, tie)))
     }
 
+    @Test("the guess is answered: what was tapped, how many there were of it, and of the most frequent")
+    func guessAnswered() {
+        let told = { (guess: Int, counts: [Int]) in
+            let s = RecapCopy.story(.guess, with { $0.counts = counts }, guess: guess)
+            return RecapStory(title: s.title, says: s.says.dropLast()).spoken
+        }
+        #expect(told(4, [1, 5, 10, 40, 20]) == "Eltaláltad! Tényleg négyesből volt a legtöbb: 40.")
+        #expect(told(5, [1, 5, 10, 40, 20]) == "Majdnem! Te ötösre tippeltél, de abból csak 20 volt. Négyesből viszont 40.")
+        #expect(told(1, [0, 5, 10, 40, 20]) == "Ezt nem találtad el. Te egyesre tippeltél, de abból egy sem volt. Négyesből viszont 40.")
+        #expect(told(3, [1, 5, 30, 10, 30]) == "Eltaláltad! Igaz, holtverseny lett: hármasból és ötösből is 30 volt.")
+        #expect(told(4, [1, 5, 30, 10, 30]) == "Ezt nem találtad el. Te négyesre tippeltél, de abból csak 10 volt. Hármasból és ötösből viszont 30.")
+    }
+
     @Test("the question and the card don't give the answer away")
     func noSpoilers() {
         for page in [RecapPage.guess, .persona] {
