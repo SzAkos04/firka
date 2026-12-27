@@ -77,10 +77,12 @@ enum HomeLogic {
         return parts.count >= 2 ? parts[1] : parts.first ?? ""
     }
 
-    static func greeting(name: String, hour: Int) -> String {
+    /// - fits: whether the bar has the width for it: the morning's and the evening's greeting leave a longer name no room.
+    static func greeting(name: String, hour: Int, fits: (String) -> Bool = { _ in true }) -> String {
         let first = firstName(name)
         let hello = (4..<9).contains(hour) ? "Jó reggelt" : (9..<18).contains(hour) ? "Szia" : "Jó estét"
-        return first.isEmpty ? "Firka" : "\(hello), \(first)!"
+        let text = "\(hello), \(first)!"
+        return first.isEmpty ? "Firka" : fits(text) ? text : "Szia, \(first)!"
     }
 
     /// The lesson in progress, the next one, and today's remaining lessons, else the next school day's (none when

@@ -199,6 +199,13 @@ extension ThemeStyle {
         let size: CGFloat = switch face { case .expanded: 30; case .lexend: 32; case .rounded: 34; case .geologica: 38 }
         return face.ui(Self.scaled(size, .largeTitle, type), face == .geologica ? .light : face == .rounded ? .black : .heavy)
     }
+    func largeTitleText(_ type: DynamicTypeSize) -> [NSAttributedString.Key: Any] {
+        [.font: largeTitle(type)].merging(titleKern == 0 ? [:] : [.kern: titleKern]) { $1 }  // a kern of 0 is one: it'd switch the font's own off
+    }
+    /// Whether a large title is whole on a screen this wide, between iOS's margins.
+    func largeTitleFits(_ text: String, _ type: DynamicTypeSize, in width: CGFloat) -> Bool {
+        (text as NSString).size(withAttributes: largeTitleText(type)).width <= width - (width < 414 ? 32 : 40)
+    }
     func barTitle(_ type: DynamicTypeSize) -> UIFont { face.ui(Self.scaled(bar, .headline, type, limit: 1.25), barWeight) }
 }
 
@@ -452,8 +459,7 @@ struct CardBackground: UIViewRepresentable {
 /// set by hand.
 enum ThemeBars {
     @MainActor static func apply(_ theme: AppTheme, _ type: DynamicTypeSize) {
-        var large: [NSAttributedString.Key: Any] = [.font: theme.style.largeTitle(type)], small: [NSAttributedString.Key: Any] = [.font: theme.style.barTitle(type)]
-        if theme.style.titleKern != 0 { large[.kern] = theme.style.titleKern }
+        var large = theme.style.largeTitleText(type), small: [NSAttributedString.Key: Any] = [.font: theme.style.barTitle(type)]
         if let ink = theme.style.ink { (large[.foregroundColor], small[.foregroundColor]) = (UIColor(ink), UIColor(ink)) }
         let new = UINavigationBar.appearance()
         (new.largeTitleTextAttributes, new.titleTextAttributes) = (large, small)

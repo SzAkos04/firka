@@ -20,6 +20,19 @@ struct ScreenLogicTests {
         #expect(HomeLogic.greeting(name: name, hour: hour) == text)
     }
 
+    @Test("a greeting too long for the bar gives way to the short one, never to one cut off", arguments: AppTheme.allCases)
+    func greetingFits(theme: AppTheme) {
+        func said(_ name: String, _ hour: Int, _ width: CGFloat) -> String {
+            HomeLogic.greeting(name: "Kovács " + name, hour: hour) { theme.style.largeTitleFits($0, .large, in: width) }
+        }
+        #expect(said("Anna", 7, 375) == "Jó reggelt, Anna!" && said("Alexandra", 7, 375) == "Szia, Alexandra!" && said("Alexandra", 7, 440) == "Jó reggelt, Alexandra!")
+        for name in ["Levente", "Dominik", "Boglárka", "Krisztián", "Alexandra", "Zsuzsanna"] {
+            for (hour, width) in [(7, 375.0), (20, 375), (7, 393), (20, 402)] {
+                #expect(theme.style.largeTitleFits(said(name, hour, width), .large, in: width), "\(theme) \(name) \(hour) \(width)")
+            }
+        }
+    }
+
     @Test("home: current, next and today's lessons")
     func homeDay() {
         let lessons = [lesson("1", day: monday, from: 480), lesson("2", day: monday, from: 535, cancelled: true),
