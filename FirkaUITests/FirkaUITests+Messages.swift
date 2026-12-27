@@ -290,12 +290,15 @@ extension FirkaUITests {
             // the keyboard's own keys: typeText counts as a real keyboard's, for which iOS leaves the page as if none were on screen.
             // The field's frame ends at the keyboard whatever is behind it, so only its top tells
             let key = { (n: String) in keyboard.descendants(matching: .any).matching(NSPredicate(format: "identifier ==[c] %@ OR label ==[c] %@", n, n)).firstMatch }
-            let line = key("Return").exists ? key("Return") : key("return")
-            for _ in 1...20 { line.tap() }
+            let newLine = key("Return").exists ? key("Return") : key("return")
+            for _ in 1...20 { newLine.tap() }
             key("a").tap()
             XCTAssertTrue(up())
             settle(text)
-            XCTAssertLessThan(text.frame.minY, top - 60, "\(size): the page followed the last line")
+            // the 21st line's foot, from the field's top; at the largest the frame begins at the screen's edge
+            let foot = text.frame.minY + 21 * UIFont.systemFont(ofSize: 17).lineHeight
+            if size == "UICTContentSizeCategoryL" { XCTAssertTrue((200...keyboard.frame.minY).contains(foot), "the last line, \(foot), is above the keyboard, \(keyboard.frame.minY)") }
+            else { XCTAssertLessThan(text.frame.minY, top - 60, "\(size): the page followed the last line") }
             keepScreenshot("long-message-\(size)")
         }
     }
@@ -363,8 +366,13 @@ extension FirkaUITests {
         XCTAssertTrue(poll(3) { self.app.buttons["composeRecipients"].label.contains("Kovács Anna") }, "its sender")
         text.tap()
         text.typeText("Ott leszünk.")
-        app.buttons["composeDiscard"].tap()
-        app.buttons["Törlés"].firstMatch.tap()
+        let discard = app.buttons["composeDiscard"], delete = app.buttons["Törlés"].firstMatch
+        let place = discard.frame.midY
+        discard.tap()
+        XCTAssertTrue(shows(delete))
+        settle(delete)
+        XCTAssertLessThan(abs(delete.frame.midY - place), 200, "asked at the button, not at the top of the page")
+        delete.tap()
         XCTAssertTrue(shows(app.buttons["messageReply"]), "thrown away: back on the message")
 
         launch(["FIRKA_DEMO": "neptun"], on: "Egyebek")
