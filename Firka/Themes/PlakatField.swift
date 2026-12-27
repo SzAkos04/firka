@@ -1,20 +1,25 @@
 import SwiftUI
 
 // Plakát's coloured field: from the top edge of the screen, behind the bars, down to the poster's end, or under the title of
-// a page that has none. It scrolls away with the list and stretches when that is pulled down.
+// a page that has none. It scrolls with the list up to the bar, which keeps it (`BarCover`), and stretches when that is pulled down.
 
 /// What a page of Plakát has at its top; set in the page's own view, nothing to the other themes.
 struct PosterTop {
-    /// Behind the bars and the title; nil: the poster's own colour, or no field.
+    /// Behind the bars and the title; nil: no field.
     var color: Color?
     /// The list starts with a poster.
     var poster = false
     /// The field doesn't scroll: it is the week strip's (`StripGround`).
     var fixed = false
-    /// The title's colour; nil: white while the field is behind it.
+    /// The title's colour; nil: white on the field, and white buttons with it.
     var ink: Color?
     /// The large title's size.
     var title: CGFloat = 40
+
+    /// An average's page: its grade's colour, as its poster's.
+    static func average(_ grade: Int?, title: CGFloat = 40) -> PosterTop {
+        PosterTop(color: grade.map(Color.grade) ?? ThemeStyle.plakat.tile, poster: true, ink: grade.map(Color.onGrade) ?? .primary, title: title)
+    }
 }
 
 extension EnvironmentValues {
@@ -31,31 +36,16 @@ extension Plakat {
     @Observable final class Scroll {
         /// The field under a title, as much of it as is seen.
         private(set) var strip: CGFloat = 146
-        /// The list's first row, from the top of the screen.
-        @ObservationIgnored private var top: CGFloat = 130
-        /// The poster's end in the list, when it has one.
-        @ObservationIgnored private var poster: CGFloat?
-        /// The field still reaches under the bar: its texts are white.
-        private(set) var covered = true
 
+        /// The list's first row is there, from the top of the screen.
         func moved(to y: CGFloat) {
-            top = y
             let seen = max(0, y + Plakat.titleField)
             if strip != seen { strip = seen }
-            look()
-        }
-        /// nil: the list has none any more.
-        func poster(endsAt end: CGFloat?) { if poster != end { poster = end; look() } }
-        private func look() {
-            let now = Plakat.covers(top: top, poster: poster)
-            if covered != now { covered = now }
         }
     }
 
     /// The room between the bar and the list's first section, and how much of it the field under a title takes.
     static let titleRoom: CGFloat = 28, titleField: CGFloat = 16
-    /// The bar is on the field while that ends under the middle of the bar.
-    static func covers(top: CGFloat, poster: CGFloat?) -> Bool { top + max(poster ?? 0, titleField) > 74 }
 
     /// For every list and form (`ThemedGround`): the room for the field, and where it is scrolled. A `ScrollView` counts its
     /// margin into its offset, a list doesn't.
@@ -77,7 +67,6 @@ extension Plakat {
                 } action: { _, y in
                     if colored, let y { scroll.moved(to: y) }
                 }
-                .onChange(of: poster) { if !poster { scroll.poster(endsAt: nil) } }
                 .environment(\.posterScroll, scroll)
         }
     }
@@ -92,9 +81,8 @@ extension Plakat {
                 // nothing under a field: while the timetable's views fade into each other it would shine through
                 if let color = top?.color, top?.fixed == false, let scroll { Strip(color: color, scroll: scroll, ground: theme.style.background) }
                 else { theme.style.background.padding(.top, top?.fixed == true ? 150 : 0) }
-                if let top { Bar(top: top, covered: scroll?.covered != false) }
+                if let top { Bar(top: top) }
             }
-            .preference(key: BarCovered.self, value: top?.color != nil && scroll?.covered != false)
         }
 
         /// A view of its own: it alone is drawn again while the list scrolls.
@@ -119,16 +107,10 @@ extension Plakat {
         var body: some View { Edge().fill(plan) }
     }
 
-    /// The field is under the bar: for a title that is a view of its own (`fullTitle`).
-    struct BarCovered: PreferenceKey {
-        static let defaultValue = false
-        static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
-    }
-
-    /// The page's title in the bar, in the field's text colour while that is behind it. SwiftUI's own way
+    /// The page's title in the bar, in the field's text colour. SwiftUI's own way
     /// (`toolbarColorScheme`) would take the theme's typeface off it.
     struct Bar: UIViewRepresentable {
-        let top: PosterTop, covered: Bool
+        let top: PosterTop
         @Environment(\.dynamicTypeSize) private var type
         @Environment(\.colorScheme) private var scheme
 
@@ -137,12 +119,12 @@ extension Plakat {
             let inline = top.title < 40
             let large = AppTheme.plakat.style.face.ui(ThemeStyle.scaled(top.title, .largeTitle, type, limit: inline ? 1.25 : 1.1), .black)
             v.look = { page in
-                let ink = top.ink.map { UIColor($0) }, onField = top.color != nil && covered
+                let ink = top.ink.map { UIColor($0) }, white = top.color != nil && top.ink == nil
                 for (scrolled, key) in [(false, \UINavigationItem.scrollEdgeAppearance), (true, \.standardAppearance)] {
                     let a = UINavigationBarAppearance()
-                    if !scrolled { a.configureWithTransparentBackground() }
-                    a.largeTitleTextAttributes = [.font: large, .kern: inline ? -0.5 : -1.2, .foregroundColor: ink ?? (top.color == nil ? .label : .white)]
-                    a.titleTextAttributes = [.font: AppTheme.plakat.style.barTitle(type), .foregroundColor: ink ?? (onField ? .white : .label)]
+                    if !scrolled || top.color != nil { a.configureWithTransparentBackground() }
+                    a.largeTitleTextAttributes = [.font: large, .kern: inline ? -0.5 : -1.2, .foregroundColor: ink ?? (white ? .white : .label)]
+                    a.titleTextAttributes = [.font: AppTheme.plakat.style.barTitle(type), .foregroundColor: ink ?? (white ? .white : .label)]
                     page.navigationItem[keyPath: key] = a
                 }
                 guard let bar = page.navigationController?.navigationBar else { return }
@@ -150,7 +132,7 @@ extension Plakat {
                 // that is given up gives it back
                 if let nav = page.navigationController { Self.colorsStatusBar(nav) }
                 defer { page.setNeedsStatusBarAppearanceUpdate() }
-                let style: UIUserInterfaceStyle = onField || scheme == .dark ? .dark : .light, before = bar.overrideUserInterfaceStyle
+                let style: UIUserInterfaceStyle = white || scheme == .dark ? .dark : .light, before = bar.overrideUserInterfaceStyle
                 guard before != style else { return }
                 bar.overrideUserInterfaceStyle = style
                 page.transitionCoordinator?.animate(alongsideTransition: nil) { if $0.isCancelled { bar.overrideUserInterfaceStyle = before } }
@@ -212,20 +194,18 @@ extension Plakat {
     struct PosterGround: UIViewRepresentable {
         let color: Color, ink: Color
         @Environment(\.posterTop) private var top
-        @Environment(\.posterScroll) private var scroll
 
         func makeUIView(context: Context) -> Probe { Probe() }
-        func updateUIView(_ v: Probe, context: Context) { v.show(UIColor(color), ink: UIColor(ink), leads: top?.poster == true, scroll) }
+        func updateUIView(_ v: Probe, context: Context) { v.show(UIColor(color), ink: UIColor(ink), leads: top?.poster == true) }
 
         final class Probe: UIView {
             private let field = UIView()
             private weak var list: UICollectionView?
             private var watching: [NSKeyValueObservation] = []
             private var color = UIColor.clear, ink: UIColor?, leads = false
-            private var scroll: Scroll?
 
-            func show(_ color: UIColor, ink: UIColor, leads: Bool, _ scroll: Scroll?) {
-                (self.color, self.ink, self.leads, self.scroll) = (color, ink, leads, scroll)
+            func show(_ color: UIColor, ink: UIColor, leads: Bool) {
+                (self.color, self.ink, self.leads) = (color, ink, leads)
                 attach()
             }
 
@@ -263,7 +243,6 @@ extension Plakat {
                 let end = cell.frame.maxY, above: CGFloat = 1500
                 let frame = CGRect(x: list.bounds.minX, y: -above, width: list.bounds.width, height: above + end)
                 if field.frame != frame { field.frame = frame }
-                scroll?.poster(endsAt: end)
             }
         }
     }

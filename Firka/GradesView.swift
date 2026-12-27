@@ -64,7 +64,7 @@ struct GradesView: View {
                     }
                 }
                 .skeleton(store.firstSync, grey: true)
-                .environment(\.posterTop, store.shown.grades.isEmpty ? PosterTop(title: 29) : PosterTop(poster: true, ink: ink(page.average), title: 29))
+                .environment(\.posterTop, store.shown.grades.isEmpty ? PosterTop(title: 29) : .average(page.average.map(store.rounding.grade), title: 29))
                 // hidden grades aren't "no grades": their rows to flip are in the list
                 .listState("grades", isEmpty: store.data.grades.isEmpty, empty: "Még nincs jegyed", image: "star")
                 .recapCover($recap)
@@ -105,8 +105,6 @@ struct GradesView: View {
             }
         }
     }
-
-    private func ink(_ average: Double?) -> Color? { average.map { .onGrade(store.rounding.grade($0)) } }
 
     private func facts(_ grades: [Grade], _ classes: StatsLogic.ClassComparison?) -> [AverageTopContent.Fact] {
         var out: [AverageTopContent.Fact] = []
@@ -214,7 +212,7 @@ struct SubjectView: View {
         }
         .contentMargins(.top, 8, for: .scrollContent)  // the card right under the bar
         .fullTitle(subject.name)
-        .environment(\.posterTop, PosterTop(poster: true, ink: grades.average.map { .onGrade(store.rounding.grade($0)) }))
+        .environment(\.posterTop, PosterTop.average(grades.average.map(store.rounding.grade)))
     }
 
     private func facts(_ grades: [Grade], classAverage: Double?) -> [AverageTopContent.Fact] {
