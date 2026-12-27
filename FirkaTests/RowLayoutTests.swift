@@ -74,6 +74,14 @@ extension Global {
             }
         }
 
+        @Test("a title of the tutorial isn't broken inside a word", arguments: DynamicTypeSize.allCases)
+        func tutorialTitle(size: DynamicTypeSize) {
+            for theme in AppTheme.allCases {
+                let (long, short) = (height(TutorialTitle(text: "Meglepetésjegyek"), 327, size, theme), height(TutorialTitle(text: "Widgetek"), 327, size, theme))
+                #expect(long <= short + 1, "\(theme), \(size): \(long), not \(short)")
+            }
+        }
+
         @Test("no real subject's longest word is broken on the lesson card, beside the number on a 375 pt phone",
               arguments: ["történelem és társadalomismeret", "mozgóképkultúra és médiaismeret", "testnevelés és egészségfejlesztés", "komplex természettudomány",
                           "környezetvédelem", "munkavállalói idegen nyelv", "anyagismeret", "élelmiszerismeret", "közlekedésismeret", "számítástechnika"])
@@ -99,6 +107,16 @@ extension Global {
                     #expect(low > full - 2, "\(theme), \(size), \(subject): \(low), not \(full)")
                 }
             }
+        }
+
+        @Test("the tutorial's lesson card has the room Home's has: its subject isn't broken on a 375 pt phone", arguments: [375, 390, 393, 402, 430])
+        func tutorialCard(screen: CGFloat) {
+            let picture = min(350, screen - 4 * TutorialPage.pictureEdge(screen: screen))
+            #expect(picture >= 343, "\(picture)")
+            let card = { (width: CGFloat) in
+                self.height(NowCard(card: .init(kind: .lesson, lesson: SampleDay.current, then: SampleDay.next), now: SampleDay.now), width - 36, .large)
+            }
+            #expect(card(picture) == card(400), "Informatika in one line")
         }
 
         @Test("a subject of one very long word stays inside the lesson card, beside or over its room", arguments: AppTheme.allCases)
