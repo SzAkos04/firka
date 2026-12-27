@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 import Testing
 @testable import Firka
 
@@ -56,6 +56,80 @@ extension Global {
             let school = TutorialPage.allCases.map { $0.text(university: false).lowercased() }.joined()
             for word in ["házi", "számonkérés", "hiányzás", "kréta"] { #expect(!university.contains(word), "\(word)") }
             for word in ["házi", "számonkérés", "hiányzás"] { #expect(school.contains(word), "\(word)") }
+        }
+
+        private func pager(_ v: UIView) -> UIScrollView? {
+            if let s = v as? UIScrollView, s.contentSize.width > s.bounds.width * 2 { return s }
+            return v.subviews.lazy.compactMap(pager).first
+        }
+
+        /// As a finger does it, which rests there.
+        private func slide(_ pager: UIScrollView, to x: CGFloat) async throws {
+            let from = pager.contentOffset.x
+            for i in 1...24 {
+                pager.contentOffset.x = (from + (x - from) * CGFloat(i) / 24).rounded()
+                try await Task.sleep(for: .milliseconds(16))
+            }
+        }
+
+        /// `way`: to the page after it, or before. Looked at from one place, short of the middle, where it is still the page shown.
+        @Test("a page's picture stays as it is until it's out of sight, and plays again when the page comes back",
+              arguments: [(TutorialPage.surprise, 1), (.hide, 1), (.notifications, -1)])
+        func pictureStays(page: TutorialPage, way: CGFloat) async throws {
+            let width: CGFloat = 414, stage = try Stage(TutorialView(university: false, done: {}).environment(AppStore()), CGSize(width: width, height: 896))
+            defer { stage.close() }
+            await until(3) { self.pager(stage.window) != nil }
+            let pager = try #require(pager(stage.window)), at = CGFloat(try #require(TutorialPage.allCases.firstIndex(of: page)))
+            func picture() throws -> [UInt8] { try stage.picture(CGRect(x: way > 0 ? 100 : 188, y: 130, width: 100, height: 400)) }
+            let rest = at * width, look = rest + way * 188, past = rest + way * 250
+            for i in 1...Int(at) { try await slide(pager, to: CGFloat(i) * width) }
+            try await slide(pager, to: look)
+            try await Task.sleep(for: .milliseconds(2000))
+            let played = try picture()
+
+            try await slide(pager, to: past)
+            try await Task.sleep(for: .milliseconds(400))
+            try await slide(pager, to: look)
+            let left = Motion.differing(try picture(), played)
+            #expect(left < 0.002, "left, but not out of sight")
+
+            try await slide(pager, to: rest + way * width)
+            try await Task.sleep(for: .milliseconds(400))
+            try await slide(pager, to: look)
+            let back = Motion.differing(try picture(), played)
+            #expect(back > 0.005, "back in sight, it is still to play")
+            try await Task.sleep(for: .milliseconds(2000))
+            let again = Motion.differing(try picture(), played)
+            #expect(again < 0.002, "played again")
+        }
+
+        @Test("the widget's countdown never goes back up as its page is left")
+        func countdownGoesOn() async throws {
+            let width: CGFloat = 414, stage = try Stage(TutorialView(university: false, done: {}).environment(AppStore()), CGSize(width: width, height: 896))
+            defer { stage.close() }
+            await until(3) { self.pager(stage.window) != nil }
+            let pager = try #require(pager(stage.window)), look = 3 * width - 188
+            var shown: [[UInt8]] = [], again = false
+            /// The small widget's minutes and seconds: each picture of them comes once.
+            func watch(_ seconds: Double) async throws {
+                let end = CACurrentMediaTime() + seconds
+                while CACurrentMediaTime() < end {
+                    let now = try stage.picture(CGRect(x: 320, y: 420, width: 88, height: 60))
+                    if now != shown.last {
+                        again = again || shown.contains(now)
+                        shown.append(now)
+                    }
+                    try await Task.sleep(for: .milliseconds(50))
+                }
+            }
+            for i in 1...3 { try await slide(pager, to: CGFloat(i) * width) }
+            try await slide(pager, to: look)
+            try await watch(3)
+            #expect(shown.count > 2, "it counts")
+            try await slide(pager, to: look - 62)  // past the middle: the page before is the one shown
+            try await slide(pager, to: look)
+            try await watch(1.5)
+            #expect(!again)
         }
 
         @Test("the opening tab: the saved one, Kezdőlap for an unknown one, and a link's over both")

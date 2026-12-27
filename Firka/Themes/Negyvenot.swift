@@ -540,9 +540,13 @@ enum Negyvenot {
 
     struct Setting: View {
         let title: String, symbol: String
-        
+        @Environment(\.dynamicTypeSize) private var type
         var body: some View {
-            HStack(spacing: 14) { Image(systemName: symbol).font(.title3).frame(minWidth: 30, minHeight: 36); Text(title) }.foregroundStyle(Color.primary)
+            (type.isAccessibilitySize ? AnyLayout.beside(type) : AnyLayout(HStackLayout(spacing: 14))) {
+                Image(systemName: symbol).font(.title3).frame(minWidth: 30, minHeight: 36)
+                RowTitle(title) { $0.font(.body) }
+            }
+            .foregroundStyle(Color.primary)
         }
     }
 }

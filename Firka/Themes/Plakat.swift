@@ -491,7 +491,8 @@ enum Plakat {
                 Image(systemName: symbol).font(.system(size: tile / 2)).foregroundStyle(.white)
                     .frame(width: tile, height: tile)
                     .background(Self.color(symbol), in: RoundedRectangle(cornerRadius: tile / 3, style: .continuous))
-                Text(title).alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+                // the list's own font (`ThemeStyle.row`), which doesn't follow a smaller size by itself
+                RowTitle(title) { $0.themeFont(17, .semibold, limit: ThemeStyle.nameLimit) }.alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             }
         }
     }

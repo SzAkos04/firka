@@ -414,6 +414,24 @@ struct AccountLabel: Equatable {
 
 // MARK: - Screens
 
+/// iOS's label; at the accessibility text sizes as the rows under it (`RowLabel`): beside its symbol the word was cut on a small phone.
+private struct AddAccountLabel: View {
+    private let title = "Fiók hozzáadása", symbol = "person.badge.plus"
+    @Environment(\.theme) private var theme
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        if type.isAccessibilitySize {
+            (AnyLayout.beside(type)) {
+                Image(systemName: symbol).foregroundStyle(Color.primary)
+                RowTitle(title) { theme.style.row == nil ? $0.font(.body) : $0 }
+            }
+        } else {
+            Label(title, systemImage: symbol)
+        }
+    }
+}
+
 /// Egyebek's top: the active account, the parked ones below it, and adding another. With one it's the name and school, as ever.
 struct AccountsSection: View {
     @Environment(AppStore.self) private var store
@@ -447,7 +465,7 @@ struct AccountsSection: View {
                     Button("Kijelentkezés") { leaving = account }.tint(.red)  // not destructive: the row stays until it's confirmed
                 }
             }
-            Button { adding = true } label: { Label("Fiók hozzáadása", systemImage: "person.badge.plus") }
+            Button { adding = true } label: { AddAccountLabel() }
                 .accentAction()
                 .accessibilityIdentifier("addAccount")
                 // on this row, always there: on the section they would be every row's

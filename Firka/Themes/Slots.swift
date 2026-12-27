@@ -325,6 +325,44 @@ struct RowLabel: View {
     }
 }
 
+/// A settings row's name: at the accessibility text sizes as large as its longest word has room for, so that none is broken.
+/// `font`: the theme's, inside, as it follows the size tried (a list may hand a link's text one that doesn't).
+struct RowTitle<Name: View>: View {
+    let text: String
+    @ViewBuilder let font: (Text) -> Name
+    init(_ text: String, @ViewBuilder font: @escaping (Text) -> Name) { (self.text, self.font) = (text, font) }
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        if type.isAccessibilitySize {
+            let words = text.split(separator: " ").map(String.init)
+            ViewThatFits(in: .horizontal) {
+                ForEach(DynamicTypeSize.allCases.filter { $0 <= type }.reversed(), id: \.self) { size in
+                    LongestWord {
+                        font(Text(text))
+                        ForEach(words.indices, id: \.self) { font(Text(words[$0])).hidden() }
+                    }
+                    .dynamicTypeSize(size)
+                }
+            }
+        } else {
+            font(Text(text))
+        }
+    }
+
+    /// The first view, over the whole width; where it is free to choose, it asks for that of the widest of the others.
+    private struct LongestWord: Layout {
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            let words = subviews.dropFirst().map { $0.sizeThatFits(.unspecified).width }
+            let width = proposal.width.map { $0 == .infinity ? subviews[0].sizeThatFits(.unspecified).width : $0 } ?? (words.max() ?? 0).rounded(.up) + 1
+            return CGSize(width: width, height: subviews[0].sizeThatFits(.init(width: width, height: nil)).height)
+        }
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            for s in subviews { s.place(at: bounds.origin, proposal: .init(width: bounds.width, height: nil)) }
+        }
+    }
+}
+
 struct SummarySlot: View {
     let content: SummaryContent
     @Environment(\.theme) private var theme
