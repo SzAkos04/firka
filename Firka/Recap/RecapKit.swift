@@ -2,19 +2,20 @@ import SwiftUI
 
 // What the recap's pages share: colours, type, how a page tells its story, and the parts several of them draw.
 
-/// The story's colours: Firka's light look, or deep green in dark mode.
+/// The story's colours: Firka's lime with a forest green, on a light page or, in dark mode, on the forest green itself.
 enum RecapLook {
-    static let fg = Color(light: 0x121612, dark: 0xFFFFFF)
-    static let soft = Color(light: 0x565E57, dark: 0xC3CEC7)
+    static let fg = Color(light: 0x10261A, dark: 0xFFFFFF)
+    static let soft = Color(light: 0x4F6153, dark: 0xC6D6C4)
     static let card = Color(light: 0xFFFFFF, dark: 0x21432F)
     /// Thin lines, empty bars, what isn't the point of a chart.
-    static let rail = Color(light: 0xDFE4DC, dark: 0x3A5747)
-    static let dim = Color(light: 0xB9BFB8, dark: 0x5B7466)
-    /// The button that goes on, and the chart's line.
-    static let go = Color(light: 0x2F7D0B, dark: 0xFFFFFF), onGo = Color(light: 0xFFFFFF, dark: 0x0C2E1E)
-    static let line = Color(light: 0x2F7D0B, dark: 0xC9E66B)
+    static let rail = Color(light: 0xE1EACF, dark: 0x3A5747)
+    static let dim = Color(light: 0xB9C6A8, dark: 0x5B7466)
+    /// The button that goes on.
+    static let go = Color(hex: 0xA7DC22), onGo = Color(hex: 0x10261A)
+    /// What is drawn on the page itself: a chart's line; tally marks, the fifth in its own colour.
+    static let line = Color(light: 0x14492F, dark: 0xEAF5DC), fifth = Color(light: 0x5A9A0C, dark: 0xA7DC22)
     /// The ground from top to bottom.
-    static let ground = [Color(light: 0xF5F7F3, dark: 0x14492F), Color(light: 0xF5F7F3, dark: 0x0C2E1E), Color(light: 0xF5F7F3, dark: 0x081A12)]
+    static let ground = [Color(light: 0xF0F8DC, dark: 0x14492F), Color(light: 0xF8FBEF, dark: 0x0C2E1E), Color(light: 0xFCFDF8, dark: 0x081A12)]
 }
 
 struct RecapGround: View {

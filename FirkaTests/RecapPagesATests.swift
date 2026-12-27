@@ -43,6 +43,18 @@ struct RecapPagesATests {
         #expect(Set(steps.compactMap(\.says)).count == (g.stops.isEmpty ? 0 : g.stops.count + 1), "something else at every stop")
     }
 
+    @Test("tally marks: drawn one after the other, four upright and the fifth across them, all inside their own square")
+    func tally() throws {
+        #expect(RecapTally.marks(0).isEmpty && RecapTally.marks(2.5).map(\.drawn) == [1, 1, 0.5] && RecapTally.marks(166).count == 166)
+        #expect(RecapTally.marks(11).map(\.across) == [false, false, false, false, true, false, false, false, false, true, false])
+        #expect(RecapTally.marks(11).map(\.bundle) == [0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 2])
+        for i in 0..<400 {
+            let box = RecapTally.path(i, drawn: 1, side: 40).boundingRect
+            #expect(box.minX >= 0 && box.minY >= 0 && box.maxX <= 40 && box.maxY <= 40, "\(i): \(box)")
+            #expect(RecapTally.path(i, drawn: 0.5, side: 40).boundingRect.height < box.height, "\(i)")
+        }
+    }
+
     @Test("the title doesn't tell the number before it has grown; VoiceOver hears it")
     func untold() {
         #expect(!RecapCopy.story(.numbers, .sample).spoken.contains("164") && RecapNumbersPage.spoken(.sample) == "164 jegy")

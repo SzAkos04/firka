@@ -42,6 +42,7 @@ struct ColorTests {
     func recapText(_ style: UIUserInterfaceStyle) {
         for ground in RecapLook.ground + [RecapLook.card] { for text in [RecapLook.fg, RecapLook.soft] { #expect(contrast(text, ground, style) >= 4.5) } }
         #expect(contrast(RecapLook.onGo, RecapLook.go, style) >= 4.5 && contrast(RecapLook.fg, RecapLook.rail, style) >= 4.5)
+        for ground in RecapLook.ground { for mark in [RecapLook.line, RecapLook.fifth] { #expect(contrast(mark, ground, style) >= 3, "every mark counts a grade") } }
     }
 
     @Test("absence states read on the list and on the counters", arguments: [UIUserInterfaceStyle.light, .dark])
