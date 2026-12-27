@@ -74,12 +74,16 @@ private struct RecapCover: ViewModifier {
     @Environment(AppStore.self) private var store
 
     func body(content: Content) -> some View {
+        // what the last sync corrected or took away is neither told nor shared on
+        let fresh = recap == nil ? nil : YearRecap.make(store.data, visible: store.visibleGrades)
         content.fullScreenCover(isPresented: Binding(get: { recap != nil }, set: { if !$0 { recap = nil } })) {
             // a final grade corrected later doesn't take the opened one away
             OwnMarks.shared.recapOpened = YearRecap.year(store.data)
         } content: {
-            if let recap { RecapPlayer(recap: recap) { self.recap = nil } }
+            // other pages: the story from the start
+            if let recap { RecapPlayer(recap: recap) { self.recap = nil }.id(recap.pages) }
         }
+        .onChange(of: fresh) { if recap != nil { recap = fresh } }
     }
 }
 

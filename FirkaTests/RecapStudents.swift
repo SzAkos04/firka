@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 import Testing
 @testable import Firka
 
@@ -277,5 +277,40 @@ struct RecapStudentsTests {
         let heading = { (averages: [Double]) in RecapTopPage.heading(averages.map { .init(subject: Subject(id: "a", raw: "a"), average: $0, fives: 0) }) }
         #expect(heading([4.8, 4, 3.5]) == "Ezekben is erős voltál")
         #expect(heading([4.8, 4, 2.4]) == "Utána ezek jöttek" && heading([3.2, 3, 2.9]) == "Utána ezek jöttek")
+    }
+}
+
+extension Global {
+    /// The store reads the keychain and UserDefaults.
+    @Suite("Recap while open") @MainActor final class RecapOpen {
+        private let saved = SavedAppState()
+        @Observable final class Shown { var recap: YearRecap? }
+        struct Screen: View {
+            @Bindable var shown: Shown
+            var body: some View { Color.clear.recapCover($shown.recap) }
+        }
+
+        @Test("a final grade corrected or deleted while the recap is open: it tells and shares the new one, or closes when there is none left")
+        func corrected() async throws {
+            let s = InventedStudent("", [.init("matematika", "1 2 2", 2, 1), .init("rajz", "4 5", 4, 4)]).data
+            let store = AppStore(), shown = Shown()
+            store.data = s
+            shown.recap = YearRecap.make(s, visible: s.grades)
+            let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene), window = UIWindow(windowScene: scene)
+            window.rootViewController = UIHostingController(rootView: Screen(shown: shown).environment(store))
+            window.makeKeyAndVisible()
+            defer { window.isHidden = true }
+            await until(3) { window.rootViewController?.presentedViewController != nil }
+            #expect(shown.recap?.failed.count == 1)
+
+            let final = try #require(s.grades.firstIndex { $0.kind == .yearEnd && $0.subject.raw == "matematika" })
+            store.data.grades[final].number = 2
+            await until(3) { shown.recap?.failed.isEmpty == true }
+            #expect(shown.recap?.reportCard.first?.shown == "2")
+
+            store.data.grades.removeAll { $0.kind == .yearEnd }
+            await until(3) { shown.recap == nil }
+            #expect(shown.recap == nil)
+        }
     }
 }
