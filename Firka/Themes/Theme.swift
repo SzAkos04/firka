@@ -389,7 +389,7 @@ struct BarCover: ViewModifier {
         let paper = theme == .kockas && top != nil, field = theme == .plakat && top?.fixed == false ? top?.color : nil
         content
             .modifier(NoEdge(top: paper || field != nil, bottom: paper && solid))
-            .onScrollGeometryChange(for: CGFloat.self) { min(max(0, $0.contentOffset.y + $0.contentInsets.top), Plakat.titleField) } action: { under = $1 }
+            .onScrollGeometryChange(for: CGFloat.self) { [on = paper || field != nil] in on ? min(max(0, $0.contentOffset.y + $0.contentInsets.top), Plakat.titleField) : 0 } action: { under = $1 }
             .onGeometryChange(for: CGFloat.self, of: \.safeAreaInsets.top) { bar = $0 }
             .overlay(alignment: .top) {
                 Group {
