@@ -173,6 +173,12 @@ extension Global {
             let bar = try #require(all(window, UINavigationBar.self).first), list = try #require(all(window, UICollectionView.self).first)
             try await Task.sleep(for: .seconds(0.5))
             let rest = try band(window, bar)
+            // the ground itself, not only one that stays the same
+            let color = UIColor(theme == .plakat ? Plakat.home : theme.style.background).resolvedColor(with: UITraitCollection(userInterfaceStyle: window.traitCollection.userInterfaceStyle))
+            let want = try #require(color.cgColor.converted(to: CGColorSpace(name: CGColorSpace.sRGB)!, intent: .defaultIntent, options: nil)?.components).prefix(3).map { Int(($0 * 255).rounded()) }
+            let pixels = stride(from: 0, to: rest.count - 3, by: 4).map { i in (0..<3).map { Int(rest[i + $0]) } }
+            let ground = [want, want.reversed()]  // RGB or BGR, as the renderer has it
+            #expect(pixels.count { p in ground.contains { zip($0, p).allSatisfy { abs($0 - $1) < 6 } } } > pixels.count / 2)
             if theme == .kockas { #expect(Set(rest).count > 8, "squares") }
             for y in [150.0, 317, 480] {
                 list.contentOffset.y = y
