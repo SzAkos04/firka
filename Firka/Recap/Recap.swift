@@ -9,7 +9,8 @@ struct YearRecap: Equatable {
     /// `line`: the running average it climbed on, from its lowest point to the end.
     struct Comeback: Equatable { var subject: Subject; var from: Double; var to: Double; var line: [Double] }
     /// `weekday`: 1 = Sunday … 7 = Saturday. `month`: its first day.
-    struct Rhythm: Equatable { var weekday: Int; var weekdayFives: Int; var month: Date; var monthGrades: Int }
+    /// `week`: the fives of each day, Monday first.
+    struct Rhythm: Equatable { var weekday: Int; var weekdayFives: Int; var month: Date; var monthGrades: Int; var week: [Int] = [] }
     /// The averages of the big tests and of the small grades.
     struct Pressure: Equatable { var big: Double; var small: Double }
     /// Subjects above and below the class average; `best`: the one with the largest `lead`.
@@ -79,7 +80,7 @@ extension YearRecap {
             nemesis: Score(subject: s[9], average: 2.43, fives: 0),
             streak: Streak(length: 9, from: day(2026, 11, 3), to: day(2026, 11, 19)),
             comeback: Comeback(subject: s[4], from: 2.67, to: 4.18, line: [2.67, 2.75, 3.0, 2.92, 3.21, 3.48, 3.6, 3.82, 3.79, 4.02, 4.18]),
-            rhythm: Rhythm(weekday: 5, weekdayFives: 17, month: day(2027, 5, 1), monthGrades: 29),
+            rhythm: Rhythm(weekday: 5, weekdayFives: 17, month: day(2027, 5, 1), monthGrades: 29, week: [9, 12, 11, 17, 9, 0, 0]),
             pressure: Pressure(big: 4.21, small: 3.94),
             duel: Duel(won: 7, lost: 3, best: s[4], lead: 0.56),
             missed: Missed(lessons: 43, unexcused: 2, lates: 9, lateMinutes: 74),

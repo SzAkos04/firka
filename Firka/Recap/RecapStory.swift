@@ -1,0 +1,100 @@
+import Foundation
+
+/// What a page says, as told to the student: its title, then sentence after sentence. `**…**`: the numbers that matter.
+struct RecapStory: Equatable {
+    var title: String
+    var says: [String]
+
+    /// As VoiceOver reads it.
+    var spoken: String { ([title] + says).joined(separator: " ").replacingOccurrences(of: "**", with: "") }
+}
+
+extension RecapCopy {
+    /// The title and the facts fit how the year went, good or hard; `line`, the joke, closes them. `guess`: the grade tapped on
+    /// the question's page. Numbers never take a suffix of their own ("3,93-ra"): it would have to follow how they are said.
+    static func story(_ page: RecapPage, _ r: YearRecap, guess: Int? = nil) -> RecapStory {
+        let (title, facts) = facts(page, r, guessed: guess != nil)
+        return RecapStory(title: title, says: facts + [guess.map { guessed($0, r) } ?? line(page, r)])
+    }
+
+    private static func facts(_ page: RecapPage, _ r: YearRecap, guessed: Bool) -> (String, [String]) {
+        switch page {
+        case .intro:
+            return (r.firstName.isEmpty ? "Szia!" : "Szia, \(r.firstName)!",
+                    ["Véget ért a tanéved.", "Volt benne jó nap, rossz nap\(r.gradeCount >= 50 ? " és rengeteg jegy" : " és néhány jegy is")."])
+        case .numbers:
+            let more = [r.homeworkCount > 0 ? "**\(r.homeworkCount) házi feladatot**" : nil, r.testCount > 0 ? "**\(r.testCount) bejelentett dolgozatot**" : nil]
+                .compactMap { $0 }
+            return (r.gradeCount == 0 ? "Idén egyetlen évközi jegyet sem kaptál." : "Idén \(r.gradeCount) jegyet kaptál.",
+                    more.isEmpty ? [] : ["Közben túléltél \(more.joined(separator: " és "))."])
+        case .guess:
+            guard guessed else { return ("Szerinted melyik jegyből kaptad a legtöbbet?", []) }
+            let from = r.modes.map { ["egyesből", "kettesből", "hármasból", "négyesből", "ötösből"][$0 - 1] }
+            return switch from.count {
+            case 0: ("Idén nem volt mit számolni.", [])
+            case 1: ("\(from[0].capitalizedFirst) kaptad a legtöbbet.", ["Összesen **\(r.counts.max()!)** volt belőle."])
+            case 2: ("\(from[0].capitalizedFirst) és \(from[1]) kaptad a legtöbbet.", ["Mindkettőből **\(r.counts.max()!)** volt."])
+            default: ("Holtverseny lett a vége.", ["Mindegyikből **\(r.counts.max()!)** volt."])
+            }
+        case .top:
+            guard let s = r.top.first else { return ("A legjobb tárgyaid", []) }
+            return (s.average.hundredths >= 350 ? "\(the(s.subject).capitalizedFirst) volt a te tárgyad." : "Idén \(the(s.subject)) ment a legjobban.",
+                    ["Az átlagod **\(s.average.hu2)** lett\(s.fives > 0 ? ", és **\(s.fives) ötöst** szereztél belőle" : "")."])
+        case .streak:
+            guard let s = r.streak else { return ("Az ötöseid", []) }
+            let oneDay = Calendar.hu.isDate(s.from, inSameDayAs: s.to)
+            return (s.length >= 6 ? "Volt, amikor nem lehetett megállítani." : "Volt egy jó szériád.",
+                    ["**\(s.length) ötöst** kaptál egymás után, " + (oneDay ? "mindet ugyanazon a napon." : "\(s.from.hu("MMMMd")) és \(s.to.hu("MMMMd")) között.")])
+        case .comeback:
+            guard let c = r.comeback else { return ("Az év fordítása", []) }
+            return ("\(the(c.subject).capitalizedFirst) nem adta könnyen magát.",
+                    ["Volt, hogy csak **\(c.from.hu2)** volt az átlagod.", "Nem hagytad annyiban: a végére **\(c.to.hu2)** lett belőle."] + (c.to >= 3 ? ["Erre büszke lehetsz."] : []))
+        case .rhythm:
+            guard let t = r.rhythm else { return ("A te napod", []) }
+            return ("A \(Calendar.hu.weekdaySymbols[t.weekday - 1]) a te napod.",
+                    ["Ezen a napon **\(t.weekdayFives) ötöst** kaptál, ennél többet egyiken sem.", "A legsűrűbb hónapod a \(t.month.hu("MMMM")) volt, **\(t.monthGrades) jeggyel**."])
+        case .pressure:
+            guard let p = r.pressure else { return ("Nagy tét, kis tét", []) }
+            let gap = (p.big - p.small).hundredths
+            return (gap >= 20 ? "Ha tétje van, jobb vagy." : gap <= -20 ? "A kis jegyekben vagy igazán erős." : "Téged nem ráz meg a tét.",
+                    ["A nagydolgozataid átlaga **\(p.big.hu2)**, a kis jegyeidé **\(p.small.hu2)** lett."])
+        case .duel:
+            guard let d = r.duel else { return ("Te és az osztályátlag", []) }
+            let title = d.won == d.lost ? "Döntetlent játszottál az osztályátlaggal." : d.won < d.lost ? "Az osztályátlag idén erősebb volt."
+                : d.lost == 0 ? "Az osztályátlag egyszer sem győzött\u{A0}le." : "Legyőzted az osztályátlagot."
+            let score = switch (d.won, d.lost) {
+            case (0, 0): "Minden tárgyból ugyanott végeztetek."
+            case (_, 0): "**\(d.won) tárgyból** jobb voltál nála, gyengébb egyikből sem."
+            case (0, _): "**\(d.lost) tárgyból** volt jobb nálad, de ő egy egész osztály."
+            default: "**\(d.won) tárgyból** te voltál jobb, **\(d.lost) tárgyból** ő."
+            }
+            return (title, [score] + (d.lead.hundredths > 0 ? ["A legnagyobb előnyöd \(the(d.best)) volt: **\(d.lead.hu2)**."] : []))
+        case .missed:
+            let m = r.missed, minutes = (m.unknownLates > 0 ? "legalább " : "") + "**\(m.lateMinutes) percet**"
+            let late = m.lates == 0 ? nil : "\(m.lates == 1 ? "**Egyszer**" : "**\(m.lates) alkalommal**") késtél" + (m.lateMinutes > 0 ? "\(m.lates == 1 ? "," : ", összesen") \(minutes)." : ".")
+            if m.lessons == 0 { return (late == nil ? "Minden órán ott voltál, időben." : "Egyetlen órát sem hagytál ki.", [late ?? "Se hiányzás, se késés egész évben."]) }
+            return (m.lessons > 20 ? "\(m.lessons) órán át üresen állt a széked." : "Alig hiányoztál.",
+                    (m.lessons > 20 ? [] : ["Összesen **\(m.lessons) óráról** maradtál távol."]) + [late ?? "Viszont egyszer sem késtél."])
+        case .nemesis:
+            guard let s = r.nemesis else { return ("Az év ellenfele", []) }
+            let hard = s.average.hundredths < 350
+            return (hard ? "\(the(s.subject).capitalizedFirst) nem könnyítette meg a dolgod." : "És ott volt még \(the(s.subject)).",
+                    ["Ebből lett a legalacsonyabb az átlagod: **\(s.average.hu2)**."] + (hard ? ["De ezt a tanévet is végigcsináltad vele."] : []))
+        case .reportCard:
+            let up = r.reportCard.filter { RecapReportCardPage.step($0) > 0 }.count
+            return ("Ezt viszed haza.", (r.reportAverage.map { ["A bizonyítványod átlaga **\($0.hu2)**."] } ?? [])
+                + (up > 0 ? ["Félév óta **\(up) tárgyból** javítottál."] : []))
+        case .persona: return ("Ha egy szóval kellene leírni téged:", [])
+        case .summary:
+            let name = r.firstName.isEmpty ? "" : ", \(r.firstName)", a = r.average?.hundredths ?? 300
+            return (a >= 350 ? "Szép év volt\(name)." : a >= 250 ? "Megcsináltad\(name)." : "Nehéz év volt, de a végére értél\(name).",
+                    ["Ezt a tanévet már senki sem veheti el tőled."])
+        }
+    }
+
+    /// "a matematika", "az angol nyelv": as in the middle of a sentence; a name of the student's own stays as it is.
+    static func the(_ s: Subject) -> String {
+        let name = s.name == s.raw.capitalizedFirst ? s.raw.prefix(1).lowercased() + s.raw.dropFirst() : s.name
+        return ("aáeéiíoóöőuúüű".contains(name.prefix(1).lowercased()) ? "az " : "a ") + name
+    }
+}

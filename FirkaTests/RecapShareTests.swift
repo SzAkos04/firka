@@ -169,12 +169,10 @@ struct RecapShareTests {
         #expect(try delays == delays.sorted() && delays.at(0) <= 0.5 && RecapReportCardPage.delay(count, of: count) <= 2.2)
     }
 
-    @Test("the report card read out: every grade, the half-year one where it differs, the average, then the line")
+    @Test("the report card read out: every grade, the half-year one where it differs")
     func reportCardSpoken() {
-        let spoken = RecapReportCardPage.spoken(.sample)
-        #expect(spoken.hasPrefix("Bizonyítvány. Digitális kultúra: 5. Testnevelés: 5. Angol nyelv: 5, félévkor 4."))
-        #expect(spoken.hasSuffix("Az átlaga 3,90. \(RecapCopy.line(.reportCard, .sample))"))
-        #expect(!RecapReportCardPage.spoken(thin()).contains("átlaga"))
+        #expect(RecapReportCardPage.spoken(.sample).hasPrefix("Digitális kultúra: 5. Testnevelés: 5. Angol nyelv: 5, félévkor 4."))
+        #expect(RecapCopy.story(.reportCard, .sample).spoken.contains("A bizonyítványod átlaga 3,90.") && !RecapCopy.story(.reportCard, thin()).spoken.contains("átlaga"))
     }
 
     @Test("nothing gives the personality away before the flip; after it the card is read whole")
@@ -182,27 +180,25 @@ struct RecapShareTests {
         let r = YearRecap.sample, back = RecapPersonaPage.spoken(r, flipped: false), front = RecapPersonaPage.spoken(r, flipped: true)
         for p in Persona.allCases { #expect(!back.contains(p.name) && !back.contains(p.emoji) && !back.contains(p.text), "\(p)") }
         #expect(front.contains(r.persona.name) && front.contains(r.persona.text))
-        #expect(back.hasSuffix(RecapCopy.line(.persona, r)) && front.hasSuffix(RecapCopy.line(.persona, r)))
     }
 
     @Test("persona and summary fit an iPhone SE between the player's bars and buttons; so does a report card of 10",
           arguments: [CGFloat(375), 414], [RecapPage.reportCard, .persona, .summary])
     func pagesFit(_ width: CGFloat, _ page: RecapPage) throws {
         for r in [YearRecap.sample, crowded, thin()] where page != .reportCard || r.reportCard.count <= 10 {
-            let renderer = ImageRenderer(content: RecapPageView(page: page, recap: r, motion: .still, answered: {}, again: {}).environment(\.dynamicTypeSize, .large))
-            renderer.proposedSize = ProposedViewSize(width: width, height: 549)
+            let renderer = ImageRenderer(content: RecapPageView(page: page, recap: r, motion: .still, answered: {}, again: {}).environment(\.dynamicTypeSize, .large).environment(\.colorScheme, .dark))
+            renderer.proposedSize = ProposedViewSize(width: width, height: 520)
             let image = try #require(renderer.uiImage)
-            #expect(image.size.height <= 549.5 && image.size.width <= width + 0.5, "\(r.reportCard.count): \(image.size)")
-            #expect(try whites(#require(image.cgImage)) > 300, "it had to scroll")
+            #expect(image.size.height <= 520.5 && image.size.width <= width + 0.5, "\(r.reportCard.count): \(image.size)")
+            #expect(try whites(#require(image.cgImage)) > 300, "\(page) \(r.firstName): it had to scroll")
         }
     }
 
     @Test("every personality's card fits the smallest phone, by its text at full size", arguments: Persona.allCases)
     func cardFits(_ p: Persona) throws {
         let renderer = ImageRenderer(content: RecapFinaleFace(emoji: p.emoji, name: p.name, text: p.text, small: true).environment(\.dynamicTypeSize, .large))
-        renderer.proposedSize = ProposedViewSize(width: 375 - 2 * 24 - 2 * 8, height: nil)
-        // 549 less the paddings, the title, a line of three rows, the gaps and the card's edge
-        #expect(try #require(renderer.uiImage).size.height <= 549 - 20 - 41 - 75 - 24 - 16)
+        renderer.proposedSize = ProposedViewSize(width: 375 - 2 * 24 - 2 * 20, height: nil)
+        #expect(try #require(renderer.uiImage).size.height <= 310 - 2 * 20, "the card at its lowest")
     }
 
     @Test("iOS ends the app at \u{201E}Kép mentése\u{201D} without this text")

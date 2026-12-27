@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// One page of the story on its colour, whichever it is. Every page draws on the whole screen under the player's bars, in
-/// white, and scrolls when its text doesn't fit.
+/// One page of the story, whichever it is. Every page draws on the whole screen under the player's bars, and scrolls when its
+/// text doesn't fit.
 struct RecapPageView: View {
     let page: RecapPage
     let recap: YearRecap
@@ -14,10 +14,9 @@ struct RecapPageView: View {
     var body: some View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .foregroundStyle(.white)
+            .foregroundStyle(RecapLook.fg)
             .multilineTextAlignment(.leading)
-            .background { page.color.fill.ignoresSafeArea() }
-            .environment(\.colorScheme, .dark)
+            .background { RecapGround() }
     }
 
     @ViewBuilder private var content: some View {
