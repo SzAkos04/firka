@@ -304,7 +304,7 @@ struct RecapPersonaTests {
         #expect(Set(students.map(\.persona)).count >= 10)
     }
 
-    @Test("only drawing and music are art: a trade's technical drawing isn't")
+    @Test("only drawing is art: a trade's technical drawing isn't")
     func technicalDrawing() {
         let lines = { (raw: String) in
             RecapCopy.variants(.top, with { $0.top = [.init(subject: subject(raw), average: 4.6, fives: 3)] + $0.top.dropFirst() })

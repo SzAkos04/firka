@@ -95,8 +95,32 @@ extension RecapCopy {
     }
 
     /// "a matematika", "az angol nyelv": as in the middle of a sentence; a name of the student's own stays as it is.
+    /// "az állampolgári ismeretek tárgy": the sentences are in the singular, a name in the plural needs a word to agree with.
     static func the(_ s: Subject) -> String {
-        let name = s.name == s.raw.capitalizedFirst ? s.raw.prefix(1).lowercased() + s.raw.dropFirst() : s.name
-        return ("aáeéiíoóöőuúüű".contains(name.prefix(1).lowercased()) ? "az " : "a ") + name
+        var name = s.name
+        let first = name.prefix { !$0.isWhitespace }, rest = first.dropFirst()
+        let ownArticle = ["a", "az"].contains(first.lowercased()) && first.count < name.count  // "A munka világa"
+        // "IKT", "PLC", "II." keep their capitals
+        if ownArticle || name == s.raw.capitalizedFirst && rest.contains(where: \.isLowercase) && !rest.contains(where: \.isUppercase) {
+            name = name.prefix(1).lowercased() + name.dropFirst()
+        }
+        return (ownArticle ? "" : startsWithVowel(String(first)) ? "az " : "a ") + name + (isPlural(name) ? " tárgy" : "")
+    }
+
+    /// As it is said: "1." (első), "5." (ötödik), "NC" (en-cé), but "II." (második).
+    private static func startsWithVowel(_ word: String) -> Bool {
+        if ["II.", "III.", "IV."].contains(word) { return false }
+        if word == "V." { return true }
+        if word.first?.isNumber == true { return word.hasPrefix("5") || word.prefix(while: \.isNumber) == "1" }
+        let vowels = "aáeéiíoóöőuúüű", lower = word.lowercased()
+        if word.count > 1, word == word.uppercased(), !lower.contains(where: vowels.contains) { return "flmnrsxy".contains(lower.prefix(1)) }
+        return vowels.contains(lower.prefix(1))
+    }
+
+    /// "ismeretek", "alapok I.", "alapjai", but not "ének" or "játék".
+    private static func isPlural(_ name: String) -> Bool {
+        let word = name.split(separator: " ").last { !$0.allSatisfy { "IVX.0123456789".contains($0) } }?.lowercased() ?? ""
+        return ["ek", "ok", "ak", "ök", "ák", "ék", "jai", "jei"].contains(where: word.hasSuffix)
+            && !["ének", "játék", "matek", "szak"].contains(where: word.hasSuffix)
     }
 }
