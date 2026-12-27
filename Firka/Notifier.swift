@@ -218,12 +218,12 @@ enum Notifier {
         if enabled("notifyGrades") {
             // with surprise grades on, don't spoil the value in the notification
             add("grades", "Új jegy érkezett", { "\($0) új jegy érkezett" },
-                diff("grades", old.grades, new.grades).map { "\($0.subject.name): \(surprise ? "új jegy" : $0.display)" })
+                diff("grades", old.grades, new.grades).map { "\($0.subject.name): \(surprise ? "új jegy" : $0.said)" })
             // the same grade with another value: the teacher corrected it
-            let was = Dictionary(old.grades.map { ($0.id, $0.display) }, uniquingKeysWith: { a, _ in a })
+            let was = Dictionary(old.grades.map { ($0.id, $0.said) }, uniquingKeysWith: { a, _ in a })
             add("edited", "Módosult egy jegy", { "\($0) jegy módosult" }, new.grades.compactMap { g in
-                guard let before = was[g.id], before.spaced != g.display.spaced else { return nil }
-                return "\(g.subject.name): \(surprise ? "módosult" : "\(before) → \(g.display)")"
+                guard let before = was[g.id], before.spaced != g.said.spaced else { return nil }
+                return "\(g.subject.name): \(surprise ? "módosult" : "\(before) → \(g.said)")"
             })
         }
         if enabled("notifyLessons"), !old.lessons.isEmpty {

@@ -10,6 +10,10 @@ extension Grade {
         if value == .percent, let n = number { return "\(n)%" }
         return shortText ?? text ?? "–"
     }
+    /// The same where it is said, not drawn on a badge: KRÉTA shortens some results in words to a dash, which says nothing.
+    var said: String { display.trimmingCharacters(in: CharacterSet(charactersIn: " -–—")).isEmpty ? text ?? display : display }
+    /// A result in words too long for a badge ("Jól megfelelt", not "KM").
+    var words: String? { level == nil && said.count > 3 ? text ?? said : nil }
 }
 
 extension Absence {

@@ -164,7 +164,7 @@ struct NewGradeRow: View {
 
     /// hidden: no value, but what the row shows of it.
     static func spoken(_ g: Grade, hidden: Bool) -> String {
-        [hidden ? "Új \(g.subject.name) jegy, rejtve" : "\(g.subject.name): \(g.display)", g.details.nilIfEmpty].compactMap { $0 }.joined(separator: ", ")
+        [hidden ? "Új \(g.subject.name) jegy, rejtve" : "\(g.subject.name): \(g.said)", g.details.nilIfEmpty].compactMap { $0 }.joined(separator: ", ")
     }
 }
 

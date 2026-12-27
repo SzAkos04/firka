@@ -188,6 +188,13 @@ struct NotifierTests {
         #expect(changes(snapshot(grades: was), snapshot(grades: now)).isEmpty)
     }
 
+    @Test("a grade in words is announced in words, new and corrected, though KRÉTA shortens each to a dash")
+    func gradeInWords() throws {
+        func words(_ text: String) throws -> Snapshot { snapshot(grades: try grades(gradeJSON("a", nil, nil, valueType: "Szoveges", text: text, short: "-"))) }
+        #expect(changes(snapshot(grades: try grades(gradeJSON("b", 5, 100))), try words("Jól megfelelt"), surprise: false).map(\.lines) == [["Matematika: Jól megfelelt"]])
+        #expect(changes(try words("Nem írt"), try words("Jól megfelelt"), surprise: false).map(\.lines) == [["Matematika: Nem írt → Jól megfelelt"]])
+    }
+
     @Test("the first sync that has teacher messages doesn't announce years of them")
     func inboxBaseline() throws {
         var old = snapshot()
