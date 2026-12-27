@@ -35,9 +35,9 @@ struct YearRecap: Equatable {
     var testCount: Int
     /// As Jegyek shows it (`overallAverage`).
     var average: Double?
-    /// At most five, best first.
+    /// At most five, best first; none with an average under 2.
     var top: [Score]
-    /// The lowest average.
+    /// The lowest average; nil when all are the same.
     var nemesis: Score?
     var streak: Streak?
     var comeback: Comeback?

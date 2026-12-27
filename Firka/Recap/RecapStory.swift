@@ -50,7 +50,7 @@ extension RecapCopy {
         case .comeback:
             guard let c = r.comeback else { return ("Az év fordítása", []) }
             return ("\(the(c.subject).capitalizedFirst) nem adta magát könnyen.",
-                    ["Volt, hogy csak **\(c.from.hu2)** volt az átlagod.", "Nem hagytad annyiban: a végére **\(c.to.hu2)** lett belőle."] + (c.to >= 3 ? ["Erre büszke lehetsz."] : []))
+                    ["Volt, hogy csak **\(c.from.hu2)** volt az átlagod.", "Nem hagytad annyiban: a végére **\(c.to.hu2)** lett belőle."] + (c.to >= 3 || c.from < 2 && c.to >= 2 && !r.isFailed(c.subject) ? ["Erre büszke lehetsz."] : []))
         case .rhythm:
             guard let t = r.rhythm else { return ("A te napod", []) }
             return ("A \(Calendar.hu.weekdaySymbols[t.weekday - 1]) a te napod.",
@@ -58,7 +58,7 @@ extension RecapCopy {
         case .pressure:
             guard let p = r.pressure else { return ("Nagy tét, kis tét", []) }
             let gap = (p.big - p.small).hundredths
-            return (gap >= 20 ? "Ha tétje van, jobban teljesítesz." : gap <= -20 ? "A kis jegyekben vagy igazán erős." : "Neked mindegy, mekkora a tét.",
+            return (gap >= 20 ? "Ha tétje van, jobban teljesítesz." : gap <= -20 ? p.small >= 3.5 ? "A kis jegyekben vagy igazán erős." : "A kis jegyek jobban mentek." : "Neked mindegy, mekkora a tét.",
                     ["A nagydolgozataid átlaga **\(p.big.hu2)**, a kis jegyeidé **\(p.small.hu2)** lett."])
         case .duel:
             guard let d = r.duel else { return ("Te és az osztályátlag", []) }
@@ -67,7 +67,6 @@ extension RecapCopy {
             let score = switch (d.won, d.lost) {
             case (0, 0): "Minden tárgyból ugyanott végeztetek."
             case (_, 0): "**\(d.won) tárgyból** jobb voltál nála, és egyikből sem gyengébb."
-            case (0, _): "**\(d.lost) tárgyból** volt jobb nálad, de ő egy egész osztály."
             default: "**\(d.won) tárgyból** te voltál jobb, **\(d.lost) tárgyból** ő."
             }
             return (title, [score])  // by how much: the picture under it
@@ -84,14 +83,27 @@ extension RecapCopy {
                     ["Ebből lett a legalacsonyabb az átlagod: **\(s.average.hu2)**."] + (hard ? ["De ezt a tanévet is végigcsináltad vele."] : []))
         case .reportCard:
             let up = r.reportCard.filter { RecapReportCardPage.step($0) > 0 }.count
-            return ("Ezt viszed haza.", (r.reportAverage.map { ["A bizonyítványod átlaga **\($0.hu2)**."] } ?? [])
+            return ("Ezt viszed haza.", (r.reportAverage.map { ["A bizonyítványod átlaga **\($0.hu2)**."] } ?? []) + failed(r)
                 + (up > 0 ? ["Félév óta **\(up) tárgyból** javítottál."] : []))
         case .persona: return ("Ha egy szóval kellene leírni téged:", [])
         case .summary:
             let name = r.firstName.isEmpty ? "" : ", \(r.firstName)", a = r.average?.hundredths ?? 300
+            if !r.failed.isEmpty {
+                let best = r.top.first { $0.average >= 3 }
+                return ("Nehéz év volt, de a végére értél\(name).",
+                        [best.map { "Ami a legjobban ment: **\($0.subject.name)**." } ?? "Egyetlen évről szól, nem az összesről."])
+            }
             return (a >= 350 ? "Szép év volt\(name)." : a >= 250 ? "Megcsináltad\(name)." : "Nehéz év volt, de a végére értél\(name).",
                     ["Ezt a tanévet már senki sem veheti el tőled."])
         }
+    }
+
+    /// Said once and plainly, with what was passed beside it.
+    private static func failed(_ r: YearRecap) -> [String] {
+        let failed = r.failed.count, passed = r.reportCard.filter { $0.level ?? 0 >= 2 }.count
+        guard failed > 0 else { return [] }
+        let count = { (n: Int) in n == 1 ? "egy" : "\(n)" }
+        return [passed == 0 ? "Idén egyik tárgy sem sikerült." : "**\(count(failed).capitalizedFirst) tárgy** nem sikerült, **\(count(passed))** viszont igen."]
     }
 
     /// "a matematika", "az angol nyelv": as in the middle of a sentence; a name of the student's own stays as it is.

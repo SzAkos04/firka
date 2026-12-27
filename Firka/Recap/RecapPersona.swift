@@ -22,7 +22,7 @@ enum Persona: String, CaseIterable {
         case .genius: ("Egytantárgyas zseni", "🔬", "Van egy tárgy, amelyben nem ismersz tréfát. A többi erről tud, és tiszteletben tartja.")
         case .lifter: ("Átlagemelő", "🏋️", "Az osztályátlagot te cipeled felfelé. Az osztály a liftben áll, és integet.")
         case .suspect: ("Kitűnőgyanús", "🕵️", "A tökéletestől pár jegy választ el. Azok a jegyek pontosan tudják, kik ők.")
-        case .survivor: ("Túlélő", "🏕️", "Nem volt szép, nem volt könnyű, de itt vagy. Rólad a természetfilmesek forgatnának.")
+        case .survivor: ("Túlélő", "🏕️", "Nem volt könnyű év, de végigcsináltad. Rólad a természetfilmesek forgatnának.")
         case .extremes: ("Két véglet", "🎭", "Van tárgy, amelyet taníthatnál, és van, amelyet inkább kerülnél. Az átlagod köztük a békebíró.")
         case .collector: ("Jegygyűjtő", "📚", "Mások bélyeget gyűjtenek, te érdemjegyet. A te albumod legalább nem porosodik.")
         case .finisher: ("Hajrázó", "🏁", "Szeptemberben még csak bemelegítettél, a végén sprinteltél. A rajt amúgy is túlértékelt.")
@@ -47,7 +47,7 @@ enum Persona: String, CaseIterable {
         case .lifter: r.duel.map { $0.won >= 5 && $0.won >= 5 * $0.lost } ?? false
         case .suspect: r.reportAverage.map { $0.hundredths >= 450 } ?? false
         case .survivor: r.average.map { $0.hundredths < 275 } ?? false
-        case .extremes: if let best = r.top.first, let worst = r.nemesis { (best.average - worst.average).hundredths >= 200 } else { false }
+        case .extremes: if let best = r.top.first, let worst = r.nemesis { best.average >= 4 && (best.average - worst.average).hundredths >= 200 } else { false }
         case .collector: r.gradeCount >= 130
         case .finisher: r.fullYear && r.rhythm.map { [5, 6].contains(Calendar.hu.component(.month, from: $0.month)) } ?? false
         case .fours: r.modes == [4]
@@ -58,10 +58,25 @@ enum Persona: String, CaseIterable {
 }
 
 extension YearRecap {
-    var persona: Persona { Persona.allCases.first { $0.fits(self) } ?? .middle }
+    var persona: Persona {
+        let first = Persona.allCases.first { $0.fits(self) } ?? .middle
+        // with a subject failed, or three down since the half-year, it was neither "just enough" nor "no drama"
+        let hard = !failed.isEmpty || reportCard.map(RecapReportCardPage.step).reduce(0, +) <= -3
+        return [.saver, .middle].contains(first) && hard ? .survivor : first
+    }
 
-    /// A five in every subject, none still to come.
-    var allFives: Bool { !unfinished && !reportCard.isEmpty && reportCard.allSatisfy { $0.level == 5 } }
+    /// A five in every subject, none still to come. Conduct and diligence are graded in words, and are no subjects.
+    var allFives: Bool {
+        let subjects = reportCard.filter { $0.level != nil || !["magatartás", "szorgalom"].contains($0.subject.raw.lowercased()) }
+        return !unfinished && !subjects.isEmpty && subjects.allSatisfy { $0.level == 5 }
+    }
+
+    /// The final grades that are no pass: a 1, or KRÉTA's words in place of one.
+    var failed: [Final] {
+        reportCard.filter { $0.level == 1 || $0.level == nil && ["nem osztályozható", "nem értékelhető", "nem felelt meg"].contains($0.shown.lowercased()) }
+    }
+
+    func isFailed(_ s: Subject) -> Bool { failed.contains { $0.subject.id == s.id } }
 
     /// The grades given most often, more than one in a tie; none without a grade.
     var modes: [Int] {

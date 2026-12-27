@@ -31,8 +31,8 @@ extension YearRecap {
             homeworkCount: data.homework.filter { StatsLogic.schoolYearStart($0.given) == year }.count,
             testCount: data.tests.filter { StatsLogic.schoolYearStart($0.date) == year }.count,
             average: grades.overallAverage,
-            top: Array(scores.enumerated().sorted { ($1.element.average, $0.offset) < ($0.element.average, $1.offset) }.map(\.element).prefix(5)),
-            nemesis: scores.count >= 3 ? scores.min { $0.average < $1.average } : nil,
+            top: Array(scores.enumerated().filter { $0.element.average.hundredths >= 200 }.sorted { ($1.element.average, $0.offset) < ($0.element.average, $1.offset) }.map(\.element).prefix(5)),
+            nemesis: scores.count >= 3 && Set(scores.map(\.average.hundredths)).count > 1 ? scores.min { $0.average < $1.average } : nil,
             streak: streak(counted),
             comeback: comeback(subjects),
             rhythm: rhythm(counted),
@@ -129,13 +129,15 @@ extension YearRecap {
     var pages: [RecapPage] {
         RecapPage.allCases.filter {
             switch $0 {
-            case .guess: gradeCount >= 10
+            // nobody guesses at their 1s for fun
+            case .guess: gradeCount >= 10 && !modes.contains(1)
             case .top: top.count >= 3
             case .streak: streak != nil
             case .comeback: comeback != nil
             case .rhythm: rhythm != nil
-            case .pressure: pressure != nil
-            case .duel: duel != nil
+            case .pressure: pressure.map { max($0.big, $0.small).hundredths >= 200 } ?? false
+            // the class better everywhere: nothing to tell anyone
+            case .duel: duel.map { $0.won > 0 || $0.lost == 0 } ?? false
             case .nemesis: nemesis != nil
             case .missed: missedKnown
             case .intro, .numbers, .reportCard, .persona, .summary: true

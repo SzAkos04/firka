@@ -32,12 +32,12 @@ enum RecapCopy {
         ]
         case .top: r.top.first.map(top) ?? nothing
         case .streak: r.streak.map(streak) ?? nothing
-        case .comeback: r.comeback.map(comeback) ?? nothing
+        case .comeback: r.comeback.map { comeback($0, r) } ?? nothing
         case .rhythm: r.rhythm.map(rhythm) ?? nothing
         case .pressure: r.pressure.map(pressure) ?? nothing
         case .duel: r.duel.map(duel) ?? nothing
         case .missed: missed(r.missed)
-        case .nemesis: r.nemesis.map(nemesis) ?? nothing
+        case .nemesis: r.nemesis.map { nemesis($0, r) } ?? nothing
         case .reportCard: reportCard(r)
         // before the card is turned: no hint of what is on it
         case .persona: [
@@ -82,6 +82,7 @@ enum RecapCopy {
             "Ekkora ellenőrzőhöz már tartalomjegyzék is járna.",
         ]
         }
+        if 1..<50 ~= n, r.average ?? 0 < 3 { all[0] = "Nem lett sok, de mindegyikért ott voltál." }
         if n > 0, r.homeworkCount >= 10 { all.append("Hogy hány házi készült a buszon, maradjon titok.") }
         return all
     }
@@ -107,6 +108,11 @@ enum RecapCopy {
         ]
         case (false, false): break
         }
+        if mode == 2, guess >= 4 { return [
+            "Derűlátásból ez ötös.",
+            "Bátor tipp. A kettes máshogy emlékszik az évre.",
+            "Tedd el ezt a tippet. Egyszer még jó lehet.",
+        ] }
         let name = ["egyes", "kettes", "hármas", "négyes", "ötös"][mode - 1], article = [1, 5].contains(mode) ? "az" : "a"
         return switch guess - mode {
         case 1: [
@@ -146,9 +152,9 @@ enum RecapCopy {
             "Nálad ez vitte el az aranyat. Az ezüst azóta sem szól hozzá.",
         ]
         default: [
-            "Alacsony dobogó, viszont leesni sem lehet róla nagyot.",
-            "Ez volt a csúcs. Jó hír: oxigénpalack nem kellett hozzá.",
-            "Valakinek nyernie kellett. A többi tárgy nem jelentkezett.",
+            "Minden listának van eleje. A tiédnek ez.",
+            "Itt jött össze a legtöbb. Erre már lehet építeni.",
+            "Ha otthon kérdezik, mi volt a suliban, kezdd ezzel.",
         ]
         }
         if a >= 400, let jokes = Theme(s.subject)?.best { return jokes + [all[0]] }
@@ -180,15 +186,21 @@ enum RecapCopy {
         return all
     }
 
-    private static func comeback(_ c: YearRecap.Comeback) -> [String] {
+    private static func comeback(_ c: YearRecap.Comeback, _ r: YearRecap) -> [String] {
+        // no joke of a subject failed all the same
+        if r.isFailed(c.subject) || c.to < 2 { return [
+            "Az irány jó volt, és te fordítottad meg.",
+            "Felfelé elindulni a legnehezebb. Neked ez sikerült.",
+            "Ez a javulás a te munkád, akármi lett a vége.",
+        ] }
         if (c.to - c.from).hundredths >= 100 { return [
             "Ha ez részvény lenne, most mindenki azt mondaná, hogy előre látta.",
             "A mélypont azóta letagadja, hogy ismer.",
             "Ebből sportfilm lesz, lassítással és zongorával.",
         ] }
         if c.to < 3 { return [
-            "Az irány jó, a magasságon még lehet dolgozni.",
-            "Volt lent, most kevésbé van lent. Papíron ez fejlődés.",
+            "Az irány jó. A többi már csak idő kérdése.",
+            "Lentről indulni nehezebb. Te onnan indultál.",
             "Innen szép nyerni. Megfordulni már sikerült.",
         ] }
         return [
@@ -331,8 +343,23 @@ enum RecapCopy {
         return all
     }
 
-    private static func nemesis(_ s: YearRecap.Score) -> [String] {
+    private static func nemesis(_ s: YearRecap.Score, _ r: YearRecap) -> [String] {
         let a = s.average.hundredths
+        // failed, or an average that means it: no joke of that
+        if r.isFailed(s.subject) || a < 200 {
+            let end = r.reportCard.first { $0.subject.id == s.subject.id }?.level ?? 1
+            guard end > 1 else { return [
+                "Van ilyen év. Egy tárgy ettől még csak egy tárgy.",
+                "Ez egy tárgyról szól, nem rólad.",
+                "Ami idén nem jött össze, később még összejöhet.",
+            ] }
+            let name = ["kettes", "hármas", "négyes", "ötös"][end - 2]
+            return [
+                "Az év végi jegyed mégis \(name) lett. Ezt kiharcoltad.",
+                "A bizonyítványodban viszont \(name) áll. Megvan.",
+                "Nehéz volt, de a végére \(name) lett belőle.",
+            ]
+        }
         let all = switch a {
         case 450...: [
             "Leggyengébbnek ez gyanúsan erős.",
@@ -361,15 +388,16 @@ enum RecapCopy {
 
     private static func reportCard(_ r: YearRecap) -> [String] {
         let card = r.reportCard
+        // no joke of a failed subject; the page after this one is the student's personality
+        if !r.failed.isEmpty { return [
+            "A bizonyítvány egy évről szól. A következő oldal már rólad.",
+            "Nehéz év volt, és te végigcsináltad.",
+            "Ami nem sikerült, azt még lehet pótolni.",
+        ] }
         guard let average = r.reportAverage else { return [
             "Egyetlen osztályzat sincs benne. Pihen a számológép.",
             "Szöveges bizonyítvány: itt tényleg lehet olvasni a sorok között.",
             "Ezt nem lehet átlagolni. Elmesélni annál inkább.",
-        ] }
-        if card.contains(where: { $0.level == 1 }) { return [
-            "Van tárgy, amelyik még nem enged el. Ragaszkodó típus.",
-            "Nyitott befejezés. A folytatásról még szó lesz.",
-            "A papír mindent elbír. Ezt is elbírta.",
         ] }
         var all = switch average.hundredths {
         case 500... where r.allFives: [
@@ -387,6 +415,11 @@ enum RecapCopy {
             "Vegyes felvágott, de a jobbik fajtából.",
             "Bekeretezni nem kell, de eldugni sem.",
         ]
+        case ..<300: [
+            "Ebben több munka van, mint amennyi a számokon látszik.",
+            "Nem hibátlan, de a tiéd, és túl vagy rajta.",
+            r.unfinished ? "Bekeretezni nem kötelező. Büszkének lenni rá szabad." : "Minden tárgy megvan. Ezért idén meg kellett dolgozni.",
+        ]
         default: [
             "Nem a számok tesznek naggyá. Szerencsére.",
             "Az élet nem a jegyekről szól. Ezt most könnyű belátni.",
@@ -397,7 +430,7 @@ enum RecapCopy {
         let up = steps.filter { $0.1 > 0 }, down = steps.filter { $0.1 < 0 }
         if let best = up.max(by: { $0.1 < $1.1 }) { all.append("\(best.0.name): félévkor ez még nem így nézett ki.") }
         if up.count >= down.count + 2 { all.append("Félév óta több a felfelé mutató nyíl. A tavasz neked dolgozott.") }
-        if down.count >= up.count + 2 { all.append("Félév óta több a lefelé mutató nyíl. A tavasz láthatóan másra kellett.") }
+        if down.count >= up.count + 2 { all.append("Félév óta több a lefelé mutató nyíl. " + (average >= 3.5 ? "A tavasz láthatóan másra kellett." : "A második félév nehezebb volt.")) }
         return all
     }
 }
