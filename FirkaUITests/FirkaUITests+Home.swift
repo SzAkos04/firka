@@ -606,6 +606,16 @@ extension FirkaUITests {
     // A theme's screens to put beside its design, light and dark: the design's own day and moment, then what it doesn't show.
     // Nothing but those pictures: skipped in a run that takes none.
     func testScreensKihegyezve() throws { try themeScreens("kihegyezve") }
+    /// Plakát's field ends round under the lesson: what follows is a card of its own, not one cut off at it.
+    func testRetryStandsApartFromThePoster() {
+        launch(["FIRKA_THEME": "plakat", "FIRKA_HOME_NOW": iso(Self.monday.addingTimeInterval(7 * 86400 + 10 * 3600))], on: "Kezdőlap")  // next week's Monday, not synced since
+        let retry = app.buttons["homeRetry"], card = app.cells.containing(.button, identifier: "nowCard").firstMatch
+        XCTAssertTrue(shows(retry) && shows(card))
+        // a note may come first, on when the timetable is from
+        let end = card.frame.maxY, next = app.cells.allElementsBoundByIndex.map(\.frame.minY).filter { $0 >= end - 1 }.min()
+        XCTAssertGreaterThanOrEqual((next ?? end) - end, 10)
+    }
+
     func testScreensKockas() throws { try themeScreens("kockas") }
     func testScreensPlakat() throws { try themeScreens("plakat") }
     func testScreensNegyvenot() throws { try themeScreens("negyvenot") }
