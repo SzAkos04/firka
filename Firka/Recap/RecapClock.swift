@@ -39,8 +39,8 @@ struct RecapClock: Equatable {
         default: RecapCopy.story(page, r).spoken.count
         }
         let rows = page == .reportCard ? r.reportCard.count : page == .duel ? min(r.duel?.rows.count ?? 0, RecapDuelPage.most) : 0
-        let reading = Double(letters) / 13, list = Double(rows) / 2
-        return min(5 + reading + list, 28)
+        let reading = Double(letters) / 13, list = Double(rows) / 2, growing = page == .numbers ? RecapGrowth(r.gradeCount).duration : 0
+        return min(5 + reading + list + growing, 28)
     }
 
     /// `largeText`: an accessibility size, where a page is long and has to be scrolled to be read.

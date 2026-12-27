@@ -24,20 +24,28 @@ struct RecapPagesATests {
         #expect(RecapGrid(0, in: .zero, largest: 64).columns == 1)
     }
 
-    @Test("the number of grades gives nothing away of the next page's question: only fives look like only fours")
-    func secret() throws {
-        let story = { (counts: [Int]) in
-            var r = YearRecap.sample
-            (r.counts, r.gradeCount) = (counts, counts.reduce(0, +))
-            return r
-        }
-        // the joke is picked by the grades: a pair with the same one, so that only the picture could differ
-        let fives = story([0, 0, 0, 0, 100])
-        let other = try #require((0...50).map { story([$0, 0, 0, 100 - $0, 0]) }.first { RecapCopy.story(.numbers, $0) == RecapCopy.story(.numbers, fives) })
-        let drawn = try [fives, other].map { r in
-            try #require(ImageRenderer(content: RecapNumbersPage(recap: r, motion: .still).frame(width: 375, height: 520)).uiImage?.pngData())
-        }
-        #expect(drawn[0] == drawn[1])
+    @Test("the growing number stops at round ones on the way, at most three, each clearly short of the real one")
+    func stops() {
+        #expect(RecapGrowth(166).stops == [25, 50, 100] && RecapGrowth(60).stops == [5, 10, 25] && RecapGrowth(1204).stops == [200, 400, 800])
+        #expect(RecapGrowth(12).stops == [5] && RecapGrowth(3).stops.isEmpty)
+        for n in 1...600 { #expect(RecapGrowth(n).stops.allSatisfy { Double($0) <= Double(n) * 0.75 }, "\(n)") }
+    }
+
+    @Test("it never shrinks, stands still at every stop for as long as it takes to believe it, and ends on the real number", arguments: [1, 3, 12, 60, 166, 1204])
+    func growth(_ count: Int) {
+        let g = RecapGrowth(count), steps = stride(from: 0, through: g.duration, by: 0.02).map { g.at($0) }
+        #expect(g.at(0).value == 0 && g.at(g.duration).value == Double(count) && g.at(g.duration + 5).value == Double(count))
+        #expect(zip(steps, steps.dropFirst()).allSatisfy { $0.value <= $1.value })
+        for stop in g.stops { #expect(steps.filter { $0.value == Double(stop) }.count >= 35, "0.7 s at \(stop)") }
+        #expect(g.duration < 8)
+        #expect((g.at(g.duration).landed ?? 0) >= 0.3, "time for the last landing and its words to come in")
+        #expect(g.at(g.duration).says == (g.stops.isEmpty ? nil : "Most már tényleg ennyi."))
+        #expect(Set(steps.compactMap(\.says)).count == (g.stops.isEmpty ? 0 : g.stops.count + 1), "something else at every stop")
+    }
+
+    @Test("the title doesn't tell the number before it has grown; VoiceOver hears it")
+    func untold() {
+        #expect(!RecapCopy.story(.numbers, .sample).spoken.contains("164") && RecapNumbersPage.spoken(.sample) == "164 jegy")
     }
 
     @Test("streak: however long, the fives have all landed within 1.3 seconds")
