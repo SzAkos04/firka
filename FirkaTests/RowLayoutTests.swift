@@ -99,6 +99,18 @@ extension Global {
                    NewGradeRow(grade: grade("ének"), hidden: true, note: nil) {}, .accessibility3)
         }
 
+        @Test("Jegyek's two averages never break a word: side by side where there is room, else a line each", arguments: [DynamicTypeSize.large, .xxLarge])
+        func averagesSideBySide(size: DynamicTypeSize) {
+            func top(_ first: String, _ width: CGFloat) -> CGFloat {
+                height(VStack(spacing: 0) { AverageTopSlot(content: AverageTopContent(
+                    summary: .init(badge: .init(text: "4,16", grade: 4, size: 56, kind: .average), title: "Átlag", note: nil), average: 4.16, classAverage: nil,
+                    facts: [.init(kind: .expected, title: first, value: "4,80", id: "a"), .init(kind: .classAverage, title: "Osztályátlag", value: "3,90", id: "b")],
+                    counts: (1...5).map { .init(grade: $0, name: gradeNames[$0], count: $0) }, points: [], grades: [], chartHeight: 150)) }, width, size, .kockas)
+            }
+            #expect(abs(top("Várható bizonyítvány", 343) - top("Bizonyítvány", 343)) < 1, "a third line is a broken word")
+            #expect(size != .large || top("Várható bizonyítvány", 400) < top("Várható bizonyítvány", 343), "side by side on a wide phone")
+        }
+
         @Test("eight grades, tests among them, and the class average: the subject's row stays inside its card, its name on one line", arguments: widths)
         func fullStrip(width: CGFloat) {
             func row(_ name: String, _ count: Int) -> some View {

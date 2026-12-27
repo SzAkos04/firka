@@ -354,10 +354,19 @@ enum Kockas {
                 let room: CGFloat = c.counts.isEmpty ? 16.5 : 14.5
                 SummarySlot(content: c.summary).listRowInsets(EdgeInsets(top: room, leading: 16, bottom: room, trailing: 16))
                 if Self.shares(facts: c.facts.count, counts: c.counts.count, large: type > .xxLarge) {
-                    HStack(spacing: Tile.gap) { ForEach(c.facts) { half($0) } }
-                        .fixedSize(horizontal: false, vertical: true)
-                        .overlay { theme.style.background.frame(width: Tile.gap) }
-                        .listRowInsets(EdgeInsets())
+                    let need = c.facts.map(needs).max() ?? 0
+                    // a line each where a narrow phone's halves would break a word
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: Tile.gap) { ForEach(c.facts) { half($0).frame(minWidth: need, idealWidth: need, maxWidth: .infinity) } }
+                            .fixedSize(horizontal: false, vertical: true)
+                            .overlay { theme.style.background.frame(width: Tile.gap) }
+                        VStack(spacing: 0) {
+                            half(c.facts[0])
+                            theme.style.background.frame(height: Tile.gap)
+                            half(c.facts[1])
+                        }
+                    }
+                    .listRowInsets(EdgeInsets())
                 } else {
                     ForEach(c.facts) { f in fact(f, title: 16.5, value: 17) }
                 }
@@ -366,6 +375,14 @@ enum Kockas {
                     .listRowInsets(EdgeInsets(top: 18, leading: 16, bottom: 12, trailing: 16))
             }
             .listSectionSpacing(c.counts.isEmpty ? theme.style.sectionSpacing : .custom(6))  // Jegyek's picker is next, with room of its own
+        }
+
+        /// A half's width with its title's longest word whole.
+        private func needs(_ f: AverageTopContent.Fact) -> CGFloat {
+            func width(_ text: String, _ size: CGFloat, _ weight: UIFont.Weight, _ limit: CGFloat) -> CGFloat {
+                (text as NSString).size(withAttributes: [.font: theme.style.face.ui(ThemeStyle.scaled(size, .body, type, limit: limit), weight)]).width.rounded(.up)
+            }
+            return 32 + 12 + (f.title.split(separator: " ").map { width(String($0), 15, .regular, ThemeStyle.nameLimit) }.max() ?? 0) + width(f.value, 19, .bold, 4)
         }
 
         private func half(_ f: AverageTopContent.Fact) -> some View {
