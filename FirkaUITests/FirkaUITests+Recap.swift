@@ -2,7 +2,9 @@ import XCTest
 
 /// The year recap: the card on Home, the story, and where it stays.
 extension FirkaUITests {
-    static let recap = ["FIRKA_DEMO": "yearEnd", "FIRKA_RECAP_STILL": "1"]
+    /// In June 2027, whatever the day: from the next September on the card is no longer on Home.
+    static let june = ["FIRKA_DEMO": "yearEnd", "FIRKA_HOME_NOW": "2027-06-18T10:00:00+02:00"]
+    static let recap = june.merging(["FIRKA_RECAP_STILL": "1"]) { $1 }
 
     /// The card opens the story; every page turns; once closed the card is still on top of Home, and at the report card too.
     func testYearRecap() {
@@ -56,7 +58,7 @@ extension FirkaUITests {
     /// Playing by itself, as in any story: the arrow and a tap on the right go on, a tap on the left third and a swipe to the
     /// right go back, and what was seen is there again.
     func testRecapGoesBack() {
-        launch(["FIRKA_DEMO": "yearEnd"])
+        launch(Self.june)
         let card = app.buttons["recapOpen"], page = app.descendants(matching: .any)["recapPage"].firstMatch
         XCTAssertTrue(shows(card))
         card.tap()
@@ -75,7 +77,7 @@ extension FirkaUITests {
 
     /// The guess is answered on the page itself and is still there when the student comes back to it.
     func testRecapRemembersTheGuess() {
-        launch(["FIRKA_DEMO": "yearEnd", "FIRKA_RECAP_STILL": "1"])
+        launch(Self.recap)
         XCTAssertTrue(shows(app.buttons["recapOpen"]))
         app.buttons["recapOpen"].tap()
         let next = app.buttons["recapNext"], back = app.buttons["recapBack"]
@@ -86,6 +88,7 @@ extension FirkaUITests {
         app.buttons["recapGuess5"].tap()
         let told = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Te ötösre tippeltél'")).firstMatch
         XCTAssertTrue(shows(told))
+        XCTAssertTrue(told.label.contains("Egyes: "), "VoiceOver hears the bars too: \(told.label)")
         keepScreenshot("recap-guessed")
         next.tap()
         XCTAssertTrue(gone(told))

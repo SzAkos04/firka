@@ -227,6 +227,17 @@ struct RecapStudentsTests {
         #expect(RecapShare.content(.summary, of: r, grades: true).best == "Rajz")
     }
 
+    @Test("VoiceOver hears what the charts show: the other best subjects, every difference from the class, the week's fives, the answer's bars")
+    func charts() throws {
+        let fine = try student("fails one subject, the rest is fine")
+        #expect(RecapCopy.pictured(.top, fine) == "Ezekben is erős voltál: Angol nyelv 4,71, Digitális kultúra 4,67, Irodalom 4,20, Magyar nyelv 4,00.")
+        let duel = RecapCopy.pictured(.duel, fine)
+        #expect(duel.hasPrefix("Az osztályátlaghoz képest: Angol nyelv plusz 1,01, ") && duel.hasSuffix("Matematika mínusz 1,85."), "\(duel)")
+        #expect(RecapCopy.pictured(.guess, fine) == "Egyes: 6, kettes: 3, hármas: 3, négyes: 13, ötös: 11.")
+        #expect(RecapCopy.pictured(.rhythm, .sample) == "Ötösök naponként: hétfő 9, kedd 12, szerda 11, csütörtök 17, péntek 9.")
+        #expect(RecapCopy.pictured(.nemesis, fine).isEmpty && RecapCopy.pictured(.missed, fine).isEmpty)
+    }
+
     @Test("a year of the same average everywhere has no lowest one")
     func noLowest() throws {
         #expect(try student("all 5s with conduct and diligence").nemesis == nil && student("average in everything").nemesis == nil)

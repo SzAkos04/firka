@@ -10,6 +10,27 @@ struct RecapStory: Hashable {
 }
 
 extension RecapCopy {
+    /// What the page's picture shows beyond its words, for VoiceOver; empty where the words say it all.
+    static func pictured(_ page: RecapPage, _ r: YearRecap) -> String {
+        let items: [String], intro: String
+        switch page {
+        case .top:
+            (intro, items) = (RecapTopPage.heading(r.top) + ": ", r.top.dropFirst().map { "\($0.subject.name) \($0.average.hu2)" })
+        case .duel:
+            (intro, items) = ("Az osztályátlaghoz képest: ", (r.duel?.rows ?? []).sorted { $0.lead > $1.lead }.map {
+                "\($0.subject.name) " + ($0.lead == 0 ? "ugyanannyi" : ($0.lead > 0 ? "plusz " : "mínusz ") + abs($0.lead).hu2)
+            })
+        case .rhythm:
+            // Monday first; the weekend only with fives on it
+            (intro, items) = ("Ötösök naponként: ", (r.rhythm?.week ?? []).enumerated().filter { $0.offset < 5 || $0.element > 0 }
+                .map { "\(Calendar.hu.weekdaySymbols[($0.offset + 1) % 7]) \($0.element)" })
+        case .guess:  // once answered
+            (intro, items) = ("", zip(["Egyes", "kettes", "hármas", "négyes", "ötös"], r.counts).map { "\($0): \($1)" })
+        default: return ""
+        }
+        return items.isEmpty ? "" : intro + items.joined(separator: ", ") + "."
+    }
+
     /// The title and the facts fit how the year went, good or hard; `line`, the joke, closes them. `guess`: the grade tapped on
     /// the question's page. Numbers never take a suffix of their own ("3,93-ra"): it would have to follow how they are said.
     static func story(_ page: RecapPage, _ r: YearRecap, guess: Int? = nil) -> RecapStory {
