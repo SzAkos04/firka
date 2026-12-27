@@ -100,10 +100,11 @@ extension RecapCopy {
 
     /// Said once and plainly, with what was passed beside it.
     private static func failed(_ r: YearRecap) -> [String] {
-        let failed = r.failed.count, passed = r.reportCard.filter { $0.level ?? 0 >= 2 }.count
+        let failed = r.failed.count, passed = r.passed.count
         guard failed > 0 else { return [] }
         let count = { (n: Int) in n == 1 ? "egy" : "\(n)" }
-        return [passed == 0 ? "Idén egyik tárgy sem sikerült." : "**\(count(failed).capitalizedFirst) tárgy** nem sikerült, **\(count(passed))** viszont igen."]
+        if failed == r.reportCard.filter({ !$0.conduct }).count { return ["Idén egyik tárgy sem sikerült."] }
+        return ["**\(count(failed).capitalizedFirst) tárgy** nem sikerült" + (passed == 0 ? "." : ", **\(count(passed))** viszont igen.")]
     }
 
     /// "a matematika", "az angol nyelv": as in the middle of a sentence; a name of the student's own stays as it is.

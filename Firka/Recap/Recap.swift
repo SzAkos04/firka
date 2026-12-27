@@ -22,8 +22,9 @@ struct YearRecap: Equatable {
     }
     /// `unknownLates`: of `lates`, those whose minutes KRÉTA doesn't say.
     struct Missed: Equatable { var lessons = 0; var unexcused = 0; var lates = 0; var lateMinutes = 0; var unknownLates = 0 }
-    /// A final grade as the report card shows it; `level` nil: a text one. `half`: the half-year grade.
-    struct Final: Equatable { var subject: Subject; var shown: String; var level: Int?; var half: Int? }
+    /// A final grade as the report card shows it; `level` nil: a text one. `half`: the half-year grade. `words`: a text one in full,
+    /// `shown` may be its abbreviation.
+    struct Final: Equatable { var subject: Subject; var shown: String; var level: Int?; var half: Int?; var words: String? }
 
     var firstName: String
     /// "2026/27"
@@ -35,7 +36,7 @@ struct YearRecap: Equatable {
     var testCount: Int
     /// As Jegyek shows it (`overallAverage`).
     var average: Double?
-    /// At most five, best first; none with an average under 2.
+    /// At most five, best first; none with an average under 2, or failed at the end.
     var top: [Score]
     /// The lowest average; nil when all are the same.
     var nemesis: Score?
@@ -45,7 +46,7 @@ struct YearRecap: Equatable {
     var pressure: Pressure?
     var duel: Duel?
     var missed = Missed()
-    /// false: the absences never downloaded, so `missed`'s zeros say nothing.
+    /// false: the absences never downloaded, or there were none before a sync that couldn't get them, so `missed`'s zeros say nothing.
     var missedKnown = true
     /// The grades run from the autumn to the end of the year: not someone who changed school or finished in April.
     var fullYear = true

@@ -199,6 +199,34 @@ struct RecapStudentsTests {
     @Test("no failed average among the best subjects", arguments: InventedStudent.all)
     func top(_ s: InventedStudent) { #expect(s.recap.top.allSatisfy { $0.average >= 2 }) }
 
+    /// Subjects with nothing but words at the end, `short`: KRÉTA's abbreviation beside them.
+    private func worded(_ words: [(String, short: String?)]) -> YearRecap {
+        var s = InventedStudent("", words.enumerated().map { .init("tárgy\($0.offset)", "4 4", words: $0.element.0) }).data
+        for i in s.grades.indices where s.grades[i].kind == .yearEnd { s.grades[i].shortText = words.first { $0.0 == s.grades[i].text }?.short }
+        return YearRecap.make(s, visible: s.grades)!
+    }
+
+    @Test("results in words: every subject failed only when all of them say so, and an abbreviation hides no failure")
+    func words() {
+        let says = { (r: YearRecap) in RecapCopy.story(.reportCard, r).spoken }
+        #expect(says(worded([("Nem felelt meg", nil), ("Jól megfelelt", nil)])).contains("Egy tárgy nem sikerült, egy viszont igen."))
+        #expect(says(worded([("Nem felelt meg", nil), ("Nem osztályozható", nil)])).contains("Idén egyik tárgy sem sikerült."))
+        // an exemption is neither
+        let exempt = says(worded([("Nem felelt meg", nil), ("Felmentett", nil)]))
+        #expect(exempt.contains("Egy tárgy nem sikerült.") && !exempt.contains("egyik tárgy sem") && !exempt.contains("viszont"), "\(exempt)")
+        let short = worded([("Nem felelt meg", short: "Nmf."), ("Jól megfelelt", short: "Jól")])
+        #expect(short.failed.count == 1 && says(short).contains("egy viszont igen"), "\(says(short))")
+    }
+
+    @Test("a subject not assessed at the year's end is no best subject, however good its average")
+    func failedBest() throws {
+        let r = InventedStudent("", [.init("fizika", "5 5 5", words: "Nem osztályozható"), .init("matematika", "4 4", nil, 4), .init("rajz", "4 5", nil, 4),
+                                     .init("kémia", "3 4", nil, 3)]).recap
+        #expect(r.top.map(\.subject.raw) == ["rajz", "matematika", "kémia"])
+        #expect(RecapCopy.story(.summary, r).spoken.contains("rajz") || RecapCopy.story(.summary, r).spoken.contains("Rajz"))
+        #expect(RecapShare.content(.summary, of: r, grades: true).best == "Rajz")
+    }
+
     @Test("a year of the same average everywhere has no lowest one")
     func noLowest() throws {
         #expect(try student("all 5s with conduct and diligence").nemesis == nil && student("average in everything").nemesis == nil)

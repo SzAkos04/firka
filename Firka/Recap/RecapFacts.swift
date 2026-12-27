@@ -8,7 +8,7 @@ extension YearRecap {
         // one order whatever the data's, so ties always fall the same way
         let grades = visible.sorted(by: Grade.inTime)
         guard !data.university, let final = grades.first(where: { $0.kind == .yearEnd }) else { return nil }
-        let year = StatsLogic.schoolYearStart(final.date)
+        let year = yearStart(final)
         let counted = grades.filter(StatsLogic.eligible)
         // the subjects with a counted grade, in KRÉTA's order; each with the average Jegyek shows for it
         let subjects = GradesLogic.subjects(grades).filter { $0.grades.contains(where: StatsLogic.eligible) }
@@ -18,10 +18,10 @@ extension YearRecap {
         let finals = grades.reportCard(Rounding()).compactMap { row in
             row.end.map { end in
                 Final(subject: row.subject, shown: end.level == nil ? end.shortText?.meaningful ?? end.text?.meaningful ?? "–" : end.display, level: end.level,
-                      half: row.half?.level)
+                      half: row.half?.level, words: end.level == nil ? end.text?.meaningful : nil)
             }
         }
-        let levels = finals.compactMap(\.level)
+        let levels = finals.compactMap(\.level), failed = Set(finals.filter(\.failed).map(\.subject.id))
 
         return YearRecap(
             firstName: HomeLogic.firstName(data.studentName),
@@ -31,7 +31,7 @@ extension YearRecap {
             homeworkCount: data.homework.filter { StatsLogic.schoolYearStart($0.given) == year }.count,
             testCount: data.tests.filter { StatsLogic.schoolYearStart($0.date) == year }.count,
             average: grades.overallAverage,
-            top: Array(scores.enumerated().filter { $0.element.average.hundredths >= 200 }.sorted { ($1.element.average, $0.offset) < ($0.element.average, $1.offset) }.map(\.element).prefix(5)),
+            top: Array(scores.enumerated().filter { $0.element.average.hundredths >= 200 && !failed.contains($0.element.subject.id) }.sorted { ($1.element.average, $0.offset) < ($0.element.average, $1.offset) }.map(\.element).prefix(5)),
             nemesis: scores.count >= 3 && Set(scores.map(\.average.hundredths)).count > 1 ? scores.min { $0.average < $1.average } : nil,
             streak: streak(counted),
             comeback: comeback(subjects),
@@ -39,7 +39,8 @@ extension YearRecap {
             pressure: pressure(counted),
             duel: StatsLogic.classAveragesCurrent(data) ? duel(subjects.flatMap(\.grades), classAverages: data.classAverages) : nil,
             missed: missed(data.absences),
-            missedKnown: data.loadedHistory.contains("absences") && data.knownIDs?["absences"] == nil,  // an empty answer not believed yet
+            // an empty answer not believed yet; an empty list from before a sync that couldn't get them
+            missedKnown: data.loadedHistory.contains("absences") && data.knownIDs?["absences"] == nil && !(data.absences.isEmpty && data.failed.contains("absences")),
             fullYear: fullYear(counted),
             reportCard: finals,
             unfinished: subjects.contains { s in !finals.contains { $0.subject.id == s.id } },
@@ -51,9 +52,15 @@ extension YearRecap {
         data.grades.filter { $0.kind == .yearEnd }.min { $0.date < $1.date }.map(schoolYear)
     }
 
-    /// "2026/27", of the first final grade: one entered in September is still the old year's.
-    fileprivate static func schoolYear(_ final: Grade) -> String { schoolYear(final.date) }
+    /// Of the first final grade. No year ends in its autumn: one entered from September on is the old year's.
+    private static func yearStart(_ final: Grade) -> Date {
+        let start = StatsLogic.schoolYearStart(final.date)
+        return Calendar.hu.component(.month, from: final.date) >= 9 ? Calendar.hu.date(byAdding: .year, value: -1, to: start)! : start
+    }
 
+    private static func schoolYear(_ final: Grade) -> String { schoolYear(yearStart(final)) }
+
+    /// "2026/27"
     static func schoolYear(_ day: Date) -> String {
         let y = Calendar.hu.component(.year, from: StatsLogic.schoolYearStart(day))
         return "\(y)/" + String(format: "%02d", (y + 1) % 100)
