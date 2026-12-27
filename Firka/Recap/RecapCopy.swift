@@ -391,7 +391,7 @@ enum RecapCopy {
         // no joke of a failed subject; the page after this one is the student's personality
         if !r.failed.isEmpty { return [
             "A bizonyítvány egy évről szól. A következő oldal már rólad.",
-            "Nehéz év volt, és te végigcsináltad.",
+            "Ezeket a jegyeket egy évre kaptad, nem egy életre.",
             "Ami nem sikerült, azt még lehet pótolni.",
         ] }
         guard let average = r.reportAverage else { return [

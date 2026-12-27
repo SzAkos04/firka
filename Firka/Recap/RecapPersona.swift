@@ -22,7 +22,7 @@ enum Persona: String, CaseIterable {
         case .genius: ("Egytantárgyas zseni", "🔬", "Van egy tárgy, amelyben nem ismersz tréfát. A többi erről tud, és tiszteletben tartja.")
         case .lifter: ("Átlagemelő", "🏋️", "Az osztályátlagot te cipeled felfelé. Az osztály a liftben áll, és integet.")
         case .suspect: ("Kitűnőgyanús", "🕵️", "A tökéletestől pár jegy választ el. Azok a jegyek pontosan tudják, kik ők.")
-        case .survivor: ("Túlélő", "🏕️", "Nem volt könnyű év, de végigcsináltad. Rólad a természetfilmesek forgatnának.")
+        case .survivor: ("Túlélő", "🏕️", "Nem volt könnyű év, de itt vagy. Rólad a természetfilmesek forgatnának.")
         case .extremes: ("Két véglet", "🎭", "Van tárgy, amelyet taníthatnál, és van, amelyet inkább kerülnél. Az átlagod köztük a békebíró.")
         case .collector: ("Jegygyűjtő", "📚", "Mások bélyeget gyűjtenek, te érdemjegyet. A te albumod legalább nem porosodik.")
         case .finisher: ("Hajrázó", "🏁", "Szeptemberben még csak bemelegítettél, a végén sprinteltél. A rajt amúgy is túlértékelt.")
@@ -60,9 +60,11 @@ enum Persona: String, CaseIterable {
 extension YearRecap {
     var persona: Persona {
         let first = Persona.allCases.first { $0.fits(self) } ?? .middle
-        // with a subject failed, or three down since the half-year, it was neither "just enough" nor "no drama"
-        let hard = !failed.isEmpty || reportCard.map(RecapReportCardPage.step).reduce(0, +) <= -3
-        return [.saver, .middle].contains(first) && hard ? .survivor : first
+        // three down since the half-year: no sprint at the end, not "just enough", no "no drama"; a subject failed: no joke of
+        // the grades missing or of a subject to avoid either
+        let fell = reportCard.map(RecapReportCardPage.step).reduce(0, +) <= -3
+        let untrue: [Persona] = !failed.isEmpty ? [.suspect, .extremes, .finisher, .saver, .middle] : fell ? [.finisher, .saver, .middle] : []
+        return untrue.contains(first) ? .survivor : first
     }
 
     /// A five in every subject, none still to come. Conduct and diligence are graded in words, and are no subjects.
