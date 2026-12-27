@@ -216,6 +216,9 @@ struct RecapStudentsTests {
         #expect(exempt.contains("Egy tárgy nem sikerült.") && !exempt.contains("egyik tárgy sem") && !exempt.contains("viszont"), "\(exempt)")
         let short = worded([("Nem felelt meg", short: "Nmf."), ("Jól megfelelt", short: "Jól")])
         #expect(short.failed.count == 1 && says(short).contains("egy viszont igen"), "\(says(short))")
+        // the school act's own words for a 2 in the first grades
+        let lawful = says(worded([("Nem osztályozható", nil), ("Megfelelően teljesített", nil), ("Jól teljesített", nil)]))
+        #expect(lawful.contains("2 viszont igen"), "\(lawful)")
         // KRÉTA's dash for an abbreviation says nothing: its words do
         let dash = worded([("Nem felelt meg", short: "-"), ("Jól megfelelt", short: "–")])
         #expect(dash.reportCard.map(\.shown) == ["Nem felelt meg", "Jól megfelelt"])

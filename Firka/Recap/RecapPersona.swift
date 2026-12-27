@@ -94,7 +94,7 @@ extension YearRecap.Final {
     var failed: Bool { level.map { $0 == 1 } ?? says(["nem osztályozható", "nem értékelhető", "nem felelt meg"]) }
 
     /// What says so: a teacher's other words, or an exemption, are neither a pass nor a failure.
-    var passed: Bool { !conduct && (level.map { $0 >= 2 } ?? (!failed && says(["kiváló", "kitűn", "jól", "megfelelt", "részt vett"]))) }
+    var passed: Bool { !conduct && (level.map { $0 >= 2 } ?? (!failed && says(["kiváló", "kitűn", "jól", "megfelel", "részt vett"]))) }
 
     private func says(_ starts: [String]) -> Bool { [words ?? "", shown].contains { text in starts.contains { text.lowercased().hasPrefix($0) } } }
 }
