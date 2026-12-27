@@ -3,13 +3,17 @@ import Foundation
 // Counting the year. A number another screen shows too is counted by that screen's own function.
 
 extension YearRecap {
-    /// nil: there is no recap (a university account, no final grades). `visible`: the revealed grades only.
-    static func make(_ data: Snapshot, visible: [Grade]) -> YearRecap? {
+    /// nil: there is no recap (a university account, no final grades). `visible`: the revealed grades only. `syncFailed`: the last
+    /// sync as a whole, so nothing in `data` is of it.
+    static func make(_ data: Snapshot, visible: [Grade], syncFailed: Bool = false) -> YearRecap? {
         // one order whatever the data's, so ties always fall the same way
         let grades = visible.sorted(by: Grade.inTime)
         guard !data.university, let final = grades.first(where: { $0.kind == .yearEnd }) else { return nil }
         let year = yearStart(final)
         let counted = grades.filter(StatsLogic.eligible)
+        // the finals kept over a failed download into the next school year: what came without them is that year's
+        let nextYear = data.failed.contains("grades") && data.updated.map(StatsLogic.schoolYearStart) != year
+        let absences = nextYear ? [] : data.absences.filter { StatsLogic.schoolYearStart($0.date) == year }
         // the subjects with a counted grade, in KRÉTA's order; each with the average Jegyek shows for it
         let subjects = GradesLogic.subjects(grades).filter { $0.grades.contains(where: StatsLogic.eligible) }
         let scores = subjects.map { s in
@@ -37,10 +41,11 @@ extension YearRecap {
             comeback: comeback(subjects),
             rhythm: rhythm(counted),
             pressure: pressure(counted),
-            duel: StatsLogic.classAveragesCurrent(data) ? duel(subjects.flatMap(\.grades), classAverages: data.classAverages) : nil,
-            missed: missed(data.absences),
-            // an empty answer not believed yet; an empty list from before a sync that couldn't get them
-            missedKnown: data.loadedHistory.contains("absences") && data.knownIDs?["absences"] == nil && !(data.absences.isEmpty && data.failed.contains("absences")),
+            duel: !nextYear && StatsLogic.classAveragesCurrent(data) ? duel(subjects.flatMap(\.grades), classAverages: data.classAverages) : nil,
+            missed: missed(absences),
+            // an empty answer not believed yet; an empty list from before a sync that couldn't get them; only another year's
+            missedKnown: data.loadedHistory.contains("absences") && data.knownIDs?["absences"] == nil
+                && (!absences.isEmpty || data.absences.isEmpty && !nextYear && !syncFailed && !data.failed.contains("absences")),
             fullYear: fullYear(counted),
             reportCard: finals,
             unfinished: subjects.contains { s in !finals.contains { $0.subject.id == s.id } },
@@ -108,8 +113,10 @@ extension YearRecap {
 
     /// 200% and up. Some teachers weigh an oral or a quiz so too: KRÉTA's own word for it, when there is one, goes before the weight.
     private static func isBigTest(_ g: Grade) -> Bool {
-        let mode = g.mode?.lowercased() ?? ""
+        let mode = g.mode?.lowercased() ?? "", topic = g.topic?.lowercased() ?? ""
         return g.weight! >= 200 && !["röp", "szóbeli", "felelet", "házi", "projekt", "gyakorlati", "órai"].contains(where: mode.contains)
+            // "Írásbeli" says little: then the topic may, in whole words (a test can be about "Háziállatok")
+            && (mode.contains("témazáró") || !["röpdolgozat", "felelet", "házi feladat"].contains(where: topic.contains))
     }
 
     private static func pressure(_ counted: [Grade]) -> Pressure? {

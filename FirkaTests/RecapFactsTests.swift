@@ -71,6 +71,36 @@ struct RecapFactsTests {
         #expect(!emptied.missedKnown && emptied.persona != .furniture)
     }
 
+    @Test("an empty absence list is no perfect year once the whole sync has failed over it, as on Hiányzások; a list with some still counts")
+    func absencesAfterAFailedSync() throws {
+        var s = snapshot(days([5, 4]) + [end()])
+        s.loadedKinds = ["absences"]
+        let empty = try #require(YearRecap.make(s, visible: s.grades, syncFailed: true))
+        #expect(!empty.missedKnown && empty.persona != .furniture)
+        s.absences = [Absence(id: "a", subject: subject("mat", 0), date: june, late: false, lateMinutes: nil, state: .excused)]
+        #expect(try #require(YearRecap.make(s, visible: s.grades, syncFailed: true)).missed.lessons == 1)
+    }
+
+    @Test("last year's grades kept over a failed download in September: the new year's absences and class averages aren't theirs")
+    func twoSchoolYears() throws {
+        let grades = days([5, 4], "a") + days([4, 4], "b") + days([3, 4], "c") + [end("a", 5)]
+        let absence = { (id: String, day: Date) in Absence(id: id, subject: subject("mat", 0), date: day, late: false, lateMinutes: nil, state: .excused) }
+        let september = { (failed: Set<String>, absences: [Absence]) in
+            try recap(grades) { s in
+                (s.loadedKinds, s.failed, s.absences) = (["absences"], failed, absences)
+                (s.updated, s.classAverages) = (budapest(2027, 9, 14), ["a": 4, "b": 4, "c": 4])
+            }
+        }
+        let new = absence("n", budapest(2027, 9, 10)), old = absence("o", budapest(2027, 3, 10))
+        for absences in [[new], []] {
+            let mixed = try september(["grades"], absences)
+            #expect(!mixed.missedKnown && mixed.missed == .init() && mixed.persona != .furniture && mixed.duel == nil)
+        }
+        let both = try september([], [old, new])
+        #expect(both.missedKnown && both.missed.lessons == 1 && both.duel != nil, "KRÉTA sent both years: its own is told")
+        #expect(try !september([], [new]).missedKnown)
+    }
+
     @Test("a full year runs from the autumn to May or June; the story counts ten months only then")
     func fullYear() throws {
         let from = { (m: Int, d: Int, y: Int) in days([4, 5], on: budapest(y, m, d)) }
@@ -262,6 +292,11 @@ struct RecapFactsTests {
         for mode in ["Írásbeli témazáró dolgozat", "Témazáró", "Írásbeli", nil] { #expect(try recap(year(mode)).pressure == .init(big: 2, small: 4), "\(mode ?? "")") }
         for mode in ["Szóbeli felelet", "Írásbeli röpdolgozat", "Házi dolgozat", "Projektmunka", "Gyakorlati feladat", "Órai munka"] {
             #expect(try recap(year(mode)).pressure == nil, "\(mode)")
+        }
+        let said = { (mode: String, topic: String) in year(mode).map { var g = $0; g.topic = topic; return g } }
+        for topic in ["Röpdolgozat", "Szóbeli felelet", "házi feladat"] { #expect(try recap(said("Írásbeli", topic)).pressure == nil, "\(topic)") }
+        for (mode, topic) in [("Írásbeli", "Háziállatok"), ("Írásbeli témazáró dolgozat", "Röpdolgozatok anyaga")] {
+            #expect(try recap(said(mode, topic)).pressure != nil, "\(topic): what the test was about")
         }
     }
 

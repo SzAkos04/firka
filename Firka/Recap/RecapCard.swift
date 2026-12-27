@@ -20,7 +20,7 @@ struct RecapCard: View {
                         .accessibilityElement(children: .combine)
                         .accessibilityIdentifier("recapWaits")
                 case .ready:
-                    Button { recap = YearRecap.make(store.data, visible: store.visibleGrades) } label: { RecapCardFace() }
+                    Button { recap = YearRecap.make(store.data, visible: store.visibleGrades, syncFailed: store.syncFailed) } label: { RecapCardFace() }
                         .buttonStyle(.plain)
                         .listRowInsets(EdgeInsets())  // the cards reach the row's edge
                         .accessibilityIdentifier("recapOpen")
@@ -75,7 +75,8 @@ private struct RecapCover: ViewModifier {
 
     func body(content: Content) -> some View {
         // what the last sync corrected or took away is neither told nor shared on
-        let fresh = recap == nil ? nil : YearRecap.make(store.data, visible: store.visibleGrades)
+        // a failed one brought nothing: the open story goes on
+        let fresh = recap == nil || store.syncFailed ? recap : YearRecap.make(store.data, visible: store.visibleGrades)
         content.fullScreenCover(isPresented: Binding(get: { recap != nil }, set: { if !$0 { recap = nil } })) {
             // a final grade corrected later doesn't take the opened one away
             OwnMarks.shared.recapOpened = YearRecap.year(store.data)
