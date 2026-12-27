@@ -63,6 +63,12 @@ enum TutorialPage: CaseIterable {
     }
 }
 
+extension TutorialPage {
+    /// Beside a page's picture, and inside its ground: less on a narrow phone, so that the lesson card is as wide as on the smallest
+    /// phone's Home (343 of 375 pt). In less its words don't fit beside the number.
+    static func pictureEdge(screen: CGFloat) -> CGFloat { min(16, max(0, (screen - 343) / 4)) }
+}
+
 /// The pages one after the other, by the button or a swipe; `done` for "Kihagyás" and "Kezdjük" alike.
 struct TutorialView: View {
     let university: Bool
@@ -117,6 +123,18 @@ struct TutorialView: View {
     }
 }
 
+/// A page's title: a long word is smaller, not broken (Meglepetésjegyek on a 375 pt phone, or with a larger text).
+struct TutorialTitle: View {
+    let text: String
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let s = theme.style
+        Text(text).themeFont(30, s.face == .geologica ? .medium : .heavy, as: .title1, limit: 1.7).foregroundStyle(s.ink ?? .primary)
+            .lineLimit(text.contains(" ") ? nil : 1).minimumScaleFactor(0.4)
+    }
+}
+
 private struct TutorialPageView: View {
     let page: TutorialPage
     let university: Bool
@@ -127,7 +145,7 @@ private struct TutorialPageView: View {
     var body: some View {
         let s = theme.style, large = type.isAccessibilitySize
         let words = VStack(alignment: .leading, spacing: 10) {
-            Text(page.title).themeFont(30, s.face == .geologica ? .medium : .heavy, as: .title1, limit: 1.7).foregroundStyle(s.ink ?? .primary)
+            TutorialTitle(text: page.title)
                 .accessibilityAddTraits(.isHeader)
             Text(page.text(university: university)).foregroundStyle(.second)
         }
@@ -144,7 +162,7 @@ private struct TutorialPageView: View {
                     if page == .theme {
                         ThemeGrid().padding(.horizontal, 24)
                     } else {
-                        picture
+                        picture(edge: TutorialPage.pictureEdge(screen: screen.size.width))
                     }
                     if !large { words }
                 }
@@ -158,10 +176,10 @@ private struct TutorialPageView: View {
     }
 
     /// The feature itself, drawn by the theme, on a ground of its own where the theme has colours for that.
-    private var picture: some View {
+    private func picture(edge: CGFloat) -> some View {
         TutorialPicture(page: page, shown: shown)
             .frame(maxWidth: 350)
-            .padding(.vertical, 26).padding(.horizontal, 16)
+            .padding(.vertical, 26).padding(.horizontal, edge)
             .frame(maxWidth: .infinity, minHeight: 330)
             .background {
                 switch theme {
@@ -170,7 +188,7 @@ private struct TutorialPageView: View {
                 case .kockas, .negyvenot: EmptyView()
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, edge)
             .dynamicTypeSize(.large)  // a picture: it doesn't grow with the text
             .environment(\.posterTop, nil)
             .allowsHitTesting(false)
