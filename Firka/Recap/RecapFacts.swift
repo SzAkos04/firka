@@ -19,9 +19,11 @@ extension YearRecap {
         let scores = subjects.map { s in
             Score(subject: s.subject, average: s.grades.average!, fives: s.grades.filter { StatsLogic.eligible($0) && $0.classicNumber == 5 }.count)
         }
+        // KRÉTA shortens some results in words to a dash, which says nothing
+        let short = { (g: Grade) in g.shortText.flatMap { $0.contains { !" -–—".contains($0) } ? $0.meaningful : nil } }
         let finals = grades.reportCard(Rounding()).compactMap { row in
             row.end.map { end in
-                Final(subject: row.subject, shown: end.level == nil ? end.shortText?.meaningful ?? end.text?.meaningful ?? "–" : end.display, level: end.level,
+                Final(subject: row.subject, shown: end.level == nil ? short(end) ?? end.text?.meaningful ?? "–" : end.display, level: end.level,
                       half: row.half?.level, words: end.level == nil ? end.text?.meaningful : nil)
             }
         }

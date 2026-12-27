@@ -216,6 +216,9 @@ struct RecapStudentsTests {
         #expect(exempt.contains("Egy tárgy nem sikerült.") && !exempt.contains("egyik tárgy sem") && !exempt.contains("viszont"), "\(exempt)")
         let short = worded([("Nem felelt meg", short: "Nmf."), ("Jól megfelelt", short: "Jól")])
         #expect(short.failed.count == 1 && says(short).contains("egy viszont igen"), "\(says(short))")
+        // KRÉTA's dash for an abbreviation says nothing: its words do
+        let dash = worded([("Nem felelt meg", short: "-"), ("Jól megfelelt", short: "–")])
+        #expect(dash.reportCard.map(\.shown) == ["Nem felelt meg", "Jól megfelelt"])
         // a subject still without its final grade may yet be passed
         let waiting = InventedStudent("", [.init("matematika", "1 1 2", nil, 1), .init("rajz", "4 5 4")])
         #expect(waiting.recap.unfinished)
