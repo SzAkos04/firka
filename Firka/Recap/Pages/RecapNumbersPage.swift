@@ -24,7 +24,7 @@ struct RecapNumbersPage: View {
     static func spoken(_ r: YearRecap) -> String { "\(r.gradeCount) jegy" }
 }
 
-/// The number's way up: where it is `t` seconds in, and what stands under it.
+/// The number's way up. It says nothing at its stops: standing still is enough to be believed.
 struct RecapGrowth: Equatable {
     let count: Int
     /// The round numbers it pretends to end at.
@@ -37,18 +37,18 @@ struct RecapGrowth: Equatable {
 
     var duration: Double { Double(stops.count) * (Self.climb + Self.stand) + Self.last + 0.35 }  // with the last landing
 
-    /// `landed`: seconds since it stopped; nil while it climbs.
-    func at(_ t: Double) -> (value: Double, says: String?, landed: Double?) {
+    /// Where it is `t` seconds in; `landed`: seconds since it stopped, nil while it climbs.
+    func at(_ t: Double) -> (value: Double, landed: Double?) {
         var from = 0.0, t = max(t, 0)
-        for (i, stop) in stops.enumerated() {
-            if t < Self.climb { return (from + (Double(stop) - from) * Self.eased(t / Self.climb), nil, nil) }
+        for stop in stops {
+            if t < Self.climb { return (from + (Double(stop) - from) * Self.eased(t / Self.climb), nil) }
             t -= Self.climb
-            if t < Self.stand { return (Double(stop), ["Ennyi.", "Vagyis ennyi.", "Na jó, ennyi."][i], t) }
+            if t < Self.stand { return (Double(stop), t) }
             t -= Self.stand
             from = Double(stop)
         }
-        if t < Self.last - 0.001 { return (from + (Double(count) - from) * Self.eased(t / Self.last), nil, nil) }
-        return (Double(count), stops.isEmpty ? nil : "Most már tényleg ennyi.", t - Self.last)
+        if t < Self.last - 0.001 { return (from + (Double(count) - from) * Self.eased(t / Self.last), nil) }
+        return (Double(count), t - Self.last)
     }
 
     /// Slow, fast, slow: it comes to rest at each stop as if it were the end.
@@ -105,7 +105,6 @@ private struct RecapGrowing: View, Animatable {
                                style: StrokeStyle(lineWidth: max(bundles.side * 0.075, 1), lineCap: .round))
                 }
             }
-            Text(now.says ?? " ").font(.system(.title3, weight: .bold)).opacity(min((now.landed ?? 0) / 0.15, 1))
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
