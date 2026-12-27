@@ -764,6 +764,40 @@ extension FirkaUITests {
         XCTAssertTrue(app.buttons["nextWeek"].isHittable && app.buttons["previousWeek"].isHittable)
     }
 
+    /// A week still loading as the phone is turned: its shape is there from the start, not after a page of nothing.
+    func testLoadingWeekKeepsItsShapeSideways() {
+        continueAfterFailure = true
+        launch(["FIRKA_DEMO": "slowWeeks", "FIRKA_ANIMATIONS": "1", "FIRKA_TIMETABLE_ENTRY_NOW": iso(Self.monday)], on: "Órarend")
+        XCTAssertTrue(shows(app.buttons["nextWeek"]))
+        app.buttons["nextWeek"].tap()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        XCTAssertTrue(poll(3) { self.app.windows.firstMatch.verticalSizeClass == .compact })
+        var pictures = 0, empty = 0, seen: Set<[UInt8]> = []
+        let start = Date()
+        while Date().timeIntervalSince(start) < 2, any("skeleton").exists {
+            let shot = XCUIScreen.main.screenshot()
+            let px = middle(shot)
+            (pictures, empty) = (pictures + 1, empty + (px.max()! - px.min()! < 12 ? 1 : 0))  // all of one colour
+            seen.insert(px)
+            if pictures == 1 { let a = XCTAttachment(screenshot: shot); a.name = "loading-sideways"; a.lifetime = .keepAlways; add(a) }
+        }
+        XCTAssertGreaterThan(pictures, 2, "seen while it loads")
+        XCTAssertEqual(empty, 0, "of \(pictures) pictures")
+        XCTAssertGreaterThan(seen.count, 2, "the light runs over it")
+    }
+
+    /// The middle of a picture, small and grey.
+    private func middle(_ shot: XCUIScreenshot) -> [UInt8] {
+        let cg = shot.image.cgImage!, side = 40
+        var px = [UInt8](repeating: 0, count: side * side)
+        let ctx = CGContext(data: &px, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)!
+        ctx.interpolationQuality = .none
+        let middle = CGRect(x: cg.width / 4, y: cg.height * 45 / 100, width: cg.width / 2, height: cg.height * 45 / 100)
+        ctx.draw(cg.cropping(to: middle)!, in: CGRect(x: 0, y: 0, width: side, height: side))
+        return px
+    }
+
     /// Sideways while weeks load slowly (3 s each, `FIRKA_DEMO=slowWeeks`), each way separately: turned upright and
     /// back mid-load; then, with a week loading, the app sent to the background and a dated link to a Wednesday two or
     /// more weeks ahead opening it again in the evening (when coming back alone would move to the next school day).
