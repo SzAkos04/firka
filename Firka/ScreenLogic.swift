@@ -73,7 +73,7 @@ enum HomeLogic {
 
     /// Hungarian order: family name first, so the first given name is the 2nd word; "Dr.", "ifj." before it aren't names.
     static func firstName(_ name: String) -> String {
-        let parts = name.split(separator: " ").drop { $0.hasSuffix(".") }.map(String.init)
+        let parts = name.split(whereSeparator: \.isWhitespace).drop { $0.hasSuffix(".") }.map(String.init)
         return parts.count >= 2 ? parts[1] : parts.first ?? ""
     }
 

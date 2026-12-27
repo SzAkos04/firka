@@ -61,8 +61,11 @@ struct RecapFactsTests {
     func unknownAbsences() throws {
         let unknown = try recap([end()]) { $0.failed = ["absences"] }
         #expect(!unknown.missedKnown && !unknown.pages.contains(.missed) && unknown.persona != .furniture)
-        let kept = try recap([end()]) { $0.failed = ["absences"]; $0.loadedKinds = ["absences"] }
-        #expect(kept.missedKnown && kept.pages.contains(.missed) && kept.persona == .furniture)
+        let missed = Absence(id: "a", subject: subject("mat", 0), date: june, late: false, lateMinutes: nil, state: .excused)
+        let kept = try recap([end()]) { $0.failed = ["absences"]; $0.loadedKinds = ["absences"]; $0.absences = [missed] }
+        #expect(kept.missedKnown && kept.pages.contains(.missed) && kept.missed.lessons == 1)
+        let old = try recap([end()]) { $0.failed = ["absences"]; $0.loadedKinds = ["absences"] }
+        #expect(!old.missedKnown && !old.pages.contains(.missed) && old.persona != .furniture)
         // KRÉTA's empty answer right after a full list: not believed yet
         let emptied = try recap([end()]) { ($0.loadedKinds, $0.knownIDs) = (["absences"], ["absences": ["h1"]]) }
         #expect(!emptied.missedKnown && emptied.persona != .furniture)
@@ -309,7 +312,7 @@ struct RecapFactsTests {
         let grades = [of(end("mat", 1), 1), of(redone, 1), of(grade("h", 2, nil, on: budapest(2027, 1, 20), kind: .halfYear), 1),
                       of(end("abc", 4), 2), of(text, 0), of(pg(0, 5, 100, subject: "nincs"), 3)]
         let r = try recap(grades)
-        #expect(r.reportCard == [.init(subject: subject("enek", 0), shown: "KM", level: nil, half: nil),
+        #expect(r.reportCard == [.init(subject: subject("enek", 0), shown: "KM", level: nil, half: nil, words: "Kiválóan megfelelt"),
                                  .init(subject: subject("mat", 1), shown: "3", level: 3, half: 2),
                                  .init(subject: subject("abc", 2), shown: "4", level: 4, half: nil)])
         #expect(r.reportAverage == 3.5)
@@ -336,7 +339,7 @@ struct RecapFactsTests {
 
     @Test("the first name as Home greets with it: the first given name")
     func firstName() throws {
-        for (name, first) in [("Nagy László", "László"), ("Nagy Anna  Mária", "Anna"), ("László", "László"), ("", "")] {
+        for (name, first) in [("Nagy László", "László"), ("Nagy Anna  Mária", "Anna"), ("László", "László"), ("Nagy\u{00A0}Anna", "Anna"), ("Dr.\u{00A0}Nagy Anna", "Anna"), ("", "")] {
             #expect(try recap([end()]) { $0.studentName = name }.firstName == first)
         }
     }
@@ -352,7 +355,10 @@ struct RecapFactsTests {
         let r = try recap([end()], edit)
         #expect(r.schoolYear == "2026/27" && r.homeworkCount == 2 && r.testCount == 1)
         #expect(try recap([end(on: budapest(2027, 8, 31))]).schoolYear == "2026/27")
-        #expect(try recap([end(on: budapest(2099, 9, 1))]).schoolYear == "2099/00")
+        #expect(try recap([end(on: budapest(2100, 6, 15))]).schoolYear == "2099/00")
+        // a final grade is no September's: entered late, it is the year's before
+        #expect(try recap([end(on: budapest(2027, 9, 2))], edit).schoolYear == "2026/27" && recap([end(on: budapest(2027, 9, 2))], edit).homeworkCount == 2)
+        #expect(YearRecap.year(snapshot([end(on: budapest(2027, 9, 2))])) == "2026/27", "off Home from September on")
     }
 
     // MARK: The same every time

@@ -67,14 +67,12 @@ extension YearRecap {
 
     /// A five in every subject, none still to come. Conduct and diligence are graded in words, and are no subjects.
     var allFives: Bool {
-        let subjects = reportCard.filter { $0.level != nil || !["magatartás", "szorgalom"].contains($0.subject.raw.lowercased()) }
+        let subjects = reportCard.filter { $0.level != nil || !$0.conduct }
         return !unfinished && !subjects.isEmpty && subjects.allSatisfy { $0.level == 5 }
     }
 
-    /// The final grades that are no pass: a 1, or KRÉTA's words in place of one.
-    var failed: [Final] {
-        reportCard.filter { $0.level == 1 || $0.level == nil && ["nem osztályozható", "nem értékelhető", "nem felelt meg"].contains($0.shown.lowercased()) }
-    }
+    var failed: [Final] { reportCard.filter(\.failed) }
+    var passed: [Final] { reportCard.filter(\.passed) }
 
     func isFailed(_ s: Subject) -> Bool { failed.contains { $0.subject.id == s.id } }
 
@@ -83,4 +81,17 @@ extension YearRecap {
         guard let most = counts.max(), most > 0 else { return [] }
         return counts.indices.filter { counts[$0] == most }.map { $0 + 1 }
     }
+}
+
+extension YearRecap.Final {
+    /// Conduct and diligence are no subjects.
+    var conduct: Bool { ["magatartás", "szorgalom"].contains(subject.raw.lowercased()) }
+
+    /// No pass: a 1, or KRÉTA's words in place of one.
+    var failed: Bool { level.map { $0 == 1 } ?? says(["nem osztályozható", "nem értékelhető", "nem felelt meg"]) }
+
+    /// What says so: a teacher's other words, or an exemption, are neither a pass nor a failure.
+    var passed: Bool { !conduct && (level.map { $0 >= 2 } ?? (!failed && says(["kiváló", "kitűn", "jól", "megfelelt", "részt vett"]))) }
+
+    private func says(_ starts: [String]) -> Bool { [words ?? "", shown].contains { text in starts.contains { text.lowercased().hasPrefix($0) } } }
 }

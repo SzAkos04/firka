@@ -35,7 +35,7 @@ enum RecapCopy {
         case .comeback: r.comeback.map { comeback($0, r) } ?? nothing
         case .rhythm: r.rhythm.map(rhythm) ?? nothing
         case .pressure: r.pressure.map(pressure) ?? nothing
-        case .duel: r.duel.map(duel) ?? nothing
+        case .duel: r.duel.map { duel($0, r) } ?? nothing
         case .missed: missed(r.missed)
         case .nemesis: r.nemesis.map { nemesis($0, r) } ?? nothing
         case .reportCard: reportCard(r)
@@ -272,7 +272,7 @@ enum RecapCopy {
         }
     }
 
-    private static func duel(_ d: YearRecap.Duel) -> [String] {
+    private static func duel(_ d: YearRecap.Duel, _ r: YearRecap) -> [String] {
         if d.won == d.lost { return [
             "Döntetlen. Az osztályátlaggal most már tegeződhettek.",
             "Döntetlen, büntetők nélkül. A közönség a büfében várta ki a végét.",
@@ -290,14 +290,14 @@ enum RecapCopy {
                 "Az osztályátlag kezet fogott, és csendben elhagyta a pályát.",
                 "A győztestől nem szokás megkérdezni, mennyire volt szoros.",
             ]
-            if d.lead.hundredths >= 30 { all.append("\(d.best.name): itt az osztályátlag már csak a hátadat látta.") }
+            if d.lead.hundredths >= 30, !r.isFailed(d.best) { all.append("\(d.best.name): itt az osztályátlag már csak a hátadat látta.") }
         } else {
             all = [
                 "Az osztályátlag nyert. Igaz, ő egy egész osztállyal jött.",
                 "Hagytad nyerni az osztályátlagot. Szép gesztus.",
                 "Kikaptál az osztályátlagtól. A válogatottnál ezt tanulságos meccsnek hívják.",
             ]
-            if d.won == 1 { all.append("\(d.best.name): a becsületgól megvolt.") }
+            if d.won == 1, !r.isFailed(d.best) { all.append("\(d.best.name): a becsületgól megvolt.") }
         }
         return all
     }
