@@ -238,6 +238,8 @@ struct ReportRow: Identifiable {
     var next: Term?
     var expected: Int?
     var id: String { subject.id }
+    /// Has a result that no badge can show: it needs the row's width.
+    var inWords: Bool { [half, end].contains { $0?.words != nil } }
     /// The forecast, if it is for this term.
     func expected(_ term: Term) -> Int? { next == term ? expected : nil }
 }

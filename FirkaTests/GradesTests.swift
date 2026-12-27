@@ -196,6 +196,20 @@ struct GradesTests {
         #expect(text.display == "-" && text.level == nil)
     }
 
+    @Test("a result in words is said in words, never as KRÉTA's dash, and spelled out on the report card")
+    func resultInWords() throws {
+        func final(_ text: String, _ short: String?) throws -> Grade {
+            try grades(gradeJSON("t", nil, nil, valueType: "Szoveges", kind: "evvegi_jegy_ertekeles", text: text, short: short)).at(0)
+        }
+        let dash = try final("Jól megfelelt", "-"), bare = try final("Jól megfelelt", nil), short = try final("Kiválóan megfelelt", "KM")
+        #expect([dash, bare, short].map(\.said) == ["Jól megfelelt", "Jól megfelelt", "KM"])
+        #expect([dash, bare, short].map(\.words) == ["Jól megfelelt", "Jól megfelelt", nil], "KM fits its badge")
+        let number = try grades(gradeJSON("n", 4, nil, kind: "evvegi_jegy_ertekeles"), gradeJSON("p", 85, 100, valueType: "Szazalekos"))
+        #expect(number.map(\.said) == ["4", "85%"] && number.allSatisfy { $0.words == nil })
+        #expect([[dash], [bare], [short], [try number.at(0)]].map { $0.reportCard(Rounding()).contains(where: \.inWords) } == [true, true, false, false])
+        #expect(NewGradeRow.spoken(dash, hidden: false).hasPrefix("Matematika: Jól megfelelt"))
+    }
+
     @Test("#27 only 1–5 grades with a weight of 0 or more count in averages")
     func invalidGradesStayOut() {
         #expect([g("a", 6, 100)].average == nil)

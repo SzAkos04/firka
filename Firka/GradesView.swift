@@ -372,10 +372,7 @@ struct ReportCardSection: View {
         Section {
             if typeSize.isAccessibilitySize {
                 // two columns would leave the names no room: the values under each name, labelled
-                ForEach(rows) { row in
-                    stacked(row.subject.name) { cell(row.half, expected: row.expected(.half)) }
-                        end: { cell(row.end, expected: row.expected(.end)) }
-                }
+                ForEach(rows, content: stacked)
                 stacked("Átlag") { Text(half) } end: { Text(end) }.font(.headline.monospacedDigit())
             } else {
                 HStack {
@@ -388,11 +385,15 @@ struct ReportCardSection: View {
                 .foregroundStyle(.second)
 
                 ForEach(rows) { row in
-                    HStack {
-                        Text(row.subject.name).lineLimit(2)
-                        Spacer()
-                        cell(row.half, expected: row.expected(.half)).frame(width: column)
-                        cell(row.end, expected: row.expected(.end)).frame(width: column)
+                    if row.inWords {  // a column would leave "Jól…" of it
+                        stacked(row)
+                    } else {
+                        HStack {
+                            Text(row.subject.name).lineLimit(2)
+                            Spacer()
+                            cell(row.half, expected: row.expected(.half)).frame(width: column)
+                            cell(row.end, expected: row.expected(.end)).frame(width: column)
+                        }
                     }
                 }
 
@@ -411,17 +412,23 @@ struct ReportCardSection: View {
         } }
     }
 
+    private func stacked(_ row: ReportRow) -> some View {
+        stacked(row.subject.name) { cell(row.half, expected: row.expected(.half)) } end: { cell(row.end, expected: row.expected(.end)) }
+    }
+
     private func stacked(_ name: String, @ViewBuilder half: () -> some View, @ViewBuilder end: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(name)
-            HStack { Text("Félév").font(.caption).foregroundStyle(.second); Spacer(); half() }
-            HStack { Text("Év vége").font(.caption).foregroundStyle(.second); Spacer(); end() }
+            HStack(alignment: .firstTextBaseline) { Text("Félév").font(.caption).foregroundStyle(.second); Spacer(); half() }
+            HStack(alignment: .firstTextBaseline) { Text("Év vége").font(.caption).foregroundStyle(.second); Spacer(); end() }
         }
     }
 
     @ViewBuilder
     private func cell(_ g: Grade?, expected: Int?) -> some View {
-        if let g {
+        if let words = g?.words {
+            Text(words).font(.subheadline)
+        } else if let g {
             GradeBadge(text: g.display, grade: g.level, size: 34)
         } else if let e = expected {
             let s = typeSize.isAccessibilitySize ? scale : 1  // as big as the given grades beside it
