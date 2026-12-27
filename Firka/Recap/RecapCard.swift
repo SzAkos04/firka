@@ -16,34 +16,53 @@ struct RecapCard: View {
                 switch entry {
                 case .none: EmptyView()
                 case .unrevealed(let count):
-                    label("Kész az éved összefoglalója", "Előbb fedd fel az új jegyeidet: még \(count) vár rád.")
+                    RecapCardWords(title: "Kész az éved összefoglalója", text: "Előbb fedd fel az új jegyeidet: még \(count) vár rád.")
                         .accessibilityElement(children: .combine)
                         .accessibilityIdentifier("recapWaits")
                 case .ready:
-                    Button { recap = YearRecap.make(store.data, visible: store.visibleGrades) } label: {
-                        HStack(spacing: 12) {
-                            label("Az éved", "Jegyek, csúcsok és mélypontok. Nézd végig, milyen volt!")
-                            Spacer(minLength: 0)
-                            Image(systemName: "play.fill").font(.title2).accessibilityHidden(true)
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("recapOpen")
+                    Button { recap = YearRecap.make(store.data, visible: store.visibleGrades) } label: { RecapCardFace() }
+                        .buttonStyle(.plain)
+                        .listRowInsets(EdgeInsets())  // the cards reach the row's edge
+                        .accessibilityIdentifier("recapOpen")
                 }
             }
-            .foregroundStyle(.white)
-            .listRowBackground(RecapGround().environment(\.colorScheme, .dark))
         }
     }
 
     static func shows(onHome: Bool, year: String?, opened: String?) -> Bool { !onHome || year != opened }
+}
 
-    private func label(_ title: String, _ text: String) -> some View {
+private struct RecapCardWords: View {
+    let title: String, text: String
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).themeFont(20, .heavy, as: .title2)
-            Text(text).font(.subheadline)
+            Text(text).font(.subheadline).foregroundStyle(.second)
         }
         .padding(.vertical, 6)
+    }
+}
+
+/// The way in: a row of the theme's own, with the hand of grades the story opens with looking out of its lower edge.
+struct RecapCardFace: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let edge = theme.style.rowInsets?.leading ?? 20, hand = !typeSize.isAccessibilitySize  // the largest text needs the whole row
+        RecapCardWords(title: "Az éved", text: "Nézd végig, milyen volt!")
+            .padding(.leading, edge).padding(.trailing, hand ? 174 : edge).padding(.vertical, 12)
+            .frame(maxWidth: .infinity, minHeight: 92, alignment: .leading)
+            .overlay(alignment: .bottomTrailing) {
+                if hand {
+                    ZStack { ForEach(1...5, id: \.self) { RecapPlayingCard(grade: $0, height: 88) } }
+                        .padding(.trailing, 68).offset(y: 24)
+                        .accessibilityHidden(true)
+                }
+            }
+            .clipped()
+            .contentShape(Rectangle())
     }
 }
 
