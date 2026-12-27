@@ -261,7 +261,15 @@ enum Kihegyezve {
     struct Setting: View {
         let title: String, symbol: String
         @Environment(\.theme) private var theme
-        var body: some View { Label { Text(title) } icon: { Image(systemName: symbol).foregroundStyle(theme.style.accent) } }
+        @Environment(\.dynamicTypeSize) private var type
+        var body: some View {
+            let icon = Image(systemName: symbol).foregroundStyle(theme.style.accent)
+            if type.isAccessibilitySize {
+                (AnyLayout.beside(type)) { icon; RowTitle(title) { $0.font(.body) } }
+            } else {
+                Label { Text(title) } icon: { icon }
+            }
+        }
     }
 
     struct Counts: View {

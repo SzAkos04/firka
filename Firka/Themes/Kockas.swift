@@ -410,7 +410,7 @@ enum Kockas {
         var body: some View {
             (AnyLayout.beside(type)) {
                 Symbol(name: symbol, color: theme.style.accent, ground: Kockas.wash, size: 38)
-                Text(title).themeFont(16.5, .regular, limit: ThemeStyle.nameLimit).tracking(-0.3).foregroundStyle(Kockas.ink)
+                RowTitle(title) { $0.themeFont(16.5, .regular, limit: ThemeStyle.nameLimit).tracking(-0.3) }.foregroundStyle(Kockas.ink)
             }
         }
     }

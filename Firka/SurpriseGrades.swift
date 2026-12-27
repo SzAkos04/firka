@@ -120,6 +120,7 @@ struct NewGradeRow: View {
         let words = VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 4) {
                 Text(grade.subject.name).rowName()
+                    .contentTransition(.identity)  // on fewer lines once "Felfedés" has gone: at once, its lines don't slide through each other
                 if !hidden && good {
                     Image(systemName: "sparkle")
                         .font(.footnote)

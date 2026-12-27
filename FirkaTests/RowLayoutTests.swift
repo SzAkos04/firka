@@ -55,6 +55,86 @@ extension Global {
             }
         }
 
+        @Observable final class Row { var hidden = true }
+        struct Revealing: View {
+            let row: Row
+            var body: some View {
+                let name = "Bevezetés a számításelméletbe 1"
+                let g = Grade(id: "g", date: SampleDay.now, recorded: SampleDay.now, subject: Subject(id: name, raw: name), kind: .midYear, value: .grade, number: 5, weight: 100, topic: "Vizsga")
+                VStack { NewGradeRow(grade: g, hidden: row.hidden, note: nil, onReveal: {}); Spacer() }.padding(16).background(.white).ignoresSafeArea()
+            }
+        }
+
+        @Test("a name on two lines beside \"Felfedés\", on one without it: its lines don't slide through each other as the grade is revealed")
+        func nameRewraps() async throws {
+            let row = Row(), stage = try Stage(Revealing(row: row), CGSize(width: 382, height: 260))
+            defer { stage.close() }
+            let name = CGRect(x: 68, y: 12, width: 260, height: 20)  // its first line, beside the badge, up to the sparkle
+            try await Task.sleep(for: .milliseconds(300))
+            let before = try stage.picture(name)
+            withAnimation(.snappy) { row.hidden = false }
+            let began = CACurrentMediaTime()
+            var during: [[UInt8]] = []
+            while CACurrentMediaTime() - began < 0.3 {
+                try await Task.sleep(for: .milliseconds(16))
+                if CACurrentMediaTime() - began > 0.17 { during.append(try stage.picture(name)) }  // "Felfedés" has faded
+            }
+            try await Task.sleep(for: .milliseconds(700))
+            let after = try stage.picture(name)
+            #expect(Motion.differing(before, after) > 0.05, "it was on two lines")
+            #expect(!during.isEmpty)
+            for (i, picture) in during.enumerated() { #expect(Motion.differing(picture, after) < 0.1, "picture \(i) of \(during.count)") }
+        }
+
+        /// Where each text's lines begin and end, counted in its characters.
+        private struct Lines: TextRenderer {
+            let seen: @MainActor ([ClosedRange<Int>]) -> Void
+            func draw(layout: Text.Layout, in ctx: inout GraphicsContext) {
+                let all = layout.map { $0.flatMap(\.characterIndices) }
+                if let first = all.first?.min() {
+                    let lines = all.compactMap { line in line.min().map { first.distance(to: $0)...first.distance(to: line.max()!) } }
+                    MainActor.assumeIsolated { seen(lines) }
+                }
+                for line in layout { ctx.draw(line) }
+            }
+        }
+
+        @Test("no word of a settings row is broken at a large text on a 375 pt phone, beside a count, a switch or a handle",
+              arguments: AppTheme.allCases, [DynamicTypeSize.accessibility1, .accessibility3, .accessibility5])
+        func settingsWords(theme: AppTheme, size: DynamicTypeSize) async throws {
+            store.data.messageList = (0..<12).map { Message(id: "m\($0)", title: "Szia", author: "Éva", date: day, html: "Szia", unread: true) }
+            let screens: [(AnyView, [String])] = [
+                (AnyView(MoreView(path: .constant(NavigationPath()))),
+                 ["Fiók hozzáadása", "Házi feladatok", "Számonkérések", "Üzenetek, feljegyzések", "Tantárgyak, tanárok átnevezése", "Elrejtett órák", "Beállítások"]),
+                (AnyView(NavigationStack { PersonalizationView() }), ["Kezdőlap szakaszai", "Befejezett órák összecsukása", "Megjelenés", "Téma"]),
+                // as HomeLayoutView's rows, whose names are on that screen a second time
+                (AnyView(ThemeList {
+                    ForEach(HomeSection.allCases) { s in
+                        HStack(spacing: 8) { Toggle(isOn: .constant(true)) { RowLabel(s.title, systemImage: s.symbol) }; Color.clear.frame(width: 44, height: 44) }
+                    }
+                }), HomeSection.allCases.map(\.title)),
+            ]
+            for (screen, titles) in screens {
+                var seen: Set<[ClosedRange<Int>]> = []
+                let stage = try Stage(screen.textRenderer(Lines { seen.insert($0) }).environment(\.theme, theme).environment(\.dynamicTypeSize, size).environment(store),
+                                      CGSize(width: 375, height: 2600))
+                defer { stage.close() }
+                /// Drawn, each line but the last ending with a space.
+                func whole(_ title: String) -> Bool {
+                    let c = Array(title)
+                    return seen.contains { lines in
+                        lines.last?.upperBound == c.count - 1 && zip(lines, lines.dropFirst()).allSatisfy { $1.lowerBound == $0.upperBound + 1 && c[$0.upperBound] == " " }
+                    }
+                }
+                // the list lays its rows out more than once: drawn again once it has settled, which is what stays
+                try await Task.sleep(for: .milliseconds(400))
+                seen = []
+                stage.window.overrideUserInterfaceStyle = .dark
+                await until(2) { titles.allSatisfy(whole) }
+                for t in titles { #expect(whole(t), "\(theme), \(size): \(t), \(seen.filter { $0.last?.upperBound == t.count - 1 })") }
+            }
+        }
+
         @Test("the lesson card's subject is as large as its longest word allows")
         func cardSubject() {
             for theme in AppTheme.allCases {

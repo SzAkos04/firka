@@ -214,6 +214,8 @@ private struct TutorialPicture: View {
     @Environment(\.accessibilityReduceMotion) private var still
     /// It has happened: the grade is turned over, the lesson pulled aside, the notifications are in.
     @State private var played = false
+    /// The widgets' countdown is iOS's, from the real clock; one moment for all redraws, or it would start again at each.
+    @State private var opened = Date()
 
     var body: some View {
         Group {
@@ -227,11 +229,12 @@ private struct TutorialPicture: View {
             }
         }
         .task(id: shown) {
-            guard shown else { played = false; return }
+            guard shown, !played else { return }
             if !still { try? await Task.sleep(for: .milliseconds(700)) }
             guard !Task.isCancelled else { return }
             withAnimation(still ? nil : .snappy(duration: 0.5)) { played = true }
         }
+        .onDisappear { played = false }  // out of sight, not while it slides away: it plays again when the page comes back
     }
 
     /// Rows as a list has them.
@@ -288,8 +291,7 @@ private struct TutorialPicture: View {
     }
 
     private var widgets: some View {
-        // from the real clock: the widget's countdown is iOS's
-        let now = Date(), s: Snapshot = {
+        let now = opened, s: Snapshot = {
             var s = Snapshot()
             s.lessons = [SampleDay.lesson(3, "Informatika", "121", -10, now: now), SampleDay.lesson(4, "Testnevelés", "128", 45, now: now), SampleDay.lesson(5, "Matematika", "135", 100, now: now)]
             (s.syncedWeeks, s.updated) = ([now.startOfWeek], now)

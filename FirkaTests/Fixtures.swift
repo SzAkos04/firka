@@ -1,3 +1,4 @@
+import SwiftUI
 import Foundation
 import Testing
 @testable import Firka
@@ -109,4 +110,39 @@ func reloaded(_ s: Snapshot, edit: ((inout [String: Any]) -> Void)? = nil) throw
 func news(_ old: Snapshot, _ new: Snapshot, at now: Date = Date(), surprise: Bool = true, off: Set<String> = [],
           hidden: (Lesson) -> Bool = { _ in false }) -> [Notifier.Alert] {
     Notifier.changes(old: old, new: new, now: now, enabled: { !off.contains($0) }, surprise: surprise, isHidden: hidden)
+}
+
+/// A view in a window of its own, with iOS's animations on (the demo and its tests are without them): what it looks like from
+/// moment to moment.
+@MainActor final class Stage {
+    let window: UIWindow
+    private let animated = UIView.areAnimationsEnabled
+
+    init(_ view: some View, _ size: CGSize) throws {
+        window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.frame = CGRect(origin: .zero, size: size)
+        window.rootViewController = UIHostingController(rootView: view)
+        UIView.setAnimationsEnabled(true)
+        window.isHidden = false
+        window.layoutIfNeeded()
+    }
+    func close() {
+        window.isHidden = true
+        UIView.setAnimationsEnabled(animated)
+    }
+
+    /// A part of what is on the screen now, three bytes a pixel (`Motion.differing`); small, as what moves by half a point has other edges.
+    func picture(_ part: CGRect) throws -> [UInt8] {
+        let format = UIGraphicsImageRendererFormat()
+        (format.scale, format.opaque, format.preferredRange) = (0.25, true, .standard)
+        let image = UIGraphicsImageRenderer(size: part.size, format: format).image { _ in
+            window.drawHierarchy(in: window.bounds.offsetBy(dx: -part.minX, dy: -part.minY), afterScreenUpdates: false)
+        }
+        let cg = try #require(image.cgImage)
+        var rgba = [UInt8](repeating: 0, count: cg.width * cg.height * 4)
+        let ctx = try #require(CGContext(data: &rgba, width: cg.width, height: cg.height, bitsPerComponent: 8, bytesPerRow: cg.width * 4,
+                                         space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
+        return rgba.enumerated().filter { $0.offset % 4 != 3 }.map(\.element)
+    }
 }
