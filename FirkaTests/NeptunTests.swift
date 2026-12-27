@@ -853,6 +853,9 @@ struct MessageFilterFit {
         #expect(MessageFilter.emptyTitle(anyMessages: false, search: "") == "Nincs üzenet")
         #expect(MessageFilter.emptyTitle(anyMessages: true, search: "zzz") == "Nincs találat")
         #expect(MessageFilter.emptyTitle(anyMessages: true, search: "") == "Ebben a kategóriában nincs üzenet")
+        for any in [true, false] {
+            #expect(MessageFilter.emptyTitle(anyMessages: any, search: "", sourceLoaded: false) == "Nem sikerült betölteni", "nothing is known of the picked source")
+        }
     }
 
     @Test("the line under the title and the filters-on label")

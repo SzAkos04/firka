@@ -102,7 +102,8 @@ struct MessagesList: View {
                         Text(MessageFilter.emptyTitle(anyMessages: !all.isEmpty, search: search,
                                                       starredOnly: starredOnly, anyStarred: all.contains { stars.contains($0.id) },
                                                       unreadOnly: readFilter == .unread, anyUnread: unread > 0,
-                                                      narrowed: active != nil, loaded: loaded))
+                                                      narrowed: active != nil, loaded: loaded,
+                                                      sourceLoaded: !loaded || filter.source.map(data.messageSources.contains) ?? true))
                             .font(.headline)
                         if !loaded && all.isEmpty { retry }
                         if !search.isEmpty {

@@ -272,6 +272,34 @@ extension FirkaUITests {
         keepScreenshot("rename-keyboard-field")
     }
 
+    /// The line being written stays above the keyboard, at the ordinary text size and at the largest.
+    func testLongMessageStaysAboveTheKeyboard() {
+        continueAfterFailure = true
+        for size in ["UICTContentSizeCategoryL", "UICTContentSizeCategoryAccessibilityXXXL"] {
+            textSize = size
+            launch()
+            openMessages()
+            app.buttons["composeMessage"].tap()
+            let text = any("composeText"), keyboard = app.keyboards.firstMatch
+            let up = { self.poll(3) { keyboard.exists && keyboard.frame.maxY <= self.app.frame.maxY } }
+            XCTAssertTrue(shows(text))
+            text.tap()
+            XCTAssertTrue(up(), "typed at sooner, the keyboard stays away")
+            settle(text)
+            let top = text.frame.minY
+            // the keyboard's own keys: typeText counts as a real keyboard's, for which iOS leaves the page as if none were on screen.
+            // The field's frame ends at the keyboard whatever is behind it, so only its top tells
+            let key = { (n: String) in keyboard.descendants(matching: .any).matching(NSPredicate(format: "identifier ==[c] %@ OR label ==[c] %@", n, n)).firstMatch }
+            let line = key("Return").exists ? key("Return") : key("return")
+            for _ in 1...20 { line.tap() }
+            key("a").tap()
+            XCTAssertTrue(up())
+            settle(text)
+            XCTAssertLessThan(text.frame.minY, top - 60, "\(size): the page followed the last line")
+            keepScreenshot("long-message-\(size)")
+        }
+    }
+
     /// A message written, left, found again and sent to two teachers, then a reply; a university has none of it.
     func testWriteAndSendMessage() {
         launch()

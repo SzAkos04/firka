@@ -232,6 +232,8 @@ struct ComposeView: View {
     @State private var confirmDiscard = false
     @State private var sent = false
     @State private var failure: String?
+    /// Where the keyboard begins on the screen.
+    @State private var keyboardTop = CGFloat.infinity
     private var outbox: Outbox { .shared }
 
     /// A field's last change after a logout mustn't land in the next account's draft.
@@ -288,9 +290,24 @@ struct ComposeView: View {
             Button("Törlés", role: .destructive) { outbox.discard(id); dismiss() }
             Button("Mégse", role: .cancel) {}
         }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { n in
+            keyboardTop = (n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.minY ?? .infinity
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UITextView.textDidChangeNotification)) { n in
+            if let text = n.object as? UITextView { Task { showCaret(text) } }  // once the field has grown
+        }
         // a new login of the same student keeps the screens, but not the draft
         .onChange(of: store.needsReauth) { if AppStore.account != account { dismiss() } }
         .task { if !id.isEmpty, outbox.recipients == nil { try? await outbox.loadRecipients(store) } }
+    }
+
+    /// The line being written, above the keyboard: SwiftUI brings a field there as it is tapped, but doesn't follow it as it grows.
+    private func showCaret(_ text: UITextView) {
+        guard let window = text.window, let caret = text.selectedTextRange?.end,
+              let list = sequence(first: text as UIView, next: \.superview).first(where: { $0 !== text && $0 is UIScrollView }) as? UIScrollView else { return }
+        // not scrollRectToVisible: the list's insets know nothing of the keyboard
+        let under = text.convert(text.caretRect(for: caret), to: window).maxY + 12 - keyboardTop
+        if under > 0 { list.contentOffset.y += under }
     }
 
     private func send() {
