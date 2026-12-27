@@ -243,6 +243,23 @@ extension Global {
             #expect(s.hiddenGrades.isEmpty, "switching it on only hides grades that come later")
         }
 
+        @Test("surprise grades switched on over KRÉTA's empty answer: the year's grades aren't all new when they are back")
+        func surpriseOverAnEmptyAnswer() async {
+            let s = store()
+            await s.refresh()
+            s.surpriseGrades = false
+            defer { s.surpriseGrades = true }
+            var fake = FakeKreta()
+            fake.grades = []
+            Stub.start(fake.reply)
+            await s.refresh()
+            #expect(s.data.grades.isEmpty)
+            s.surpriseGrades = true
+            Stub.start(FakeKreta().reply)
+            await s.refresh()
+            #expect(!s.data.grades.isEmpty && s.hiddenGrades.isEmpty)
+        }
+
         @Test("one failing extra endpoint keeps its cached data; the sync still succeeds")
         func softFailure() async throws {
             var old = cachedSnapshot()

@@ -50,6 +50,11 @@ extension Snapshot {
         return held.lessons.isEmpty && held.tests.isEmpty && held.homework.isEmpty ? nil : held
     }
 
+    /// A list's ids; of one that came back empty where there were items (`knownIDs`), the ones it had: it proves none gone.
+    func usableIDs(_ kind: String, _ rows: [some Identifiable<String>]) -> Set<String> {
+        Set(rows.isEmpty ? knownIDs?[kind] ?? [] : rows.map(\.id))
+    }
+
     /// Notes a kind that came back empty right after it had items (see knownIDs), and what else can't be compared now.
     mutating func keepBaseline(from old: Snapshot?) {
         guard let old else { return }
