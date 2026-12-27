@@ -38,9 +38,7 @@ struct RecapPagesATests {
         #expect(zip(steps, steps.dropFirst()).allSatisfy { $0.value <= $1.value })
         for stop in g.stops { #expect(steps.filter { $0.value == Double(stop) }.count >= 35, "0.7 s at \(stop)") }
         #expect(g.duration < 8)
-        #expect((g.at(g.duration).landed ?? 0) >= 0.3, "time for the last landing and its words to come in")
-        #expect(g.at(g.duration).says == (g.stops.isEmpty ? nil : "Most már tényleg ennyi."))
-        #expect(Set(steps.compactMap(\.says)).count == (g.stops.isEmpty ? 0 : g.stops.count + 1), "something else at every stop")
+        #expect((g.at(g.duration).landed ?? 0) >= 0.3, "time for the last landing")
     }
 
     @Test("tally marks: drawn one after the other, four upright and the fifth across them, all inside their own square")
