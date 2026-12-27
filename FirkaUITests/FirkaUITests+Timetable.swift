@@ -764,37 +764,50 @@ extension FirkaUITests {
         XCTAssertTrue(app.buttons["nextWeek"].isHittable && app.buttons["previousWeek"].isHittable)
     }
 
-    /// A week still loading as the phone is turned: its shape is there from the start, not after a page of nothing.
+    /// A week still loading as the phone is turned, either way: its shape is there from the start and whole, from the first
+    /// day to the last, all through a wave of the light.
     func testLoadingWeekKeepsItsShapeSideways() {
         continueAfterFailure = true
-        launch(["FIRKA_DEMO": "slowWeeks", "FIRKA_ANIMATIONS": "1", "FIRKA_TIMETABLE_ENTRY_NOW": iso(Self.monday)], on: "Órarend")
-        XCTAssertTrue(shows(app.buttons["nextWeek"]))
-        app.buttons["nextWeek"].tap()
-        XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
-        XCTAssertTrue(poll(3) { self.app.windows.firstMatch.verticalSizeClass == .compact })
-        var pictures = 0, empty = 0, seen: Set<[UInt8]> = []
-        let start = Date()
-        while Date().timeIntervalSince(start) < 2, any("skeleton").exists {
-            let shot = XCUIScreen.main.screenshot()
-            let px = middle(shot)
-            (pictures, empty) = (pictures + 1, empty + (px.max()! - px.min()! < 12 ? 1 : 0))  // all of one colour
-            seen.insert(px)
-            if pictures == 1 { let a = XCTAttachment(screenshot: shot); a.name = "loading-sideways"; a.lifetime = .keepAlways; add(a) }
+        for (name, side) in [("left", UIDeviceOrientation.landscapeLeft), ("right", .landscapeRight)] {
+            XCUIDevice.shared.orientation = .portrait
+            launch(["FIRKA_DEMO": "slowWeeks", "FIRKA_ANIMATIONS": "1", "FIRKA_TIMETABLE_ENTRY_NOW": iso(Self.monday)], on: "Órarend")
+            XCTAssertTrue(shows(app.buttons["nextWeek"]))
+            app.buttons["nextWeek"].tap()
+            XCUIDevice.shared.orientation = side
+            XCTAssertTrue(poll(3) { self.app.windows.firstMatch.verticalSizeClass == .compact })
+            let parts = [("first day", 0.10...0.26), ("middle", 0.25...0.75), ("last day", 0.78...0.94)]
+            var pictures = 0, empty: [String: Int] = [:], seen: Set<[UInt8]> = [], watched = 0.0
+            let start = Date()
+            while watched < 2, any("skeleton").exists {
+                let shot = XCUIScreen.main.screenshot()
+                watched = Date().timeIntervalSince(start)
+                pictures += 1
+                for (part, across) in parts {
+                    let px = lessons(shot, across)
+                    if px.max()! - px.min()! < 12 { empty[part, default: 0] += 1 }  // all of one colour
+                    if part == "middle" { seen.insert(px) }
+                }
+                if pictures == 1 { let a = XCTAttachment(screenshot: shot); a.name = "loading-sideways-\(name)"; a.lifetime = .keepAlways; add(a) }
+            }
+            XCTAssertGreaterThan(watched, 1.5, "\(name): a whole wave seen while it loads, in \(pictures) pictures")
+            XCTAssertEqual(empty, [:], "\(name): without shapes, of \(pictures) pictures")
+            XCTAssertGreaterThan(seen.count, 2, "\(name): the light runs over it")
         }
-        XCTAssertGreaterThan(pictures, 2, "seen while it loads")
-        XCTAssertEqual(empty, 0, "of \(pictures) pictures")
-        XCTAssertGreaterThan(seen.count, 2, "the light runs over it")
     }
 
-    /// The middle of a picture, small and grey.
-    private func middle(_ shot: XCUIScreenshot) -> [UInt8] {
-        let cg = shot.image.cgImage!, side = 40
+    /// A sideways picture's lessons, small and grey: `across` is the part of its width. Drawn as an image, which turns it:
+    /// its pixels are stored upright.
+    private func lessons(_ shot: XCUIScreenshot, _ across: ClosedRange<Double>) -> [UInt8] {
+        let side = 40, scale = (x: Double(side) / (across.upperBound - across.lowerBound), y: Double(side) / 0.45)
         var px = [UInt8](repeating: 0, count: side * side)
         let ctx = CGContext(data: &px, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)!
         ctx.interpolationQuality = .none
-        let middle = CGRect(x: cg.width / 4, y: cg.height * 45 / 100, width: cg.width / 2, height: cg.height * 45 / 100)
-        ctx.draw(cg.cropping(to: middle)!, in: CGRect(x: 0, y: 0, width: side, height: side))
+        ctx.translateBy(x: 0, y: Double(side))
+        ctx.scaleBy(x: 1, y: -1)  // UIKit's y goes down
+        UIGraphicsPushContext(ctx)
+        defer { UIGraphicsPopContext() }
+        shot.image.draw(in: CGRect(x: -across.lowerBound * scale.x, y: -0.45 * scale.y, width: scale.x, height: scale.y))
         return px
     }
 
