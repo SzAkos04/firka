@@ -40,11 +40,11 @@ final class OwnMarks {
     func isDone(_ hw: Homework) -> Bool { homeworkState(hw) != nil }
     func toggleHomework(_ id: String) { doneHomework.formSymmetricDifference([id]) }
 
-    /// After a sync: a tick goes with its homework, unless the list didn't download, or came back empty where there was
-    /// homework (`Snapshot.usableIDs`).
+    /// After a sync: a tick goes with its homework, unless the list didn't download or came back empty, which proves nothing:
+    /// a tick too many does no harm, a lost one is the student's.
     func dropOldTicks(after data: Snapshot) {
-        guard !data.failed.contains("homework") else { return }
-        let kept = doneHomework.intersection(data.usableIDs("homework", data.homework))
+        guard !data.failed.contains("homework"), !data.homework.isEmpty else { return }
+        let kept = doneHomework.intersection(data.homework.map(\.id))
         if kept != doneHomework { doneHomework = kept }
     }
 }
