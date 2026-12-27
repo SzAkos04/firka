@@ -114,21 +114,30 @@ private struct SkeletonLook: ViewModifier {
 /// A soft dim band running from the top left to the bottom right, over and over; none with Reduce Motion.
 struct Wave: ViewModifier {
     let on: Bool
-    @State private var moved = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         if on {
             content.mask {
-                LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black.opacity(0.3), location: 0.5), .init(color: .black, location: 1)],
-                               startPoint: moved ? UnitPoint(x: 1, y: 1) : UnitPoint(x: -0.6, y: -1), endPoint: moved ? UnitPoint(x: 1.6, y: 2) : UnitPoint(x: 0, y: 0))
-                    .animation(.easeInOut(duration: 1.5).repeatForever(autoreverses: false), value: moved)
-                    .geometryGroup()  // its size isn't animated with it: a page turned while it loads was hidden until the wave had grown over it
+                // a light of its own for each size: one that grows while it runs (the phone turned, the page settling) would
+                // grow with each wave, and hide what it doesn't reach
+                GeometryReader { geo in Light().id(geo.size) }
+                    .geometryGroup()  // nor is its place animated with it
                     .ignoresSafeArea()
             }
-            .onAppear { moved = !reduceMotion }
         } else {
             content
+        }
+    }
+
+    private struct Light: View {
+        @State private var moved = false
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        var body: some View {
+            LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black.opacity(0.3), location: 0.5), .init(color: .black, location: 1)],
+                           startPoint: moved ? UnitPoint(x: 1, y: 1) : UnitPoint(x: -0.6, y: -1), endPoint: moved ? UnitPoint(x: 1.6, y: 2) : UnitPoint(x: 0, y: 0))
+                .animation(.easeInOut(duration: 1.5).repeatForever(autoreverses: false), value: moved)
+                .onAppear { moved = !reduceMotion }
         }
     }
 }
