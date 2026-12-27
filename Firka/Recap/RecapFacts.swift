@@ -116,7 +116,9 @@ extension YearRecap {
 
     /// 200% and up. Some teachers weigh an oral or a quiz so too: KRÉTA's own word for it, when there is one, goes before the weight.
     private static func isBigTest(_ g: Grade) -> Bool {
-        let mode = g.mode?.lowercased() ?? "", topic = g.topic?.lowercased() ?? ""
+        // a multiple-choice test is no oral
+        let said = { (s: String?) in (s ?? "").lowercased().replacingOccurrences(of: "feleletválaszt", with: "") }
+        let mode = said(g.mode), topic = said(g.topic)
         return g.weight! >= 200 && !["röp", "szóbeli", "felelet", "házi", "projekt", "gyakorlati", "órai"].contains(where: mode.contains)
             // "Írásbeli" says little: then the topic may, in whole words (a test can be about "Háziállatok")
             && (mode.contains("témazáró") || !["röpdolgozat", "felelet", "házi feladat"].contains(where: topic.contains))
