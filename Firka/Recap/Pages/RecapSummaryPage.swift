@@ -10,10 +10,20 @@ struct RecapSummaryPage: View {
 
     var body: some View {
         RecapStage(motion: motion) { on in
-            ViewThatFits(in: .vertical) {
-                sheet(on, compact: false)
-                if !typeSize.isAccessibilitySize { sheet(on, compact: true) }
-                ScrollView { sheet(on, compact: true) }
+            RecapTold(story: RecapCopy.story(.summary, recap), on: on, whole: false) {
+                VStack(spacing: 16) {
+                    RecapFinaleBoard(content: content).padding(18).modifier(RecapCardGround()).rises(on, after: 0.7)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(RecapShare.spoken(content))
+                    let buttons = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+                    buttons {
+                        Button { sharing = true } label: { RecapFinaleCapsule(title: "Megosztás", symbol: "square.and.arrow.up", bright: true) }
+                            .accessibilityIdentifier("recapShare")
+                        Button(action: again) { RecapFinaleCapsule(title: "Újra", symbol: "arrow.counterclockwise") }
+                            .accessibilityIdentifier("recapAgain")
+                    }
+                    .buttonStyle(.plain).rises(on, after: 1.1)
+                }
             }
         }
         .sheet(isPresented: $sharing) { RecapFinaleShareSheet(recap: recap) }
@@ -25,31 +35,6 @@ struct RecapSummaryPage: View {
         (c.rows, c.reportAverage, c.best) = ([], nil, recap.top.first?.subject.name)
         return c
     }
-
-    private func sheet(_ on: Bool, compact: Bool) -> some View {
-        let line = RecapCopy.line(.summary, recap)
-        let buttons = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
-        return VStack(alignment: .leading, spacing: 14) {
-            RecapFinaleBoard(content: content, title: "A tanéved", on: on, compact: compact)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(RecapShare.spoken(content)) \(line)")
-            Spacer(minLength: 0)
-            RecapPunchline(text: line, on: on, after: 1.2).accessibilityHidden(true)
-            buttons {
-                Button { sharing = true } label: {
-                    RecapFinaleCapsule(title: "Megosztás", symbol: "square.and.arrow.up", bright: true)
-                }
-                .accessibilityIdentifier("recapShare")
-                Button(action: again) { RecapFinaleCapsule(title: "Újra", symbol: "arrow.counterclockwise") }
-                    .accessibilityIdentifier("recapAgain")
-            }
-            .buttonStyle(.plain)
-            .opacity(on ? 1 : 0).enters(on, after: 1.3, .easeOut(duration: 0.3))
-        }
-        .padding(.horizontal, 24).padding(.vertical, 12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .dynamicTypeSize(...DynamicTypeSize.accessibility4)  // at the largest a long word is wider than the phone
-    }
 }
 
 private struct RecapFinaleCapsule: View {
@@ -60,9 +45,9 @@ private struct RecapFinaleCapsule: View {
     var body: some View {
         Label(title, systemImage: symbol).font(.system(.headline, weight: .bold))
             .padding(.horizontal, 16).padding(.vertical, 8)
-            .frame(maxWidth: .infinity, minHeight: 48)
-            .foregroundStyle(bright ? Plakat.onYellow : .white)
-            .background(bright ? Plakat.yellow : .white.opacity(0.18), in: .capsule)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .foregroundStyle(bright ? RecapLook.onGo : RecapLook.fg)
+            .background(bright ? RecapLook.go : RecapLook.rail, in: .capsule)
             .contentShape(.capsule)
     }
 }
@@ -82,9 +67,8 @@ private struct RecapFinaleShareSheet: View {
         Group {
             if typeSize.isAccessibilitySize { ScrollView { sheet(content) } } else { sheet(content) }
         }
-        .foregroundStyle(.white)
-        .presentationBackground(Color(hex: 0x000000))
-        .environment(\.colorScheme, .dark)
+        .foregroundStyle(RecapLook.fg)
+        .presentationBackground(RecapLook.ground[1])
         .task(id: content) {
             // the first one after the sheet has come up, the others after the tapped button has drawn itself
             try? await Task.sleep(for: .milliseconds(rendered == nil ? 400 : 50))
@@ -110,7 +94,6 @@ private struct RecapFinaleShareSheet: View {
             preview(rendered?.image, content)
             if picture == .summary {
                 Toggle("A jegyeim is látszódjanak", isOn: $grades).font(.headline)
-                    .tint(Color(hex: 0x3A7D0A))
                     .accessibilityIdentifier("recapShareGrades")
             }
             share(ready)
@@ -127,8 +110,8 @@ private struct RecapFinaleShareSheet: View {
         return Button { picture = p } label: {
             Text(title).font(.system(.subheadline, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
                 .padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 44)
-                .foregroundStyle(p == picture ? Color(hex: 0x000000) : .white)
-                .background(p == picture ? Color.white : Color(hex: 0x2C2C2E), in: .capsule)
+                .foregroundStyle(p == picture ? RecapLook.onGo : RecapLook.fg)
+                .background(p == picture ? RecapLook.go : RecapLook.rail, in: .capsule)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(p == picture ? .isSelected : [])
@@ -136,7 +119,7 @@ private struct RecapFinaleShareSheet: View {
     }
 
     private func preview(_ image: UIImage?, _ content: RecapShare.Content) -> some View {
-        RoundedRectangle(cornerRadius: 18).fill(Color(hex: 0x2C2C2E))
+        RoundedRectangle(cornerRadius: 18).fill(RecapLook.rail)
             .overlay { if let image { Image(uiImage: image).resizable() } else { ProgressView() } }
             .clipShape(.rect(cornerRadius: 18))
             .aspectRatio(9 / 16, contentMode: .fit)

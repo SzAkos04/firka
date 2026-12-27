@@ -87,7 +87,8 @@ extension YearRecap {
         let fives = counted.filter { $0.classicNumber == 5 }
         guard fives.count >= 10, let day = most(fives, { Calendar.hu.component(.weekday, from: $0.date) }),
               let month = most(counted, { $0.date.startOfMonth }) else { return nil }
-        return Rhythm(weekday: day.key, weekdayFives: day.count, month: month.key, monthGrades: month.count)
+        let days = Dictionary(grouping: fives) { Calendar.hu.component(.weekday, from: $0.date) }
+        return Rhythm(weekday: day.key, weekdayFives: day.count, month: month.key, monthGrades: month.count, week: [2, 3, 4, 5, 6, 7, 1].map { days[$0]?.count ?? 0 })
     }
 
     /// The most frequent `key`; of equals the one that came first (`grades`: in time order).

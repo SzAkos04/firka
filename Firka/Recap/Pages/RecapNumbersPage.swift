@@ -1,63 +1,38 @@
 import SwiftUI
 
-/// The year's grades counted up, and ticked off on the wall in fives.
+/// Every grade of the year as a small tile, from the ones to the fives.
 struct RecapNumbersPage: View {
     let recap: YearRecap
     let motion: RecapMotion
 
     var body: some View {
-        let n = recap.gradeCount
-        let extras = Self.extras(homework: recap.homeworkCount, tests: recap.testCount)
-        // by its digits, not by shrinking: the number would jump at 10 and at 100 on its way up
-        let size: CGFloat = n < 100 ? 230 : n < 1000 ? 200 : 150
         RecapStage(motion: motion) { on in
-            RecapPoster(spoken: "Idén \(n) jegyet kaptál.\(extras.map { " Mellé \($0) jutott." } ?? "")", line: RecapCopy.line(.numbers, recap), on: on, after: 1.8) {
-                Text("Idén").font(.recapTitle)
-                RecapCounter(value: Double(n), on: on).font(.recapHero(size)).foregroundStyle(Plakat.yellow).lineLimit(1).minimumScaleFactor(0.3)
-                    .padding(.vertical, -size * 0.13)
-                Text("jegyet kaptál.").font(.recapTitle)
-                if let extras {
-                    Text("Mellé \(extras) jutott.").font(.recapBody).padding(.top, 8)
-                        .opacity(on ? 1 : 0).enters(on, after: 1.3, .easeOut(duration: 0.4))
-                }
-                if n > 0 {
-                    RecapTally(count: n, drawn: on ? Double(n) : 0).animation(on ? .easeOut(duration: 1.4) : nil, value: on)
-                        .frame(minHeight: 100, idealHeight: 100, maxHeight: n < 100 ? 120 : 230).padding(.top, 20)
+            RecapTold(story: RecapCopy.story(.numbers, recap), on: on) {
+                if recap.gradeCount > 0 {
+                    RecapTiles(counts: recap.counts, drawn: on ? Double(recap.gradeCount) : 0)
+                        .animation(on ? .easeOut(duration: 1.6).delay(0.8) : nil, value: on)
+                        .frame(minHeight: 130, idealHeight: 190, maxHeight: 340)
                 }
             }
         }
     }
-
-    /// "87 házi feladat és 41 bejelentett dolgozat", without what there was none of.
-    static func extras(homework: Int, tests: Int) -> String? {
-        let parts = [homework > 0 ? "\(homework) házi feladat" : nil, tests > 0 ? "\(tests) bejelentett dolgozat" : nil].compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: " és ")
-    }
 }
 
-/// Tally marks: four strokes and one across them.
-private struct RecapTally: View, Animatable {
-    let count: Int
+private struct RecapTiles: View, Animatable {
+    let counts: [Int]
     nonisolated var drawn: Double
     nonisolated var animatableData: Double { get { drawn } set { drawn = newValue } }
 
     var body: some View {
+        let grades = counts.enumerated().flatMap { Array(repeating: $0 + 1, count: $1) }
         Canvas { context, size in
-            let grid = RecapGrid((count + 4) / 5, in: size, largest: 58)
-            var path = Path()
-            for i in 0..<min(count, Int(drawn)) {
-                let group = i / 5, stroke = i % 5, side = grid.side
-                let x = Double(group % grid.columns) * side, y = Double(group / grid.columns) * side
-                if stroke < 4 {
-                    let at = x + side * (0.14 + 0.17 * Double(stroke)), lean = side * 0.02 * Double((i * 7) % 3 - 1)  // by hand
-                    path.move(to: CGPoint(x: at + lean, y: y + side * 0.14))
-                    path.addLine(to: CGPoint(x: at - lean, y: y + side * 0.8))
-                } else {
-                    path.move(to: CGPoint(x: x + side * 0.03, y: y + side * 0.66))
-                    path.addLine(to: CGPoint(x: x + side * 0.78, y: y + side * 0.26))
-                }
+            let grid = RecapGrid(grades.count, in: size, largest: 42), side = grid.side * 0.82
+            for (i, g) in grades.prefix(Int(drawn)).enumerated() {
+                let at = CGPoint(x: Double(i % grid.columns) * grid.side, y: Double(i / grid.columns) * grid.side)
+                context.fill(Path(roundedRect: CGRect(origin: at, size: CGSize(width: side, height: side)), cornerRadius: side * 0.28, style: .continuous),
+                             with: .color(.grade(g)))
             }
-            context.stroke(path, with: .color(.white), style: StrokeStyle(lineWidth: max(1.5, grid.side * 0.085), lineCap: .round))
         }
+        .environment(\.colorScheme, .light)
     }
 }

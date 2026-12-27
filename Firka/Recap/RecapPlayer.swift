@@ -62,19 +62,19 @@ struct RecapPlayer: View {
         .simultaneousGesture(DragGesture(minimumDistance: 20)
             .onChanged { _ in if fromTop == nil { fromTop = atTop } }
             .onEnded { drag in
-                if RecapClock.closes(dx: drag.translation.width, dy: drag.translation.height, atTop: fromTop ?? atTop) { close() }
+                if clock.swipe(dx: drag.translation.width, dy: drag.translation.height) {} else if RecapClock.closes(dx: drag.translation.width, dy: drag.translation.height, atTop: fromTop ?? atTop) { close() }
                 fromTop = nil
             })
-        // the page's own colour again over the bars' strip: what scrolls up goes under it, and the bars stay readable
+        // the ground again over the bars' strip: what scrolls up goes under it, and the bars stay readable
         .overlay {
-            page.color.fill
+            RecapGround()
                 .mask(alignment: .top) { Rectangle().frame(height: topInset) }
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
         }
         .safeAreaInset(edge: .top, spacing: 0) { header }
-        .safeAreaInset(edge: .bottom, spacing: 0) { if !autoplays { steps } }
-        .background { page.color.fill.ignoresSafeArea() }
+        .safeAreaInset(edge: .bottom, spacing: 0) { if !autoplays { steps } else if page != .summary && !clock.waiting { on } }
+        .background { RecapGround() }
         .background { CoverWatch { $0 ? pause(.covered) : clock.resume(.covered) } }
         .statusBarHidden()
         .accessibilityAction(.escape, close)
@@ -137,7 +137,19 @@ struct RecapPlayer: View {
         }
         .padding(.horizontal, 12)
         .padding(.top, 8)
-        .foregroundStyle(.white)
+        .foregroundStyle(RecapLook.fg)
+    }
+
+    /// The way on for whoever doesn't know that a tap goes on (and one on the left goes back).
+    private var on: some View {
+        Button { clock.next() } label: {
+            Image(systemName: "arrow.right").font(.system(size: 20, weight: .bold)).foregroundStyle(RecapLook.onGo).frame(width: 54, height: 54).background(RecapLook.go, in: .circle)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Következő")
+        .accessibilityIdentifier("recapOn")
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .padding(.horizontal, 24).padding(.vertical, 6)
     }
 
     /// Shown when nothing moves by itself (VoiceOver, Reduce Motion): the way on that can be seen and reached.
@@ -155,9 +167,9 @@ struct RecapPlayer: View {
     private func step(_ title: String, id: String, off: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title).font(.headline).padding(.horizontal, 14).frame(minHeight: 44)
-                .background(.black.opacity(0.65), in: Capsule())  // a page's light shapes scroll under it
+                .background(RecapLook.rail, in: Capsule())
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(RecapLook.fg)
         .opacity(off ? 0.4 : 1)
         .disabled(off)
         .accessibilityIdentifier(id)
@@ -174,7 +186,7 @@ private struct RecapBars: View {
     var body: some View {
         HStack(spacing: 4) {
             ForEach(0..<count, id: \.self) { i in
-                Capsule().fill(.white.opacity(0.35))
+                Capsule().fill(RecapLook.rail)
                     .overlay { Capsule().scaleEffect(x: i < index ? 1 : i > index ? 0 : full ? 1 : progress, anchor: .leading) }
             }
         }

@@ -38,9 +38,10 @@ struct ColorTests {
         for c in AppTheme.allCases.map(\.style.accent) { #expect(contrast(c, .breakBand, style) >= 3, "the outline of today") }
     }
 
-    @Test("the recap's white and yellow read on every page's colour", arguments: RecapColor.allCases)
-    func recapColors(_ c: RecapColor) {
-        for text in [Color.white, Plakat.yellow] { #expect(contrast(text, c.fill, .light) >= 4.5) }
+    @Test("the recap's text reads on its whole ground and on its cards", arguments: [UIUserInterfaceStyle.light, .dark])
+    func recapText(_ style: UIUserInterfaceStyle) {
+        for ground in RecapLook.ground + [RecapLook.card] { for text in [RecapLook.fg, RecapLook.soft] { #expect(contrast(text, ground, style) >= 4.5) } }
+        #expect(contrast(RecapLook.onGo, RecapLook.go, style) >= 4.5 && contrast(RecapLook.fg, RecapLook.rail, style) >= 4.5)
     }
 
     @Test("absence states read on the list and on the counters", arguments: [UIUserInterfaceStyle.light, .dark])

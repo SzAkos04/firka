@@ -69,6 +69,18 @@ struct RecapClockTests {
         #expect(c.page == .guess && c.elapsed == 0)
     }
 
+    @Test("as in any story: the left third and a swipe to the right go back, the rest and a swipe to the left go on")
+    func backAndOn() {
+        var c = clock(start: .numbers)
+        c.tap(x: 100, width: 390)
+        #expect(c.page == .intro)
+        c.tap(x: 200, width: 390)
+        #expect(c.page == .numbers)
+        #expect(c.swipe(dx: 120, dy: 20) && c.page == .intro)
+        #expect(c.swipe(dx: -120, dy: 20) && c.page == .numbers)
+        #expect(!c.swipe(dx: 40, dy: 0) && !c.swipe(dx: 100, dy: 120) && c.page == .numbers, "too short, or downwards")
+    }
+
     @Test("a hold keeps the elapsed time")
     func hold() {
         var c = clock()

@@ -50,6 +50,26 @@ extension FirkaUITests {
         XCTAssertEqual(page.value as? String, "intro")
     }
 
+    /// Playing by itself, as in any story: the arrow and a tap on the right go on, a tap on the left third and a swipe to the
+    /// right go back, and what was seen is there again.
+    func testRecapGoesBack() {
+        launch(["FIRKA_DEMO": "yearEnd"])
+        let card = app.buttons["recapOpen"], page = app.descendants(matching: .any)["recapPage"].firstMatch
+        XCTAssertTrue(shows(card))
+        card.tap()
+        XCTAssertTrue(shows(page))
+        let on = { (value: String) in XCTAssertTrue(self.poll(3) { page.value as? String == value }, "\(value), not \(page.value ?? "")") }
+        on("intro")
+        app.buttons["recapOn"].tap()
+        on("numbers")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.6)).tap()
+        on("intro")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.6)).tap()
+        on("numbers")
+        drag(from: CGVector(dx: 0.3, dy: 0.6), to: CGVector(dx: 0.8, dy: 0.6))
+        on("intro")
+    }
+
     /// A final grade still behind its "?": the card says so and opens nothing, until it is revealed.
     func testRecapWaitsForReveals() {
         launch(Self.recap.merging(["FIRKA_HIDE_NEWEST": "2"]) { $1 })

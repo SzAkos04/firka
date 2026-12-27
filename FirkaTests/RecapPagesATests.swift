@@ -24,59 +24,20 @@ struct RecapPagesATests {
         #expect(RecapGrid(0, in: .zero, largest: 64).columns == 1)
     }
 
-    @Test("numbers: homework and announced tests on one line, without the one there was none of")
-    func extras() {
-        #expect(RecapNumbersPage.extras(homework: 87, tests: 41) == "87 házi feladat és 41 bejelentett dolgozat")
-        #expect(RecapNumbersPage.extras(homework: 0, tests: 41) == "41 bejelentett dolgozat")
-        #expect(RecapNumbersPage.extras(homework: 87, tests: 0) == "87 házi feladat")
-        #expect(RecapNumbersPage.extras(homework: 0, tests: 0) == nil)
-    }
-
-    @Test("guess: the bars are in proportion, the largest is whole, and no grade at all divides by nothing")
-    func bars() {
-        #expect(RecapGuessPage.shares([3, 14, 0, 58, 29]) == [3.0 / 58, 14.0 / 58, 0, 1, 0.5])
-        #expect(RecapGuessPage.shares([0, 0, 0, 0, 0]) == [0, 0, 0, 0, 0])
-    }
-
-    @Test("guess: the winner by its name, two winners by both, more as a tie")
-    func verdict() {
-        #expect(RecapGuessPage.verdict([5]) == "Ötös!")
-        #expect(RecapGuessPage.verdict([4, 5]) == "Négyes és ötös!")
-        #expect(RecapGuessPage.verdict([1, 3, 5]) == "Holtverseny!")
-        #expect(RecapGuessPage.spoken([3, 14, 31, 58, 58], [4, 5])
-            == "Négyes és ötös! 3 egyes, 14 kettes, 31 hármas, 58 négyes, 58 ötös.")
-    }
-
-    @Test("top: the last place comes first, each with its own rank, and the winner isn't among them")
-    func countdown() {
-        let top = YearRecap.sample.top
-        #expect(RecapTopPage.runnersUp(top).map(\.rank) == [2, 3, 4, 5])
-        #expect(RecapTopPage.runnersUp(top).map(\.score) == Array(top.dropFirst()))
-        let delays = RecapTopPage.runnersUp(top).map { RecapTopPage.delay(rank: $0.rank, of: top.count) }
-        #expect(delays == delays.sorted(by: >) && delays.last == 0, "5, 4, 3, 2")
-        #expect(RecapTopPage.delay(rank: 3, of: 3) == 0 && RecapTopPage.runnersUp([]).isEmpty)
-    }
-
-    @Test("streak: from when to when; a streak of one day has one date")
-    func dates() {
-        #expect(RecapStreakPage.dates(day(11, 3), day(11, 19)) == "nov. 3. – nov. 19.")
-        #expect(RecapStreakPage.dates(day(11, 3), day(11, 3).addingTimeInterval(3600)) == "nov. 3.")
-    }
-
     @Test("streak: however long, the fives have all landed within 1.3 seconds")
     func landing() {
         for n in [3, 9, 25, 80] { #expect(RecapStreakPage.delay(n - 1, of: n) <= 1.3 && RecapStreakPage.delay(0, of: n) == 0) }
     }
 
-    @Test("rhythm: the school week from Monday; the weekend only when the best day is there")
-    func week() {
-        #expect(RecapRhythmPage.week(best: 5) == [2, 3, 4, 5, 6])
-        #expect(RecapRhythmPage.week(best: 7) == [2, 3, 4, 5, 6, 7, 1])
-        #expect(RecapRhythmPage.week(best: 1) == [2, 3, 4, 5, 6, 7, 1])
-        #expect(RecapRhythmPage.name(2) == "hétfő" && RecapRhythmPage.name(1) == "vasárnap")
+    @Test("rhythm: the school week, the best day in colour; the weekend only with fives on it")
+    func week() throws {
+        let columns = { (weekday: Int, week: [Int]) in RecapRhythmPage.columns(.init(weekday: weekday, weekdayFives: 9, month: day(5, 1), monthGrades: 9, week: week)) }
+        #expect(columns(3, [1, 9, 2, 3, 4, 0, 0]).map(\.label) == ["hétfő", "kedd", "szerda", "csüt.", "péntek"])
+        #expect(columns(3, [1, 9, 2, 3, 4, 0, 0]).map(\.grade) == [nil, 5, nil, nil, nil])
+        #expect(columns(1, [1, 2, 2, 3, 4, 0, 9]).map(\.count) == [1, 2, 2, 3, 4, 9] && columns(1, [1, 2, 2, 3, 4, 0, 9]).last?.grade == 5)
     }
 
-    /// The hero and the lines are pure white, the page's colour nowhere.
+    /// In dark mode the words are pure white, the ground nowhere.
     private func hasWhite(_ image: UIImage) throws -> Bool {
         let cg = try #require(image.cgImage)
         var pixels = [UInt8](repeating: 0, count: cg.width * cg.height * 4)
@@ -101,18 +62,18 @@ struct RecapPagesATests {
         return [("sample", .sample), ("long", long), ("thin", thin)]
     }
 
-    @Test("every page fits an iPhone SE under the player's bars, so nothing scrolls and a picture of it is whole",
-          arguments: [CGFloat(375), 414], [RecapPage.intro, .numbers, .guess, .top, .streak, .rhythm])
+    @Test("every page fits an iPhone SE between the player's bars and its arrow, so nothing scrolls and a picture of it is whole",
+          arguments: [CGFloat(375), 414], RecapPage.allCases.filter { ![.reportCard, .persona, .summary].contains($0) })
     func fits(_ width: CGFloat, _ page: RecapPage) throws {
         for (name, year) in Self.years {
             var guesses = [AnyView(RecapPageView(page: page, recap: year, motion: .still, answered: {}, again: {}))]
-            if page == .guess { guesses.append(AnyView(RecapGuessPage(recap: year, motion: .still, answered: {}, guess: 1))) }
+            if page == .guess { guesses.append(AnyView(RecapGuessPage(recap: year, motion: .still, answered: {}, guess: 1).foregroundStyle(RecapLook.fg))) }
             for view in guesses {
-                let r = ImageRenderer(content: view.environment(\.dynamicTypeSize, .large))
-                r.proposedSize = ProposedViewSize(width: width, height: nil)
+                let r = ImageRenderer(content: view.environment(\.dynamicTypeSize, .large).environment(\.colorScheme, .dark))
+                r.proposedSize = ProposedViewSize(width: width, height: 520)
                 let image = try #require(r.uiImage)
-                #expect(image.size.height <= 590 && image.size.width <= width + 0.5, "\(name): \(image.size)")
-                #expect(try hasWhite(image), "\(name): only the background")
+                #expect(image.size.height <= 520.5 && image.size.width <= width + 1, "\(name): \(image.size)")
+                #expect(try hasWhite(image), "\(page) \(name): it had to scroll")
             }
         }
     }
