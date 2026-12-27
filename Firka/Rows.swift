@@ -156,6 +156,10 @@ struct StaleRow: View {
 extension AppStore {
     func listStatus(_ kind: String) -> ListState.Status { ListState.status(kind, data: data, loading: loading, syncFailed: syncFailed) }
 
+    /// A list pulled down. The sync isn't the list's own: with nothing downloaded yet the list becomes a skeleton as it starts,
+    /// and SwiftUI cancels the pull with the list it took away.
+    func pulled() async { await Task { await refresh() }.value }
+
     /// What `StaleRow` says over a list's cached rows; nil when they are the last sync's, or there are none.
     func staleNote(_ kind: String, isEmpty: Bool, what: String = "adatok") -> String? {
         ListState.staleNote(failed: listStatus(kind) == .failed, isEmpty: isEmpty, what: what)

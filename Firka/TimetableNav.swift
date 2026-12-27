@@ -161,6 +161,11 @@ enum TimetableNav {
             ? weekendText : "Ma nincs órád, ezért a következő órákat látod."
     }
 
+    /// A month's day read out: its lessons, or why there is no number yet.
+    static func spokenLessons(_ count: Int, loaded: Bool, awaited: Bool) -> String {
+        count > 0 || loaded ? "\(count) óra" : awaited ? "betöltés…" : "nem sikerült betölteni"
+    }
+
     /// `weeks` weeks forward or back: Monday is selected, or on the week "Ma" leads to, that day.
     static func move(week: Date, by weeks: Int, today: Date, lessonDays: Set<Date>, synced: Set<Date> = []) -> (week: Date, day: Date) {
         let w = week.adding(days: 7 * weeks)
