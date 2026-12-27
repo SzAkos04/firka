@@ -60,7 +60,7 @@ extension FirkaUITests {
         textSize = "UICTContentSizeCategoryAccessibilityXXXL"
         launch(["FIRKA_RECAP": "summary", "FIRKA_RECAP_STILL": "1"])
         let back = app.buttons["recapBack"], next = app.buttons["recapNext"]
-        XCTAssertTrue(shows(back))
+        XCTAssertTrue(poll(5) { self.app.buttons.matching(identifier: "recapBack").count == 1 }, "started over, it fades in")
         settle(back)
         let shot = XCUIScreen.main.screenshot(), below = (back.frame.maxY + 3, app.frame.maxY - 30)  // over the home indicator
         keepScreenshot("recap-largest-steps")
