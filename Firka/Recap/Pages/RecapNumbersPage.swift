@@ -4,12 +4,13 @@ import SwiftUI
 struct RecapNumbersPage: View {
     let recap: YearRecap
     let motion: RecapMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let growth = RecapGrowth(recap.gradeCount)
         RecapStage(motion: motion) { on in
             // its own element for VoiceOver: the title doesn't say the number
-            RecapTold(story: RecapCopy.story(.numbers, recap), on: on, whole: false, saysAfter: recap.gradeCount > 0 ? 0.5 + growth.duration : 0.35) {
+            RecapTold(story: RecapCopy.story(.numbers, recap), on: on, whole: false, saysAfter: Self.saysAfter(recap.gradeCount, large: typeSize.isAccessibilitySize)) {
                 if recap.gradeCount > 0 {
                     RecapGrowing(growth: growth, t: on ? growth.duration : 0)
                         .animation(on ? .linear(duration: growth.duration).delay(0.5) : nil, value: on)
@@ -20,6 +21,9 @@ struct RecapNumbersPage: View {
             }
         }
     }
+
+    /// The sentences come when the number has stopped; `large`: at once, as the number is under them, off the screen.
+    static func saysAfter(_ count: Int, large: Bool) -> Double { count > 0 && !large ? 0.5 + RecapGrowth(count).duration : 0.35 }
 
     static func spoken(_ r: YearRecap) -> String { "\(r.gradeCount) jegy" }
 }

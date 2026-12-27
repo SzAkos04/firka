@@ -37,13 +37,13 @@ struct RecapSummaryPage: View {
     }
 }
 
-private struct RecapFinaleCapsule: View {
+struct RecapFinaleCapsule: View {
     let title: String
     let symbol: String
     var bright = false
 
     var body: some View {
-        Label(title, systemImage: symbol).font(.system(.headline, weight: .bold))
+        Label(title, systemImage: symbol).font(.system(.headline, weight: .bold)).lineLimit(1).minimumScaleFactor(0.5)
             .padding(.horizontal, 16).padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: 50)
             .foregroundStyle(bright ? RecapLook.onGo : RecapLook.fg)

@@ -33,6 +33,8 @@ private struct RecapLeads: View {
     let on: Bool
     @Environment(\.recapSmall) private var small
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// The rows grow with the text.
+    @ScaledMetric(relativeTo: .footnote) private var scale = 1.0
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -44,10 +46,10 @@ private struct RecapLeads: View {
             VStack(spacing: 0) {
                 ForEach(Array(shown.enumerated()), id: \.offset) { i, row in
                     let bar = bar(row.lead, line: line, span: span, after: 0.8 + 0.07 * Double(i)), value = value(row.lead)
-                    let name = Text(row.subject.name).font(.system(small ? .footnote : .subheadline, weight: .semibold)).minimumScaleFactor(0.65)
+                    let name = Text(row.subject.name).font(.system(small ? .footnote : .subheadline, weight: .semibold)).minimumScaleFactor(0.55)
                     if typeSize.isAccessibilitySize {
                         VStack(alignment: .leading, spacing: 4) {
-                            HStack { name; Spacer(); value }
+                            HStack { name.fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading); value.fixedSize() }
                             bar.frame(height: 24)
                         }
                         .padding(.vertical, 6)
@@ -57,7 +59,7 @@ private struct RecapLeads: View {
                             bar.frame(maxWidth: .infinity)
                             value.lineLimit(1).minimumScaleFactor(0.7).frame(width: small ? 56 : 66, alignment: .trailing)
                         }
-                        .frame(height: small ? 28 : 38)
+                        .frame(height: (small ? 28 : 38) * max(scale, 1))
                     }
                 }
             }
