@@ -4,7 +4,9 @@ import XCTest
 extension FirkaUITests {
     private func openMessages() {
         tab("Egyebek")
-        app.buttons["Üzenetek, feljegyzések"].tap()
+        let menu = app.buttons["Üzenetek, feljegyzések"]
+        scrollTo(menu)  // below the screen at the largest text
+        menu.tap()
     }
 
     /// Opens the messages' filter menu and picks `items` in turn (a submenu's name, then its choice).
