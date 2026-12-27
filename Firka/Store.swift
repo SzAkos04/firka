@@ -121,7 +121,7 @@ final class AppStore {
             UserDefaults.standard.set(surpriseGrades, forKey: Pref.surpriseGrades)
             madeGradesPage = nil
             // only grades from now on are surprises; none loaded yet: the first download is the baseline
-            if surpriseGrades { seenGrades = data.loadedHistory.contains("grades") ? Set(data.grades.map(\.id)) : nil }
+            if surpriseGrades { seenGrades = data.loadedHistory.contains("grades") ? data.usableIDs("grades", data.grades) : nil }
         }
     }
 

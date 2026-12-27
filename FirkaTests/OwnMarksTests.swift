@@ -61,6 +61,21 @@ extension Global {
             #expect(OwnMarks.shared.doneHomework == ["h1"] && OwnMarks().doneHomework == ["h1"])
         }
 
+        @Test("KRÉTA's empty answer where there was homework proves nothing: the ticks are there when the list is back")
+        func ticksOverAnEmptyAnswer() async {
+            let s = store(cache: nil, FakeKreta())
+            func sync(_ rows: String) async {
+                Stub.start { r in FakeKreta.name(r) == "HaziFeladatok" ? .init(body: "[\(rows)]") : FakeKreta().reply(r) }
+                await s.refresh()
+            }
+            await sync(homeworkRow)
+            OwnMarks.shared.doneHomework = ["h1"]
+            await sync("")
+            #expect(s.data.homework.isEmpty && OwnMarks.shared.doneHomework == ["h1"])
+            await sync(homeworkRow)
+            #expect(OwnMarks.shared.doneHomework == ["h1"] && OwnMarks.shared.isDone(s.data.homework[0]))
+        }
+
         @Test("another student's login starts without them, the first one's wait; the same student's login again keeps them; logout clears them")
         func accounts() async {
             var fake = FakeKreta()
