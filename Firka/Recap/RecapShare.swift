@@ -3,7 +3,7 @@ import SwiftUI
 /// The pictures a student sends to friends.
 enum RecapShare {
     enum Picture: String, CaseIterable, Identifiable {
-        case persona, top, summary
+        case summary, persona, top
         var id: String { rawValue }
     }
 

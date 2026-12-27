@@ -55,8 +55,9 @@ private struct RecapFinaleCapsule: View {
 /// Which picture, as it will look, and the system's share sheet.
 private struct RecapFinaleShareSheet: View {
     let recap: YearRecap
-    @State private var picture = RecapShare.Picture.persona
-    @State private var grades = false
+    @State private var picture = RecapShare.Picture.summary
+    /// On from the start; the preview shows what goes out.
+    @State private var grades = true
     /// The picture with what is on it: only the one of the present choice can be shared.
     @State private var rendered: (content: RecapShare.Content, image: UIImage)?
     @Environment(\.dismiss) private var dismiss

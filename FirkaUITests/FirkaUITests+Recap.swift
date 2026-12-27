@@ -31,6 +31,8 @@ extension FirkaUITests {
         share.tap()
         XCTAssertTrue(shows(leave), "what to share")
         XCTAssertTrue(shows(app.buttons["recapShareSend"]), "its picture is ready")
+        XCTAssertTrue(app.buttons["recapPicture-summary"].isSelected, "the whole year is offered first")
+        XCTAssertEqual(app.switches["recapShareGrades"].firstMatch.value as? String, "1", "with the grades on it")
         keepScreenshot("recap-share")
         leave.tap()
         XCTAssertTrue(gone(leave))

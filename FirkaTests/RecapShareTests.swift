@@ -127,9 +127,9 @@ struct RecapShareTests {
 
     @Test("which pictures are offered: the top subjects only when the story had them")
     func offered() {
-        #expect(RecapShare.pictures(.sample) == [.persona, .top, .summary])
-        #expect(RecapShare.pictures(thin()) == [.persona, .summary])
-        #expect(RecapShare.pictures(thin { $0.top = Array(YearRecap.sample.top.prefix(1)) }) == [.persona, .summary])
+        #expect(RecapShare.pictures(.sample) == [.summary, .persona, .top], "the whole year first")
+        #expect(RecapShare.pictures(thin()) == [.summary, .persona])
+        #expect(RecapShare.pictures(thin { $0.top = Array(YearRecap.sample.top.prefix(1)) }) == [.summary, .persona])
     }
 
     @Test("thin data: no empty number, no made-up zero, and still something to show")
