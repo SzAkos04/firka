@@ -92,7 +92,6 @@ private struct FullTitle: ViewModifier {
     let title: String
     @Environment(\.theme) private var theme
     @Environment(\.posterTop) private var top
-    @State private var onField = false
 
     func body(content: Content) -> some View {
         content
@@ -100,10 +99,9 @@ private struct FullTitle: ViewModifier {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    BarTitle(title: title, color: theme == .plakat ? top?.ink ?? (onField ? .white : .primary) : .primary)
+                    BarTitle(title: title, color: theme == .plakat ? top?.ink ?? (top?.color == nil ? .primary : .white) : .primary)
                 }
             }
-            .onPreferenceChange(Plakat.BarCovered.self) { on in MainActor.assumeIsolated { onField = on } }
     }
 }
 

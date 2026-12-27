@@ -333,7 +333,7 @@ private struct ThemedRows<Content: View>: View {
 
 extension View {
     /// A page that is a `ScrollView`, on the theme's ground as the lists are.
-    func themedPage() -> some View { background { GroundSlot().ignoresSafeArea() }.modifier(Plakat.Page(list: false)) }
+    func themedPage() -> some View { background { GroundSlot().ignoresSafeArea() }.modifier(Plakat.Page(list: false)).modifier(BarCover()) }
 }
 
 /// Bare rows have no card: no lines round their sections, and those between them from edge to edge. The others' stay iOS's.
@@ -364,6 +364,71 @@ private struct ThemedGround: ViewModifier {
             .fontDesign(theme.style.face == .rounded ? .rounded : nil)
             .font(theme.style.row.map { Font(theme.style.face.ui(ThemeStyle.scaled($0.size, .body, type, limit: ThemeStyle.nameLimit), $0.weight)) })
             .modifier(Plakat.Page())  // its field follows the list; nothing in the other themes
+            .modifier(BarCover())
+    }
+}
+
+/// Behind the bars what the page stands on, over the rows that scroll under them: Kockás füzet's paper, Plakát's field. iOS's
+/// own blur, or its plain band with "Áttetszőség csökkentése", cuts both off at a line. The tab bar's band is only there with that.
+struct BarCover: ViewModifier {
+    @Environment(\.theme) private var theme
+    @Environment(\.posterTop) private var top
+    @Environment(\.accessibilityReduceTransparency) private var solid
+    /// How far the rows are under the bar, at most `Plakat.titleField`. A large title goes first: until it has, this is 0.
+    @State private var under: CGFloat = 0
+    @State private var bar: CGFloat = 0
+
+    /// How high the cover is, from the screen's top: all of the bar once rows are under it, before that without the large title,
+    /// which iOS draws among the rows.
+    nonisolated static func height(bar: CGFloat, status: CGFloat, under: CGFloat) -> CGFloat { under > 0 ? bar : min(bar, status + line) }
+    /// The bar's line with the buttons.
+    nonisolated static let line: CGFloat = { if #available(iOS 26, *) { 54 } else { 44 } }()
+
+    func body(content: Content) -> some View {
+        let height = Self.height(bar: bar, status: UIApplication.shared.connectedScenes.lazy.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.safeAreaInsets.top ?? 0, under: under)
+        let paper = theme == .kockas && top != nil, field = theme == .plakat && top?.fixed == false ? top?.color : nil
+        content
+            .modifier(NoEdge(top: paper || field != nil, bottom: paper && solid))
+            .onScrollGeometryChange(for: CGFloat.self) { min(max(0, $0.contentOffset.y + $0.contentInsets.top), Plakat.titleField) } action: { under = $1 }
+            .onGeometryChange(for: CGFloat.self, of: \.safeAreaInsets.top) { bar = $0 }
+            .overlay(alignment: .top) {
+                Group {
+                    if let field {
+                        Plakat.Edge().fill(field).frame(height: height + under)
+                    } else if paper {
+                        Kockas.Ground().mask { fade(.bottom) }.frame(height: height)
+                    }
+                }
+                .frame(maxHeight: .infinity, alignment: .top).ignoresSafeArea(.container, edges: .top)
+                .allowsHitTesting(false).accessibilityHidden(true)
+            }
+            // no height of its own: it reaches to the screen's edge, where the bar is
+            .overlay(alignment: .bottom) {
+                Color.clear.frame(height: 0).background(alignment: .bottom) {
+                    if paper, solid { Kockas.Ground().mask { fade(.top) }.ignoresSafeArea(.container, edges: .bottom) }
+                }
+                .allowsHitTesting(false).accessibilityHidden(true)
+            }
+    }
+
+    /// Rows fade out under it, over its last points.
+    private func fade(_ edge: UnitPoint) -> some View {
+        VStack(spacing: 0) {
+            if edge == .top { LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 10) }
+            Color.black
+            if edge == .bottom { LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 10) }
+        }
+    }
+
+    private struct NoEdge: ViewModifier {
+        let top: Bool, bottom: Bool
+        func body(content: Content) -> some View {
+            if #available(iOS 26, *) {
+                content.scrollEdgeEffectHidden(top, for: .top).scrollEdgeEffectHidden(bottom, for: .bottom)
+            } else {
+                content.toolbarBackground(top ? .hidden : .automatic, for: .navigationBar).toolbarBackground(bottom ? .hidden : .automatic, for: .tabBar)
+            }
+        }
     }
 }
 

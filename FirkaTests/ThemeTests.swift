@@ -6,6 +6,14 @@ import Testing
 struct ThemeTests {
     static let modes: [UIUserInterfaceStyle] = [.light, .dark]
 
+    @Test("the bar's cover leaves a large title be, and is all of the bar once rows are under it")
+    func barCover() {
+        #expect(BarCover.height(bar: 150, status: 44, under: 0) == 44 + BarCover.line, "at rest under a large title")
+        #expect(BarCover.height(bar: 150, status: 44, under: 3) == 150, "rows under a search field too")
+        #expect(BarCover.height(bar: 60, status: 44, under: 0) == 60, "a sheet's bar has no status bar over it")
+        #expect(BarCover.height(bar: 0, status: 44, under: 9) == 0, "a list lower on its page, under no bar")
+    }
+
     @Test("Kihegyezve unless another is saved; an unknown one is Kihegyezve too")
     func saved() {
         let d = PersonalizationTests().fresh()

@@ -41,20 +41,21 @@ struct PlakatTests {
         #expect(Plakat.Counts.height(26, most: 52) == 30 && Plakat.Counts.height(0, most: 0) == 4)
     }
 
-    @Test("the bar's texts are white while the field is under them")
-    func covers() {
-        #expect(Plakat.covers(top: 90, poster: 300) && Plakat.covers(top: -200, poster: 300))
-        #expect(!Plakat.covers(top: -260, poster: 300))
-        #expect(Plakat.covers(top: 98, poster: nil) && !Plakat.covers(top: 40, poster: nil))
+    @Test("a title's field stretches as the list is pulled down, and is never less than none")
+    func strip() {
         let scroll = Plakat.Scroll()
         scroll.moved(to: 98)
-        #expect(scroll.covered && scroll.strip == 98 + Plakat.titleField)
+        #expect(scroll.strip == 98 + Plakat.titleField)
         scroll.moved(to: -300)
-        #expect(!scroll.covered && scroll.strip == 0)
-        scroll.poster(endsAt: 392)
-        #expect(scroll.covered, "a poster laid out after the list moved")
-        scroll.moved(to: -500)
-        #expect(!scroll.covered)
+        #expect(scroll.strip == 0, "the bar's own (BarCover) is there")
+    }
+
+    @Test("an average's page has its grade's colour behind the bar and its ink on it; without one the tile's")
+    func graded() {
+        let four = PosterTop.average(4, title: 29), none = PosterTop.average(nil)
+        func same(_ a: Color?, _ b: Color) -> Bool { a.map { UIColor($0).cgColor == UIColor(b).cgColor } == true }
+        #expect(same(four.color, .grade(4)) && same(four.ink, .onGrade(4)) && four.poster && four.title == 29)
+        #expect(same(none.color, ThemeStyle.plakat.tile) && none.ink == .primary && none.poster)
     }
 
     @Test("its texts read on its colours", arguments: ThemeTests.modes)
@@ -118,7 +119,7 @@ extension Global {
             try await Task.sleep(for: .seconds(0.1))
         }
 
-        @Test("the bar's and the status bar's texts are white on the poster, dark once it is scrolled away, white again back at the top")
+        @Test("the bar's and the status bar's texts are white on the poster, and stay so on its colour once it is scrolled away")
         func bar() async throws {
             let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
             let window = try #require(scene.windows.first { $0.isKeyWindow }), root = window.rootViewController
@@ -134,10 +135,7 @@ extension Global {
                 list.contentOffset.y = y
                 try await Task.sleep(for: .milliseconds(16))
             }
-            try await comes { style() == .light && scene.statusBarManager?.statusBarStyle == .default }
-            #expect(bar.traitCollection.userInterfaceStyle == .light && scene.statusBarManager?.statusBarStyle == .default)
-            list.contentOffset.y = -list.adjustedContentInset.top
-            try await comes { style() == .dark && scene.statusBarManager?.statusBarStyle == .lightContent }
+            try await Task.sleep(for: .seconds(0.3))
             #expect(bar.traitCollection.userInterfaceStyle == .dark && scene.statusBarManager?.statusBarStyle == .lightContent)
 
             // another theme, picked on another tab: the bar is iOS's own again
@@ -151,6 +149,37 @@ extension Global {
             defer { window.overrideUserInterfaceStyle = .unspecified }
             try await comes { style() == .dark }
             #expect(bar.traitCollection.userInterfaceStyle == .dark, "it follows the app again")
+        }
+
+        /// The bar's right half between the title and the button, small.
+        func band(_ window: UIWindow, _ bar: UINavigationBar) throws -> [UInt8] {
+            let r = CGRect(x: window.bounds.width * 0.66, y: 0, width: window.bounds.width * 0.14, height: bar.convert(bar.bounds, to: window).maxY - 14)
+            let format = UIGraphicsImageRendererFormat(); (format.scale, format.preferredRange) = (1, .standard)
+            let image = UIGraphicsImageRenderer(size: r.size, format: format).image { _ in
+                window.drawHierarchy(in: CGRect(origin: CGPoint(x: -r.minX, y: -r.minY), size: window.bounds.size), afterScreenUpdates: true)
+            }
+            return Array(try #require(image.cgImage?.dataProvider?.data) as Data)
+        }
+
+        @Test("scrolled, the bar keeps its page's own ground: the paper's squares, the poster's colour", arguments: [AppTheme.kockas, .plakat])
+        func cover(_ theme: AppTheme) async throws {
+            let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+            let window = try #require(scene.windows.first { $0.isKeyWindow }), root = window.rootViewController
+            let shown = Shown()
+            (Personalization.shared.theme, shown.theme) = (theme, theme)
+            defer { Personalization.shared.theme = .kihegyezve; window.rootViewController = root }
+            window.rootViewController = UIHostingController(rootView: Page(shown: shown))
+            try await comes { !all(window, UICollectionView.self).isEmpty }
+            let bar = try #require(all(window, UINavigationBar.self).first), list = try #require(all(window, UICollectionView.self).first)
+            try await Task.sleep(for: .seconds(0.5))
+            let rest = try band(window, bar)
+            if theme == .kockas { #expect(Set(rest).count > 8, "squares") }
+            for y in [150.0, 317, 480] {
+                list.contentOffset.y = y
+                try await Task.sleep(for: .seconds(0.5))
+                let now = try band(window, bar)
+                #expect(zip(rest, now).allSatisfy { abs(Int($0) - Int($1)) < 12 }, "\(theme) at \(y)")
+            }
         }
 
         /// As Jegyek: only Plakát has the poster's row.
@@ -227,19 +256,6 @@ extension Global {
             try await comes { title()?.font.fontName == font(.kihegyezve) }
             #expect(try #require(title()).font.fontName == font(.kihegyezve), "from another tab")
         }
-    }
-}
-
-@Suite("Plakát's field after its poster is gone")
-struct PosterGoneTests {
-    @Test("moved down or hidden, the lesson card's poster leaves nothing behind: the bar is dark on the list again")
-    func gone() {
-        let scroll = Plakat.Scroll()
-        scroll.poster(endsAt: 300)
-        scroll.moved(to: -100)
-        #expect(scroll.covered, "still behind the bar")
-        scroll.poster(endsAt: nil)
-        #expect(!scroll.covered)
     }
 }
 
