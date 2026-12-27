@@ -13,6 +13,7 @@ struct RecapPlayer: View {
     @State private var width: CGFloat = 0
     @State private var guess: Int?
     @State private var topInset: CGFloat = 0
+    @State private var bottomInset: CGFloat = 0
     /// The page's scroll view, if it has one, is at its top; `fromTop`: it was when the drag began.
     @State private var atTop = true
     @State private var fromTop: Bool?
@@ -53,6 +54,7 @@ struct RecapPlayer: View {
         .accessibilityValue(page.rawValue)
         .onGeometryChange(for: CGSize.self) { CGSize(width: $0.size.width, height: $0.safeAreaInsets.top) }
             action: { (width, topInset) = ($0.width, $0.height) }
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { bottomInset = $0 }
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top < 1 } action: { atTop = $1 }
         // a page's own buttons win over these; VoiceOver has its own buttons instead
         .gesture(SpatialTapGesture().onEnded { tapped(x: $0.location.x) }, including: voiceOver ? .subviews : .all)
@@ -67,10 +69,16 @@ struct RecapPlayer: View {
                 if clock.swipe(dx: drag.translation.width, dy: drag.translation.height) {} else if RecapClock.closes(dx: drag.translation.width, dy: drag.translation.height, atTop: fromTop ?? atTop) { close() }
                 fromTop = nil
             })
-        // the ground again over the bars' strip: what scrolls up goes under it, and the bars stay readable
+        // the ground again over the bars' strip and the steps': what scrolls goes under it, and they stay readable
         .overlay {
             RecapGround()
-                .mask(alignment: .top) { Rectangle().frame(height: topInset) }
+                .mask {
+                    VStack(spacing: 0) {
+                        Rectangle().frame(height: topInset)
+                        Spacer(minLength: 0)
+                        Rectangle().frame(height: autoplays ? 0 : bottomInset)
+                    }
+                }
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
         }

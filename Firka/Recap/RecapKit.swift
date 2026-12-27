@@ -28,6 +28,17 @@ extension Font {
     static func recap(_ style: Font.TextStyle, _ weight: Font.Weight = .heavy) -> Font { .system(style, weight: weight).width(.expanded) }
 }
 
+extension View {
+    /// `Font.recap(size)` that grows with the text size (a picture's text size is fixed): beside words that do.
+    func recapFont(_ size: CGFloat) -> some View { modifier(RecapGrownFont(size: size)) }
+}
+
+private struct RecapGrownFont: ViewModifier {
+    let size: CGFloat
+    @ScaledMetric(relativeTo: .title) private var scale = 1.0
+    func body(content: Content) -> some View { content.font(.recap(size * max(scale, 1))) }
+}
+
 /// A page's one switch, `on`: false before its turn, then true, so that `.animation(_:value: on)` moves things in; true
 /// from the start for a still picture.
 struct RecapStage<Content: View>: View {
