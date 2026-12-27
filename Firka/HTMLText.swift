@@ -37,7 +37,7 @@ struct HTMLText: View {
             h1{font-size:2em !important} h2{font-size:1.5em !important} h3{font-size:1.17em !important}
             body *:not(h1):not(h2):not(h3):not(sup):not(sub){font-size:inherit !important}
             """
-        let safe = html.replacingOccurrences(of: String.notText + "|<(img|link|iframe)[^>]*>", with: "", options: [.regularExpression, .caseInsensitive])
+        let safe = html.lineBreaksAsHTML.replacingOccurrences(of: String.notText + "|<(img|link|iframe)[^>]*>", with: "", options: [.regularExpression, .caseInsensitive])
         let styled = "\(policy)<style>\(style)</style>" + safe.listsAsText
         guard let ns = try? NSMutableAttributedString(
             data: Data(styled.utf8),

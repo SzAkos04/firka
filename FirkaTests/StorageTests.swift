@@ -192,6 +192,15 @@ struct TextTests {
         #expect(Dictionary(uniqueKeysWithValues: s.messages.map { ($0.id, $0.unread) }) == ["p5": true, "p6": false, "p7": false, "n1": false])
     }
 
+    @Test("a text without a tag keeps its lines, as its preview does", arguments: ["\n", "\r\n"])
+    func plainLines(_ end: String) throws {
+        let text = "Tk. 45/1, 2" + end + "Mf. 23. oldal, 3 < 5"
+        let shown = try #require(HTMLText.render(text)).characters
+        let lines = String(shown).split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+        #expect(lines == ["Tk. 45/1, 2", "Mf. 23. oldal, 3 < 5"])
+        #expect(try #require(HTMLText.render("<p>egy\nsor</p>")).characters.contains { $0.isNewline } == false, "in HTML a new line is a space")
+    }
+
     @Test("message filter by source and search")
     func messageFilter() {
         let m = [Message(id: "p1", title: "Szülői értekezlet", author: "Varga Szabolcs", date: .now, html: "<p>kedden</p>"),
