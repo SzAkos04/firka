@@ -2,8 +2,8 @@
 # Firka's tests. AGENTS.md › Testing says which to run for a change.
 #   scripts/test.sh                       the complete release verification, before every commit, release and phone
 #                                         install: Node and script tests, the unit and UI tests (the EventKit adapter
-#                                         must have run), the unit tests again on a phone in America/Los_Angeles, an
-#                                         unsigned Release build for a real iPhone
+#                                         must have run), the unit tests again on a phone in America/Los_Angeles (but
+#                                         those in scripts/los-angeles-skip.txt), an unsigned Release build for a real iPhone
 #   FAST=1 scripts/test.sh                development: every unit test, one pass, nothing else
 #   ONLY="ScreenLogicTests,Global.Sync" scripts/test.sh
 #                                         development: these unit suites or tests (Suite/test), checked against the
@@ -115,6 +115,12 @@ if [[ -n $ONLY ]]; then
 elif [[ -n $FAST ]]; then
   TESTS=(-only-testing:FirkaTests)
 else
+  # what the Los Angeles pass leaves out: checked like ONLY's entries, before anything starts
+  SKIP=(${(f)"$(sed -E 's/#.*//; s/[[:space:]]+$//; /^$/d' scripts/los-angeles-skip.txt)"})
+  if (( $#SKIP )); then
+    picked=$(ONLY=${(j:,:)SKIP}; selection) || { echo "scripts/los-angeles-skip.txt names what isn't there (above)"; exit 2; }
+    SKIP=(${${(f)picked}/#-only-/-skip-})
+  fi
   # What needs no simulator runs beside what does, each into its own log: these checks now, the Release build once the tests
   # are built. Each stops the release on its own (`finish`), at the latest before the "OK".
   echo "== push server and scripts, beside the build"
@@ -165,7 +171,7 @@ if [[ -n $gaps ]]; then
     || { echo "INCOMPLETE release verification: the EventKit adapter tests didn't all run (calendar access on $SIM_ID)"; exit 1; }
 fi
 # school days are Budapest's whatever the phone's zone: the unit tests again on a phone in Los Angeles
-run_tests $OUT/results/unit-la.xcresult America/Los_Angeles -only-testing:FirkaTests || { echo "TESTS FAILED (time zone America/Los_Angeles)"; exit 1; }
+run_tests $OUT/results/unit-la.xcresult America/Los_Angeles -only-testing:FirkaTests $SKIP || { echo "TESTS FAILED (time zone America/Los_Angeles)"; exit 1; }
 give_back_simulator
 
 finish release

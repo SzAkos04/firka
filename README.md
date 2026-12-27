@@ -299,7 +299,7 @@ tesztfutás mehet, egymás mellett.
 
 | Parancs | Mire való |
 |---|---|
-| `scripts/test.sh` | a teljes kiadás előtti ellenőrzés: Node- és szkripttesztek, unit- és UI-tesztek, az EventKit-tesztek naptár-hozzáféréssel, a unit-tesztek Los Angeles-i időzónában, aláíratlan Release build |
+| `scripts/test.sh` | a teljes kiadás előtti ellenőrzés: Node- és szkripttesztek, unit- és UI-tesztek, az EventKit-tesztek naptár-hozzáféréssel, a unit-tesztek Los Angeles-i időzónában (a dátumtól független lassúak nélkül: `scripts/los-angeles-skip.txt`), aláíratlan Release build |
 | `ONLY="ScreenLogicTests,Global.Sync" scripts/test.sh` | csak ezek a csomagok vagy tesztek (`Csomag/teszt`); a nem létezőt és a le nem futottat hibának veszi |
 | `FAST=1 scripts/test.sh` | minden unit-teszt egyszer, más semmi |
 | `LA=1` (`ONLY`-val vagy `FAST`-tal) | ugyanezek még egyszer America/Los_Angeles időzónában, újrafordítás nélkül |

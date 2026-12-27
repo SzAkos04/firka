@@ -136,7 +136,7 @@ Several agents work on this Mac at once: assume another one is working right now
   the same worktree: it is refused, or waits too.
 - **Exit 5, "BUSY"**: the wait ran out, or there was none. No test ran and none failed, so don't report or fix anything;
   the build is kept. Never pick another simulator, delete a lock, set `SIM_LOCK` or stop the other run.
-- Keep the turn short: one batch with every selected test, not one run per test. The complete `scripts/test.sh` (about 23
+- Keep the turn short: one batch with every selected test, not one run per test. The complete `scripts/test.sh` (about 20
   minutes of simulator) is one agent's, on `ios`; never on a task branch.
 - Any other use (demo, screenshots, `simctl`, Simulator or device tools of your own) goes under the same lock:
   `scripts/with-simulator.sh <command>`, or for work in several steps `scripts/with-simulator.sh sleep 1800` in the
@@ -276,7 +276,8 @@ later, never lower the bar to push on.
 - Development runs (`FAST`, `ONLY`, `ui.sh`) end by saying they are not a release verification. `scripts/test.sh`
   alone is the complete check: Node and script tests, unit and UI tests (both bundles must have run, and every
   EventKit adapter test: calendar access is granted before the pass, and any still skipped get it again and run alone on
-  the same build, each checked again; otherwise the run is INCOMPLETE), the unit tests again in Los Angeles, the unsigned Release build. No
+  the same build, each checked again; otherwise the run is INCOMPLETE), the unit tests again in Los Angeles (not the slow ones without dates
+  in `scripts/los-angeles-skip.txt`; a new test runs there by itself), the unsigned Release build. No
   development setting can trim it.
 - Screenshots are kept for whoever names journeys to `scripts/ui.sh`. A run of every test (the complete one, `all`,
   `smoke`) leaves them out, as nobody looks at them and they take three minutes. `PICTURES=1` or `0` decides otherwise; a
@@ -332,7 +333,7 @@ number: the audits aren't in this repository, and GitHub links #nnn to an unrela
 | Dates, time zones | `SchoolDayTests` + the affected suites, with `LA=1` |
 | Colours, contrast | `ColorTests` + `testContrastInLightAndDarkMode` (and the university one if it's affected) |
 | Personalization, Home sections | `PersonalizationTests` + `testPersonalizationHomeSections`, `testHomeSectionReordering` |
-| Themes (`Firka/Themes/`) | `ThemeTests`, `NowContentTests`, `ColorTests`, `Global.RowLayoutTests` (every theme) + `testThemePicker`, `testThemesContrast`; `testScreensKihegyezve`, `…Kockas`, `…Plakat`, `…Negyvenot` only take a theme's pictures |
+| Themes (`Firka/Themes/`) | `ThemeTests`, `NowContentTests`, `ColorTests`, `Global.RowLayoutTests` (every theme) + `testThemePicker`, `testThemesContrast`; `testScreensKihegyezve`, `…Kockas`, `…Plakat`, `…Negyvenot` only take pictures, skipped in runs without |
 | Movements: fades, pages, a new screen, turning | `MotionTests` + `testMotionInEveryTheme`, `testMotionOnEveryScreen` (iOS's animations on, every movement watched frame by frame), `testMotionWhenTurned`; a new screen or button gets its line in them |
 | UI copy only | the tests that assert the changed text (grep the old string in `FirkaTests/` and `FirkaUITests/`); nothing else |
 | Dynamic Type | the large-text UI tests it touches (`testLargestTextKeepsTheWeekNavigable`, `testLargestTextLoginFits`, …) |

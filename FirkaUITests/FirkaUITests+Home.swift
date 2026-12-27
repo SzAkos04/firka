@@ -604,12 +604,14 @@ extension FirkaUITests {
     }
 
     // A theme's screens to put beside its design, light and dark: the design's own day and moment, then what it doesn't show.
-    func testScreensKihegyezve() { themeScreens("kihegyezve") }
-    func testScreensKockas() { themeScreens("kockas") }
-    func testScreensPlakat() { themeScreens("plakat") }
-    func testScreensNegyvenot() { themeScreens("negyvenot") }
+    // Nothing but those pictures: skipped in a run that takes none.
+    func testScreensKihegyezve() throws { try themeScreens("kihegyezve") }
+    func testScreensKockas() throws { try themeScreens("kockas") }
+    func testScreensPlakat() throws { try themeScreens("plakat") }
+    func testScreensNegyvenot() throws { try themeScreens("negyvenot") }
 
-    private func themeScreens(_ theme: String) {
+    private func themeScreens(_ theme: String) throws {
+        try XCTSkipUnless(Self.pictures, "a run without pictures")
         continueAfterFailure = true
         let tuesday = Self.monday.addingTimeInterval(24 * 3600)
         let at = { (minute: Double) in self.iso(tuesday.addingTimeInterval(minute * 60)) }
@@ -617,7 +619,6 @@ extension FirkaUITests {
             self.launch(["FIRKA_THEME": theme, "FIRKA_HOME_NOW": at(minute), "FIRKA_TIMETABLE_ENTRY_NOW": at(minute)].merging(more) { $1 })
         }
         let keep = { (name: String) in
-            guard Self.pictures else { return }
             for dark in [false, true] {
                 XCUIDevice.shared.appearance = dark ? .dark : .light
                 Thread.sleep(forTimeInterval: 0.4)  // the switch's fade

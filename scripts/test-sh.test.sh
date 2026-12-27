@@ -42,7 +42,7 @@ make_stubs() {
   print '#!/bin/zsh\n[[ "$*" == *xcodebuild* ]] && { print -rn -- "${XCODEBUILD_PID:-}"; exit 0 }\nf=$STUB_DIR/pids\nif [[ -s $f ]]; then head -1 $f; (( $(wc -l < $f) > 1 )) && { tail -n +2 $f > $f.n; mv $f.n $f }\nelif [[ -n ${SIM_PID:-} ]]; then print $SIM_PID; fi' > "$S/bin/pgrep"
   cat > "$S/bin/xcodebuild" <<'STUB'
 #!/bin/zsh
-act="" cfg="" jobs=- serial=n only=()
+act="" cfg="" jobs=- serial=n only=() skip=()
 while (( $# )); do
   case $1 in
     build|build-for-testing|test-without-building|test) act=$1 ;;
@@ -51,12 +51,13 @@ while (( $# )); do
     -parallel-testing-enabled) [[ $2 == NO ]] && serial=y; shift ;;
     -only-testing:*) only+=(${1#-only-testing:}) ;;
     -only-testing) only+=($2); shift ;;
+    -skip-testing:*) skip+=(${1#-skip-testing:}) ;;
   esac
   shift
 done
 zmodload zsh/system; : >> $STUB_DIR/lock
 sim=held; zsystem flock -t 0 -f simfd $STUB_DIR/lock 2>/dev/null && { sim=free; zsystem flock -u $simfd }
-print -r -- "xcodebuild $act$cfg jobs=$jobs serial=$serial tz=${TEST_RUNNER_TZ:--} nice=$(ps -o nice= -p $$ | tr -d ' ') sim=$sim only=${(j:,:)only}" >> $STUB_DIR/calls
+print -r -- "xcodebuild $act$cfg jobs=$jobs serial=$serial tz=${TEST_RUNNER_TZ:--} nice=$(ps -o nice= -p $$ | tr -d ' ') sim=$sim only=${(j:,:)only}${skip:+ skip=${(j:,:)skip}}" >> $STUB_DIR/calls
 [[ $act == test-without-building ]] && print ${TEST_RUNNER_FIRKA_NO_PICTURES:-0} >> $STUB_DIR/no-pictures
 [[ $act == test-without-building ]] && print -rl -- $only > $STUB_DIR/last-only
 [[ -n ${INTERRUPT:-} && $act == test-without-building ]] && { kill -INT $PPID; /bin/sleep 1 }
@@ -142,6 +143,7 @@ setup() {
   ln "$ROOT/stubs/scripts/"* "$T/proj/scripts/"
   ln "$ROOT/stubs/bin/"* "$T/bin/"
   print -l FirkaUITests/FirkaUITests/testFinishedTestLeavesHome FirkaUITests/FirkaUITests/testAnnouncedTestInTheDayList > "$T/proj/scripts/ui-smoke.txt"
+  print -l "# why" "Global.Reinstall   # why this one" "" "ScreenLogicTests/finishedTestFixture(_:_:at:)" > "$T/proj/scripts/los-angeles-skip.txt"
   : > "$T/calls"
   # the built app, whose bundle id the EventKit grant needs
   local app="$T/proj/build/test/Build/Products/Debug-iphonesimulator/Firka.app"
@@ -212,6 +214,7 @@ B="xcodebuild build-for-testing jobs=2 serial=y tz=- nice=$N sim=free"   # build
 EKT="xcodebuild test-without-building jobs=- serial=y tz=- nice=$N sim=held only=FirkaTests/EventKitCalendarsTests/roundTrip(),FirkaTests/EventKitCalendarsTests/ownershipAtTheWrite()"
 TW="xcodebuild test-without-building jobs=- serial=y tz=- nice=$N sim=held"
 LA_="xcodebuild test-without-building jobs=- serial=y tz=America/Los_Angeles nice=$N sim=held"
+LAU="$LA_ only=FirkaTests skip=FirkaTests/Global/Reinstall,FirkaTests/ScreenLogicTests/finishedTestFixture(_:_:at:)"   # the complete run's
 # The Release build and the script tests run beside the rest: at no fixed place among the calls, and next to a test pass
 # (which holds the simulator) or not. `inline` has the calls without them, in order; beside <line> counts one of them.
 REL="xcodebuild build Release jobs=2 serial=n tz=- nice=$N sim=(free|held) only="
@@ -226,7 +229,7 @@ for node in 0 1; do for renew in 0 1; do for sim in 0 1; do
   run test.sh NODE_RC=$node RENEW_ON_IPHONE_RC=$renew SIMULATOR_RC=$sim
   name="release: node=$node renew=$renew sim=$sim → exit $rc"
   if (( node + renew + sim == 0 )); then
-    check "$name, all of it, built once" '(( rc == 0 )) && [[ $(inline) == "simulator.sh|$B only=|simulator.sh|$READY|$TW only=|$LA_ only=FirkaTests|" ]] \
+    check "$name, all of it, built once" '(( rc == 0 )) && [[ $(inline) == "simulator.sh|$B only=|simulator.sh|$READY|$TW only=|$LAU|" ]] \
       && (( $(beside node) == 1 && $(beside renew-on-iphone.test.sh) == 1 && $(beside simulator.test.sh) == 1 && $(beside $REL) == 1 ))'
     check "release: says it is the complete verification" '[[ $out == *"complete release verification"* ]]'
   else
@@ -234,7 +237,7 @@ for node in 0 1; do for renew in 0 1; do for sim in 0 1; do
   fi
 done; done; done
 setup; run test.sh TEST_RUNNER_TZ=Asia/Tokyo
-check "release: an inherited TEST_RUNNER_TZ can't move the main pass" '(( rc == 0 )) && [[ $(inline) == *"|$TW only=|$LA_ only=FirkaTests|"* ]]'
+check "release: an inherited TEST_RUNNER_TZ can't move the main pass" '(( rc == 0 )) && [[ $(inline) == *"|$TW only=|$LAU|"* ]]'
 for bad in FAST=0 FAST=yes LA=1 LA=0 JOBS=0 JOBS=two "FAST=1 ONLY=ScreenLogicTests"; do
   setup; run test.sh ${=bad}
   check "refused: $bad → exit $rc, nothing built" '(( rc != 0 )) && [[ $calls != *xcodebuild* ]]'
@@ -242,13 +245,21 @@ done
 setup; run test.sh TEST_RC=65
 check "release: failing tests stop it, whatever the Release build does" '(( rc == 1 )) && [[ $calls != *"$LA_"* && $out != *OK* ]]'
 setup; run test.sh RELEASE_RC=65
-check "release: a failing Release build beside passing tests → exit $rc, said" '(( rc == 1 )) && [[ $(inline) == *"$LA_ only=FirkaTests|"* && $out == *"RELEASE BUILD FAILED"* && $out != *OK* ]]'
+check "release: a failing Release build beside passing tests → exit $rc, said" '(( rc == 1 )) && [[ $(inline) == *"$LAU|"* && $out == *"RELEASE BUILD FAILED"* && $out != *OK* ]]'
 setup; run test.sh TEST_SH_RC=1
 check "release: the runner's own tests failing → exit $rc, said" '(( rc == 1 )) && [[ $out == *"TEST.SH TESTS FAILED"* && $out != *OK* ]]'
 setup; SECONDS=0; run test.sh RELEASE_HANGS=1 TEST_RC=65
 check "release: a run that ends takes the Release build beside it along" '(( rc == 1 && SECONDS < 15 )) && [[ -s $T/release-pid ]] && ! kill -0 $(<"$T/release-pid") 2>/dev/null'
 setup; run test.sh XCODEBUILD_RC=65
 check "release: a failing build stops it before any test" '(( rc != 0 )) && [[ $calls != *test-without-building* && $out == *"BUILD FAILED"* ]]'
+
+# what the Los Angeles pass leaves out must be there: a renamed suite or a typo is said before anything starts
+for bad in NoSuchTests ScreenLogicTests/noSuchTest "ScreenLogicTests helper"; do
+  setup; print -r -- "$bad" > "$T/proj/scripts/los-angeles-skip.txt"; run test.sh
+  check "los-angeles-skip.txt: '$bad' → exit $rc, said, nothing run" '(( rc == 2 )) && [[ $calls != *node* && $calls != *xcodebuild* && $out == *los-angeles-skip.txt* ]]'
+done
+setup; print "# nothing" > "$T/proj/scripts/los-angeles-skip.txt"; run test.sh
+check "los-angeles-skip.txt empty: every unit test in Los Angeles" '(( rc == 0 )) && [[ $(inline) == *"|$LA_ only=FirkaTests|" ]]'
 
 # #77: an empty setting is not an unset one: it never starts the complete run
 for bad in ONLY= "ONLY=  " FAST= LA= "LA= ONLY=ScreenLogicTests"; do
@@ -260,7 +271,7 @@ check "#77 a whitespace-only ONLY is refused too" '(( rc != 0 )) && [[ $calls !=
 
 # #78: the release run's EventKit adapter must have run, not been skipped
 setup; run test.sh EVENTKIT_ALL=skipped
-check "#78 skipped EventKit: granted, only that suite again on the same build, then on" '(( rc == 0 )) && [[ $(inline) == "simulator.sh|$B only=|simulator.sh|$READY|$TW only=|simctl privacy SIMID grant calendar hu.test.firka|$EKT|$LA_ only=FirkaTests|" ]]'
+check "#78 skipped EventKit: granted, only that suite again on the same build, then on" '(( rc == 0 )) && [[ $(inline) == "simulator.sh|$B only=|simulator.sh|$READY|$TW only=|simctl privacy SIMID grant calendar hu.test.firka|$EKT|$LAU|" ]]'
 for ek in skipped missing; do
   setup; run test.sh EVENTKIT_ALL=$ek EVENTKIT_RERUN=$ek
   check "#78 EventKit still $ek after the grant → exit $rc, incomplete, never OK" '(( rc != 0 )) && [[ $out == *"INCOMPLETE"* && $out == *EventKitCalendarsTests* && $calls != *"$LA_"* && $out != *"OK: complete"* ]]'
@@ -428,7 +439,7 @@ check "#76 THERMAL_WAIT=0: stops at once when hot" '(( rc != 0 )) && [[ $calls =
 setup; print -l nominal critical > "$T/thermal"; run test.sh FAST=1 THERMAL_WAIT=0 SIM_STATE=Shutdown
 check "#76 checked before booting the simulator too" '(( rc == 3 )) && [[ $calls != *"simctl boot"* ]]'
 setup; run test.sh THERMAL_WAIT=0 "HOT_FOR=the Release build"
-check "#76 checked before the Release build too" '(( rc == 3 )) && [[ $calls == *"$LA_ only=FirkaTests|"* && $calls != *"build Release"* && $out == *"THERMAL TIMEOUT"* ]]'
+check "#76 checked before the Release build too" '(( rc == 3 )) && [[ $calls == *"$LAU|"* && $calls != *"build Release"* && $out == *"THERMAL TIMEOUT"* ]]'
 for bad in THERMAL_WAIT=-5 THERMAL_WAIT=abc THERMAL_WAIT= "THERMAL_WAIT=1.5"; do
   setup; run test.sh FAST=1 $bad
   check "#76 refused: $bad → exit $rc" '(( rc != 0 )) && [[ $calls != *xcodebuild* ]]'
@@ -519,7 +530,7 @@ check "another worktree is building: waits for it without SIM_WAIT, then goes" '
 setup; mkdir -p "$T/proj/build"; locked "$T/proj/build/run.lock" 2; run test.sh FAST=1
 check "a second run in the same worktree → exit $rc: it would swap the products under the first" '(( rc == 5 )) && [[ $calls != *xcodebuild* && $out == *"this worktree"* ]]'
 setup; run test.sh SIM_STATE=Shutdown RELEASE_LONG=1
-check "release: the simulator is shut down and free after the last test pass, not once the Release build ends" '(( rc == 0 )) && [[ $calls == *"$LA_ only=FirkaTests|simctl shutdown SIMID|release after it|" ]]'
+check "release: the simulator is shut down and free after the last test pass, not once the Release build ends" '(( rc == 0 )) && [[ $calls == *"$LAU|simctl shutdown SIMID|release after it|" ]]'
 setup; run test.sh SIM_STATE=Shutdown SIM_PID=4242 SHUTDOWN_RC=164
 check "release: a failed shutdown still ends in exit 4 → $rc, the Release build done" '(( rc == 4 && $(beside $REL) == 1 )) && [[ $out == *"CLEANUP FAILED"* && $out == *"OK: complete"* ]]'
 # a run handed on by one worktree is shut down by the next run, in whichever worktree
