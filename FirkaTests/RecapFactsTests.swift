@@ -85,6 +85,14 @@ struct RecapFactsTests {
         #expect(try recap([end(), late]).schoolYear == "2026/27")
     }
 
+    @Test("the way in stays on Home until the next school year, watched or not; at the report card for good")
+    func onHome() {
+        let shows = { (day: Date) in RecapCard.shows(onHome: true, year: "2026/27", now: day) }
+        #expect(shows(budapest(2027, 6, 15)) && shows(budapest(2027, 8, 31)))
+        #expect(!shows(budapest(2027, 9, 1)) && !shows(budapest(2028, 6, 15)), "whoever left school keeps the final grades")
+        #expect(RecapCard.shows(onHome: false, year: "2026/27", now: budapest(2028, 6, 15)))
+    }
+
     @Test("a recap opened once stays, though a correction starts the wait again; another year's doesn't count")
     func openedStays() {
         let grades = days([5, 4]) + days([4, 4], "tor") + [end()]  // history has no final grade yet

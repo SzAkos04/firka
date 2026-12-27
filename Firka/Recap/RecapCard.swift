@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The way into the year recap: a card on Home until it is opened, then a row at the report card. Nothing while there is no
+/// The way into the year recap: on top of Home until the next school year, and at the report card. Nothing while there is no
 /// recap; while surprise grades wait, only that they do.
 struct RecapCard: View {
     let onHome: Bool
@@ -11,7 +11,7 @@ struct RecapCard: View {
 
     var body: some View {
         let entry = RecapEntry.state(store.data, hidden: store.hiddenGrades, now: now, opened: OwnMarks.shared.recapOpened)
-        if entry != .none, Self.shows(onHome: onHome, year: YearRecap.year(store.data), opened: OwnMarks.shared.recapOpened) {
+        if entry != .none, Self.shows(onHome: onHome, year: YearRecap.year(store.data), now: now) {
             Section {
                 switch entry {
                 case .none: EmptyView()
@@ -29,7 +29,8 @@ struct RecapCard: View {
         }
     }
 
-    static func shows(onHome: Bool, year: String?, opened: String?) -> Bool { !onHome || year != opened }
+    /// Final grades can stay in KRÉTA for good, as for someone who has left the school: the date ends it on Home.
+    static func shows(onHome: Bool, year: String?, now: Date) -> Bool { !onHome || year == YearRecap.schoolYear(now) }
 }
 
 private struct RecapCardWords: View {
@@ -74,7 +75,7 @@ private struct RecapCover: ViewModifier {
 
     func body(content: Content) -> some View {
         content.fullScreenCover(isPresented: Binding(get: { recap != nil }, set: { if !$0 { recap = nil } })) {
-            // marked as opened only once it is closed: the card goes with that
+            // a final grade corrected later doesn't take the opened one away
             OwnMarks.shared.recapOpened = YearRecap.year(store.data)
         } content: {
             if let recap { RecapPlayer(recap: recap) { self.recap = nil } }
