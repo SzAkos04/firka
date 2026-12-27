@@ -117,6 +117,19 @@ struct RecapPersonaTests {
         #expect(may.persona != .finisher)
     }
 
+    @Test("three subjects down since the half-year, one of them made up for elsewhere: no \"just enough\"; as many up as down is no hard year")
+    func fell() {
+        let year = { (steps: [(Int, Int)]) in
+            with { r in
+                r.counts = [2, 8, 30, 20, 20]
+                r.reportCard = steps.enumerated().map { i, s in .init(subject: subject("t\(i)"), shown: "\(s.1)", level: s.1, half: s.0) }
+            }
+        }
+        #expect(year([(4, 3), (4, 3), (4, 3), (2, 3)]).persona == .survivor)
+        #expect(year([(4, 3), (4, 3), (4, 3), (2, 3), (2, 3)]).persona == .saver)
+        #expect(year([(4, 3), (4, 3), (3, 3)]).persona == .saver)
+    }
+
     @Test("a text beside the fives: not all fives")
     func textBesideFives() {
         let mixed = with { r in
