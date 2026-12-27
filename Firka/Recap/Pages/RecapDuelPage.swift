@@ -44,7 +44,7 @@ private struct RecapLeads: View {
             VStack(spacing: 0) {
                 ForEach(Array(shown.enumerated()), id: \.offset) { i, row in
                     let bar = bar(row.lead, line: line, span: span, after: 0.8 + 0.07 * Double(i)), value = value(row.lead)
-                    let name = Text(row.subject.name).font(.system(small ? .footnote : .subheadline, weight: .semibold)).minimumScaleFactor(0.75)
+                    let name = Text(row.subject.name).font(.system(small ? .footnote : .subheadline, weight: .semibold)).minimumScaleFactor(0.65)
                     if typeSize.isAccessibilitySize {
                         VStack(alignment: .leading, spacing: 4) {
                             HStack { name; Spacer(); value }
@@ -53,7 +53,7 @@ private struct RecapLeads: View {
                         .padding(.vertical, 6)
                     } else {
                         HStack(spacing: 10) {
-                            name.lineLimit(small ? 1 : 2).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                            name.lineLimit(small ? 2 : 3).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                             bar.frame(maxWidth: .infinity)
                             value.lineLimit(1).minimumScaleFactor(0.7).frame(width: small ? 56 : 66, alignment: .trailing)
                         }

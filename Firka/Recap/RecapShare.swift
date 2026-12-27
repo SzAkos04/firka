@@ -157,7 +157,9 @@ struct RecapFinalePicture: View {
     }
 
     private var face: some View {
-        RecapFinaleFace(emoji: content.emoji ?? "", name: content.persona ?? "", text: content.personaText, size: 100)
+        ViewThatFits(in: .vertical) {
+            ForEach([100, 84, 64], id: \.self) { RecapFinaleFace(emoji: content.emoji ?? "", name: content.persona ?? "", text: content.personaText, size: $0) }
+        }
             .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity).modifier(RecapCardGround())
     }
 
@@ -196,7 +198,7 @@ struct RecapFinalePicture: View {
             HStack(spacing: 12) {
                 Text(row.emoji).font(.system(size: first ? 46 : 27))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(row.subject).font(first ? .recap(20) : .system(size: 17, weight: .semibold)).lineLimit(2).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true)
+                    Text(row.subject).font(first ? .recap(20) : .system(size: 17, weight: .semibold)).lineLimit(first ? 3 : 2).minimumScaleFactor(first ? 0.55 : 0.7).fixedSize(horizontal: false, vertical: true)
                     if let note = row.note { Text(note).font(.system(size: first ? 15 : 13, weight: .medium)).foregroundStyle(RecapLook.soft) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -330,7 +332,7 @@ private struct RecapFinaleGrades: View {
                             HStack(spacing: 5) {
                                 Text(rows[i].subject).font(.system(size: columns == 2 ? 10 : 14, weight: .semibold)).lineLimit(columns == 2 ? 2 : 1).minimumScaleFactor(0.6)
                                     .frame(maxWidth: .infinity, alignment: .leading)
-                                RecapPill(text: rows[i].shown, grade: rows[i].level, size: columns == 2 ? 10 : 13).frame(maxWidth: columns == 2 ? 62 : 150, alignment: .trailing)
+                                RecapPill(text: rows[i].shown, grade: rows[i].level, size: columns == 2 ? 10 : 13).frame(maxWidth: columns == 1 ? 150 : rows[i].level == nil ? 62 : 22, alignment: .trailing)
                                     .fixedSize(horizontal: columns == 1, vertical: false)
                             }
                             .frame(height: columns == 2 ? 22 : 25)

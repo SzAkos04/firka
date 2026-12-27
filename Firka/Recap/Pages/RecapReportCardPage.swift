@@ -50,7 +50,7 @@ private struct RecapFinals: View {
 
     @ViewBuilder private func row(_ f: YearRecap.Final) -> some View {
         let large = typeSize.isAccessibilitySize
-        let name = Text(f.subject.name).font(.system(small ? .subheadline : .body, weight: .semibold)).lineLimit(large ? nil : 1).minimumScaleFactor(0.6)
+        let name = Text(f.subject.name).font(.system(small ? .subheadline : .body, weight: .semibold)).lineLimit(large ? nil : 2).minimumScaleFactor(0.8)
         // a teacher's own sentences go under the subject, whole
         if f.level == nil, large || f.shown.count > 24 {
             VStack(alignment: .leading, spacing: 2) { name; Text(f.shown).font(.subheadline).foregroundStyle(RecapLook.soft).fixedSize(horizontal: false, vertical: true) }
