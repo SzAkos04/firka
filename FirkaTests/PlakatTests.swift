@@ -255,7 +255,7 @@ extension Global {
                 week: monday, today: monday, days: { w in (0..<5).map { w.adding(days: $0) } }, workingWeekend: { _ in false }, lessons: { w in [lesson("a", day: w, from: 600, subject: "fizika")] },
                 title: "", atToday: true, todayWeek: monday, move: { _ in }, open: { _ in }, upright: { _ in [] }) { _ in EmptyView() })
             window.layoutIfNeeded()
-            func pages(_ v: UIView) -> UIScrollView? { (v as? UIScrollView).flatMap { $0.contentSize.width > $0.bounds.width * 3 ? $0 : nil } ?? v.subviews.lazy.compactMap(pages).first }
+            func pages(_ v: UIView) -> UIScrollView? { (v as? UIScrollView).flatMap { $0.contentSize.width > $0.bounds.width * 3 ? $0 : nil } ?? v.subviews.firstHit(pages) }
             let scroll = try #require(pages(window))
             #expect(abs(scroll.contentOffset.x - CGFloat(index) * scroll.bounds.width) < 1, "at once: \(scroll.contentOffset.x / scroll.bounds.width), not \(index)")
             try await Task.sleep(for: .seconds(0.5))

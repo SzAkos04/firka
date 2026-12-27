@@ -486,7 +486,7 @@ extension FirkaUITests {
         XCTAssertTrue(gone(skeleton, timeout: 6))
     }
 
-    /// The first sync after a login (3 s, `FIRKA_DEMO=slowFirst`): every screen in its own shape until it is through,
+    /// The first sync after a login (1.5 s, `FIRKA_DEMO=slowFirst`): every screen in its own shape until it is through,
     /// in every theme.
     func testFirstSyncShowsEachScreensShape() {
         let skeleton = any("skeleton")

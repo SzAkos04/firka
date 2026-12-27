@@ -19,7 +19,7 @@ extension AppStore {
     //   FIRKA_DEMO=partialMessages  the demo whose notices (Faliújság) never loaded
     //   FIRKA_DEMO=slowWeeks        only this week synced; every other week answers after 3 s (see SlowDemo), last week
     //                               with a working Saturday
-    //   FIRKA_DEMO=slowFirst        nothing yet, the first sync answers after 3 s with the demo's data
+    //   FIRKA_DEMO=slowFirst        nothing yet, the first sync answers after 1.5 s with the demo's data
     //   FIRKA_DEMO=schoolBreak      a break on FIRKA_HOME_NOW's weekend: lessons that week, the next week empty; later
     //                               weeks download after 1 s (BreakDemo): one more empty, then lessons again
     //   FIRKA_DEMO=finishedTest     the demo with today's test in a maths lesson 10:45–11:30 (FIRKA_HOME_NOW's day)
@@ -92,7 +92,7 @@ extension AppStore {
                 data.syncedWeeks = [monday]
                 data.save()
             case "slowFirst":
-                provider = SlowDemo(thisWeek: [], first: data)
+                provider = SlowDemo(thisWeek: [], delay: .seconds(1.5), first: data)
                 data = Snapshot()
                 data.save()
             case "offlineFirst":

@@ -35,6 +35,16 @@ struct MotionTests {
         #expect(try JSONDecoder().decode(Motion.self, from: JSONEncoder().encode(m)) == m)
     }
 
+    @Test("a difference of 14 is the same colour, one of 15 a step; what is foreign is so in one colour alone too, on its share of the picture")
+    func edges() {
+        let grey = [UInt8](repeating: 100, count: 300)
+        func with(_ v: UInt8, at i: Int) -> [UInt8] { var p = grey; p[i] = v; return p }
+        #expect(Motion.distance(grey, with(114, at: 299)) == 0 && Motion.distance(grey, with(86, at: 0)) == 0)
+        #expect(Motion.distance(grey, with(115, at: 299)) == 15.0 / (300 * 255) && Motion.distance(with(85, at: 0), grey) == 15.0 / (300 * 255))
+        func foreign(_ middle: [UInt8]) -> Double { Motion([.init(time: 0, pixels: grey), .init(time: 1, pixels: middle), .init(time: 2, pixels: grey)]).foreign }
+        #expect(foreign(with(129, at: 299)) == 0.01 && foreign(with(71, at: 0)) == 0.01 && foreign(with(128, at: 5)) == 0)
+    }
+
     @Test("nothing happened: no change, no steps")
     func still() {
         let m = Motion([frame(0, 0.5), frame(0.02, 0.5)])

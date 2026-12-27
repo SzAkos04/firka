@@ -100,8 +100,8 @@ extension Global {
         }
 
         @Test("no word of a settings row is broken at a large text on a 375 pt phone, beside a count, a switch or a handle",
-              arguments: AppTheme.allCases, [DynamicTypeSize.accessibility1, .accessibility3, .accessibility5])
-        func settingsWords(theme: AppTheme, size: DynamicTypeSize) async throws {
+              arguments: AppTheme.allCases)
+        func settingsWords(theme: AppTheme) async throws {
             store.data = Snapshot()  // not what a test before left: a university's Egyebek has other rows
             store.data.messageList = (0..<12).map { Message(id: "m\($0)", title: "Szia", author: "Éva", date: day, html: "Szia", unread: true) }
             let screens: [(AnyView, [String])] = [
@@ -115,24 +115,31 @@ extension Global {
                     }
                 }), HomeSection.allCases.map(\.title)),
             ]
-            for (screen, titles) in screens {
-                var seen: Set<[ClosedRange<Int>]> = []
-                let stage = try Stage(screen.textRenderer(Lines { seen.insert($0) }).environment(\.theme, theme).environment(\.dynamicTypeSize, size).environment(store),
-                                      CGSize(width: 375, height: 2600))
-                defer { stage.close() }
+            final class Seen { var lines: Set<[ClosedRange<Int>]> = [] }
+            let sizes = [DynamicTypeSize.accessibility1, .accessibility3, .accessibility5]
+            let stages = try sizes.flatMap { size in
+                try screens.map { screen, titles in
+                    let seen = Seen()
+                    return (size: size, titles: titles, seen: seen, stage: try Stage(
+                        screen.textRenderer(Lines { seen.lines.insert($0) }).environment(\.theme, theme).environment(\.dynamicTypeSize, size).environment(store),
+                        CGSize(width: 375, height: 2600)))
+                }
+            }
+            defer { stages.forEach { $0.stage.close() } }
+            // the lists lay their rows out more than once: drawn again once they have settled (all of them meanwhile), which is what stays
+            try await Task.sleep(for: .milliseconds(400))
+            for (size, titles, seen, stage) in stages {
                 /// Drawn, each line but the last ending with a space.
                 func whole(_ title: String) -> Bool {
                     let c = Array(title)
-                    return seen.contains { lines in
+                    return seen.lines.contains { lines in
                         lines.last?.upperBound == c.count - 1 && zip(lines, lines.dropFirst()).allSatisfy { $1.lowerBound == $0.upperBound + 1 && c[$0.upperBound] == " " }
                     }
                 }
-                // the list lays its rows out more than once: drawn again once it has settled, which is what stays
-                try await Task.sleep(for: .milliseconds(400))
-                seen = []
+                seen.lines = []
                 stage.window.overrideUserInterfaceStyle = .dark
                 await until(2) { titles.allSatisfy(whole) }
-                for t in titles { #expect(whole(t), "\(theme), \(size): \(t), \(seen.filter { $0.last?.upperBound == t.count - 1 })") }
+                for t in titles { #expect(whole(t), "\(theme), \(size): \(t), \(seen.lines.filter { $0.last?.upperBound == t.count - 1 })") }
             }
         }
 
@@ -356,7 +363,7 @@ extension Global {
 
         @Test("a long subject's name takes a second line in its page's title instead of ending in \"…\"", arguments: AppTheme.allCases)
         func longTitleWraps(theme: AppTheme) async throws {
-            func control(_ v: UIView) -> UIView? { "\(type(of: v))".contains("TitleControl") ? v : v.subviews.lazy.compactMap(control).first }
+            func control(_ v: UIView) -> UIView? { "\(type(of: v))".contains("TitleControl") ? v : v.subviews.firstHit(control) }
             let window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
             window.frame = CGRect(x: 0, y: 0, width: 375, height: 812)
             window.rootViewController = UIHostingController(rootView: NavigationStack(path: .constant([1])) {

@@ -60,7 +60,7 @@ extension Global {
 
         private func pager(_ v: UIView) -> UIScrollView? {
             if let s = v as? UIScrollView, s.contentSize.width > s.bounds.width * 2 { return s }
-            return v.subviews.lazy.compactMap(pager).first
+            return v.subviews.firstHit(pager)
         }
 
         /// As a finger does it, which rests there.
@@ -73,9 +73,16 @@ extension Global {
         }
 
         /// `way`: to the page after it, or before. Looked at from one place, short of the middle, where it is still the page shown.
-        @Test("a page's picture stays as it is until it's out of sight, and plays again when the page comes back",
-              arguments: [(TutorialPage.surprise, 1), (.hide, 1), (.notifications, -1)])
-        func pictureStays(page: TutorialPage, way: CGFloat) async throws {
+        /// Each in a tutorial of its own, side by side: they mostly wait.
+        @Test("a page's picture stays as it is until it's out of sight, and plays again when the page comes back; the widget's countdown never goes back up as its page is left")
+        func pagesLeft() async throws {
+            try await withThrowingTaskGroup(of: Void.self) { all in
+                for (page, way) in [(TutorialPage.surprise, 1.0), (.hide, 1), (.notifications, -1)] { all.addTask { try await self.pictureStays(page, way) } }
+                all.addTask { try await self.countdownGoesOn() }
+                try await all.waitForAll()
+            }
+        }
+        private func pictureStays(_ page: TutorialPage, _ way: CGFloat) async throws {
             let width: CGFloat = 414, stage = try Stage(TutorialView(university: false, done: {}).environment(AppStore()), CGSize(width: width, height: 896))
             defer { stage.close() }
             await until(3) { self.pager(stage.window) != nil }
@@ -91,20 +98,19 @@ extension Global {
             try await Task.sleep(for: .milliseconds(400))
             try await slide(pager, to: look)
             let left = Motion.differing(try picture(), played)
-            #expect(left < 0.002, "left, but not out of sight")
+            #expect(left < 0.002, "\(page): left, but not out of sight")
 
             try await slide(pager, to: rest + way * width)
             try await Task.sleep(for: .milliseconds(400))
             try await slide(pager, to: look)
             let back = Motion.differing(try picture(), played)
-            #expect(back > 0.005, "back in sight, it is still to play")
+            #expect(back > 0.005, "\(page): back in sight, it is still to play")
             try await Task.sleep(for: .milliseconds(2000))
             let again = Motion.differing(try picture(), played)
-            #expect(again < 0.002, "played again")
+            #expect(again < 0.002, "\(page): played again")
         }
 
-        @Test("the widget's countdown never goes back up as its page is left")
-        func countdownGoesOn() async throws {
+        private func countdownGoesOn() async throws {
             let width: CGFloat = 414, stage = try Stage(TutorialView(university: false, done: {}).environment(AppStore()), CGSize(width: width, height: 896))
             defer { stage.close() }
             await until(3) { self.pager(stage.window) != nil }
@@ -129,7 +135,7 @@ extension Global {
             try await slide(pager, to: look - 62)  // past the middle: the page before is the one shown
             try await slide(pager, to: look)
             try await watch(1.5)
-            #expect(!again)
+            #expect(!again, "the widget's countdown went back up")
         }
 
         @Test("the opening tab: the saved one, Kezdőlap for an unknown one, and a link's over both")

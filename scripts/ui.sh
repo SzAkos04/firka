@@ -34,5 +34,6 @@ esac
 
 build_tests "${TESTS[@]}" || { echo "BUILD FAILED"; exit 1; }
 take_simulator
+show_keyboard
 run_tests build/ui/$what.xcresult - "${TESTS[@]}" || { echo "UI TESTS FAILED"; exit 1; }
 echo "OK: build/ui/$what.xcresult (development run: not a release verification)"

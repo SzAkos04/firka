@@ -68,7 +68,7 @@ extension FirkaUITests {
         XCTAssertEqual(rows.count, 0)
         app.buttons["Átlag"].tap()
         XCTAssertTrue(shows(reached), "the same aim as an average: 3,50")
-        for _ in 0..<11 { stepper.buttons.element(boundBy: 1).tap() }
+        for n in [10, 1] { stepper.buttons.element(boundBy: 1).tap(withNumberOfTaps: n, numberOfTouches: 1) }
         scrollTo(remove)
         says(["1 db 5-ös"], "4,05 at 200%")
         // saved: there again on the page opened anew
@@ -347,7 +347,7 @@ extension FirkaUITests {
         let five = app.steppers["rounding5"]
         scrollTo(five, 8)
         XCTAssertTrue(text(five).contains("4,50"), text(five))
-        for _ in 0..<5 { five.buttons.element(boundBy: 1).tap() }
+        five.buttons.element(boundBy: 1).tap(withNumberOfTaps: 5, numberOfTouches: 1)
         XCTAssertTrue(text(five).contains("4,75"), "the threshold changed: \(text(five))")
 
         tab("Jegyek")  // still on Történelem: changed at once

@@ -215,7 +215,8 @@ LA_="xcodebuild test-without-building jobs=- serial=y tz=America/Los_Angeles nic
 # The Release build and the script tests run beside the rest: at no fixed place among the calls, and next to a test pass
 # (which holds the simulator) or not. `inline` has the calls without them, in order; beside <line> counts one of them.
 REL="xcodebuild build Release jobs=2 serial=n tz=- nice=$N sim=(free|held) only="
-READY="simctl bootstatus SIMID|simctl privacy SIMID grant calendar hu.test.firka"
+KEYS="simctl spawn SIMID defaults write com.apple.keyboard.preferences AutomaticMinimizationEnabled -bool NO"
+READY="simctl bootstatus SIMID|$KEYS|simctl privacy SIMID grant calendar hu.test.firka"
 inline() { print -rn -- "$calls" | tr '|' '\n' | grep -vE "^(node|renew-on-iphone\.test\.sh|simulator\.test\.sh|$REL)$" | tr '\n' '|' }
 beside() { print -rn -- "$calls" | tr '|' '\n' | grep -cE "^$1$" }
 
@@ -438,7 +439,7 @@ check "#76 an unreadable thermal state is said, not hidden" '(( rc == 0 )) && [[
 # --- scripts/ui.sh
 setup; run ui.sh testFinishedTestLeavesHome testAnnouncedTestInTheDayList
 U="FirkaUITests/FirkaUITests/testFinishedTestLeavesHome,FirkaUITests/FirkaUITests/testAnnouncedTestInTheDayList"
-check "ui.sh <names>: built once, just these" '(( rc == 0 )) && [[ $calls == "simulator.sh|$B only=$U|simulator.sh|$TW only=$U|" ]]'
+check "ui.sh <names>: built once, just these" '(( rc == 0 )) && [[ $calls == "simulator.sh|$B only=$U|simulator.sh|simctl bootstatus SIMID|$KEYS|$TW only=$U|" ]]'
 setup; run ui.sh smoke
 check "ui.sh smoke: the list in scripts/ui-smoke.txt" '(( rc == 0 )) && [[ $calls == *"$TW only=$U|" ]]'
 # screenshots: of the journeys someone names, in a run of every test only when asked for

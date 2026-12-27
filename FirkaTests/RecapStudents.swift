@@ -3,7 +3,7 @@ import Testing
 @testable import Firka
 
 /// Invented students, each a whole year as KRÉTA would send it, above all the ones a good student's recap says little about.
-struct InventedStudent: CustomTestStringConvertible {
+struct InventedStudent: CustomTestStringConvertible, CustomReflectable {
     /// A subject's year: the grades in order ("1 2! 3", ! for a 200% test), the half-year and the final one, the class's average.
     struct Course {
         var name: String, marks: String, half: Int?, end: Int?, words: String?, others: Double?
@@ -13,8 +13,13 @@ struct InventedStudent: CustomTestStringConvertible {
     }
 
     var about: String
-    var data = Snapshot()
+    var data = Snapshot() { didSet { made = Made() } }
+    /// Its recap, made once: a dozen tests go over the same two hundred students.
+    private final class Made: @unchecked Sendable { var recap: YearRecap? }
+    private var made = Made()
     var testDescription: String { about }
+    /// Swift Testing takes every argument apart for its report: a whole school year, 17 ms for each of two hundred students in each test.
+    var customMirror: Mirror { Mirror(self, children: ["about": about]) }
 
     init(_ about: String, name: String = "Kovács Anna", _ courses: [Course], from: Date = budapest(2026, 9, 14), to: Date = budapest(2027, 6, 4),
          finals: Date = budapest(2027, 6, 11), missed: Int = 0, unexcused: Int = 0, lates: Int = 0, lateMinutes: Int? = 5, weight: Int? = 100) {
@@ -48,7 +53,12 @@ struct InventedStudent: CustomTestStringConvertible {
     }
 
     /// Everything revealed.
-    var recap: YearRecap { YearRecap.make(data, visible: data.grades)! }
+    var recap: YearRecap {
+        if let known = made.recap { return known }
+        let new = YearRecap.make(data, visible: data.grades)!
+        made.recap = new
+        return new
+    }
 
     /// Every text the story can show this student, the page's name first; a random one of the closing lines, so all of them.
     var told: [(page: RecapPage, text: String)] {

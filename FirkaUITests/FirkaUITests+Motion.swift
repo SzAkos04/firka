@@ -270,6 +270,7 @@ extension FirkaUITests {
         move("a question, no", .jump, at: "Személyre szabás") { app.alerts.buttons["Mégse"].tap() }
 
         // the tutorial, over the settings
+        Thread.sleep(forTimeInterval: 0.3)  // the question's window goes a moment after its picture, and takes a tap till then
         back()
         scrollTo(app.buttons["tutorialAgain"])
         move("the tutorial", .slide) { app.buttons["tutorialAgain"].tap() }

@@ -283,7 +283,7 @@ extension Global {
             window.rootViewController = UIHostingController(rootView: NavigationStack { SearchView() }.environment(AppStore()))
             window.isHidden = false
             defer { window.isHidden = true }
-            func list(_ v: UIView) -> UICollectionView? { v as? UICollectionView ?? v.subviews.lazy.compactMap(list).first }
+            func list(_ v: UIView) -> UICollectionView? { v as? UICollectionView ?? v.subviews.firstHit(list) }
             await until(2) { list(window) != nil }
             // left to itself the searchable list has .none; UI tests can't see it, they type without a keyboard on screen
             #expect(try #require(list(window)).keyboardDismissMode == .onDragWithAccessory)

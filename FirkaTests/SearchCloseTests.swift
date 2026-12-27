@@ -59,7 +59,7 @@ extension Global {
 
         private static func search(in c: UIViewController?) -> UISearchController? {
             guard let c else { return nil }
-            return c.navigationItem.searchController ?? c.children.lazy.compactMap(search).first
+            return c.navigationItem.searchController ?? c.children.firstHit(search)
         }
         private static func all<V: UIView>(_ type: V.Type, in v: UIView) -> [V] {
             v.isHidden ? [] : [v as? V].compactMap { $0 } + v.subviews.flatMap { all(type, in: $0) }

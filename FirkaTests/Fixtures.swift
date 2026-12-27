@@ -20,6 +20,15 @@ extension Collection {
     }
 }
 
+extension Sequence {
+    /// The first `f` finds something in, each asked once. `lazy.compactMap(f).first` asks that one twice, which going down a tree of
+    /// views doubles at every level: three seconds to find one deep down.
+    func firstHit<T>(_ f: (Element) -> T?) -> T? {
+        for e in self { if let hit = f(e) { return hit } }
+        return nil
+    }
+}
+
 /// A grade as KRÉTA sends it. `kind`: "evkozi_jegy_ertekeles", "felevi_jegy_ertekeles", "evvegi_jegy_ertekeles".
 func gradeJSON(_ uid: String, _ value: Int?, _ weight: Int?, valueType: String = "Osztalyzat",
                kind: String = "evkozi_jegy_ertekeles", date: String = "2025-10-01T08:00:00Z",
