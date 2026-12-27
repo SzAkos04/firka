@@ -99,6 +99,26 @@ extension Global {
                    NewGradeRow(grade: grade("ének"), hidden: true, note: nil) {}, .accessibility3)
         }
 
+        @Test("eight grades, tests among them, and the class average: the subject's row stays inside its card, its name on one line", arguments: widths)
+        func fullStrip(width: CGFloat) {
+            func row(_ name: String, _ count: Int) -> some View {
+                let grades = (0..<count).map { i in
+                    var g = grade(name)
+                    (g.id, g.number, g.weight) = ("\(i)", i % 5 + 1, i % 3 == 0 ? 200 : 100)
+                    return g
+                }
+                return SubjectAverageRow(subject: Subject(id: name, raw: name), grades: grades, classAverage: 4.21)
+            }
+            for theme in AppTheme.allCases {
+                for size in [DynamicTypeSize.large, .xxxLarge] {
+                    let view = row("ének", 8).environment(\.dynamicTypeSize, size).environment(\.theme, theme).environment(store)
+                    let wide = UIHostingController(rootView: view).sizeThatFits(in: CGSize(width: width, height: 10_000)).width
+                    #expect(wide <= width + 0.5, "\(theme), \(size): \(wide)")
+                }
+                #expect(abs(height(row("magyar nyelv", 5), width, .large, theme) - height(row("ének", 5), width, .large, theme)) < 1, "\(theme)")
+            }
+        }
+
         @Test("AUD-003 the card's \"Utána\" line keeps the next subject's words whole: beside its time and room, or above them", arguments: widths, sizes)
         func then(width: CGFloat, size: DynamicTypeSize) {
             let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size))
