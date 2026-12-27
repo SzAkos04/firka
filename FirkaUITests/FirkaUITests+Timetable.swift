@@ -306,6 +306,30 @@ extension FirkaUITests {
                       "back in the month: the same day still picked")
     }
 
+    /// The whole week and the phone turned sideways open on the week of the day picked in the month: the page, not only the title.
+    func testWholeWeekOpensOnTheMonthsDay() {
+        launch(on: "Órarend")
+        let overview = app.navigationBars.buttons["weekOverview"]
+        XCTAssertTrue(shows(overview))
+        overview.tap()
+        inStep("the whole week as it opens")
+        // the weeks of the 10th and the 20th are never the same, and one of them isn't the one it opened on
+        for (n, sideways) in [(10, false), (20, false), (10, true)] {
+            app.buttons["Hónap"].tap()
+            let day = app.buttons.matching(identifier: "monthDay").element(boundBy: n - 1)
+            XCTAssertTrue(shows(day))
+            day.tap()
+            if sideways { turn(.landscapeRight) } else { app.buttons["Hét"].tap() }
+            let title = weekTitle
+            XCTAssertTrue(shows(title))
+            inStep("the \(n)th picked in the month")
+            // the title's first day: the Monday of the picked day's week
+            let first = title.label.firstMatch(of: /\d+/).flatMap { Int($0.output) } ?? 0
+            XCTAssertTrue((n - 6...n).contains(first), "\(title.label) for the \(n)th")
+        }
+        turn(.portrait)
+    }
+
     /// Offline: a week that failed to download says so instead of a free day or week, in the week and month views.
     func testFailedWeekIsNotAFreeDay() {
         launch(["FIRKA_DEMO": "offline"], on: "Órarend")

@@ -122,6 +122,8 @@ struct TimetableView: View {
             .toolbar(landscape ? .hidden : .automatic, for: .navigationBar)
             .toolbar(landscape ? .hidden : .automatic, for: .tabBar)
             .onChange(of: landscape) { if landscape { week = day.startOfWeek } }  // the selected day's week; back: the same day and view
+            // with the pick, not when the month closes: the whole week opens on the week it is given first, and stays there
+            .onChange(of: day) { if monthMode { week = day.startOfWeek } }
             .onChange(of: monthMode) { if !monthMode { week = day.startOfWeek } }  // the day picked stays (a linked free Saturday too)
             .onAppear {
                 openTimetable()
