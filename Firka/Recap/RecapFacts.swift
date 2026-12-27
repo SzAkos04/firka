@@ -51,7 +51,8 @@ extension YearRecap {
                 && (!absences.isEmpty || data.absences.isEmpty && !nextYear && !syncFailed && !data.failed.contains("absences")),
             fullYear: fullYear(counted),
             reportCard: finals,
-            unfinished: subjects.contains { s in !finals.contains { $0.subject.id == s.id } },
+            // one with only words or a half-year grade so far waits for its final too
+            unfinished: grades.contains { g in (g.isMidYear || g.kind == .halfYear) && !g.subject.isConduct && !finals.contains { $0.subject.id == g.subject.id } },
             reportAverage: levels.isEmpty ? nil : Double(levels.reduce(0, +)) / Double(levels.count))
     }
 

@@ -227,6 +227,16 @@ struct RecapStudentsTests {
         #expect(waiting.recap.unfinished)
         let told = waiting.told.map(\.text).joined(separator: " ").replacingOccurrences(of: "**", with: "")
         #expect(told.contains("Egy tárgy nem sikerült.") && !told.contains("egyik tárgy sem"), "\(told)")
+        // so is one with only a half-year grade, or with words all year
+        let half = InventedStudent("", [.init("matematika", "1 1 2", nil, 1), .init("rajz", "", 5)])
+        var evaluated = InventedStudent("", [.init("matematika", "1 1 2", nil, 1), .init("rajz", "5 5")])
+        for i in evaluated.data.grades.indices where evaluated.data.grades[i].subject.raw == "rajz" {
+            (evaluated.data.grades[i].value, evaluated.data.grades[i].number, evaluated.data.grades[i].text) = (.text, nil, "Ügyes vagy")
+        }
+        for s in [half, evaluated] { #expect(s.recap.unfinished && !says(s.recap).contains("egyik tárgy sem"), "\(says(s.recap))") }
+        let fives = ["matematika", "kémia", "fizika"].map { InventedStudent.Course($0, "5 5", 5, 5) }
+        #expect(InventedStudent("", fives).recap.persona == .machine && InventedStudent("", fives + [.init("rajz", "", 5)]).recap.persona != .machine)
+        #expect(InventedStudent("", fives + [.init("Magatartás", "", 5)]).recap.persona == .machine, "conduct is no subject to wait for")
     }
 
     @Test("a first-grader's evaluations in words, or marks without a weight, are not a year without any")
@@ -237,6 +247,9 @@ struct RecapStudentsTests {
         #expect(words.contains("Idén 5 értékelést kaptál.") && !words.contains("egyetlen") && !words.contains("Tiszta lappal"), "\(words)")
         let bare = RecapCopy.story(.numbers, InventedStudent("", [.init("rajz", "5 5 1", nil, 4)], weight: nil).recap).spoken
         #expect(bare.contains("Idén 3 értékelést kaptál.") && !bare.contains("Se ötös, se egyes"), "\(bare)")
+        // a weightless mark is the average where there is nothing else, and the last page shows it
+        let r = InventedStudent("", [.init("rajz", "5", words: "Jól megfelelt")], weight: nil).recap
+        #expect(r.average == 5 && !RecapCopy.variants(.numbers, r).contains { $0.contains("Átlag nem jött ki") }, "\(RecapCopy.variants(.numbers, r))")
         let none = RecapCopy.story(.numbers, InventedStudent("", [.init("rajz", "", nil, 4)]).recap).spoken
         #expect(none.contains("Idén egyetlen évközi jegyet sem kaptál."), "\(none)")
     }
@@ -255,6 +268,15 @@ struct RecapStudentsTests {
         #expect(r.top.map(\.subject.raw) == ["rajz", "matematika", "kémia"])
         #expect(RecapCopy.story(.summary, r).spoken.contains("rajz") || RecapCopy.story(.summary, r).spoken.contains("Rajz"))
         #expect(RecapShare.content(.summary, of: r, grades: true).best == "Rajz")
+        #expect(worded([("Nem  osztályozható", nil), ("Jól\u{A0}megfelelt", nil), ("Nem\u{A0}felelt meg", short: "Nmf.")]).failed.count == 2, "however it is spaced")
+    }
+
+    @Test("conduct and diligence are not among the subjects counted on the pictures")
+    func countedSubjects() {
+        let r = InventedStudent("", [.init("etika", "", words: "Jól megfelelt"), .init("Magatartás", "", words: "Példás"), .init("Szorgalom", "", words: "Jó")]).recap
+        for (picture, grades) in [(RecapShare.Picture.persona, true), (.summary, true), (.summary, false)] {
+            #expect(RecapShare.content(picture, of: r, grades: grades).facts == [.init(value: 1, label: "tantárgy")], "\(picture)")
+        }
     }
 
     @Test("VoiceOver hears what the charts show: the other best subjects, every difference from the class, the week's fives, the answer's bars")

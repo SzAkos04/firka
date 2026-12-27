@@ -127,7 +127,7 @@ extension RecapCopy {
         let failed = r.failed.count, passed = r.passed.count
         guard failed > 0 else { return [] }
         let count = { (n: Int) in n == 1 ? "egy" : "\(n)" }
-        if !r.unfinished, failed == r.reportCard.filter({ !$0.conduct }).count { return ["Idén egyik tárgy sem sikerült."] }
+        if !r.unfinished, failed == r.subjectCount { return ["Idén egyik tárgy sem sikerült."] }
         return ["**\(count(failed).capitalizedFirst) tárgy** nem sikerült" + (passed == 0 ? "." : ", **\(count(passed))** viszont igen.")]
     }
 
