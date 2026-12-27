@@ -9,6 +9,8 @@ struct HomeView: View {
     /// The data's state, on demand.
     @State private var recap: YearRecap?
     @State private var statusOpen = false
+    @State private var width = CGFloat.infinity
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// A revealed grade tapped: its page.
     @State private var openedGrade: Grade?
     /// The lesson card's "Utána" tapped: its page.
@@ -23,7 +25,8 @@ struct HomeView: View {
                 let now = HomeLogic.now(ctx.date)
                 list(now: now)
                     .toolbarTitleDisplayMode(theme.style.inlineTitle ? .inlineLarge : .automatic)
-                    .navigationTitle(HomeLogic.greeting(name: store.data.studentName, hour: Calendar.hu.component(.hour, from: now)))
+                    .navigationTitle(HomeLogic.greeting(name: store.data.studentName, hour: Calendar.hu.component(.hour, from: now),
+                                                         fits: { theme.style.largeTitleFits($0, typeSize, in: width) }))
                     .toolbar {
                         // KRÉTA's: its results open the school's pages (a university's come with Neptun)
                         if !store.data.university {
@@ -55,6 +58,7 @@ struct HomeView: View {
             .navigationDestination(for: Absence.self) { AbsenceDetail(absence: $0) }
             .navigationDestination(for: StatsRoute.self) { StatsDestination(route: $0) }
             .recapCover($recap)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .sheet(isPresented: $statusOpen) { StatusDetails().presentationDetents([.medium, .large]) }
             .navigationDestination(for: MoreView.Page.self) { $0.screen }
         }
