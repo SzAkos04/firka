@@ -317,11 +317,20 @@ enum Kockas {
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
         var body: some View {
-            Pen.Ring().trim(from: 0, to: drawn || reduceMotion ? 1 : 0)
-                .stroke(Kockas.pen, style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
+            Stroke(share: drawn || reduceMotion ? 1 : 0, width: width)
                 .onAppear { withAnimation(.easeInOut(duration: 0.5)) { drawn = true } }
                 .onDisappear { drawn = false }
         }
+    }
+
+    /// The ring at a moment, its body worked out on every frame: an animated `trim` alone goes on outside the main thread, and as a
+    /// page's slide back ends iOS 27 shows for a frame what that has last drawn, the ring not begun.
+    private struct Stroke: View, Animatable {
+        nonisolated var share: Double
+        let width: CGFloat
+        nonisolated var animatableData: Double { get { share } set { share = newValue } }
+
+        var body: some View { Pen.Ring().trim(from: 0, to: share).stroke(Kockas.pen, style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round)) }
     }
 
     struct Summary: View {
