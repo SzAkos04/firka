@@ -180,11 +180,11 @@ struct FirkaWidgetView: View {
                 }
                 Text(l.subject).font(l.room == nil ? .title3.bold() : .headline).lineLimit(2)
                     .foregroundStyle(l.substituted ? Color.substituted : .primary)
-                HStack(spacing: 4) {
-                    Text([l.number.map { "\($0). óra" }, l.start.time].compactMap { $0 }.joined(separator: " · "))
-                    if h.kind == .breakTime || h.kind == .freePeriod { Text("·"); countdown(h).monospacedDigit() }
+                let start = [l.number.map { "\($0). óra" }, l.start.time].compactMap { $0 }.joined(separator: " · ")
+                Group {
+                    if h.kind == .breakTime || h.kind == .freePeriod { Text("\(start) · \(countdown(h).monospacedDigit())") } else { Text(start) }
                 }
-                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                .font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.6)  // smaller rather than without the start
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -204,13 +204,13 @@ struct FirkaWidgetView: View {
         let l = h.lesson
         return HStack(alignment: .lastTextBaseline, spacing: 10) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(l.subject).font(.title3.weight(.semibold)).lineLimit(1).foregroundStyle(l.substituted ? Color.substituted : .primary)
-                Text(details(l, kind: h.kind)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(l.subject).font(.title3.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(l.substituted ? Color.substituted : .primary)
+                Text(details(l, kind: h.kind)).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
             }
             Spacer(minLength: 4)
             if h.kind != .laterDay {
                 countdown(h).font(.system(.title, design: .rounded).weight(.semibold).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.6)
-                    .frame(maxWidth: 110, alignment: .trailing)
+                    .frame(maxWidth: interval(h).upperBound.timeIntervalSince(interval(h).lowerBound) < 3600 ? 90 : 110, alignment: .trailing)
             }
         }
     }
@@ -236,10 +236,15 @@ struct FirkaWidgetView: View {
         }
     }
 
-    /// The rest of the day, its changes said once at the top.
+    /// As many of the day's lessons as fit: seven push the first line out of a small phone's frame with a larger text.
     private func large(_ h: WidgetHeadline) -> some View {
+        ViewThatFits(in: .vertical) { large(h, most: 7); large(h, most: 6); large(h, most: 5) }
+    }
+
+    /// The rest of the day, its changes said once at the top.
+    private func large(_ h: WidgetHeadline, most: Int) -> some View {
         let l = h.lesson, rest = WidgetHeadline.rest(entry)
-        let rows = entry.day.filter { $0.end > entry.date }.prefix(7)
+        let left = entry.day.filter { $0.end > entry.date }, rows = left.prefix(most)
         let cancelled = entry.day.filter { $0.cancelled && $0.end > entry.date }.count, subst = entry.day.filter { $0.substituted && !$0.cancelled && $0.end > entry.date }.count
         return VStack(alignment: .leading, spacing: 6) {
             heading(h, rest: rest)
@@ -263,7 +268,7 @@ struct FirkaWidgetView: View {
                 }
             }
             Spacer(minLength: 0)
-            if let f = entry.nextDayFirst, rows.count < 6, h.kind != .laterDay, rest != nil {
+            if let f = entry.nextDayFirst, left.count < 6, h.kind != .laterDay, rest != nil {
                 Text("\(f.start.dayWord(from: entry.date)) \(f.start.time)-tól · \(f.subject)" + (f.room.map { " · \($0)" } ?? ""))
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
@@ -306,8 +311,11 @@ struct FirkaWidgetView: View {
     }
 
     private func countdown(_ h: WidgetHeadline) -> Text {
-        h.kind == .now ? Text(timerInterval: h.lesson.start...h.lesson.end, countsDown: true)
-            : Text(timerInterval: entry.date...max(h.lesson.start, entry.date), countsDown: true)
+        Text(timerInterval: interval(h), countsDown: true)
+    }
+
+    private func interval(_ h: WidgetHeadline) -> ClosedRange<Date> {
+        h.kind == .now ? h.lesson.start...h.lesson.end : entry.date...max(h.lesson.start, entry.date)
     }
 
     private func details(_ l: WidgetLesson, kind: WidgetHeadline.Kind) -> String {
@@ -443,8 +451,11 @@ struct PassiveDay: View {
                     let dim = l.cancelled ? AnyShapeStyle(Color.red.opacity(0.8)) : AnyShapeStyle(.secondary)
                     VStack(spacing: 3) {
                         Text(l.number.map(String.init) ?? "").font(.caption2.monospacedDigit()).foregroundStyle(dim)
-                        Text(l.shortSubject).font(.caption2.weight(.semibold)).strikethrough(l.cancelled)
-                            .foregroundStyle(l.cancelled ? dim : l.substituted ? AnyShapeStyle(Color.substituted) : AnyShapeStyle(.primary))
+                        // a name made smaller to fit keeps the line's height, so the bars stay in one line
+                        Text(verbatim: "Á").font(.caption2.weight(.semibold)).hidden().frame(maxWidth: .infinity).overlay {
+                            Text(l.shortSubject).font(.caption2.weight(.semibold)).strikethrough(l.cancelled)
+                                .foregroundStyle(l.cancelled ? dim : l.substituted ? AnyShapeStyle(Color.substituted) : AnyShapeStyle(.primary))
+                        }
                         LessonBar(lesson: l).frame(height: 5)
                         Text(l.cancelled ? "elmarad" : l.room ?? "").font(.caption2).foregroundStyle(dim)
                     }

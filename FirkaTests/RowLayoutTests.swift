@@ -218,5 +218,59 @@ extension Global {
             l.testID = "t"
             #expect(try top(l) == plain, "homework and a test")
         }
+
+        /// A Monday far ahead, its countdowns whole ("45:00"): seven lessons from 8:00, the third cancelled, the sixth substituted.
+        private func widget(at hour: Int, _ minute: Int, subject: String = "matematika", room: String? = "121") -> WidgetEntryData {
+            let monday = budapest(2030, 1, 7)
+            let lessons = (0..<7).map { i in
+                let start = monday.addingTimeInterval(Double(480 + i * 55) * 60)
+                return WidgetLesson(subject: subject, room: room, start: start, end: start.addingTimeInterval(2700), number: i + 1,
+                                    cancelled: i == 2, substituted: i == 5)
+            }
+            return WidgetEntryData(WidgetData(lessons: lessons, syncedWeeks: [monday, monday.adding(days: 7)], updated: monday), at: budapest(2030, 1, 7, hour, minute))
+        }
+
+        /// How many of the view's texts end in "…".
+        private func cut(_ view: some View, _ width: CGFloat, _ height: CGFloat, _ size: DynamicTypeSize) throws -> Int {
+            var texts = 0, cut = 0
+            let host = UIHostingController(rootView: view.environment(\.dynamicTypeSize, size).frame(width: width, height: height)
+                .onPreferenceChange(Text.LayoutKey.self) { all in
+                    MainActor.assumeIsolated { texts = all.count; cut = all.count { $0.layout.isTruncated } }
+                })
+            let window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+            window.rootViewController = host
+            window.isHidden = false
+            defer { window.isHidden = true }
+            window.layoutIfNeeded()
+            #expect(texts > 3, "the texts were seen")
+            return cut
+        }
+
+        @Test("the widget says a short subject's room, start and end whole, on a 375 pt phone too", arguments: [DynamicTypeSize.large, .xLarge, .xxLarge])
+        func widgetTimesWhole(size: DynamicTypeSize) throws {
+            for (hour, minute, state) in [(7, 40, "before"), (10, 50, "a lesson"), (11, 32, "a break"), (9, 45, "a free period")] {
+                let e = widget(at: hour, minute)
+                #expect(try cut(FirkaWidgetView(entry: e, family: .systemSmall), 116, 116, size) == 0, "small, \(state)")
+                #expect(try cut(FirkaWidgetView(entry: e, family: .systemMedium), 289, 116, size) == 0, "medium, \(state)")
+            }
+        }
+
+        @Test("the large widget's day fits its frame: its first line isn't pushed out", arguments: [DynamicTypeSize.large, .xLarge, .xxLarge])
+        func widgetDayFits(size: DynamicTypeSize) {
+            for room in [292.0, 313] {
+                let view = FirkaWidgetView(entry: widget(at: 7, 40), family: .systemLarge)
+                let h = UIHostingController(rootView: view.environment(\.dynamicTypeSize, size)).sizeThatFits(in: CGSize(width: 289, height: room)).height
+                #expect(h <= room, "\(h) in \(room)")
+            }
+        }
+
+        @Test("the Live Activity's day keeps its bars in one line beside a name made smaller to fit", arguments: [DynamicTypeSize.large, .xxLarge])
+        func dayBarsInLine(size: DynamicTypeSize) {
+            func h(_ subject: String) -> CGFloat {
+                let e = widget(at: 10, 50, subject: subject, room: nil)
+                return height(PassiveDay(state: LessonActivityAttributes.ContentState(lessons: e.day, now: e.date)!), 327, size)
+            }
+            #expect(abs(h("állampolgári ismeretek") - h("ének")) < 0.5, "\(h("állampolgári ismeretek")), \(h("ének"))")
+        }
     }
 }
