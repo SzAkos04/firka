@@ -108,7 +108,7 @@ extension YearRecap {
         // equal as shown (4,333… against 4,33) counts for neither, and is no lead
         let leads = c.rows.map { $0.mine.hundredths - $0.theirs.hundredths }, most = leads.max()!
         return Duel(won: leads.filter { $0 > 0 }.count, lost: leads.filter { $0 < 0 }.count, best: c.rows[leads.firstIndex(of: most)!].subject,
-                    lead: most / 100)
+                    lead: most / 100, rows: zip(c.rows, leads).map { .init(subject: $0.subject, lead: $1 / 100) })
     }
 
     private static func missed(_ absences: [Absence]) -> Missed {

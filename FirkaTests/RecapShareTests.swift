@@ -41,6 +41,8 @@ private let crowded: YearRecap = {
     r.reportCard = (0..<20).map { .init(subject: Subject(id: "c\($0)", raw: longest), shown: $0 < 3 ? "Kiválóan megfelelt" : "4", level: $0 < 3 ? nil : 4, half: 3) }
     r.top = (0..<5).map { .init(subject: Subject(id: "c\($0)", raw: longest), average: 4.86, fives: 104) }
     (r.gradeCount, r.homeworkCount, r.testCount) = (1204, 1187, 142)
+    r.duel?.rows = (0..<20).map { .init(subject: Subject(id: "c\($0)", raw: longest), lead: Double($0 - 6) / 10) }
+    r.missed.lessons = 640
     return r
 }()
 
@@ -74,15 +76,23 @@ struct RecapShareTests {
         let c = RecapShare.content(.summary, of: telling, grades: false)
         #expect(c.persona == telling.persona.name && c.emoji == telling.persona.emoji && c.personaText == nil)
         #expect(c.best == "Digitális kultúra" && !holds(c, 4.86))
-        #expect(c.facts.map(\.value) == [163, 9, 91, 46])
-        #expect(RecapShare.content(.summary, of: telling, grades: true).facts.map(\.value) == [163, 4.37, 9, 91])
+        #expect(c.facts.map(\.value) == [163, 113, 91] && c.streak == 9 && c.week == .init(best: 5, fives: [9, 12, 11, 17, 9, 0, 0]))
+        #expect(c.counts.isEmpty, "how many ones and twos: only with the switch")
+        let whole = RecapShare.content(.summary, of: telling, grades: true)
+        #expect(whole.facts.map(\.value) == [163, 4.37, 9, 91] && whole.counts == [11, 12, 13, 14, 113])
+    }
+
+    @Test("the personality's picture has the year's good numbers and the best subject too")
+    func persona() {
+        let c = RecapShare.content(.persona, of: telling, grades: true)
+        #expect(c.facts.map(\.value) == [163, 113, 9] && c.best == "Digitális kultúra" && c.bestEmoji == "💻" && c.counts.isEmpty)
     }
 
     @Test("the top five: names, averages and fives, best first")
     func top() {
         let c = RecapShare.content(.top, of: telling, grades: false)
         #expect(c.rows.map(\.shown) == ["4,86", "4,80", "4,62", "4,31", "4,18"])
-        #expect(c.rows.first == .init(subject: "Digitális kultúra", shown: "4,86", note: "12 ötös") && c.persona == nil && c.facts.isEmpty)
+        #expect(c.rows.first == .init(subject: "Digitális kultúra", shown: "4,86", note: "12 ötös", emoji: "💻", value: 4.86) && c.persona == nil && c.facts.isEmpty)
     }
 
     @Test("a personality's text that speaks of absences or of the class average stays off the picture; the others are on it")
@@ -155,6 +165,15 @@ struct RecapShareTests {
         }
     }
 
+    @Test("the subjects' names keep a readable size: the picture's rows aren't squeezed")
+    func readableNames() throws {
+        // a name alone at its size against the same rows with no name: the difference is the ink of the names
+        var c = RecapShare.content(.top, of: .sample, grades: false)
+        let named = try whites(#require(RecapShare.image(c)?.cgImage))
+        for i in c.rows.indices { c.rows[i].subject = " " }
+        #expect(try named - whites(#require(RecapShare.image(c)?.cgImage)) > 12_000)
+    }
+
     @Test("the arrow: up or down against the half-year grade, none without one, without a number, or unchanged")
     func arrows() {
         let final = { (level: Int?, half: Int?) in YearRecap.Final(subject: subject("etika"), shown: level.map(String.init) ?? "Megfelelt", level: level, half: half) }
@@ -182,8 +201,8 @@ struct RecapShareTests {
         #expect(front.contains(r.persona.name) && front.contains(r.persona.text))
     }
 
-    @Test("persona and summary fit an iPhone SE between the player's bars and buttons; so does a report card of 10",
-          arguments: [CGFloat(375), 414], [RecapPage.reportCard, .persona, .summary])
+    @Test("the pages with the most on them fit an iPhone SE between the player's bars and buttons; so does a report card of 10",
+          arguments: [CGFloat(375), 414], [RecapPage.reportCard, .persona, .summary, .pressure, .duel, .missed, .nemesis])
     func pagesFit(_ width: CGFloat, _ page: RecapPage) throws {
         for r in [YearRecap.sample, crowded, thin()] where page != .reportCard || r.reportCard.count <= 10 {
             let renderer = ImageRenderer(content: RecapPageView(page: page, recap: r, motion: .still, answered: {}, again: {}).environment(\.dynamicTypeSize, .large).environment(\.colorScheme, .dark))

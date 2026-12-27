@@ -251,6 +251,7 @@ struct RecapFactsTests {
         let d = try #require(r.duel)
         #expect(d.won == 2 && d.lost == 1, "c's 3,33 is the class's; e has no counted grade")
         #expect(d.best.id == "a" && d.lead == 1 && r.pages.contains(.duel), "a and d lead by 1: the first")
+        #expect(d.rows.count == 4 && d.rows.first { $0.subject.id == "b" }?.lead == -0.5 && d.rows.first { $0.subject.id == "c" }?.lead == 0)
         // 3,625 shows as 3,63, the class's
         let shown = try recap(days([4, 4, 4, 4, 4, 3, 3, 3], "a") + days([4], "b") + days([3], "c")) { $0.classAverages = ["a": 3.63, "b": 4, "c": 3] }
         #expect(shown.duel?.won == 0 && shown.duel?.lost == 0)

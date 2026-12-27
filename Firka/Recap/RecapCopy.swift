@@ -402,6 +402,27 @@ enum RecapCopy {
     }
 }
 
+extension RecapCopy {
+    /// A subject's own picture.
+    static func emoji(_ subject: Subject) -> String {
+        if subject.raw.lowercased().hasPrefix("ének") { return "🎵" }
+        return switch Theme(subject) {
+        case .sport: "⚽️"
+        case .literature: "📖"
+        case .math: "📐"
+        case .physics: "🧲"
+        case .chemistry: "🧪"
+        case .biology: "🌱"
+        case .history: "🏛️"
+        case .geography: "🌍"
+        case .computers: "💻"
+        case .language: "💬"
+        case .art: "🎨"
+        case nil: "📚"
+        }
+    }
+}
+
 /// The subjects with jokes of their own, by KRÉTA's name for them.
 private enum Theme {
     case sport, literature, math, physics, chemistry, biology, history, geography, computers, language, art
