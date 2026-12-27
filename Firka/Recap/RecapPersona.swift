@@ -92,8 +92,8 @@ extension YearRecap {
 extension YearRecap.Final {
     var conduct: Bool { subject.isConduct }
 
-    /// No pass: a 1, or KRÉTA's words in place of one.
-    var failed: Bool { level.map { $0 == 1 } ?? says(["nem osztályozható", "nem értékelhető", "nem felelt meg"]) }
+    /// No pass: a 1, or KRÉTA's words in place of one. Conduct is neither passed nor failed.
+    var failed: Bool { !conduct && (level.map { $0 == 1 } ?? says(["nem osztályozható", "nem értékelhető", "nem felelt meg"])) }
 
     /// What says so: a teacher's other words, or an exemption, are neither a pass nor a failure.
     var passed: Bool { !conduct && (level.map { $0 >= 2 } ?? (!failed && says(["kiváló", "kitűn", "jól", "megfelel", "részt vett"]))) }
