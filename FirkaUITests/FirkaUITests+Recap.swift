@@ -4,7 +4,7 @@ import XCTest
 extension FirkaUITests {
     static let recap = ["FIRKA_DEMO": "yearEnd", "FIRKA_RECAP_STILL": "1"]
 
-    /// The card opens the story; every page turns; once closed the card is gone from Home and waits at the report card.
+    /// The card opens the story; every page turns; once closed the card is still on top of Home, and at the report card too.
     func testYearRecap() {
         launch(Self.recap)
         let card = app.buttons["recapOpen"]
@@ -39,7 +39,8 @@ extension FirkaUITests {
         XCTAssertEqual(page.value as? String, "summary", "back where it was opened from")
         app.buttons["recapClose"].tap()
         XCTAssertTrue(gone(page))
-        XCTAssertTrue(gone(card), "opened: no longer on Home")
+        XCTAssertTrue(shows(card), "watched, and still on Home")
+        XCTAssertTrue(card.isHittable)
 
         tab("Jegyek")
         let report = app.buttons["Bizonyítvány"]

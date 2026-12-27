@@ -52,8 +52,10 @@ extension YearRecap {
     }
 
     /// "2026/27", of the first final grade: one entered in September is still the old year's.
-    fileprivate static func schoolYear(_ final: Grade) -> String {
-        let y = Calendar.hu.component(.year, from: StatsLogic.schoolYearStart(final.date))
+    fileprivate static func schoolYear(_ final: Grade) -> String { schoolYear(final.date) }
+
+    static func schoolYear(_ day: Date) -> String {
+        let y = Calendar.hu.component(.year, from: StatsLogic.schoolYearStart(day))
         return "\(y)/" + String(format: "%02d", (y + 1) % 100)
     }
 
