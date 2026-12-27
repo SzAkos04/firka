@@ -97,8 +97,35 @@ extension FirkaUITests {
     /// Every screen and every kind of button once.
     func testMotionOnEveryScreen() { withoutIdleWaits(screensMove) }
 
+    /// The statistics scrolled to their end, on to a month with fewer rows and back: the arrows stay near the finger.
+    func testMonthsStayInPlaceAtTheListsEnd() { withoutIdleWaits(monthsAtTheEnd) }
+
     /// The timetable turned sideways and back, from each of its views.
     func testMotionWhenTurned() { withoutIdleWaits(turns) }
+
+    private func monthsAtTheEnd() {
+        continueAfterFailure = true
+        let press = { (_ way: String, _ most: CGFloat, _ place: String) in
+            let before = self.monthTitle.frame.midY
+            self.move("\(place), \(way)", .jump) { self.app.buttons[way].tap() }
+            let moved = self.monthTitle.frame.midY - before
+            XCTAssertLessThan(abs(moved), most, "\(place), \(way): the month's title moved by \(moved)")
+        }
+        startMotion("kihegyezve", ["FIRKA_DEMO": "yearEnd", "FIRKA_HOME_NOW": "2027-06-18T10:00:00+02:00"])
+        openStats()
+        button("Tanév").tap()
+        for mode in ["Jegyek száma", "Átlag"] {
+            scrollTo(button(mode))
+            button(mode).tap()
+            for _ in 0..<3 { scrollDown() }
+            settle(monthTitle)
+            XCTAssertTrue(monthTitle.label.hasSuffix("Május"), monthTitle.label)  // June has no grade yet
+            press("nextMonth", 80, mode)  // the rows gone: the list's end comes down
+            press("previousMonth", 15, mode)
+            press("nextMonth", 15, mode)
+            press("previousMonth", 15, mode)
+        }
+    }
 
     private func turns() {
         continueAfterFailure = true
