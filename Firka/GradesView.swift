@@ -169,14 +169,7 @@ struct SubjectView: View {
                     ForEach([50, 100, 200, 300], id: \.self) { Text("\($0)%") }
                 }
                 .pickerStyle(.segmented)
-                HStack {
-                    ForEach(1...5, id: \.self) { n in
-                        Button { whatIf.append(WhatIf(n, weight: weight)) } label: { GradeBadge(text: "\(n)", grade: n) }
-                            .buttonStyle(.plain)
-                            .frame(maxWidth: .infinity)
-                            .accessibilityIdentifier("whatIf\(n)")
-                    }
-                }
+                WhatIfButtons { whatIf.append(WhatIf($0, weight: weight)) }
                 .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }  // the line from the row's edge, not the 1's badge
                 if !whatIf.isEmpty {
                     HStack {
@@ -233,6 +226,23 @@ struct SubjectView: View {
             out.append(.init(kind: .classAverage, title: StatsLogic.classAverageTitle(current: StatsLogic.classAveragesCurrent(store.data)), value: c.hu2, id: "subjectClassAverage"))
         }
         return out
+    }
+}
+
+/// "Mi lenne, ha…": the five grades to add.
+struct WhatIfButtons: View {
+    let add: (Int) -> Void
+
+    var body: some View {
+        HStack {
+            ForEach(1...5, id: \.self) { n in
+                Button { add(n) } label: { GradeBadge(text: "\(n)", grade: n) }
+                    .buttonStyle(.plain)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityIdentifier("whatIf\(n)")
+            }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)  // larger, the 1 and the 5 are off the card's edges
     }
 }
 
