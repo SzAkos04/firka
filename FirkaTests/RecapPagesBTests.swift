@@ -22,9 +22,23 @@ struct RecapPagesBTests {
         #expect(p.allSatisfy { $0.y > box.maxY - 1 }, "a hair's rise isn't drawn as a mountain")
     }
 
-    @Test("the opponent's face by the average as shown: fierce, grumpy, meek")
-    @MainActor func faces() {
-        #expect([1, 3.494, 3.495, 4.494, 4.495, 5].map(RecapNemesisPage.face) == ["👹", "👹", "😼", "😼", "🐹", "🐹"])
+    @Test("a subject's own picture; books for one that has none")
+    func emoji() {
+        let shown = ["kémia", "Matematika", "magyar nyelv és irodalom", "ének-zene", "vizuális kultúra", "angol nyelv", "etika"].map { RecapCopy.emoji(Subject(id: $0, raw: $0)) }
+        #expect(shown == ["🧪", "📐", "📖", "🎵", "🎨", "💬", "📚"])
+    }
+
+    @Test("against the class: the largest lead first; of too many the largest differences stay, either way")
+    func leads() {
+        let rows = [0.1, -0.5, 0.6, 0, -0.05].enumerated().map { YearRecap.Duel.Row(subject: Subject(id: "\($0)", raw: "\($0)"), lead: $1) }
+        #expect(RecapDuelPage.shown(rows, most: 9).map(\.lead) == [0.6, 0.1, 0, -0.05, -0.5])
+        #expect(RecapDuelPage.shown(rows, most: 3).map(\.lead) == [0.6, 0.1, -0.5])
+    }
+
+    @Test("the class average's line stands where both sides have room for their longest bar")
+    func line() {
+        let at = { (leads: [Double]) in RecapDuelPage.line(leads.map { .init(subject: Subject(id: "a", raw: "a"), lead: $0) }) }
+        #expect(at([0.6, 0.2]) == 0 && at([-0.6, -0.2]) == 1 && at([0.3, -0.1]) == 0.25 && at([0, 0]) == 0.5 && at([]) == 0.5)
     }
 
     @Test("the line is drawn up to where it has got")

@@ -31,8 +31,9 @@ struct RecapPagesATests {
 
     @Test("rhythm: the school week, the best day in colour; the weekend only with fives on it")
     func week() throws {
-        let columns = { (weekday: Int, week: [Int]) in RecapRhythmPage.columns(.init(weekday: weekday, weekdayFives: 9, month: day(5, 1), monthGrades: 9, week: week)) }
+        let columns = { (weekday: Int, week: [Int]) in RecapRhythmPage.columns(week, best: weekday) }
         #expect(columns(3, [1, 9, 2, 3, 4, 0, 0]).map(\.label) == ["hétfő", "kedd", "szerda", "csüt.", "péntek"])
+        #expect(columns(3, [1, 9, 2, 3, 4, 0, 1]).map(\.label) == ["H", "K", "Sze", "Cs", "P", "V"], "more of them, less room for each")
         #expect(columns(3, [1, 9, 2, 3, 4, 0, 0]).map(\.grade) == [nil, 5, nil, nil, nil])
         #expect(columns(1, [1, 2, 2, 3, 4, 0, 9]).map(\.count) == [1, 2, 2, 3, 4, 9] && columns(1, [1, 2, 2, 3, 4, 0, 9]).last?.grade == 5)
     }

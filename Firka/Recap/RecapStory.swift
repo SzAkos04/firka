@@ -21,14 +21,14 @@ extension RecapCopy {
         switch page {
         case .intro:
             return (r.firstName.isEmpty ? "Szia!" : "Szia, \(r.firstName)!",
-                    ["Véget ért a tanéved.", "Volt benne jó nap, rossz nap\(r.gradeCount >= 50 ? " és rengeteg jegy" : " és néhány jegy is")."])
+                    ["Vége a tanévnek.", "Volt benne jó nap, rossz nap\(r.gradeCount >= 50 ? " és rengeteg jegy" : " és néhány jegy is")."])
         case .numbers:
             let more = [r.homeworkCount > 0 ? "**\(r.homeworkCount) házi feladatot**" : nil, r.testCount > 0 ? "**\(r.testCount) bejelentett dolgozatot**" : nil]
                 .compactMap { $0 }
             return (r.gradeCount == 0 ? "Idén egyetlen évközi jegyet sem kaptál." : "Idén \(r.gradeCount) jegyet kaptál.",
                     more.isEmpty ? [] : ["Közben túléltél \(more.joined(separator: " és "))."])
         case .guess:
-            guard let guess else { return ("Szerinted melyik jegyből kaptad a legtöbbet?", []) }
+            guard let guess else { return ("Szerinted melyik jegyet kaptad a legtöbbször?", []) }
             let from = r.modes.map { ["egyesből", "kettesből", "hármasból", "négyesből", "ötösből"][$0 - 1] }, most = r.counts.max() ?? 0
             guard let first = from.first else { return ("Itt nem lehetett nyerni.", []) }
             let winners = from.count == 1 ? first : from.count == 2 ? "\(first) és \(from[1])" : "több jegyből"
@@ -40,7 +40,7 @@ extension RecapCopy {
                     ["Te **\(to)** tippeltél, de abból \(mine == 0 ? "egy sem" : "csak **\(mine)**") volt.", "\(winners.capitalizedFirst) viszont **\(most)**."])
         case .top:
             guard let s = r.top.first else { return ("A legjobb tárgyaid", []) }
-            return (s.average.hundredths >= 350 ? "\(the(s.subject).capitalizedFirst) volt a te tárgyad." : "Idén \(the(s.subject)) ment a legjobban.",
+            return (s.average.hundredths >= 350 ? "\(the(s.subject).capitalizedFirst) vezeti a listádat." : "Idén \(the(s.subject)) ment a legjobban.",
                     ["Az átlagod **\(s.average.hu2)** lett\(s.fives > 0 ? ", és **\(s.fives) ötöst** szereztél belőle" : "")."])
         case .streak:
             guard let s = r.streak else { return ("Az ötöseid", []) }
@@ -49,16 +49,16 @@ extension RecapCopy {
                     ["**\(s.length) ötöst** kaptál egymás után, " + (oneDay ? "mindet ugyanazon a napon." : "\(s.from.hu("MMMMd")) és \(s.to.hu("MMMMd")) között.")])
         case .comeback:
             guard let c = r.comeback else { return ("Az év fordítása", []) }
-            return ("\(the(c.subject).capitalizedFirst) nem adta könnyen magát.",
+            return ("\(the(c.subject).capitalizedFirst) nem adta magát könnyen.",
                     ["Volt, hogy csak **\(c.from.hu2)** volt az átlagod.", "Nem hagytad annyiban: a végére **\(c.to.hu2)** lett belőle."] + (c.to >= 3 ? ["Erre büszke lehetsz."] : []))
         case .rhythm:
             guard let t = r.rhythm else { return ("A te napod", []) }
             return ("A \(Calendar.hu.weekdaySymbols[t.weekday - 1]) a te napod.",
-                    ["Ezen a napon **\(t.weekdayFives) ötöst** kaptál, ennél többet egyiken sem.", "A legsűrűbb hónapod a \(t.month.hu("MMMM")) volt, **\(t.monthGrades) jeggyel**."])
+                    ["A \(Calendar.hu.weekdaySymbols[t.weekday - 1])i napokon összesen **\(t.weekdayFives) ötöst** kaptál, ennél többet egyik másikon sem.", "A legsűrűbb hónapod a \(t.month.hu("MMMM")) volt, **\(t.monthGrades) jeggyel**."])
         case .pressure:
             guard let p = r.pressure else { return ("Nagy tét, kis tét", []) }
             let gap = (p.big - p.small).hundredths
-            return (gap >= 20 ? "Ha tétje van, jobb vagy." : gap <= -20 ? "A kis jegyekben vagy igazán erős." : "Téged nem ráz meg a tét.",
+            return (gap >= 20 ? "Ha tétje van, jobban teljesítesz." : gap <= -20 ? "A kis jegyekben vagy igazán erős." : "Neked mindegy, mekkora a tét.",
                     ["A nagydolgozataid átlaga **\(p.big.hu2)**, a kis jegyeidé **\(p.small.hu2)** lett."])
         case .duel:
             guard let d = r.duel else { return ("Te és az osztályátlag", []) }
@@ -66,11 +66,11 @@ extension RecapCopy {
                 : d.lost == 0 ? "Az osztályátlag egyszer sem győzött\u{A0}le." : "Legyőzted az osztályátlagot."
             let score = switch (d.won, d.lost) {
             case (0, 0): "Minden tárgyból ugyanott végeztetek."
-            case (_, 0): "**\(d.won) tárgyból** jobb voltál nála, gyengébb egyikből sem."
+            case (_, 0): "**\(d.won) tárgyból** jobb voltál nála, és egyikből sem gyengébb."
             case (0, _): "**\(d.lost) tárgyból** volt jobb nálad, de ő egy egész osztály."
             default: "**\(d.won) tárgyból** te voltál jobb, **\(d.lost) tárgyból** ő."
             }
-            return (title, [score] + (d.lead.hundredths > 0 ? ["A legnagyobb előnyöd \(the(d.best)) volt: **\(d.lead.hu2)**."] : []))
+            return (title, [score])  // by how much: the picture under it
         case .missed:
             let m = r.missed, minutes = (m.unknownLates > 0 ? "legalább " : "") + "**\(m.lateMinutes) percet**"
             let late = m.lates == 0 ? nil : "\(m.lates == 1 ? "**Egyszer**" : "**\(m.lates) alkalommal**") késtél" + (m.lateMinutes > 0 ? "\(m.lates == 1 ? "," : ", összesen") \(minutes)." : ".")

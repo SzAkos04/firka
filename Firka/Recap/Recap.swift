@@ -14,7 +14,12 @@ struct YearRecap: Equatable {
     /// The averages of the big tests and of the small grades.
     struct Pressure: Equatable { var big: Double; var small: Double }
     /// Subjects above and below the class average; `best`: the one with the largest `lead`.
-    struct Duel: Equatable { var won: Int; var lost: Int; var best: Subject; var lead: Double }
+    struct Duel: Equatable {
+        /// `lead`: above the class average, or below it.
+        struct Row: Equatable { var subject: Subject; var lead: Double }
+        var won: Int; var lost: Int; var best: Subject; var lead: Double
+        var rows: [Row] = []
+    }
     /// `unknownLates`: of `lates`, those whose minutes KRÉTA doesn't say.
     struct Missed: Equatable { var lessons = 0; var unexcused = 0; var lates = 0; var lateMinutes = 0; var unknownLates = 0 }
     /// A final grade as the report card shows it; `level` nil: a text one. `half`: the half-year grade.
@@ -82,7 +87,8 @@ extension YearRecap {
             comeback: Comeback(subject: s[4], from: 2.67, to: 4.18, line: [2.67, 2.75, 3.0, 2.92, 3.21, 3.48, 3.6, 3.82, 3.79, 4.02, 4.18]),
             rhythm: Rhythm(weekday: 5, weekdayFives: 17, month: day(2027, 5, 1), monthGrades: 29, week: [9, 12, 11, 17, 9, 0, 0]),
             pressure: Pressure(big: 4.21, small: 3.94),
-            duel: Duel(won: 7, lost: 3, best: s[4], lead: 0.56),
+            duel: Duel(won: 7, lost: 3, best: s[4], lead: 0.56,
+                       rows: zip(s, [0.41, 0.2, 0.33, 0.12, 0.56, -0.08, 0.27, 0.05, -0.21, -0.34]).map { .init(subject: $0, lead: $1) }),
             missed: Missed(lessons: 43, unexcused: 2, lates: 9, lateMinutes: 74),
             reportCard: zip(s, finals).map { Final(subject: $0, shown: "\($1.0)", level: $1.0, half: $1.1) }, reportAverage: 3.9)
     }()

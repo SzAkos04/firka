@@ -3,15 +3,14 @@ import Foundation
 /// The story player's logic: which page is up, how long it has been, and why it stands. The view draws it and forwards
 /// what happens; time is handed in (`pass`).
 struct RecapClock: Equatable {
-    /// A page's time; for one that asks, the time left after the answer (the bars have grown some 2 s after the tap).
-    static let pageTime: TimeInterval = 8, answeredTime: TimeInterval = 9
-    /// The report card's: a dozen subjects or more to read.
-    static let reportTime: TimeInterval = 11
+    /// A page's time unless `times` has its own; for one that asks, it runs from the answer.
+    static let pageTime: TimeInterval = 10
     /// A finger held down, something over the player, the app left.
     enum Pause { case held, covered, background }
 
     let pages: [RecapPage]
     var autoplay: Bool
+    private let times: [RecapPage: TimeInterval]
     private(set) var index = 0
     private(set) var elapsed: TimeInterval = 0
     private(set) var pauses: Set<Pause> = []
@@ -20,17 +19,29 @@ struct RecapClock: Equatable {
     /// Counts the pages shown, the same one shown again too: the view draws the page and its bar anew for each.
     private(set) var visit = 0
 
-    init(pages: [RecapPage], start: RecapPage, autoplay: Bool) {
-        (self.pages, self.autoplay, index) = (pages, autoplay, pages.firstIndex(of: start) ?? 0)
+    init(pages: [RecapPage], start: RecapPage, autoplay: Bool, times: [RecapPage: TimeInterval] = [:]) {
+        (self.pages, self.autoplay, self.times, index) = (pages, autoplay, times, pages.firstIndex(of: start) ?? 0)
     }
 
     var page: RecapPage { pages[index] }
     var answered: Bool { answers.contains(page) }
     var waiting: Bool { page.asks && !answered }
-    private var length: TimeInterval { page.asks ? Self.answeredTime : page == .reportCard ? Self.reportTime : Self.pageTime }
+    private var length: TimeInterval { times[page] ?? Self.pageTime }
     var left: TimeInterval { length - elapsed }
     var progress: Double { elapsed / length }
     var running: Bool { autoplay && pauses.isEmpty && !waiting && left > 0 }
+
+    /// Enough for a slow reader: some 13 letters a second, half a second for each subject in a list, and 5 s for the picture.
+    static func time(_ page: RecapPage, _ r: YearRecap) -> TimeInterval {
+        let letters: Int = switch page {
+        case .guess: (1...5).map { RecapCopy.story(page, r, guess: $0).spoken.count }.max() ?? 0
+        case .persona: r.persona.name.count + r.persona.text.count
+        default: RecapCopy.story(page, r).spoken.count
+        }
+        let rows = page == .reportCard ? r.reportCard.count : page == .duel ? min(r.duel?.rows.count ?? 0, RecapDuelPage.most) : 0
+        let reading = Double(letters) / 13, list = Double(rows) / 2
+        return min(5 + reading + list, 28)
+    }
 
     /// `largeText`: an accessibility size, where a page is long and has to be scrolled to be read.
     static func autoplays(voiceOver: Bool, reduceMotion: Bool, still: Bool, largeText: Bool) -> Bool { !(voiceOver || reduceMotion || still || largeText) }

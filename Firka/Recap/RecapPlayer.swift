@@ -23,7 +23,8 @@ struct RecapPlayer: View {
 
     init(recap: YearRecap, start: RecapPage = .intro, close: @escaping () -> Void) {
         (self.recap, self.close) = (recap, close)
-        _clock = State(initialValue: RecapClock(pages: recap.pages, start: start, autoplay: false))  // decided on appearing
+        _clock = State(initialValue: RecapClock(pages: recap.pages, start: start, autoplay: false,  // decided on appearing
+                                                 times: Dictionary(uniqueKeysWithValues: recap.pages.map { ($0, RecapClock.time($0, recap)) })))
     }
 
     /// FIRKA_RECAP_STILL=1: no autoplay and no animation (screenshots, UI tests).
