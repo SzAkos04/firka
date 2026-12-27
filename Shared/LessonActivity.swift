@@ -71,13 +71,14 @@ extension LessonActivityAttributes.ContentState {
 
 extension WidgetLesson {
     /// A name for a narrow column, the way students say it: "Matematika" → "Matek". Otherwise a name of up to
-    /// 8 letters as it is (an own rename too), else its first word, else its start with a dot.
+    /// 8 letters as it is (an own rename too), else its first word, else its start with a dot. An article or a number
+    /// before it ("A munka világa", "1. idegen nyelv") says nothing by itself: left out.
     var shortSubject: String {
-        let lower = subject.lowercased()
+        let name = subject.replacing(/^(az?|[0-9ivx]+\.)\s+/.ignoresCase(), with: "").capitalizedFirst, lower = name.lowercased()
         if let known = Self.studentNames.first(where: { lower.hasPrefix($0.0) }) { return known.1 }
         if subject.count <= 8 { return subject }
-        if let first = subject.split(separator: " ").first, first.count <= 8 { return String(first) }
-        return subject.prefix(6) + "."
+        if let first = name.split(separator: " ").first, first.count <= 8 { return String(first) }
+        return name.prefix(6) + "."
     }
 
     /// KRÉTA's subject names (start, lower case) and what they're called; longer starts first.

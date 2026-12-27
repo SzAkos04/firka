@@ -41,7 +41,7 @@ enum DayGrid {
     static func shortSubject(_ name: String) -> String {
         let words = name.split(separator: " ").map(String.init)
         guard let first = words.first else { return name }
-        if first == "Magyar", words.count == 2, words[1] != "nyelv" { return words[1].capitalizedFirst }
+        if first == "Magyar", words.count == 2, ["irodalom", "nyelvtan"].contains(words[1].lowercased()) { return words[1].capitalizedFirst }
         if words.count > 1, words[1] == "nyelv", first != "Idegen" { return first }
         let short = ["Matematika": "Matek", "Történelem": "Töri", "Testnevelés": "Tesi", "Informatika": "Infó", "Biológia": "Bio",
                      "Földrajz": "Föci"]
