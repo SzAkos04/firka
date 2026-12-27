@@ -271,6 +271,13 @@ struct RecapStudentsTests {
         #expect(worded([("Nem  osztályozható", nil), ("Jól\u{A0}megfelelt", nil), ("Nem\u{A0}felelt meg", short: "Nmf.")]).failed.count == 2, "however it is spaced")
     }
 
+    @Test("conduct that couldn't be assessed is no failed subject")
+    func conductNotAssessed() {
+        let r = InventedStudent("", [.init("matematika", "4 4", 4, 4), .init("Magatartás", "", words: "Nem értékelhető")]).recap
+        #expect(r.failed.isEmpty && r.passed.count == 1)
+        #expect(!RecapCopy.story(.summary, r).spoken.contains("sikerült"), "\(RecapCopy.story(.summary, r).spoken)")
+    }
+
     @Test("conduct and diligence are not among the subjects counted on the pictures")
     func countedSubjects() {
         let r = InventedStudent("", [.init("etika", "", words: "Jól megfelelt"), .init("Magatartás", "", words: "Példás"), .init("Szorgalom", "", words: "Jó")]).recap
