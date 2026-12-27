@@ -252,7 +252,7 @@ struct MessageDetail: View {
                         .font(.footnote).foregroundStyle(Color.pending)
                     Button("Újrapróbálás") { Task { await load() } }.font(.footnote).accentAction()
                 }
-                HTMLText(html: sent ? (html ?? message.html).lineBreaksAsHTML : html ?? message.shownHTML)
+                HTMLText(html: html ?? message.shownHTML)
                 if !message.attachments.isEmpty {
                     AttachmentList(attachments: message.attachments).padding(.top, 8)
                 }
