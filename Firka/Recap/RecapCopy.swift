@@ -405,7 +405,7 @@ enum RecapCopy {
 extension RecapCopy {
     /// A subject's own picture.
     static func emoji(_ subject: Subject) -> String {
-        if subject.raw.lowercased().hasPrefix("ének") { return "🎵" }
+        if subject.raw.lowercased().contains("testnevelés") { return "⚽️" }
         return switch Theme(subject) {
         case .sport: "⚽️"
         case .literature: "📖"
@@ -418,6 +418,7 @@ extension RecapCopy {
         case .computers: "💻"
         case .language: "💬"
         case .art: "🎨"
+        case .music: "🎵"
         case nil: "📚"
         }
     }
@@ -425,12 +426,16 @@ extension RecapCopy {
 
 /// The subjects with jokes of their own, by KRÉTA's name for them.
 private enum Theme {
-    case sport, literature, math, physics, chemistry, biology, history, geography, computers, language, art
+    case sport, literature, math, physics, chemistry, biology, history, geography, computers, language, art, music
 
     init?(_ subject: Subject) {
         let name = subject.raw.lowercased()
         func has(_ parts: String...) -> Bool { parts.contains { name.contains($0) } }
+        // for students who may not do the rest: no word of benches, running or ropes
+        if has("gyógytest", "könnyített test") { return nil }
         if has("testnevelés") { self = .sport }
+        // before literature ("zeneirodalom")
+        else if has("zene", "szolfézs") || name.hasPrefix("ének") || name.hasSuffix("ének") { self = .music }
         else if has("irodalom") { self = .literature }
         else if has("matematika") { self = .math }
         else if has("fizika") { self = .physics }
@@ -438,9 +443,11 @@ private enum Theme {
         else if has("biológia") { self = .biology }
         else if has("történelem") { self = .history }
         else if has("földrajz") { self = .geography }
-        else if has("informatika", "digitális kultúra") { self = .computers }
-        else if has("angol", "német", "francia", "olasz", "spanyol", "orosz", "latin", "idegen nyelv") { self = .language }
-        else if has("vizuális") || name.hasPrefix("rajz") || name.hasPrefix("ének") { self = .art }  // not "műszaki rajz"
+        else if has("informatika", "digitális kultúra", "programoz", "szoftver", "adatbázis") { self = .computers }
+        else if has("tánc", "kürt") { return nil }  // "latin-amerikai táncok", "franciakürt"
+        else if has("angol", "német", "francia", "olasz", "spanyol", "orosz", "latin", "idegen nyelv")
+                    || name.hasSuffix(" nyelv") && !name.hasSuffix("magyar nyelv") { self = .language }
+        else if has("vizuális") || name.hasPrefix("rajz") { self = .art }  // not "műszaki rajz"
         else { return nil }
     }
 
@@ -458,6 +465,7 @@ private enum Theme {
         case .computers: ["Itt minden működött, pedig újra sem kellett indítani.", "A jutalmad: mostantól te javítod a rokonok nyomtatóját."]
         case .language: ["Most már hivatalos: a sorozatnézés is tanulás volt.", "Ezzel külföldön is el tudsz dicsekedni. Külföldiül."]
         case .art: ["Művészlélek vagy, és ezt most jegyek is igazolják.", "Ebből kiállítást lehetne nyitni, pogácsával."]
+        case .music: ["Művészlélek vagy, és ezt most jegyek is igazolják.", "Ebből koncertet lehetne adni, pogácsával."]
         }
     }
 
@@ -474,7 +482,7 @@ private enum Theme {
         case .geography: ["Idén itt tévedtél el a legtöbbször.", "A kontinensek is lassan mozdulnak. Adj neki időt."]
         case .computers: ["Ki- és bekapcsolni már próbáltad, ugye?", "Hiába a Mentés másként, az átlag ugyanaz maradt."]
         case .language: ["Van, amit nem lehet lefordítani. Például ezt az átlagot.", "Két nyelven is el tudod mondani, hogy otthon maradt a házi."]
-        case .art: ["A nagy művészeket sem értették meg a maguk korában.", "A közönség még nem érett meg rád."]
+        case .art, .music: ["A nagy művészeket sem értették meg a maguk korában.", "A közönség még nem érett meg rád."]
         }
     }
 }
