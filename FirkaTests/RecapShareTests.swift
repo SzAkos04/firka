@@ -265,6 +265,21 @@ struct RecapShareTests {
         #expect(Double(long) > Double(short) * 0.8, "\(long) of \(short)")
     }
 
+    @Test("the personality and the figures grow with the text size, not only the words beside them")
+    func figuresGrow() throws {
+        let height = { (c: RecapShare.Content, small: Bool, size: DynamicTypeSize) in
+            let renderer = ImageRenderer(content: RecapFinaleBoard(content: c).environment(\.recapSmall, small).environment(\.dynamicTypeSize, size))
+            renderer.proposedSize = ProposedViewSize(width: 330, height: nil)
+            return try #require(renderer.uiImage).size.height
+        }
+        let named = RecapShare.Content(picture: .summary, firstName: "", schoolYear: "", persona: "Őr")
+        let figure = RecapShare.Content(picture: .summary, firstName: "", schoolYear: "", facts: [.init(value: 166, label: ""), .init(value: 4, label: "")])
+        for (c, small) in [(named, true), (named, false), (figure, true), (figure, false)] {
+            let empty = RecapShare.Content(picture: .summary, firstName: "", schoolYear: "")
+            #expect(try height(c, small, .accessibility3) - height(empty, small, .accessibility3) > (height(c, small, .large) - height(empty, small, .large)) * 1.7, "\(c.persona ?? "166") \(small)")
+        }
+    }
+
     @Test("a button's word stays in one line, whatever the text size", arguments: [DynamicTypeSize.large, .xxxLarge, .accessibility1, .accessibility4])
     func buttons(_ size: DynamicTypeSize) throws {
         let height = { (title: String) in

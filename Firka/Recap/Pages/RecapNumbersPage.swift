@@ -98,7 +98,7 @@ private struct RecapGrowing: View, Animatable {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text("\(Int(now.value))").font(.recap(small ? 60 : 88)).tracking(-2.5).lineLimit(1).minimumScaleFactor(0.5)
                     .scaleEffect(bump(now.landed), anchor: .bottomLeading)
-                Text("jegy").font(.recap(small ? 20 : 26)).foregroundStyle(RecapLook.soft)
+                Text("jegy").recapFont(small ? 20 : 26).foregroundStyle(RecapLook.soft)
             }
             Canvas { context, size in
                 let bundles = RecapGrid((growth.count + 4) / 5, in: size, largest: 74)

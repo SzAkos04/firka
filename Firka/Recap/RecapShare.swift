@@ -265,7 +265,7 @@ struct RecapFinaleBoard: View {
             HStack(spacing: 14) {
                 Text(content.emoji ?? "").font(.system(size: tight || small ? 34 : 54))
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(content.persona ?? "").font(.recap(tight || small ? 18 : 23)).tracking(-0.5).lineLimit(typeSize.isAccessibilitySize ? nil : 2).minimumScaleFactor(0.5)
+                    Text(content.persona ?? "").recapFont(tight || small || typeSize.isAccessibilitySize ? 18 : 23).tracking(-0.5).lineLimit(typeSize.isAccessibilitySize ? nil : 2).minimumScaleFactor(0.5)
                         .fixedSize(horizontal: false, vertical: typeSize > .large)
                     if let best = content.best {
                         Text("Legjobb tárgy: \(best)").font(.system(tight ? .caption : .subheadline, weight: .medium)).foregroundStyle(RecapLook.soft).lineLimit(typeSize > .large ? nil : 2).minimumScaleFactor(0.7)
@@ -289,7 +289,7 @@ struct RecapFinaleBoard: View {
 
     private func fact(_ f: RecapShare.Content.Fact, small: Bool) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(f.decimals == 2 ? f.value.hu2 : "\(Int(f.value))").font(.recap(small ? 19 : self.small ? 25 : 34)).tracking(small ? -0.6 : -1.4).lineLimit(1).minimumScaleFactor(0.5)
+            Text(f.decimals == 2 ? f.value.hu2 : "\(Int(f.value))").recapFont(small ? 19 : self.small ? 25 : 34).tracking(small ? -0.6 : -1.4).lineLimit(1).minimumScaleFactor(0.5)
             Text(f.label).font(.system(small ? .caption2 : .subheadline, weight: .medium)).foregroundStyle(RecapLook.soft).lineLimit(small ? 2 : nil).minimumScaleFactor(0.6)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

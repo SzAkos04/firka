@@ -55,6 +55,21 @@ extension FirkaUITests {
         XCTAssertEqual(page.value as? String, "intro")
     }
 
+    /// With the largest text a page goes on under its steps: nothing of it is seen between and behind them.
+    func testRecapStepsHaveTheirOwnGround() {
+        textSize = "UICTContentSizeCategoryAccessibilityXXXL"
+        launch(["FIRKA_RECAP": "summary", "FIRKA_RECAP_STILL": "1"])
+        let back = app.buttons["recapBack"], next = app.buttons["recapNext"]
+        XCTAssertTrue(shows(back))
+        settle(back)
+        let shot = XCUIScreen.main.screenshot(), below = (back.frame.maxY + 3, app.frame.maxY - 30)  // over the home indicator
+        keepScreenshot("recap-largest-steps")
+        let between = stride(from: back.frame.maxX + 4, to: next.frame.minX - 4, by: 6).flatMap { x in stride(from: back.frame.minY, to: back.frame.maxY, by: 5).map { CGPoint(x: x, y: $0) } }
+        let under = stride(from: 30, to: app.frame.maxX - 30, by: 6).flatMap { x in stride(from: below.0, to: below.1, by: 4).map { CGPoint(x: x, y: $0) } }
+        let strip = (between + under).map { luminance(pixel(shot, $0)) }
+        XCTAssertLessThan(strip.max()! - strip.min()!, 0.12, "only the ground")
+    }
+
     /// Playing by itself, as in any story: the arrow and a tap on the right go on, a tap on the left third and a swipe to the
     /// right go back, and what was seen is there again.
     func testRecapGoesBack() {
