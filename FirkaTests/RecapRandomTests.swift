@@ -44,8 +44,10 @@ struct RecapRandomTests {
         #expect(r.counts == (1...5).map { g in marks.filter { $0 == g }.count } && r.gradeCount == marks.count)
         #expect(r.missed.lessons == s.data.absences.filter { !$0.late }.count)
 
-        let fell = r.reportCard.map(RecapReportCardPage.step).reduce(0, +) <= -3
-        if fell { #expect(![.finisher, .saver, .middle].contains(r.persona), "\(r.persona)") }
+        let finals = { (kind: Grade.Kind) in Dictionary(s.data.grades.filter { $0.kind == kind }.compactMap { g in g.number.map { (g.subject.id, $0) } }) { a, _ in a } }
+        let half = finals(.halfYear), changes = finals(.yearEnd).compactMap { id, end in half[id].map { end - $0 } }
+        let down = changes.count { $0 < 0 }, up = changes.count { $0 > 0 }
+        if down >= 3 && down >= up + 2 { #expect(![.finisher, .saver, .middle].contains(r.persona), "\(r.persona)") }
         if let best = r.top.first { #expect(!r.isFailed(best.subject)) }
         // read one after the other
         let through = Set(told.filter { $0.text.contains("végigcsinált") }.map(\.page))

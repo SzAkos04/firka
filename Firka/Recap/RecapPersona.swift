@@ -62,7 +62,8 @@ extension YearRecap {
         let first = Persona.allCases.first { $0.fits(self) } ?? .middle
         // three down since the half-year: no sprint at the end, not "just enough", no "no drama"; a subject failed: no joke of
         // the grades missing or of a subject to avoid either
-        let fell = reportCard.map(RecapReportCardPage.step).reduce(0, +) <= -3
+        let steps = reportCard.map(RecapReportCardPage.step)
+        let fell = steps.count { $0 < 0 } >= 3 && steps.reduce(0, +) <= -2
         let untrue: [Persona] = !failed.isEmpty ? [.suspect, .extremes, .finisher, .saver, .middle] : fell ? [.finisher, .saver, .middle] : []
         return untrue.contains(first) ? .survivor : first
     }
