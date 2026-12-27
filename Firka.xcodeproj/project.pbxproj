@@ -236,7 +236,7 @@
 			attributes = {
 				BuildIndependentTargetsInParallel = 1;
 				LastSwiftUpdateCheck = 2700;
-				LastUpgradeCheck = 2720;
+				LastUpgradeCheck = 2730;
 			};
 			buildConfigurationList = F1000000000000000000L001 /* Build configuration list for PBXProject "Firka" */;
 			developmentRegion = hu;
