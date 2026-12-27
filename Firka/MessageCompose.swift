@@ -263,6 +263,10 @@ struct ComposeView: View {
             if outbox.drafts.contains(where: { $0.id == id }) {
                 Section {
                     Button(role: .destructive) { confirmDiscard = true } label: { DestructiveLabel("Piszkozat törlése") }.accessibilityIdentifier("composeDiscard")
+                        .confirmationDialog("Törlöd a piszkozatot?", isPresented: $confirmDiscard, titleVisibility: .visible) {
+                            Button("Törlés", role: .destructive) { outbox.discard(id); dismiss() }
+                            Button("Mégse", role: .cancel) {}
+                        }
                 }
             }
         }
@@ -286,10 +290,6 @@ struct ComposeView: View {
         } message: { Text(entry.draft.names) }
         .alert("Az üzenet elment", isPresented: $sent) { Button("OK") { dismiss() } }
         .alert(failure ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) { Button("OK") {} }
-        .confirmationDialog("Törlöd a piszkozatot?", isPresented: $confirmDiscard, titleVisibility: .visible) {
-            Button("Törlés", role: .destructive) { outbox.discard(id); dismiss() }
-            Button("Mégse", role: .cancel) {}
-        }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { n in
             keyboardTop = (n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.minY ?? .infinity
         }
@@ -307,7 +307,7 @@ struct ComposeView: View {
               let list = sequence(first: text as UIView, next: \.superview).first(where: { $0 !== text && $0 is UIScrollView }) as? UIScrollView else { return }
         // not scrollRectToVisible: the list's insets know nothing of the keyboard
         let under = text.convert(text.caretRect(for: caret), to: window).maxY + 12 - keyboardTop
-        if under > 0 { list.contentOffset.y += under }
+        if under > 0, under.isFinite { list.contentOffset.y += under }
     }
 
     private func send() {
