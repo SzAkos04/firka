@@ -52,6 +52,32 @@ struct KretaMappingTests {
         #expect(Message(kreta: note).title == "Dicséret" && Message(kreta: note).html == "Szép munka!")
     }
 
+    @Test("a lesson's blank labels are none: nobody substitutes, no test, no homework; a name is kept as sent, for what is keyed by it")
+    func blankLessonLabels() throws {
+        let json = { (teacher: String) in #"{"Uid":"l1","Datum":"2026-11-22T23:00:00Z","KezdetIdopont":"2026-11-23T07:00:00Z","VegIdopont":"2026-11-23T07:45:00Z","Nev":"","Oraszam":1,"TanarNeve":"\#(teacher)","HelyettesTanarNeve":"","Tema":" ","Tipus":{"Nev":"TanitasiOra","Leiras":"Tanítási óra"},"Allapot":{"Nev":"Naplozott","Leiras":""},"TanuloJelenlet":{"Leiras":""},"BejelentettSzamonkeresUid":"","HaziFeladatUid":""}"# }
+        let l = Lesson(kreta: try decode(json(" ")))
+        #expect(l.substitute == nil && l.status == nil && l.teacher == nil && l.rowDetails.isEmpty)
+        #expect(l.testID == nil && l.homeworkID == nil && l.spokenMarks(test: false).isEmpty)
+        #expect(l.topic == nil && l.stateText == nil && l.attendance == nil)
+        #expect(l.name == "Tanítási óra" && l.nameIsType == true)
+        #expect(Lesson(kreta: try decode(json("Kovács  Anna "))).teacher == "Kovács  Anna ")
+        #expect(HomeLogic.dayChanges([l]).isEmpty && HomeLogic.testLessons([], lessons: [l]).isEmpty)
+    }
+
+    @Test("a blank teacher's or sender's name is none, wherever it stands")
+    func blankNames() throws {
+        let nobody = { (json: String) in json.replacingOccurrences(of: "\"Kovács Anna\"", with: "\"\"") }
+        #expect(try grades(nobody(gradeJSON("a", 4, 100))).at(0).teacher == nil)
+        let a: Mulasztas = try decode(#"{"Uid":"1","Tantargy":\#(subjectJSON),"Datum":"2026-11-22T23:00:00Z","RogzitoTanarNeve":"","IgazolasAllapota":"Igazolt"}"#)
+        #expect(Absence(kreta: a).recordedBy == nil)
+        let h: HaziFeladat = try decode(#"{"Uid":"5","Tantargy":\#(subjectJSON),"RogzitoTanarNeve":"","FeladasDatuma":"2025-11-19T23:00:00Z","HataridoDatuma":"2025-11-23T23:00:00Z"}"#)
+        #expect(Homework(kreta: h).teacher == nil)
+        let t: Szamonkeres = try decode(#"{"Uid":"6","Datum":"2025-11-24T23:00:00Z","BejelentesDatuma":"2025-11-17T10:00:00Z","RogzitoTanarNeve":" ","Tantargy":\#(subjectJSON)}"#)
+        #expect(AnnouncedTest(kreta: t).teacher == nil)
+        let note: Feljegyzes = try decode(#"{"Uid":"1","Cim":"Dicséret","Datum":"2026-11-12T08:00:00Z","KeszitoTanarNeve":""}"#)
+        #expect(Message(kreta: note).author == nil)
+    }
+
     @Test("absences: lateness, excuse state, lesson times")
     func absences() throws {
         let a: [Mulasztas] = try decode(#"[{"Uid":"1","Tantargy":\#(subjectJSON),"Ora":{"KezdoDatum":"2026-11-23T07:00:00Z","VegDatum":"2026-11-23T07:45:00Z","Oraszam":1},"Datum":"2026-11-22T23:00:00Z","RogzitoTanarNeve":"Kovács Anna","Tipus":{"Nev":"hianyzas"},"IgazolasAllapota":"Igazolt","IgazolasTipusa":{"Leiras":"Orvosi igazolás"}},{"Uid":"2","Tantargy":\#(subjectJSON),"Datum":"2026-11-22T23:00:00Z","Tipus":{"Nev":"keses"},"KesesPercben":7,"IgazolasAllapota":"Igazolando"},{"Uid":"3","Tantargy":\#(subjectJSON),"Datum":"2026-11-22T23:00:00Z","KesesPercben":3,"IgazolasAllapota":"Igazolatlan"}]"#)

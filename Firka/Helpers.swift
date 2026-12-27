@@ -52,6 +52,8 @@ extension String {
     var nilIfEmpty: String? { isEmpty ? nil : self }
     /// Its text without the spaces around it; nil when that leaves nothing.
     var meaningful: String? { trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty }
+    /// As it is, or nil when there is nothing in it.
+    var unlessBlank: String? { meaningful == nil ? nil : self }
     /// The same with single spaces: what two names are compared by.
     var spaced: String? { split(whereSeparator: \.isWhitespace).joined(separator: " ").nilIfEmpty }
 }
