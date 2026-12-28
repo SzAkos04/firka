@@ -188,6 +188,8 @@ extension FirkaUITests {
         tab("Egyebek")  // tapping the open tab goes back to its start
         app.buttons["Házi feladatok"].tap()
         XCTAssertTrue(shows(app.staticTexts["Matematika"]), "the demo homework")
+        let done = app.staticTexts["doneHomework"]
+        if done.exists { done.tap() }  // until its day, Thursday, it is in "Kész", closed
         XCTAssertTrue(shows(app.staticTexts["Megoldva"]), "the solved one says so")
         tab("Egyebek")
         app.buttons["Számonkérések"].tap()
