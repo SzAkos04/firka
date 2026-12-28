@@ -11,18 +11,28 @@ struct DayGridTests {
         Dictionary(uniqueKeysWithValues: g.blocks.map { ($0.lesson.id, [$0.lane, $0.lanes]) })
     }
 
-    @Test("a holiday's name across its column while its longest word is whole there, smaller if need be; else down the column")
+    @Test("a holiday's name is whole across its column, on every phone and in a week of six days")
     func holidayName() {
         let font = { UIFont.systemFont(ofSize: $0, weight: .semibold) }
-        #expect(WeekDayOff.size("Ünnepnap", across: 64, font) == 12, "five days on the owner's phone")
-        #expect(WeekDayOff.size("Tanítás nélküli munkanap", across: 64, font) != nil, "it wraps between its words")
-        #expect(WeekDayOff.size("Ünnepnap", across: 38, font) == nil, "six days on a 375 pt phone")
-        for title in ["Ünnepnap", "Munkaszüneti nap", "Szenteste"] {
-            for width in stride(from: 30.0, through: 90, by: 3) {
-                guard let size = WeekDayOff.size(title, across: width, font) else { continue }
-                #expect(title.split(separator: " ").allSatisfy { ($0 as NSString).size(withAttributes: [.font: font(size)]).width <= width }, "\(title) at \(width)")
+        #expect("Ünnepnap".wholeSize(WeekDayOff.sizes, across: 64, font) == 12, "five days on the owner's phone")
+        for title in ["Ünnepnap", "Munkaszüneti nap", "Tanítás nélküli munkanap", "Szenteste"] {
+            for (phone, days) in [(414.0, 5.0), (414, 6), (375, 5), (375, 6), (320, 5), (320, 6)] {
+                let width = (phone - 42) / days - 10
+                guard let size = title.wholeSize(WeekDayOff.sizes, across: width, font) else {
+                    #expect(title.hasPrefix("Munkaszüneti") && phone == 320 && days == 6, "\(title): \(phone) pt, \(days) days")
+                    continue
+                }
+                #expect(title.split(separator: " ").allSatisfy { (String($0) as NSString).size(withAttributes: [.font: font(size)]).width <= width })
             }
         }
+    }
+
+    @Test("a holiday's name is in the middle of what is seen of its column: opened in the afternoon too")
+    func holidayNameInSight() {
+        #expect(WeekDayOff.shift(seen: -10...500, column: 300) == 0, "all of it")
+        #expect(WeekDayOff.shift(seen: 100...300, column: 300) == 50, "scrolled to its end")
+        #expect(WeekDayOff.shift(seen: 0...100, column: 300) == -100, "only its top")
+        #expect(WeekDayOff.shift(seen: 400...500, column: 300) == 0, "none of it")
     }
 
     @Test("on from its first minute until its last, as in the day list")

@@ -242,7 +242,7 @@ private struct WeekPage<Empty: View>: View {
                     }
                     ForEach(days, id: \.self) { d in
                         if known, byDay[d] == nil, case let why = reasons(d), !why.isEmpty {
-                            WeekDayOff(day: d, reasons: why, width: column - 7).frame(width: column - 7, height: y(span.upperBound) - 2).offset(x: x(d) + 2, y: 1)
+                            WeekDayOff(day: d, reasons: why, width: column - 7, height: y(span.upperBound) - 2).offset(x: x(d) + 2, y: 1)
                         }
                         let layout = DayGrid.layout(byDay[d] ?? [])
                         ForEach(layout.blocks, id: \.lesson.id) { b in
@@ -287,41 +287,38 @@ private struct WeekPage<Empty: View>: View {
     }
 }
 
-/// A day without lessons, down its whole column: why, as the day list's cards say it.
+/// A day without lessons: why, by the name and the sign its card has in the day list, in the middle of its empty column.
 struct WeekDayOff: View {
     let day: Date
     let reasons: [SchoolBreak.Reason]
-    let width: CGFloat
+    let width: CGFloat, height: CGFloat
     @Environment(\.theme) private var theme
     @Environment(\.dynamicTypeSize) private var type
 
-    /// The size at which its longest word is whole across the column, down to what is easily read; nil: only down the column.
-    nonisolated static func size(_ title: String, across width: CGFloat, _ font: (CGFloat) -> UIFont) -> CGFloat? {
-        [12, 11, 10].first { size in title.split(separator: " ").allSatisfy { ($0 as NSString).size(withAttributes: [.font: font(size)]).width <= width } }
+    nonisolated static let sizes: [CGFloat] = [12, 11, 10, 9, 8, 7, 6]
+    /// From the column's middle to that of its part in sight: a long day opens at the time now, and scrolls.
+    nonisolated static func shift(seen: ClosedRange<CGFloat>, column: CGFloat) -> CGFloat {
+        let top = max(0, seen.lowerBound), end = min(column, seen.upperBound)
+        return end > top ? (top + end - column) / 2 : 0
     }
 
     var body: some View {
-        let look = theme.block(.ahead)
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(spacing: 14) {
             ForEach(reasons.indices, id: \.self) { i in
-                VStack(alignment: .leading, spacing: 3) {
-                    Image(systemName: reasons[i].symbol).font(.caption).foregroundStyle(.purple)
-                    let title = reasons[i].title, font = { (size: CGFloat) in BlockName.font(size, theme, type) }
-                    if let size = Self.size(title, across: width - 10, font) {
-                        Text(title).font(Font(font(size))).foregroundStyle(look.ink)
-                    } else {
-                        // six days, a zoomed phone, large text
-                        let line = (title as NSString).size(withAttributes: [.font: font(12)])
-                        Text(title).font(Font(font(12))).foregroundStyle(look.ink).fixedSize()
-                            .rotationEffect(.degrees(90)).frame(width: line.height, height: line.width).padding(.top, 2)
-                    }
+                let title = reasons[i].title, font = { (size: CGFloat) in BlockName.font(size, theme, type) }
+                VStack(spacing: 5) {
+                    Image(systemName: reasons[i].symbol).font(.title3).foregroundStyle(.purple)
+                    // a long word gets smaller, never broken up
+                    Text(title).font(Font(font(title.wholeSize(Self.sizes, across: width - 3, font) ?? 6))).foregroundStyle(.second)
+                        .multilineTextAlignment(.center).lineLimit(title.split(separator: " ").count).minimumScaleFactor(0.6)
                 }
             }
         }
-        .padding(.leading, 6).padding(.trailing, 3).padding(.vertical, 7)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(look.fill)  // over the hour lines and the time now
-        .clipShape(RoundedRectangle(cornerRadius: look.radius, style: .continuous))
+        .frame(width: width, height: height)
+        .visualEffect { [height] name, at in
+            let seen = at.bounds(of: .scrollView(axis: .vertical)).map { $0.minY...$0.maxY } ?? 0...height
+            return name.offset(y: Self.shift(seen: seen, column: height))
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(day.hu("EEEE")): \(reasons.map(\.title).joined(separator: ", "))")
         .accessibilityIdentifier("weekDayOff")
@@ -353,7 +350,7 @@ private struct WeekBlock: View {
                 let name = geo.size.width < 100 ? l.shortTitle : l.title  // a small phone's six days, lessons side by side
                 VStack(alignment: .leading, spacing: 0) {
                     if let test {
-                        UprightLabel(lesson: l, room: room, test: test, look: look)
+                        UprightLabel(lesson: l, room: room, test: test, look: look, width: geo.size.width - 9 - edge)
                     } else if short {
                         (Text(name).substituted(l) + Text(narrow ? "" : room.map { " · \($0)" } ?? "").foregroundStyle(look.second)).blockName().lineLimit(1)
                     } else {
@@ -413,7 +410,7 @@ private struct WeekBlock: View {
     }
 }
 
-private struct BlockName: ViewModifier {
+struct BlockName: ViewModifier {
     @Environment(\.theme) private var theme
     @Environment(\.dynamicTypeSize) private var type
     func body(content: Content) -> some View { content.font(theme.style.row == nil ? .caption.weight(.semibold) : Font(Self.font(12, theme, type))) }
