@@ -11,28 +11,45 @@ struct GradesView: View {
     /// Set by a notification's link: the list, over whatever was open.
     @Binding var showList: Bool
 
+    /// The average's own row, in two halves.
+    private static let whole = "whole"
+
     var body: some View {
         let page = store.shownGradesPage, grades = page.grades, subjects = page.subjects, classes = page.classes
         let hasTermGrades = page.hasTermGrades
 
         // Plakát's poster is the page's top: the new grades come under it
         let posterFirst = theme == .plakat
-        let first = subjects.first?.subject
+        let average = store.shown.grades.isEmpty ? PosterTop(title: 29) : .average(page.average.map(store.rounding.grade), title: 29)
+        let top = {
+            // the same average as the badge's (the mean of the subject averages), not all grades pooled
+            AverageTop(average: page.average, title: $0, note: GradesLogic.basis(grades), size: 56, facts: facts(grades, classes),
+                       classAverage: classes?.theirs, counted: grades, points: page.running)
+        }
 
-        HalvesView(path: $path, shown: mode == 0 ? first : nil) { two in
+        HalvesView(path: $path, shown: Self.whole) { two in
             ScrollViewReader { proxy in
                 ThemeList {
                     StaleRow(note: store.gradesNote, id: "gradesStale")
-                    if !posterFirst { NewGradesSection { path.append($0) } }
+                    if two || !posterFirst { NewGradesSection { path.append($0) } }
 
                     // no grades at all: an empty summary would only sit under the overlay's message
                     if !store.shown.grades.isEmpty {
-                        AverageTop(average: page.average, title: "Összesített átlag", note: GradesLogic.basis(grades), size: 56,
-                                   facts: facts(grades, classes),
-                                   // the same average as the badge's (the mean of the subject averages), not all grades pooled
-                                   classAverage: classes?.theirs, counted: grades, points: page.running)
+                        if two {
+                            // the subjects at once under it; everything about it is beside them
+                            Section {
+                                Button { path = NavigationPath() } label: {
+                                    HStack { AverageSummary(value: page.average, title: "Összesített átlag", note: GradesLogic.basis(grades), size: 42); Disclosure() }.contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .opens(Self.whole)
+                                .accessibilityIdentifier("wholeAverage")
+                            }
+                        } else {
+                            top("Összesített átlag")
+                        }
                     }
-                    if posterFirst { NewGradesSection { path.append($0) } }
+                    if !two, posterFirst { NewGradesSection { path.append($0) } }
                     if !store.shown.grades.isEmpty {
                         // its own section: the subjects' card keeps its rounded top corners, no separator above it
                         Section {
@@ -66,7 +83,7 @@ struct GradesView: View {
                     }
                 }
                 .skeleton(store.firstSync, grey: true)
-                .environment(\.posterTop, store.shown.grades.isEmpty ? PosterTop(title: 29) : .average(page.average.map(store.rounding.grade), title: 29))
+                .environment(\.posterTop, two ? PosterTop(color: average.color, ink: average.ink, title: 29) : average)
                 // hidden grades aren't "no grades": their rows to flip are in the list
                 .listState("grades", isEmpty: store.data.grades.isEmpty, empty: "Még nincs jegyed", image: "star")
                 .recapCover($recap)
@@ -103,7 +120,18 @@ struct GradesView: View {
                 }
             }
         } other: {
-            if let first { SubjectView(subject: first).id(first) } else { NothingPicked() }
+            if store.shown.grades.isEmpty { NothingPicked() } else {
+                ThemeList {
+                    top("Átlag")
+                    if !store.firstSync, grades.contains(where: StatsLogic.eligible) {
+                        Section { NavigationLink("Statisztikák", value: StatsRoute.overview) } header: { GroupGap() }
+                    }
+                }
+                .contentMargins(.top, 8, for: .scrollContent)
+                .skeleton(store.firstSync, grey: true)
+                .fullTitle("Összesített átlag")
+                .environment(\.posterTop, average)
+            }
         }
     }
 

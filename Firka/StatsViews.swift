@@ -505,6 +505,7 @@ struct SubjectComparisonView: View {
                     ForEach(StatsLogic.Sort.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
+                .wholeSegments()
                 .accessibilityIdentifier("statsSort")
                 // the averages are today's: no period to pick for them
                 if sort != .average {
@@ -542,7 +543,7 @@ struct SubjectComparisonView: View {
                 } }
             }
         }
-        .navigationTitle("Tantárgyak")
+        .halfTitle("Tantárgyak")
         .navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -556,13 +557,16 @@ private struct ComparisonRow: View {
     /// Whether the class averages are this sync's.
     let current: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.half) private var half
 
     var body: some View {
-        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 10))
+        // under the name where beside it there is no room for a whole word
+        let under = typeSize.isAccessibilitySize || half?.narrow == true
+        let layout = under ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 10))
         layout {
             Text(row.subject.name).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 10) {
-                bar.frame(width: typeSize.isAccessibilitySize ? nil : 96, height: 8).frame(maxWidth: typeSize.isAccessibilitySize ? .infinity : nil)
+                bar.frame(width: under ? nil : 96, height: 8).frame(maxWidth: under ? .infinity : nil)
                 Text(value).font(.body.monospacedDigit()).foregroundStyle(.second).frame(minWidth: 46, alignment: .trailing)
             }
         }

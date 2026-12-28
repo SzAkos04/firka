@@ -25,6 +25,7 @@ struct HalvesView<First: View, Other: View>: View {
     @State private var again = 0
 
     var body: some View {
+        let narrow = (width ?? 400) < 350
         let two = Halves.fit(horizontal, vertical), left = Halves.left(path, staying: staying), depth = path.count - left.count
         HStack(spacing: 0) {
             if two {
@@ -39,6 +40,7 @@ struct HalvesView<First: View, Other: View>: View {
                     }
                 }) { list(true).modifier(InHalf()).pages() }
                     .environment(\.beside, .init(open: depth > 0 ? opened : shown, taps: again))
+                    .environment(\.half, .init(right: false, narrow: narrow))
                     .frame(width: width)
             }
             // one and the same, folded and open: its pages keep what was typed or picked on them
@@ -48,7 +50,11 @@ struct HalvesView<First: View, Other: View>: View {
             } : $path) {
                 Group { if two { other() } else { list(false) } }.pages()
             }
-            .environment(\.firstPage, depth == 1 ? Binding { opened } set: { if !Halves.stays($0) { opened = $0 } } : nil)
+            .environment(\.firstPage, depth == 1 ? Binding { opened } set: { id in
+                // a page pushed over the first one asks before it is told that it isn't the first
+                if path.count == Halves.left(path, staying: staying).count + 1, !Halves.stays(id) { opened = id }
+            } : nil)
+            .environment(\.half, two ? .init(right: true, narrow: narrow) : nil)
             .environment(\.noWayBack, two && !returns && depth == 1 && (picked || left.count > 0))
         }
         .environment(\.horizontalSizeClass, two ? .compact : horizontal)  // each is as wide as a phone
@@ -89,7 +95,11 @@ private extension NavigationPath {
     }
 }
 
+/// Where a page is in two halves; `narrow`: the display is held upright, and a half is no wider than the smallest phones.
+struct Half: Equatable { let right: Bool, narrow: Bool }
+
 extension EnvironmentValues {
+    @Entry var half: Half?
     /// In the left half: what the right one shows.
     @Entry var beside: Beside?
     /// The right half's first page: nothing is under it.
@@ -129,7 +139,9 @@ private struct InHalf: ViewModifier {
     func body(content: Content) -> some View {
         content.navigationBarBackButtonHidden(none)
             .onChange(of: first != nil, initial: true) { if let id { first?.wrappedValue = id } }
-            .toolbarTitleDisplayMode(beside == nil ? .automatic : .inlineLarge)
+            // in the bar's one line; beside a back button a small one, as iOS loses a large one there when the phone is turned or opened
+            .toolbarTitleDisplayMode(beside == nil ? .automatic : id == nil ? .inlineLarge : .inline)
+            .contentMargins(beside == nil ? [] : .top, 8, for: .scrollContent)  // the first card right under the title's line
             .ignoresSafeArea(.container, edges: beside == nil ? [] : .trailing)  // iOS keeps the left half's pages clear of its bars too, which are at the right one
     }
 }
@@ -157,6 +169,49 @@ private struct OpenRow<Value: Hashable>: ViewModifier {
 /// The right half before anything is picked.
 struct NothingPicked: View {
     var body: some View {
-        ContentUnavailableView("Válassz a listából", systemImage: "hand.tap").themedPage()
+        ContentUnavailableView("Válassz a listából", systemImage: "hand.tap").themedPage().environment(\.posterTop, PosterTop())
+    }
+}
+
+extension View {
+    /// `navigationTitle`, but whole in the right half's bar, which the clock and the buttons leave little room.
+    /// `crowded`: buttons on both sides of it, and in a narrow half no room at all.
+    func halfTitle(_ title: String, crowded: Bool = false) -> some View { modifier(HalfTitle(title: title, crowded: crowded)) }
+    /// A segmented picker in a narrow half: each part as wide as its word needs, else the longest is cut short.
+    func wholeSegments() -> some View { modifier(WholeSegments()) }
+}
+
+private struct HalfTitle: ViewModifier {
+    let title: String, crowded: Bool
+    @Environment(\.half) private var half
+    func body(content: Content) -> some View {
+        if crowded, half?.narrow == true {
+            content.navigationTitle(title).toolbar { ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) } }
+        } else if half?.right == true {
+            content.fullTitle(title)
+        } else {
+            content.navigationTitle(title)
+        }
+    }
+}
+
+private struct WholeSegments: ViewModifier {
+    @Environment(\.half) private var half
+    func body(content: Content) -> some View { content.background { if half?.narrow == true { Probe().accessibilityHidden(true) } } }
+
+    /// SwiftUI has no way to say it: the picker is found beside this view.
+    private struct Probe: UIViewRepresentable {
+        func makeUIView(context: Context) -> Finder { Finder() }
+        func updateUIView(_: Finder, context: Context) {}
+    }
+    private final class Finder: UIView {
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                func picker(_ v: UIView) -> UISegmentedControl? { v as? UISegmentedControl ?? v.subviews.lazy.compactMap(picker).first { _ in true } }
+                sequence(first: self as UIView, next: \.superview).prefix(8).lazy.compactMap(picker).first { _ in true }?.apportionsSegmentWidthsByContent = true
+            }
+        }
     }
 }

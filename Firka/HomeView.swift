@@ -42,6 +42,8 @@ struct HomeView: View {
                 .navigationTitle(part == .right ? "" : HomeLogic.greeting(name: store.data.studentName, hour: Calendar.hu.component(.hour, from: now),
                                                      fits: { theme.style.largeTitleFits($0, typeSize, in: width) }))
                 .toolbar {
+                    // a bar without anything in it goes, and the sections begin above the left half's
+                    if part == .right { ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) } }
                     // KRÉTA's: its results open the school's pages (a university's come with Neptun)
                     if !store.data.university, part != .left {
                         ToolbarItem(placement: .topBarTrailing) {
@@ -153,7 +155,7 @@ struct HomeView: View {
             }
         }
         .skeleton(store.firstSync)
-        .environment(\.posterTop, PosterTop(color: Plakat.home, poster: card != nil && sections.first == .now, title: 29))
+        .environment(\.posterTop, part == .right ? PosterTop() : PosterTop(color: Plakat.home, poster: card != nil && sections.first == .now, title: 29))
     }
 
     private func customizeButton(_ title: String) -> some View {
