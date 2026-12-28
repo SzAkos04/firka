@@ -47,6 +47,8 @@ enum Plakat {
                         // the sticker beside the cards, if need be a little smaller; else under them
                         if c.substitute != nil, !stacked { ForEach(Self.stickers, id: \.self) { lead(flips, sticker: $0) } }
                         VStack(alignment: .leading, spacing: 12) { lead(flips); sticker }
+                        // a narrow phone, a long room: when it is goes under the cards
+                        VStack(alignment: .leading, spacing: 12) { lead(flips, when: false); when; sticker }
                     }
                     .padding(.top, 12)
                 }
@@ -83,7 +85,7 @@ enum Plakat {
         }
 
         /// The cards, and what they count beside them.
-        private func lead(_ flips: [String], sticker size: CGFloat? = nil) -> some View {
+        private func lead(_ flips: [String], sticker size: CGFloat? = nil, when beside: Bool = true) -> some View {
             (type > .xLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 16))) {
                 HStack(spacing: 6) {
                     ForEach(flips.indices, id: \.self) { i in FlipCard(text: flips[i], width: flips.count < 3 ? 80 : flips.count == 3 ? 66 : 54) }
@@ -93,10 +95,15 @@ enum Plakat {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(c.minutesLeft != nil ? "perc van hátra" : "terem").themeFont(22, .black, as: .title3)
                         .lineLimit(flips.count < 3 && type <= .xLarge ? 1 : 2).minimumScaleFactor(0.5).fixedSize(horizontal: false, vertical: true)
-                    Text((c.line ?? c.end).replacingOccurrences(of: "-", with: "\u{2011}")).themeFont(16, .semibold, as: .callout).monospacedDigit().minimumScaleFactor(0.8).fixedSize(horizontal: false, vertical: true)
+                    if beside { when }
                     if let size, let sub = c.substitute { Sticker(text: sub, size: size).lineLimit(1).fixedSize().padding(.top, 9) }
                 }
+                .frame(idealWidth: size == nil ? 100 : nil, maxWidth: size == nil ? .infinity : nil, alignment: .leading)  // the least it reads well in
             }
+        }
+
+        private var when: some View {
+            Text((c.line ?? c.end).replacingOccurrences(of: "-", with: "\u{2011}")).themeFont(16, .semibold, as: .callout).monospacedDigit().minimumScaleFactor(0.8).fixedSize(horizontal: false, vertical: true)
         }
 
         private static let stickers: [CGFloat] = [14.5, 13.8, 13.2, 12.6]

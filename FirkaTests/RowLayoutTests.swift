@@ -244,6 +244,16 @@ extension Global {
             }
         }
 
+        @Test("Plakát's flip cards leave room for when the lesson is, or it goes under them: never down a column of a word a line")
+        func whenBesideTheFlips() {
+            func card(_ room: String) -> CGFloat {
+                var l = lesson("l", day: day, from: 480, subject: "fizika")
+                l.room = room
+                return height(NowCard(card: .init(kind: .before, lesson: l), now: day.addingTimeInterval(450 * 60)), 288, .large, .plakat)
+            }
+            #expect(card("107") <= card("7") + 40 && card("B204") <= card("7") + 40, "\(card("107")), \(card("B204")), not \(card("7"))")
+        }
+
         @Test("Negyvenöt's large average leaves room for the expected grade beside it, zoomed (320 pt) too: smaller there, as large as ever on a 375 pt phone")
         func averageBesideExpected() {
             func top(_ average: String, _ width: CGFloat, expected: Bool) -> CGFloat {
