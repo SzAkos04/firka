@@ -252,7 +252,7 @@ struct MessageDetail: View {
                     .font(.subheadline).foregroundStyle(.second)
                 Divider()
                 if failed {
-                    Label("Nem sikerült letölteni a teljes üzenetet, csak az eleje látható.", systemImage: "exclamationmark.triangle")
+                    Label(message.failedNote, systemImage: "exclamationmark.triangle")
                         .font(.footnote).foregroundStyle(Color.pending)
                     Button("Újrapróbálás") { Task { await load() } }.font(.footnote).accentAction()
                 }

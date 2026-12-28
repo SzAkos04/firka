@@ -315,6 +315,8 @@ extension Global {
             let list = try await #require(Outbox.school(s)).sentMessages()
             #expect(list.map(\.id) == ["p7", "p9"] && list.allSatisfy { !$0.unread })
             #expect(list.last?.title == "Fakultáció" && list.last?.date == budapest(2026, 9, 1, 10, 59), "a flat row")
+            // its text not downloaded: nothing of it is on screen, unlike an inbox message's start
+            #expect(list.last?.failedNote == "Nem sikerült letölteni az üzenet szövegét." && list.first?.failedNote.contains("csak az eleje látható") == true)
             // the only one, as on the owner's phone: with it unreadable the whole list failed
             let alone = try Kreta.apiDecoder.decode([Lossy<PostaladaElem>].self, from: Data("[\(Self.sentRow)]".utf8))
             #expect(try Lossy.values(in: alone).map(\.id) == ["p9"])
