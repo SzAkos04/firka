@@ -128,4 +128,14 @@ struct SchoolBreakTests {
         let held = SchoolBreak.find([event(monday, "Téli szünet"), lesson("x", day: monday, from: 480)]) { _ in true }
         #expect(SchoolBreak.day(monday, events: [event(monday, "Téli szünet")], breaks: held).others.count == 1)
     }
+
+    @Test("why a day has no lessons, for its column in the whole week: its break and its own events, each with its sign; never another day's")
+    func reasons() {
+        let monday = budapest(2027, 3, 15), all = [event(monday, "Ünnepnap (Nem órarendi nap) (Hétfő)")] + school(monday).dropFirst()
+        #expect(SchoolBreak.reasons(monday, in: all, breaks: []) == [.init(title: "Ünnepnap", symbol: "flag.fill")])
+        #expect(SchoolBreak.reasons(monday.adding(days: 1), in: all, breaks: []).isEmpty)
+        let days = winter(0...11) + [event(budapest(2026, 12, 24), "Szenteste (Nem órarendi nap)")], breaks = SchoolBreak.find(days) { _ in true }
+        #expect(SchoolBreak.reasons(budapest(2026, 12, 24), in: days, breaks: breaks)
+            == [.init(title: "Téli szünet", symbol: "snowflake"), .init(title: "Szenteste", symbol: "flag.fill")])
+    }
 }

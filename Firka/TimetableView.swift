@@ -231,6 +231,7 @@ struct TimetableView: View {
     private func weekPages(upright: Bool) -> some View {
         // one rule for the columns and the title: a free weekend day picked upright is no school day sideways
         let lessonDays = lessonDays  // worked out once, not for each page and day
+        let breaks = store.schoolBreaks
         let landscapeDays = { (w: Date) in TimetableNav.days(week: w, lessonDays: lessonDays) }
         return WeekLandscape(week: week, today: today,
                       days: landscapeDays,
@@ -247,6 +248,7 @@ struct TimetableView: View {
                       // a week that didn't load this time, shown from before: said, with the retry
                       stale: !loading && !store.isLoaded(week: week) && lessons.contains { !$0.isEvent && $0.start.startOfWeek == week }
                         ? { Task { await retry() } } : nil,
+                      reasons: { d in SchoolBreak.reasons(d, in: d.startOfWeek == week ? lessons : store.cachedLessons(week: d.startOfWeek), breaks: breaks) },
                       upright: upright ? { testLessons(week: $0) } : nil) { emptyWeek($0, upright: upright) }
             .task(id: week) { await load() }
             .onChange(of: store.data.updated) { Task { await load() } }

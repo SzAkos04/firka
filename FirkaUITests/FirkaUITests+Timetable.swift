@@ -682,6 +682,33 @@ extension FirkaUITests {
         XCTAssertFalse(overview.exists, "not offered at accessibility text sizes")
     }
 
+    /// A day off in a week with lessons: its column in the whole week says why it is empty, upright and sideways, in every theme.
+    func testHolidayInTheWholeWeek() {
+        let friday = iso(Self.monday.addingTimeInterval((4 * 24 + 9) * 3600))
+        for theme in ["kihegyezve", "kockas", "plakat", "negyvenot"] {
+            launch(["FIRKA_DEMO": "freeDays", "FIRKA_THEME": theme, "FIRKA_TIMETABLE_ENTRY_NOW": friday], on: "Órarend")
+            let overview = app.navigationBars.buttons["weekOverview"], off = any("weekDayOff")
+            XCTAssertTrue(shows(overview))
+            overview.tap()
+            XCTAssertTrue(shows(off), theme)
+            XCTAssertEqual(off.label, "péntek: Ünnepnap", theme)
+            XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "weekDayOff").count, 1, "no day with lessons, cancelled ones neither")
+            settle(off)
+            keepScreenshot("holiday-\(theme)-light")
+            keepDark("holiday-\(theme)-dark", fade: 0.5)
+        }
+        textSize = "UICTContentSizeCategoryXXXL"
+        relaunch(["FIRKA_THEME": "kihegyezve"], on: "Órarend")
+        app.navigationBars.buttons["weekOverview"].tap()
+        XCTAssertTrue(shows(any("weekDayOff")), "the largest text it is offered at")
+        settle(any("weekDayOff"))
+        keepScreenshot("holiday-xxxl")
+        turn(.landscapeRight)
+        XCTAssertTrue(shows(any("weekDayOff")), "sideways")
+        keepScreenshot("holiday-sideways")
+        turn(.portrait)
+    }
+
     /// The break running now is a row of today's list, and only today's.
     func testRunningBreakInTheDayList() {
         launch(["FIRKA_TIMETABLE_ENTRY_NOW": iso(Self.monday.addingTimeInterval(8 * 3600 + 50 * 60))], on: "Órarend")  // 8:00–8:45, then 8:55

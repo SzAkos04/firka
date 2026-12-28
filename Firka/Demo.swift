@@ -211,7 +211,7 @@ extension AppStore {
 
 // Fake data for trying the app without a KRÉTA account (debug builds only).
 extension Snapshot {
-    /// FIRKA_DEMO=freeDays: `monday`'s week with Monday all cancelled, Friday free and a working Saturday whose only
+    /// FIRKA_DEMO=freeDays: `monday`'s week with Monday all cancelled, Friday a holiday and a working Saturday whose only
     /// lesson (09:00–10:00) is cancelled.
     static func freeDaysDemo(_ s: Snapshot, monday: Date) -> Snapshot {
         var s = s
@@ -224,6 +224,7 @@ extension Snapshot {
         let nine = Calendar.hu.date(bySettingHour: 9, minute: 0, second: 0, of: monday.adding(days: 5))!
         s.lessons.append(Lesson(id: "sat", start: nine, end: nine.addingTimeInterval(3600), name: "fizika", number: 1,
                                 cancelled: true, stateText: "Elmaradt"))
+        s.lessons.append(Lesson(id: "holiday", kind: .event, start: friday, end: friday, name: "Ünnepnap (Nem órarendi nap) (Péntek)"))
         return s
     }
 
