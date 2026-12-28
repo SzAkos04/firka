@@ -23,12 +23,12 @@ struct UprightLabel: View {
             if let room {
                 Group {
                     if room.count < 5, lesson.substitute != nil {
-                        // a number beside the substitute's sign, smaller if need be; where that is too wide the number alone
+                        // a number beside the substitute's sign, smaller if need be; else the sign under it: the time now has a colour of its own
                         ViewThatFits(in: .horizontal) {
                             ForEach([11, 9.5, 8], id: \.self) { size in
                                 Text(room).substituted(lesson).font(.system(size: ThemeStyle.scaled(size, .caption2, type), weight: .medium)).lineLimit(1).fixedSize()
                             }
-                            Text(room).lineLimit(1)
+                            VStack(alignment: .leading, spacing: 0) { Text(room).lineLimit(1); Image(systemName: "person.2.fill") }
                         }
                     } else {
                         Text(room).substituted(lesson).lineLimit(2)

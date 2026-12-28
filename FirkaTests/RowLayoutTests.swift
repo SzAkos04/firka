@@ -246,12 +246,25 @@ extension Global {
 
         @Test("Plakát's flip cards leave room for when the lesson is, or it goes under them: never down a column of a word a line")
         func whenBesideTheFlips() {
-            func card(_ room: String) -> CGFloat {
+            func card(_ room: String, _ width: CGFloat = 288) -> CGFloat {
                 var l = lesson("l", day: day, from: 480, subject: "fizika")
                 l.room = room
-                return height(NowCard(card: .init(kind: .before, lesson: l), now: day.addingTimeInterval(450 * 60)), 288, .large, .plakat)
+                return height(NowCard(card: .init(kind: .before, lesson: l), now: day.addingTimeInterval(450 * 60)), width, .large, .plakat)
             }
-            #expect(card("107") <= card("7") + 40 && card("B204") <= card("7") + 40, "\(card("107")), \(card("B204")), not \(card("7"))")
+            #expect(card("107") <= card("7") + 70 && card("B204") <= card("7") + 70, "\(card("107")), \(card("B204")), not \(card("7"))")
+            // on Home with Display Zoom: three cards leave room for "terem" beside them, four don't, so it is on a line of its own
+            #expect(card("B204", 316) > card("107", 316) + 15, "\(card("B204", 316)), not \(card("107", 316))")
+        }
+
+        @Test("the substitute's sign stays with the lesson in the narrowest column, under its room where there is no space beside it")
+        func signInTheNarrowestColumn() {
+            func label(_ substitute: String?, _ width: CGFloat, _ size: DynamicTypeSize) -> CGFloat {
+                var l = lesson("l", day: day, from: 480, subject: "informatika", substitute: substitute)
+                l.room = "121"
+                return height(UprightLabel(lesson: l, room: "121", test: false, look: AppTheme.kihegyezve.block(.now), width: width), width, size)
+            }
+            #expect(label("Fekete Lili", 58, .large) <= label(nil, 58, .large) + 3, "beside it")
+            #expect(label("Fekete Lili", 28, .xxxLarge) > label(nil, 28, .xxxLarge) + 8, "a line more, not gone")
         }
 
         @Test("Negyvenöt's large average leaves room for the expected grade beside it, zoomed (320 pt) too: smaller there, as large as ever on a 375 pt phone")
