@@ -60,9 +60,9 @@ final class FirkaUITests: XCTestCase {
 
     /// Asked for another phone's screen (FIRKA_SIZE), the app has it: else the test would only repeat this one's.
     private func sized() {
-        guard let size = app.launchEnvironment["FIRKA_SIZE"]?.split(separator: "x").compactMap({ Double($0) }), size.count == 2 else { return }
-        let ratio = { (f: CGRect) in f.width / f.height }
-        XCTAssertTrue(poll(3) { abs(ratio(self.app.windows.firstMatch.frame) - size[0] / size[1]) < 0.01 }, "not \(size): \(app.windows.firstMatch.frame)")
+        guard let size = app.launchEnvironment["FIRKA_SIZE"] else { return }
+        let ok = { let f = self.app.windows.firstMatch.frame.size; return abs(f.width - self.stage.width) < 1 && abs(f.height - self.stage.height) < 1 }
+        XCTAssertTrue(poll(3, ok), "not \(size), \(stage): \(app.windows.firstMatch.frame)")
     }
 
     /// false: the app didn't answer; a launch is the way then.
