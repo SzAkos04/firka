@@ -21,7 +21,7 @@ struct LessonDetail: View {
             if !lesson.isEvent {
                 Section {
                     HideLessonButton(lesson: lesson)
-                } footer: { Note {
+                } header: { GroupGap() } footer: { Note {
                     if !HiddenLessons.shared.isHidden(lesson) { Text("Elrejtheted az órát, ha szerepel az órarendben, de nem tartják meg.") }
                 } }
             }
@@ -90,7 +90,7 @@ struct HomeworkDetail: View {
             if hw.done != true {
                 Section {
                     HomeworkTickButton(hw: hw).accessibilityIdentifier("homeworkTick")
-                } footer: { Note { Text("Csak ezen a telefonon jelölöd késznek, a tanárod nem látja.") } }
+                } header: { GroupGap() } footer: { Note { Text("Csak ezen a telefonon jelölöd késznek, a tanárod nem látja.") } }
             }
         }
         .fullTitle(hw.subject.name)

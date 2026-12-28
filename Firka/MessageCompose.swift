@@ -259,7 +259,7 @@ struct ComposeView: View {
             }
             Section {
                 TextField("Üzenet", text: draft.text, axis: .vertical).lineLimit(8...).accessibilityIdentifier("composeText")
-            }
+            } header: { GroupGap() }
             if outbox.drafts.contains(where: { $0.id == id }) {
                 Section {
                     Button(role: .destructive) { confirmDiscard = true } label: { DestructiveLabel("Piszkozat törlése") }.accessibilityIdentifier("composeDiscard")
@@ -267,7 +267,7 @@ struct ComposeView: View {
                             Button("Törlés", role: .destructive) { outbox.discard(id); dismiss() }
                             Button("Mégse", role: .cancel) {}
                         }
-                }
+                } header: { GroupGap() }
             }
         }
         .disabled(entry.sending)
