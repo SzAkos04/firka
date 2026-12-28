@@ -73,6 +73,7 @@ enum Kihegyezve {
                     s.onHero.opacity(0.35).frame(height: 1)
                     ThenLine(then: then)
                         .modifier(OpensNext())
+                        .padding(.top, 5).padding(.bottom, -4)  // in the middle between the line and the card's edge, which has more room
                 }
             }
             .fixedSize(horizontal: false, vertical: true)  // a list's row is a hair too low for it with a larger text: the subject ended in "…"
