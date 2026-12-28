@@ -345,7 +345,13 @@ extension FirkaUITests {
         text.typeText("Holnap nem leszek.")
         both("compose")
         send.tap()
-        let ask = app.alerts["Elküldöd 2 címzettnek?"]
+        let ask = app.alerts["Elküldöd 2 címzettnek?"], keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(shows(ask))
+        // the field has let go of the keyboard before the question: iOS would give it back as an alert closes, over the pages after this one too
+        ask.buttons["Mégse"].tap()
+        XCTAssertTrue(gone(ask))
+        XCTAssertFalse(poll(1) { keyboard.exists }, "the keyboard doesn't come back")
+        send.tap()
         XCTAssertTrue(shows(ask))
         XCTAssertTrue(ask.staticTexts["Kovács Anna, Nagy Péter"].exists, "who gets it, before it goes")
         ask.buttons["Küldés"].tap()

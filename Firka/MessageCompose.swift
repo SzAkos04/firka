@@ -262,7 +262,7 @@ struct ComposeView: View {
             } header: { GroupGap() }
             if outbox.drafts.contains(where: { $0.id == id }) {
                 Section {
-                    Button(role: .destructive) { confirmDiscard = true } label: { DestructiveLabel("Piszkozat törlése") }.accessibilityIdentifier("composeDiscard")
+                    Button(role: .destructive) { letGo(); confirmDiscard = true } label: { DestructiveLabel("Piszkozat törlése") }.accessibilityIdentifier("composeDiscard")
                         .confirmationDialog("Törlöd a piszkozatot?", isPresented: $confirmDiscard, titleVisibility: .visible) {
                             Button("Törlés", role: .destructive) { outbox.discard(id); dismiss() }
                             Button("Mégse", role: .cancel) {}
@@ -279,7 +279,7 @@ struct ComposeView: View {
                 if entry.sending {
                     ProgressView().accessibilityLabel("Küldés folyamatban")
                 } else {
-                    Button("Küldés") { if entry.question != nil { confirmSend = true } else { send() } }
+                    Button("Küldés") { letGo(); if entry.question != nil { confirmSend = true } else { send() } }
                         .accentAction().disabled(!entry.draft.canSend).accessibilityIdentifier("composeSend")
                 }
             }
@@ -300,6 +300,10 @@ struct ComposeView: View {
         .onChange(of: store.needsReauth) { if AppStore.account != account { dismiss() } }
         .task { if !id.isEmpty, outbox.recipients == nil { try? await outbox.loadRecipients(store) } }
     }
+
+    /// The keyboard goes before an alert comes: iOS gives it back to the field as the alert closes, and with this page on its way out
+    /// it stayed over the next ones, the tab bar under it.
+    private func letGo() { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
 
     /// The line being written, above the keyboard: SwiftUI brings a field there as it is tapped, but doesn't follow it as it grows.
     private func showCaret(_ text: UITextView) {
