@@ -132,3 +132,10 @@ extension String {
         range(of: "<[a-zA-Z/!]", options: .regularExpression) == nil ? replacingOccurrences(of: "\n", with: "<br>") : self
     }
 }
+
+extension Message {
+    /// Its whole text didn't come: a sent message's list has none of it, the inbox's its start.
+    var failedNote: String {
+        html.strippingTags.isEmpty ? "Nem sikerült letölteni az üzenet szövegét." : "Nem sikerült letölteni a teljes üzenetet, csak az eleje látható."
+    }
+}
