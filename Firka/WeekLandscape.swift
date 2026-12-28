@@ -24,6 +24,8 @@ struct WeekLandscape<Empty: View>: View {
     var skeleton: (Date) -> [Lesson] = { _ in [] }
     /// The shown week is the cache's, its download failed: the retry; nil when it's current.
     var stale: (() -> Void)?
+    /// What the school's calendar says of a day, shown in its column when it has no lessons.
+    var reasons: (Date) -> [SchoolBreak.Reason] = { _ in [] }
     /// Upright: a week's lessons with a test, to mark them; nil sideways. Then a block says its short subject and room
     /// however narrow, a lesson alone at its time opens at a tap, and "Ma" is the toolbar's.
     var upright: ((Date) -> Set<Lesson.Occurrence>)?
@@ -67,7 +69,7 @@ struct WeekLandscape<Empty: View>: View {
                         // a size of its own, the week drawn in it: to open on the shown week iOS measures every page before it,
                         // and with their lessons that took over a second, while the phone was already turned
                         Color.clear.containerRelativeFrame(.horizontal).overlay {
-                            WeekPage(days: days(w), lessons: lessons(w), skeleton: skeleton(w), today: today, working: Set(days(w).filter(workingWeekend)), tests: upright?(w), insets: insets, open: open) { empty(w) }
+                            WeekPage(days: days(w), lessons: lessons(w), skeleton: skeleton(w), today: today, working: Set(days(w).filter(workingWeekend)), tests: upright?(w), insets: insets, reasons: reasons, open: open) { empty(w) }
                                 .padding(.leading, insets.leading).padding(.trailing, insets.trailing)
                         }
                     }
@@ -161,6 +163,7 @@ private struct WeekPage<Empty: View>: View {
     let tests: Set<Lesson.Occurrence>?
     /// The room it leaves at its sides; the ground behind its days fills it.
     let insets: EdgeInsets
+    let reasons: (Date) -> [SchoolBreak.Reason]
     let open: (Lesson) -> Void
     @ViewBuilder let empty: Empty
     @Environment(\.theme) private var theme
@@ -238,6 +241,9 @@ private struct WeekPage<Empty: View>: View {
                         Rectangle().fill(look.now).frame(width: column, height: 3).offset(x: x(today), y: y(now) - 1)
                     }
                     ForEach(days, id: \.self) { d in
+                        if known, byDay[d] == nil, case let why = reasons(d), !why.isEmpty {
+                            WeekDayOff(day: d, reasons: why).frame(width: column - 7, height: y(span.upperBound) - 2).offset(x: x(d) + 2, y: 1)
+                        }
                         let layout = DayGrid.layout(byDay[d] ?? [])
                         ForEach(layout.blocks, id: \.lesson.id) { b in
                             let lane = (column - 4) / CGFloat(b.lanes)
@@ -278,6 +284,35 @@ private struct WeekPage<Empty: View>: View {
         }
         .frame(width: 16, height: y(span.upperBound) + 4).offset(x: gutter - 19, y: -2)
         .accessibilityHidden(true)
+    }
+}
+
+/// A day without lessons, down its whole column: why, as the day list's cards say it.
+private struct WeekDayOff: View {
+    let day: Date
+    let reasons: [SchoolBreak.Reason]
+    @Environment(\.theme) private var theme
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        let look = theme.block(.ahead)
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(reasons.indices, id: \.self) { i in
+                VStack(alignment: .leading, spacing: 3) {
+                    Image(systemName: reasons[i].symbol).font(.caption).foregroundStyle(.purple)
+                    let title = reasons[i].title
+                    // no more lines than words: a long word gets smaller, not broken up; large text would be cut so
+                    Text(title).blockName().foregroundStyle(look.ink).lineLimit(type > .xLarge ? nil : title.split(separator: " ").count).minimumScaleFactor(0.5)
+                }
+            }
+        }
+        .padding(.leading, 6).padding(.trailing, 3).padding(.vertical, 7)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(look.fill)  // over the hour lines and the time now
+        .clipShape(RoundedRectangle(cornerRadius: look.radius, style: .continuous))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(day.hu("EEEE")): \(reasons.map(\.title).joined(separator: ", "))")
+        .accessibilityIdentifier("weekDayOff")
     }
 }
 

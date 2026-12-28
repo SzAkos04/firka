@@ -75,6 +75,17 @@ struct SchoolBreak: Equatable {
         return (its, events.filter { e in !(e.isBreakDay && its.contains { $0.title == e.eventTitle }) })
     }
 
+    /// An event by name, with its sign.
+    struct Reason: Equatable { var title: String, symbol: String }
+
+    /// Why a day may be without lessons, for the whole week's column: what its cards say.
+    static func reasons(_ date: Date, in lessons: [Lesson], breaks: [SchoolBreak]) -> [Reason] {
+        let its = day(date, events: lessons.filter { $0.isEvent && $0.start.startOfDay == date }, breaks: breaks)
+        return its.breaks.map { Reason(title: $0.title, symbol: $0.symbol) } + its.others.map { Reason(title: $0.eventTitle, symbol: eventSymbol) }
+    }
+    /// An event's that is no break.
+    static let eventSymbol = "flag.fill"
+
     static func find(_ lessons: [Lesson], isLoaded: (Date) -> Bool) -> [SchoolBreak] {
         let events = lessons.filter(\.isEvent), school = TimetableNav.lessonDays(lessons)  // cancelled lessons' days too
         let held = TimetableNav.lessonDays(lessons.filter { !$0.cancelled }).union(events.filter(\.saysTeaching).flatMap(\.eventDays))
@@ -132,7 +143,7 @@ private struct EventRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: its?.symbol ?? "flag.fill").foregroundStyle(.purple).frame(minWidth: 28).accessibilityHidden(true)
+            Image(systemName: its?.symbol ?? SchoolBreak.eventSymbol).foregroundStyle(.purple).frame(minWidth: 28).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                 if let range = its?.range { Text(range.components(separatedBy: " – ").map(\.unbroken).joined(separator: " – ")).font(.subheadline).foregroundStyle(.second) }
