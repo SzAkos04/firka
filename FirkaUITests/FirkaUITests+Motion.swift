@@ -32,8 +32,10 @@ extension FirkaUITests {
     private func startMotion(_ theme: String, _ more: [String: String] = [:]) {
         try? FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
         for ticking in ["FIRKA_HOME_TICKS", "FIRKA_HOME_REDRAW"] { app.launchEnvironment[ticking] = nil }  // the last start's
-        let tuesday = iso(Self.monday.addingTimeInterval(34 * 3600))  // 10:00, in the third lesson
-        launch(["FIRKA_ANIMATIONS": "1", "FIRKA_MOTION": Self.folder.path, "FIRKA_THEME": theme, "FIRKA_HOME_NOW": tuesday, "FIRKA_TIMETABLE_ENTRY_NOW": tuesday].merging(more) { $1 })
+        // 10:00, in the third lesson; on a Monday that day's: from Tuesday the demo's data would be yesterday's, and the notes on that
+        // push the lessons under the tab bar, where nothing is seen to move
+        let morning = iso(Self.monday.addingTimeInterval((Date() < Self.monday.addingTimeInterval(24 * 3600) ? 10 : 34) * 3600))
+        launch(["FIRKA_ANIMATIONS": "1", "FIRKA_MOTION": Self.folder.path, "FIRKA_THEME": theme, "FIRKA_HOME_NOW": morning, "FIRKA_TIMETABLE_ENTRY_NOW": morning].merging(more) { $1 })
         XCTAssertTrue(poll(5) { self.app.tabBars.buttons["Kezdőlap"].exists || self.app.buttons["tutorialNext"].exists })
     }
 
