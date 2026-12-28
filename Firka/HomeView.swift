@@ -184,7 +184,7 @@ struct HomeView: View {
     /// Arriving at the lesson comes first: what and where.
     @ViewBuilder
     private func nowSection(card: HomeLogic.Card?, now: Date, freshness: HomeLogic.Freshness, free: TimetableNav.Ahead?) -> some View {
-        let apart = theme == .plakat && card != nil  // the poster ends round: rows of its section would be a card cut off at it
+        let apart = theme != .kockas && card != nil  // the card ends round: rows of its section would cut it off square, and hang on it
         Section {
             if let card {
                 NavigationLink(value: card.lesson) { NowCard(card: card, now: now).environment(\.nextLesson, card.then.map { NextLesson(lesson: $0, opened: $openedLesson) }) }

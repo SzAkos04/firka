@@ -398,7 +398,7 @@ struct StatsView: View {
                     .accessibilityIdentifier("statsClasses")
                 }
                 NavigationLink("Jegyek megoszlása", value: StatsRoute.distribution(period)).accessibilityIdentifier("statsDistribution")
-            }
+            } header: { GroupGap() }
         }
         .navigationTitle("Statisztikák")
         .navigationBarTitleDisplayMode(.inline)

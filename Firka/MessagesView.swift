@@ -122,7 +122,7 @@ struct MessagesList: View {
                     NavigationLink(value: m) { MessageRow(message: m, sender: authors[m.id]?.renamedTeacher, starred: stars.contains(m.id)) }
                         .accessibilityIdentifier("messageRow")
                 }
-            }
+            } header: { GroupGap() }
             if NeptunProvider.onlyNewest(all) {
                 Section {
                     Text("Csak a legutóbbi \(NeptunProvider.messagePage) Neptun-üzenet jelenik meg.")

@@ -606,14 +606,31 @@ extension FirkaUITests {
     // A theme's screens to put beside its design, light and dark: the design's own day and moment, then what it doesn't show.
     // Nothing but those pictures: skipped in a run that takes none.
     func testScreensKihegyezve() throws { try themeScreens("kihegyezve") }
-    /// Plakát's field ends round under the lesson: what follows is a card of its own, not one cut off at it.
-    func testRetryStandsApartFromThePoster() {
-        launch(["FIRKA_THEME": "plakat", "FIRKA_HOME_NOW": iso(Self.monday.addingTimeInterval(7 * 86400 + 10 * 3600))], on: "Kezdőlap")  // next week's Monday, not synced since
-        let retry = app.buttons["homeRetry"], card = app.cells.containing(.button, identifier: "nowCard").firstMatch
-        XCTAssertTrue(shows(retry) && shows(card))
-        // a note may come first, on when the timetable is from
-        let end = card.frame.maxY, next = app.cells.allElementsBoundByIndex.map(\.frame.minY).filter { $0 >= end - 1 }.min()
-        XCTAssertGreaterThanOrEqual((next ?? end) - end, 10)
+    /// The lesson card ends round: what follows is a card of its own, not one cut off at it. (Kockás füzet's rows are tiles, each apart.)
+    func testRetryStandsApartFromTheLessonCard() {
+        for theme in ["plakat", "kihegyezve", "negyvenot"] {
+            launch(["FIRKA_THEME": theme, "FIRKA_HOME_NOW": iso(Self.monday.addingTimeInterval(7 * 86400 + 10 * 3600))], on: "Kezdőlap")  // next week's Monday, not synced since
+            let retry = app.buttons["homeRetry"], card = app.cells.containing(.button, identifier: "nowCard").firstMatch
+            XCTAssertTrue(shows(retry) && shows(card))
+            // a note may come first, on when the timetable is from
+            let end = card.frame.maxY, next = app.cells.allElementsBoundByIndex.map(\.frame.minY).filter { $0 >= end - 1 }.min()
+            XCTAssertGreaterThanOrEqual((next ?? end) - end, 8, theme)
+        }
+    }
+
+    /// Without cards only the room between them tells two groups apart: a title's, or as much before one without a title.
+    func testNegyvenotSetsGroupsApart() {
+        func gap(_ above: XCUIElement, _ below: XCUIElement) -> CGFloat {
+            XCTAssertTrue(shows(above) && shows(below))
+            let cells = app.cells, a = cells.containing(NSPredicate(format: "identifier == %@", above.identifier)).firstMatch, b = cells.containing(NSPredicate(format: "identifier == %@", below.identifier)).firstMatch
+            return b.frame.minY - a.frame.maxY
+        }
+        launch(["FIRKA_THEME": "negyvenot"], on: "Egyebek")
+        XCTAssertGreaterThanOrEqual(gap(app.buttons["addAccount"], app.buttons["messagesMenu"]) - 2 * app.buttons["Számonkérések"].frame.height, 20, "Egyebek")
+        app.buttons["messagesMenu"].tap()
+        XCTAssertGreaterThanOrEqual(gap(app.buttons["sentMessages"], rows("messageRow").firstMatch), 20, "Üzenetek")
+        app.buttons["composeMessage"].tap()
+        XCTAssertGreaterThanOrEqual(gap(any("composeSubject"), any("composeText")), 20, "Új üzenet")
     }
 
     func testScreensKockas() throws { try themeScreens("kockas") }

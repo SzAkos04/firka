@@ -278,6 +278,13 @@ struct DestructiveLabel: View {
     var body: some View { if theme.style.bare || theme == .plakat { Text(title).foregroundStyle(Color.unjustified) } else { Text(title) } }
 }
 
+/// The header of a group without a title, one that isn't its list's first: without cards only room tells it from the one above.
+/// Nothing in the themes that have cards.
+struct GroupGap: View {
+    @Environment(\.theme) private var theme
+    var body: some View { if theme.style.bare { Color.clear.frame(height: 14).listRowInsets(EdgeInsets()).accessibilityHidden(true) } }
+}
+
 /// A section's footer.
 struct Note<Content: View>: View {
     @ViewBuilder let content: Content

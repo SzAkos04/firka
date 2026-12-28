@@ -3,13 +3,11 @@ import SwiftUI
 struct MoreView: View {
     enum Page: Hashable { case homework, tests, messages, settings, rename, hidden, personalization }
     @Environment(AppStore.self) private var store
-    @Environment(\.theme) private var theme
     @Binding var path: NavigationPath
 
     var body: some View {
         NavigationStack(path: $path) {
-            // its groups have no titles: without cards only the room between them tells them apart
-            ThemeList(spacing: theme.style.bare ? .custom(34) : nil) {
+            ThemeList {
                 AccountsSection()
                 Section {
                     if !store.data.university {  // Neptun has no homework or announced tests
@@ -28,12 +26,12 @@ struct MoreView: View {
                     .accessibilityLabel(title)  // the number once, in words: "3 olvasatlan üzenet"
                     .accessibilityValue(MessageFilter.unreadLabel(unread) ?? "")
                     .accessibilityIdentifier("messagesMenu")
-                }
+                } header: { GroupGap() }
                 Section {
                     NavigationLink(value: Page.rename) { RowLabel("Tantárgyak, tanárok átnevezése", systemImage: "pencil") }
                     NavigationLink(value: Page.hidden) { RowLabel("Elrejtett órák", systemImage: "eye.slash") }
                     NavigationLink(value: Page.settings) { RowLabel("Beállítások", systemImage: "gear") }
-                }
+                } header: { GroupGap() }
             }
             .navigationTitle("Egyebek")
             .navigationDestination(for: Page.self) { $0.screen }
@@ -69,7 +67,7 @@ struct HomeworkList: View {
         ThemeList {
             StaleRow(note: store.staleNote("homework", isEmpty: store.shown.homework.isEmpty))
             if !open.isEmpty { Section("Közelgő") { rows(open) } }
-            if !done.isEmpty { Section { DisclosureGroup { rows(done) } label: { Text("Kész").accessibilityIdentifier("doneHomework") } } }
+            if !done.isEmpty { Section { DisclosureGroup { rows(done) } label: { Text("Kész").accessibilityIdentifier("doneHomework") } } header: { GroupGap() } }
             if !past.isEmpty { Section("Korábbi") { rows(past) } }
         }
         .skeleton(store.firstSync)
