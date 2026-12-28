@@ -179,7 +179,7 @@ extension Global {
     /// sections 2–3); the response bodies are NOT verified at BME yet.
     @Suite("Neptun: the client", .serialized)
     final class NeptunClientTests {
-        deinit { Stub.stop() }
+        let saved = SavedAppState()  // a login left on the simulator (by a UI test) would be the one in use, not these
 
         func session(_ access: String = "a1", expiresIn: TimeInterval = 600, cookie: String = "old") -> NeptunSession {
             neptunSession(access, cookies: ["rt": cookie], expiresIn: expiresIn)

@@ -7,6 +7,7 @@ extension Global {
     /// Settings that survive a restart, and the data the widget reads.
     @Suite("Saved settings", .serialized)
     final class Storage {
+        let saved = SavedAppState()  // a login left on the simulator would own the saved file
         let savedRules = HiddenLessons.shared.rules
         let savedRounding = Rounding.load()
         let savedRenames = (Renames.shared.subjects, Renames.shared.teachers)
