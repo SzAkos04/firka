@@ -72,7 +72,7 @@ struct MessagesList: View {
             // under a search only what it finds
             if writes, search.isEmpty {
                 Section {
-                    NavigationLink(value: MessagePage.sent) { Label("Elküldött", systemImage: "paperplane") }
+                    NavigationLink(value: MessagePage.sent) { Label("Elküldött", systemImage: "paperplane") }.opens(MessagePage.sent)
                         .accessibilityIdentifier("sentMessages")
                     ForEach(Outbox.shared.drafts, id: \.id) { id, e in
                         NavigationLink(value: MessagePage.compose(id)) {
@@ -119,7 +119,7 @@ struct MessagesList: View {
                     .listRowBackground(Color.clear)
                 }
                 ForEach(messages) { m in
-                    NavigationLink(value: m) { MessageRow(message: m, sender: authors[m.id]?.renamedTeacher, starred: stars.contains(m.id)) }
+                    NavigationLink(value: m) { MessageRow(message: m, sender: authors[m.id]?.renamedTeacher, starred: stars.contains(m.id)) }.opens(m.id)
                         .accessibilityIdentifier("messageRow")
                 }
             } header: { GroupGap() }
@@ -168,7 +168,6 @@ struct MessagesList: View {
                 }
             }
         }
-        .navigationDestination(for: MessagePage.self) { $0.screen }
         .refreshable { await store.pulled() }
     }
 
@@ -279,7 +278,6 @@ struct MessageDetail: View {
                 .accessibilityIdentifier("messageStar")
             }
         }
-        .navigationDestination(for: MessagePage.self) { $0.screen }
         // teacher messages arrive shortened in the list; fetch the whole text
         .task(id: message.id) {
             store.markMessageRead(message.id)

@@ -6,13 +6,13 @@ struct MoreView: View {
     @Binding var path: NavigationPath
 
     var body: some View {
-        NavigationStack(path: $path) {
+        HalvesView(path: $path, staying: true) { _ in
             ThemeList {
                 AccountsSection()
                 Section {
                     if !store.data.university {  // Neptun has no homework or announced tests
-                        NavigationLink(value: Page.homework) { RowLabel("Házi feladatok", systemImage: "house") }
-                        NavigationLink(value: Page.tests) { RowLabel("Számonkérések", systemImage: "exclamationmark.bubble") }
+                        NavigationLink(value: Page.homework) { RowLabel("Házi feladatok", systemImage: "house") }.opens(Page.homework)
+                        NavigationLink(value: Page.tests) { RowLabel("Számonkérések", systemImage: "exclamationmark.bubble") }.opens(Page.tests)
                     }
                     // the unread count before the chevron, like Mail's mailboxes (.badge would draw it after)
                     let unread = store.data.unreadCount, title = MessageFilter.menuTitle(university: store.data.university)
@@ -28,17 +28,13 @@ struct MoreView: View {
                     .accessibilityIdentifier("messagesMenu")
                 } header: { GroupGap() }
                 Section {
-                    NavigationLink(value: Page.rename) { RowLabel("Tantárgyak, tanárok átnevezése", systemImage: "pencil") }
-                    NavigationLink(value: Page.hidden) { RowLabel("Elrejtett órák", systemImage: "eye.slash") }
-                    NavigationLink(value: Page.settings) { RowLabel("Beállítások", systemImage: "gear") }
+                    NavigationLink(value: Page.rename) { RowLabel("Tantárgyak, tanárok átnevezése", systemImage: "pencil") }.opens(Page.rename)
+                    NavigationLink(value: Page.hidden) { RowLabel("Elrejtett órák", systemImage: "eye.slash") }.opens(Page.hidden)
+                    NavigationLink(value: Page.settings) { RowLabel("Beállítások", systemImage: "gear") }.opens(Page.settings)
                 } header: { GroupGap() }
             }
             .navigationTitle("Egyebek")
-            .navigationDestination(for: Page.self) { $0.screen }
-            .navigationDestination(for: Homework.self) { HomeworkDetail(hw: $0) }
-            .navigationDestination(for: AnnouncedTest.self) { TestDetail(test: $0) }
-            .navigationDestination(for: Message.self) { MessageDetail(message: $0) }
-        }
+        } other: { NothingPicked() }
         .environment(\.posterTop, PosterTop(color: Plakat.more))
     }
 }
@@ -63,7 +59,7 @@ struct HomeworkList: View {
     var body: some View {
         let today = HomeLogic.now(Date()).startOfDay
         let (open, done, past) = HomeLogic.homeworkSections(store.shown.homework, today: today, isDone: OwnMarks.shared.isDone)
-        let rows = { (items: [Homework]) in ForEach(items) { h in NavigationLink(value: h) { HomeworkRow(hw: h) } } }
+        let rows = { (items: [Homework]) in ForEach(items) { h in NavigationLink(value: h) { HomeworkRow(hw: h) }.opens(h) } }
         ThemeList {
             StaleRow(note: store.staleNote("homework", isEmpty: store.shown.homework.isEmpty))
             if !open.isEmpty { Section("Közelgő") { rows(open) } }
@@ -86,8 +82,8 @@ struct TestsList: View {
         let (upcoming, past) = HomeLogic.testSections(store.shown.tests, lessons: store.shown.lessons, verified: store.trustedWeeks(at: now), now: now)
         ThemeList {
             StaleRow(note: store.staleNote("tests", isEmpty: store.shown.tests.isEmpty))
-            if !upcoming.isEmpty { Section("Közelgő") { ForEach(upcoming) { t in NavigationLink(value: t) { TestRow(test: t) } } } }
-            if !past.isEmpty { Section("Korábbi") { ForEach(past) { t in NavigationLink(value: t) { TestRow(test: t) } } } }
+            if !upcoming.isEmpty { Section("Közelgő") { ForEach(upcoming) { t in NavigationLink(value: t) { TestRow(test: t) }.opens(t) } } }
+            if !past.isEmpty { Section("Korábbi") { ForEach(past) { t in NavigationLink(value: t) { TestRow(test: t) }.opens(t) } } }
         }
         .skeleton(store.firstSync)
         .listState("tests", isEmpty: store.shown.tests.isEmpty, empty: "Nincs bejelentett számonkérés", image: "checkmark")

@@ -13,7 +13,7 @@ struct AbsencesView: View {
         let stats = AbsenceStats(all)
         let byDay = Dictionary(grouping: filter.apply(all)) { $0.date.startOfDay }.sorted { $0.key > $1.key }
 
-        NavigationStack(path: $path) {
+        HalvesView(path: $path, returns: true) { two in
             ThemeList {
                 StaleRow(note: store.staleNote("absences", isEmpty: all.isEmpty))
                 // never downloaded (a sync that failed only for them too): no zero counters
@@ -52,7 +52,7 @@ struct AbsencesView: View {
                     ForEach(byDay, id: \.key) { day, items in
                         Section(Absence.dayHeader(day, now: HomeLogic.now(Date()))) {
                             ForEach(items.sorted { ($0.lessonNumber ?? 0) < ($1.lessonNumber ?? 0) }) { a in
-                                NavigationLink(value: a) { AbsenceRow(absence: a) }
+                                NavigationLink(value: a) { AbsenceRow(absence: a) }.opens(a)
                                     .accessibilityIdentifier("absenceRow")
                             }
                         }
@@ -76,15 +76,15 @@ struct AbsencesView: View {
                         .accessibilityValue(filter.title)
                         .accessibilityIdentifier("absenceFilter")
                     }
-                    ToolbarItem(placement: .topBarTrailing) {
-                        NavigationLink(value: StatsRoute.absences) { Image(systemName: "chart.bar.xaxis") }
-                            .accessibilityLabel("Hiányzások statisztikája")
-                            .accessibilityIdentifier("absenceStatsButton")
+                    if !two {  // else they are beside the list
+                        ToolbarItem(placement: .topBarTrailing) {
+                            NavigationLink(value: StatsRoute.absences) { Image(systemName: "chart.bar.xaxis") }
+                                .accessibilityLabel("Hiányzások statisztikája")
+                                .accessibilityIdentifier("absenceStatsButton")
+                        }
                     }
                 }
             }
-            .navigationDestination(for: Absence.self) { AbsenceDetail(absence: $0) }
-            .navigationDestination(for: StatsRoute.self) { StatsDestination(route: $0) }
             .refreshable { await store.pulled() }
             .onChange(of: showList, initial: true) { _, show in
                 guard show else { return }
@@ -92,7 +92,7 @@ struct AbsencesView: View {
                 filter = .all
                 path = NavigationPath()
             }
-        }
+        } other: { StatsDestination(route: .absences) }
         .environment(\.posterTop, PosterTop(color: Plakat.absences))
     }
 }

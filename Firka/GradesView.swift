@@ -17,8 +17,9 @@ struct GradesView: View {
 
         // Plakát's poster is the page's top: the new grades come under it
         let posterFirst = theme == .plakat
+        let first = subjects.first?.subject
 
-        NavigationStack(path: $path) {
+        HalvesView(path: $path, shown: mode == 0 ? first : nil) { two in
             ScrollViewReader { proxy in
                 ThemeList {
                     StaleRow(note: store.gradesNote, id: "gradesStale")
@@ -54,6 +55,7 @@ struct GradesView: View {
                                     SubjectAverageRow(subject: s.subject, grades: s.grades, classAverage: store.shown.classAverages?[s.subject.id])
                                 }
                                 .plainRowLink()
+                                .opens(s.subject)
                             }
                         } else if mode == 1 {
                             RecentGradeRows(grades: grades)
@@ -68,7 +70,7 @@ struct GradesView: View {
                 // hidden grades aren't "no grades": their rows to flip are in the list
                 .listState("grades", isEmpty: store.data.grades.isEmpty, empty: "Még nincs jegyed", image: "star")
                 .recapCover($recap)
-                .toolbarTitleDisplayMode(theme.style.inlineTitle ? .inlineLarge : .automatic)
+                .toolbarTitleDisplayMode(two || theme.style.inlineTitle ? .inlineLarge : .automatic)
                 .navigationTitle("Jegyek")
                 .toolbar {
                     // the statistics, once a grade counts in them
@@ -82,9 +84,6 @@ struct GradesView: View {
                 }
                 .onChange(of: hasTermGrades, initial: true) { _, has in if !has && mode == 2 { mode = 0 } }
                 .refreshable { await store.pulled() }
-                .navigationDestination(for: Grade.self) { GradeDetail(grade: $0) }
-                .navigationDestination(for: Subject.self) { SubjectView(subject: $0) }
-                .navigationDestination(for: StatsRoute.self) { StatsDestination(route: $0) }
                 .onChange(of: showList, initial: true) { _, show in
                     guard show else { return }
                     showList = false
@@ -103,6 +102,8 @@ struct GradesView: View {
                     }
                 }
             }
+        } other: {
+            if let first { SubjectView(subject: first).id(first) } else { NothingPicked() }
         }
     }
 
@@ -124,7 +125,7 @@ private struct RecentGradeRows: View {
 
     var body: some View {
         ForEach(GradesLogic.newestFirst(grades)) { g in
-            NavigationLink(value: g) { GradeRow(grade: g) }.plainRowLink().accessibilityIdentifier("recentGradeRow")
+            NavigationLink(value: g) { GradeRow(grade: g) }.plainRowLink().opens(g).accessibilityIdentifier("recentGradeRow")
         }
     }
 }
