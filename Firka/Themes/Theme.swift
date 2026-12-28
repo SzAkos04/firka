@@ -257,6 +257,14 @@ struct WholeWords: View {
     }
 }
 
+extension String {
+    /// The first of `sizes` at which its longest word is whole in this width; nil: at none.
+    func wholeSize(_ sizes: [CGFloat], across width: CGFloat, _ font: (CGFloat) -> UIFont) -> CGFloat? {
+        let words = split(separator: " ").map { String($0) as NSString }
+        return sizes.first { size in words.allSatisfy { $0.size(withAttributes: [.font: font(size)]).width <= width } }
+    }
+}
+
 /// A section's title in a list, in the theme's typeface.
 struct SectionTitle: View {
     let text: String

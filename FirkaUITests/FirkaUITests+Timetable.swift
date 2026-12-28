@@ -707,6 +707,24 @@ extension FirkaUITests {
         XCTAssertTrue(shows(any("weekDayOff")), "sideways")
         keepScreenshot("holiday-sideways")
         turn(.portrait)
+        // opened in the afternoon the grid is scrolled to now: the name is in the middle of what is seen (WeekDayOff.shift; the picture shows it)
+        relaunch(["FIRKA_TIMETABLE_ENTRY_NOW": iso(Self.monday.addingTimeInterval((4 * 24 + 13) * 3600))], on: "Órarend")
+        turn(.landscapeRight)
+        XCTAssertTrue(shows(any("weekDayOff")), "in the afternoon")
+        keepScreenshot("holiday-afternoon")
+        turn(.portrait)
+        relaunch(["FIRKA_TIMETABLE_ENTRY_NOW": friday], on: "Órarend")
+        // six days in the narrowest columns: zoomed, and an iPhone SE's
+        for size in ["320x568", "375x667"] {
+            for (name, text) in [("usual", nil), ("xxxl", "UICTContentSizeCategoryXXXL")] {
+                textSize = text
+                relaunch(["FIRKA_SIZE": size], on: "Órarend")
+                app.navigationBars.buttons["weekOverview"].tap()
+                XCTAssertTrue(shows(any("weekDayOff")), "\(size) \(name)")
+                still()
+                keepScreenshot("holiday-\(size)-\(name)")
+            }
+        }
     }
 
     /// The break running now is a row of today's list, and only today's.
