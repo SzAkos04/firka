@@ -76,8 +76,9 @@ enum Plakat {
                     Text(c.subject).kerning(-size / 27).themeFont(size, .black, as: .largeTitle, limit: 1).lineLimit(1).fixedSize()
                         .frame(height: size > 45 ? 60 : 60 * size / 50)
                 }
-                Text(c.subject).kerning(-1).themeFont(Self.wrapped(c.subject, theme.style.face), .black, as: .largeTitle, limit: 1)
-                    .fixedSize(horizontal: false, vertical: true).padding(.vertical, 2)
+                let size = Self.wrapped(c.subject, theme.style.face)
+                WholeWords(text: c.subject, sizes: [size] + [32, 28, 25, 22, 19].filter { $0 < size }, kern: -1 / 36) { theme.style.face.ui(ThemeStyle.scaled($0, .largeTitle, type, limit: 1), .black) }
+                    .padding(.vertical, 2)
             }
         }
 
@@ -91,8 +92,8 @@ enum Plakat {
                 .accessibilityLabel(flips.joined())
                 VStack(alignment: .leading, spacing: 0) {
                     Text(c.minutesLeft != nil ? "perc van hátra" : "terem").themeFont(22, .black, as: .title3)
-                        .lineLimit(flips.count < 3 && type <= .xLarge ? 1 : 2).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true)
-                    Text(c.line ?? c.end).themeFont(16, .semibold, as: .callout).monospacedDigit().minimumScaleFactor(0.8).fixedSize(horizontal: false, vertical: true)
+                        .lineLimit(flips.count < 3 && type <= .xLarge ? 1 : 2).minimumScaleFactor(0.5).fixedSize(horizontal: false, vertical: true)
+                    Text((c.line ?? c.end).replacingOccurrences(of: "-", with: "\u{2011}")).themeFont(16, .semibold, as: .callout).monospacedDigit().minimumScaleFactor(0.8).fixedSize(horizontal: false, vertical: true)
                     if let size, let sub = c.substitute { Sticker(text: sub, size: size).lineLimit(1).fixedSize().padding(.top, 9) }
                 }
             }

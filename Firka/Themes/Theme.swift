@@ -194,17 +194,18 @@ extension ThemeStyle {
         return min(UIFontMetrics(forTextStyle: style).scaledValue(for: size, compatibleWith: traits), size * limit)
     }
 
-    /// The navigation bar's large title: as wide as "Személyre szabás" may be on a 375 pt phone.
-    func largeTitle(_ type: DynamicTypeSize) -> UIFont {
-        let size: CGFloat = switch face { case .expanded: 30; case .lexend: 32; case .rounded: 34; case .geologica: 38 }
+    /// The navigation bar's large title: as wide as "Személyre szabás" may be on a 375 pt phone; on a zoomed one, 320 pt wide, smaller.
+    func largeTitle(_ type: DynamicTypeSize, in width: CGFloat = 375) -> UIFont {
+        let usual: CGFloat = switch face { case .expanded: 30; case .lexend: 32; case .rounded: 34; case .geologica: 38 }
+        let size = width > 0 && width < 375 ? (usual * (width - 32) / 343).rounded(.down) : usual
         return face.ui(Self.scaled(size, .largeTitle, type), face == .geologica ? .light : face == .rounded ? .black : .heavy)
     }
-    func largeTitleText(_ type: DynamicTypeSize) -> [NSAttributedString.Key: Any] {
-        [.font: largeTitle(type)].merging(titleKern == 0 ? [:] : [.kern: titleKern]) { $1 }  // a kern of 0 is one: it'd switch the font's own off
+    func largeTitleText(_ type: DynamicTypeSize, in width: CGFloat = 375) -> [NSAttributedString.Key: Any] {
+        [.font: largeTitle(type, in: width)].merging(titleKern == 0 ? [:] : [.kern: titleKern]) { $1 }  // a kern of 0 is one: it'd switch the font's own off
     }
     /// Whether a large title is whole on a screen this wide, between iOS's margins.
     func largeTitleFits(_ text: String, _ type: DynamicTypeSize, in width: CGFloat) -> Bool {
-        (text as NSString).size(withAttributes: largeTitleText(type)).width <= width - (width < 414 ? 32 : 40)
+        (text as NSString).size(withAttributes: largeTitleText(type, in: width)).width <= width - (width < 414 ? 32 : 40)
     }
     func barTitle(_ type: DynamicTypeSize) -> UIFont { face.ui(Self.scaled(bar, .headline, type, limit: 1.25), barWeight) }
 }
@@ -234,6 +235,25 @@ extension View {
     /// The theme's own typeface, growing with the text size; `limit`: for big numbers, which would push out the rest.
     func themeFont(_ size: CGFloat, _ weight: UIFont.Weight, as relative: UIFont.TextStyle = .body, limit: CGFloat = 4) -> some View {
         modifier(ThemeFontModifier(size: size, weight: weight, relative: relative, limit: limit))
+    }
+}
+
+/// A text on as many lines as it needs, at the first of `sizes` that leaves its longest word whole in the room there is (Display Zoom
+/// leaves 55 points less than any phone does); the last one if none does. `kern`: between the letters, for each point of size.
+struct WholeWords: View {
+    let text: String, sizes: [CGFloat]
+    var kern: CGFloat = 0
+    let font: (CGFloat) -> UIFont
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            ForEach(sizes, id: \.self) { size in
+                let f = font(size), kern = f.pointSize * kern
+                let word = text.split(separator: " ").map { ($0 as NSString).size(withAttributes: [.font: f]).width + CGFloat($0.count) * kern }.max() ?? 0
+                Text(text).font(Font(f)).tracking(kern).fixedSize(horizontal: false, vertical: true)
+                    .frame(idealWidth: word.rounded(.up) + 1, maxWidth: .infinity, alignment: .leading)
+            }
+        }
     }
 }
 
@@ -535,7 +555,9 @@ struct CardBackground: UIViewRepresentable {
 /// set by hand.
 enum ThemeBars {
     @MainActor static func apply(_ theme: AppTheme, _ type: DynamicTypeSize) {
-        var large = theme.style.largeTitleText(type), small: [NSAttributedString.Key: Any] = [.font: theme.style.barTitle(type)]
+        let scene = UIApplication.shared.connectedScenes.lazy.compactMap { $0 as? UIWindowScene }.first
+        let width = scene.map { s in s.windows.first.map { min($0.bounds.width, $0.bounds.height) } ?? min(s.screen.bounds.width, s.screen.bounds.height) } ?? 375
+        var large = theme.style.largeTitleText(type, in: width), small: [NSAttributedString.Key: Any] = [.font: theme.style.barTitle(type)]
         if let ink = theme.style.ink { (large[.foregroundColor], small[.foregroundColor]) = (UIColor(ink), UIColor(ink)) }
         let new = UINavigationBar.appearance()
         (new.largeTitleTextAttributes, new.titleTextAttributes) = (large, small)

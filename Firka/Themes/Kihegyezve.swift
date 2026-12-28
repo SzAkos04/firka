@@ -44,7 +44,8 @@ enum Kihegyezve {
             let stacked = stackedNumber  // beside each other neither the name nor the number would keep its width
             let words = VStack(alignment: .leading, spacing: 2) {
                 Text(c.title).font(.subheadline.weight(.semibold))
-                Text(c.subject).themeFont(Self.subjectSize(c.subject, s.face, stacked: stacked, minutes: c.minutesLeft != nil), .heavy, as: .title1, limit: 1.5)
+                let size = Self.subjectSize(c.subject, s.face, stacked: stacked, minutes: c.minutesLeft != nil)
+                WholeWords(text: c.subject, sizes: [size] + [24, 21, 19, 17, 15, 13, 11].filter { $0 < size }) { s.face.ui(ThemeStyle.scaled($0, .title1, type, limit: 1.5), .heavy) }
                 if let room = c.room, c.minutesLeft != nil || c.shortRoom == nil { Text(room).themeFont(17, .bold, as: .headline, limit: 1.6) }
                 if let line = c.line { Text(line).font(.subheadline.weight(.semibold)).padding(.top, 2) }
             }

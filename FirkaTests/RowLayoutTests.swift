@@ -231,6 +231,30 @@ extension Global {
             #expect(abs(over - under) <= 4, "\(over / 2) pt over it, \(under / 2) pt under it")
         }
 
+        @Test("Display Zoom, 320 pt wide: no subject's word is broken on the lesson card either, beside the minutes or the room", arguments: AppTheme.allCases)
+        func cardWordsZoomed(theme: AppTheme) {
+            // beside the same number: a name of one word is on one line, however long
+            for (kind, now) in [(HomeLogic.Card.Kind.before, 570.0), (.lesson, 600)] {
+                let card = { (subject: String) in
+                    var l = lesson("l", day: self.day, from: 590, subject: subject)
+                    l.room = "121"
+                    return self.height(NowCard(card: .init(kind: kind, lesson: l), now: self.day.addingTimeInterval(now * 60)), theme == .kihegyezve ? 256 : 288, .large, theme)
+                }
+                #expect(card("informatika") <= card("ének") + 1 && card("testnevelés") <= card("ének") + 1, "\(theme) \(kind): \(card("informatika")), not \(card("ének"))")
+            }
+        }
+
+        @Test("Negyvenöt's large average leaves room for the expected grade beside it, zoomed (320 pt) too: smaller there, as large as ever on a 375 pt phone")
+        func averageBesideExpected() {
+            func top(_ average: String, _ width: CGFloat, expected: Bool) -> CGFloat {
+                height(VStack(spacing: 0) { AverageTopSlot(content: AverageTopContent(
+                    summary: .init(badge: .init(text: average, grade: 4, size: 56, kind: .average), title: "Átlag", note: nil), average: 4.09, classAverage: nil,
+                    facts: expected ? [.init(kind: .expected, title: "Várható bizonyítvány", value: "4,38", id: "a")] : [], counts: [], points: [], grades: [], chartHeight: 150)) }, width, .large, .negyvenot)
+            }
+            #expect(top("4,09", 280, expected: true) < top("4,09", 280, expected: false) - 5, "320 pt: a smaller number")
+            #expect(top("4,09", 335, expected: true) == top("4,09", 335, expected: false), "375 pt: as it was")
+        }
+
         @Test("the tutorial's lesson card has the room Home's has: its subject isn't broken on a 375 pt phone", arguments: [375, 390, 393, 402, 430])
         func tutorialCard(screen: CGFloat) {
             let picture = min(350, screen - 4 * TutorialPage.pictureEdge(screen: screen))

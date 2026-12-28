@@ -95,7 +95,7 @@ struct FirkaApp: App {
             }
             .personalized()
             #if DEBUG
-            .onAppear { if demoStarts > 0 { DemoStart.finished() } else { DemoStart.applyTextSize() } }
+            .onAppear { if demoStarts > 0 { DemoStart.finished() } else { DemoStart.applyTextSize(); DemoStart.applySize() } }
             .id(demoStarts)
             .onOpenURL { url in
                 // only a process launched as a demo: a link never touches a real login

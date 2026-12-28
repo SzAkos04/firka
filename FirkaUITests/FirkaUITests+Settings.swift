@@ -375,7 +375,7 @@ extension FirkaUITests {
         XCTAssertTrue(shows(greets("Eszter")) && app.tabBars.buttons["Kezdőlap"].isSelected, "the other account's Home")
         tab("Egyebek")
         XCTAssertTrue(shows(active) && active.label.contains("Kiss Eszter") && row.label.contains("Nagy László"))
-        app.buttons["Beállítások"].tap()
+        tapSettings()
         reveal(app.buttons["Kijelentkezés"].firstMatch).tap()
         XCTAssertTrue(shows(app.alerts.firstMatch))
         XCTAssertTrue(app.alerts.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Kiss Eszter' AND label CONTAINS 'Nagy László'")).firstMatch.exists)

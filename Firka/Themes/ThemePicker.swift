@@ -82,10 +82,19 @@ private struct ThemePreview: View {
         .environment(\.theme, theme)
         .environment(\.posterTop, nil)
         .dynamicTypeSize(.large)  // a picture: it doesn't grow with the text
-        .scaleEffect(Self.scale)
-        .frame(width: Self.size.width * Self.scale, height: Self.size.height * Self.scale)
+        .scaledDown(from: Self.size, most: Self.scale)
         .frame(maxWidth: .infinity)
         .background(s.background)
         .clipShape(RoundedRectangle(cornerRadius: 24))
+    }
+}
+
+private extension View {
+    /// A picture of this size at `most` of it, or as small as the width there is asks for: two side by side on a zoomed (320 pt) phone.
+    func scaledDown(from size: CGSize, most: CGFloat) -> some View {
+        Color.clear.frame(maxWidth: size.width * most).aspectRatio(size.width / size.height, contentMode: .fit)
+            .overlay(alignment: .topLeading) {
+                GeometryReader { g in scaleEffect(g.size.width / size.width, anchor: .topLeading) }
+            }
     }
 }

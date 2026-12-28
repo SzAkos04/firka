@@ -1,5 +1,5 @@
 #if DEBUG
-import UIKit
+import SwiftUI
 
 extension AppStore {
     // Dev hooks, set via `SIMCTL_CHILD_<name>=… xcrun simctl launch`:
@@ -40,6 +40,7 @@ extension AppStore {
     //   FIRKA_HIDE_ALL=1            every lesson hidden, as by the user
     //   FIRKA_LATE_UNKNOWN=1        one more lateness, to excuse, without its minutes
     //   FIRKA_FAIL_KEYCHAIN_DELETE=1  the Keychain refuses deletions (a failed logout)
+    //   FIRKA_SIZE=375x667          the window as large as that phone's screen, with its insets (DemoStart.applySize)
     //   FIRKA_THEME=<raw value>     that theme (AppTheme), chosen
     //   FIRKA_MOTION=<folder>       records what the screen does (MotionRecorder)
     //   FIRKA_HOME_TICKS=<seconds since 1970>  FIRKA_HOME_NOW was at that moment, and a minute has passed with every second since
@@ -813,9 +814,52 @@ final class DemoServer: @unchecked Sendable {
         }
     }
 
+    /// FIRKA_SIZE=<width>x<height>: another phone's screen on this one, in its corner; a larger one drawn smaller. Without it the whole
+    /// screen. Its insets as those phones have them: the status bar's alone under a home button, else the notch's or the island's.
+    static func applySize() {
+        _ = followsTurns
+        let size = ProcessInfo.processInfo.environment["FIRKA_SIZE"].map { $0.split(separator: "x").compactMap { Double($0) } }
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            guard let window = scene.windows.first(where: { $0.windowLevel == .normal && $0.rootViewController != nil }), let root = window.rootViewController else { continue }
+            guard let size, size.count == 2 else {
+                if window.bounds.size != scene.screen.bounds.size {
+                    (window.transform, window.frame, root.additionalSafeAreaInsets) = (.identity, scene.screen.bounds, .zero)
+                }
+                continue
+            }
+            let long = max(size[0], size[1]), short = min(size[0], size[1]), turned = scene.interfaceOrientation.isLandscape
+            let (w, h) = turned ? (long, short) : (short, long), screen = scene.screen.bounds.size, scale = min(1, screen.width / w, screen.height / h)
+            root.additionalSafeAreaInsets = .zero
+            window.transform = CGAffineTransform(scaleX: scale, y: scale)
+            window.bounds = CGRect(x: 0, y: 0, width: w, height: h)
+            window.center = CGPoint(x: w * scale / 2, y: h * scale / 2)
+            window.layoutIfNeeded()
+            let sideways = w > h, button = max(w, h) / min(w, h) < 1.9, own = window.safeAreaInsets
+            let want: UIEdgeInsets = switch (sideways, button) {
+            case (true, true): .zero
+            case (true, false): .init(top: 0, left: 59, bottom: 21, right: 59)
+            case (false, true): .init(top: 20, left: 0, bottom: 0, right: 0)
+            case (false, false): .init(top: min(w, h) > 390 && min(w, h) != 414 ? 59 : 47, left: 0, bottom: 34, right: 0)
+            }
+            ThemeBars.apply(Personalization.shared.theme, DynamicTypeSize(window.traitCollection.preferredContentSizeCategory) ?? .large)  // its large titles go by the width
+            root.additionalSafeAreaInsets = .init(top: want.top - own.top, left: want.left - own.left, bottom: want.bottom - own.bottom, right: want.right - own.right)
+        }
+    }
+
+    /// iOS gives the window the whole screen again as the phone turns.
+    private static let followsTurns: Void = {
+        NotificationCenter.default.addObserver(forName: UIDevice.orientationDidChangeNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated {
+                guard ProcessInfo.processInfo.environment["FIRKA_SIZE"] != nil else { return }
+                for delay in [0.05, 0.3, 0.7] { DispatchQueue.main.asyncAfter(deadline: .now() + delay) { applySize() } }
+            }
+        }
+    }()
+
     /// The new demo is on screen: a tapped notification reaches it (sooner, the old one's tabs would take it), and the test
     /// (another process) hears of it.
     static func finished() {
+        applySize()
         NotificationTaps.shared.link = ProcessInfo.processInfo.environment["FIRKA_TAPPED_NOTIFICATION"].flatMap(URL.init(string:))
         CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("firka.demo.started" as CFString), nil, nil, true)
     }

@@ -337,7 +337,7 @@ number: the audits aren't in this repository, and GitHub links #nnn to an unrela
 | Movements: fades, pages, a new screen, turning | `MotionTests` + `testMotionInEveryTheme`, `testMotionOnEveryScreen` (iOS's animations on, every movement watched frame by frame), `testMotionWhenTurned`; a new screen or button gets its line in them |
 | UI copy only | the tests that assert the changed text (grep the old string in `FirkaTests/` and `FirkaUITests/`); nothing else |
 | Dynamic Type | the large-text UI tests it touches (`testLargestTextKeepsTheWeekNavigable`, `testLargestTextLoginFits`, …) |
-| Orientation | the landscape/rotation UI tests it touches (`testLandscapeWeek`, …) |
+| Orientation | the landscape/rotation UI tests it touches (`testLandscapeWeek`, …); other phones' sizes: `testOtherPhones` |
 | One screen | its unit tests + its own UI journey |
 | Shared navigation or components | the relevant unit tests + `scripts/ui.sh smoke` |
 | Broad architecture | every affected unit suite (`FAST=1` when it's most of them), widened as justified |

@@ -41,8 +41,11 @@ enum Negyvenot {
             let words = VStack(alignment: .leading, spacing: 0) {
                 let room = (c.minutesLeft != nil || c.shortRoom == nil ? c.room : nil).map { $0.count > 16 ? $0 : $0.unbroken }
                 Text([c.title, room].compactMap { $0 }.joined(separator: ", ")).font(.subheadline.weight(.medium)).foregroundStyle(quiet)
-                WholeWords(text: c.subject).padding(.top, 3)
-                if let sub = c.substitute { Text(sub).font(.subheadline.weight(.medium)).foregroundStyle(s.onChip).padding(.top, 5) }
+                let name = { (size: CGFloat) in s.face.ui(ThemeStyle.scaled(size, .title1, type, limit: 1.5), .bold) }
+                WholeWords(text: c.subject, sizes: [29, 27, 25, 23, 21, 19, 17, 15], kern: -0.04, font: name)
+                    .frame(minHeight: name(29).lineHeight, alignment: .leading)  // as high with a smaller name
+                    .padding(.top, 3)
+                if let sub = c.substitute { Text(sub).font(.subheadline.weight(.medium)).foregroundStyle(s.onChip).fixedSize(horizontal: false, vertical: true).padding(.top, 5) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             VStack(alignment: .leading, spacing: 0) {
@@ -102,27 +105,6 @@ enum Negyvenot {
                 VStack(alignment: .leading, spacing: 2) { next; name.themeFont(17, .semibold); place }
                 VStack(alignment: .leading, spacing: 2) { next; name.themeFont(17, .semibold, limit: 1.8); place }
             }
-        }
-    }
-
-    /// The subject at the largest size that leaves its longest word whole.
-    private struct WholeWords: View {
-        let text: String
-        @Environment(\.theme) private var theme
-        @Environment(\.dynamicTypeSize) private var type
-        private static let sizes: [CGFloat] = [29, 27, 25, 23, 21, 19, 17, 15]
-
-        var body: some View {
-            let font = { (size: CGFloat) in theme.style.face.ui(ThemeStyle.scaled(size, .title1, type, limit: 1.5), .bold) }
-            ViewThatFits(in: .horizontal) {
-                ForEach(Self.sizes, id: \.self) { size in
-                    let f = font(size), tracking = f.pointSize * -0.04
-                    let word = text.split(separator: " ").map { ($0 as NSString).size(withAttributes: [.font: f]).width + CGFloat($0.count) * tracking }.max() ?? 0
-                    Text(text).font(Font(f)).tracking(tracking).fixedSize(horizontal: false, vertical: true)
-                        .frame(idealWidth: word.rounded(.up) + 1, maxWidth: .infinity, alignment: .leading)
-                }
-            }
-            .frame(minHeight: font(Self.sizes[0]).lineHeight, alignment: .leading)  // as high with a smaller name
         }
     }
 
@@ -454,6 +436,8 @@ enum Negyvenot {
         @Environment(AppStore.self) private var store
         @Environment(\.theme) private var theme
         @Environment(\.dynamicTypeSize) private var type
+        /// "bizonyítvány", and a little room.
+        @ScaledMetric(relativeTo: .footnote) private var beside = 82.0
 
         var body: some View {
             let s = theme.style, stacked = type > .xxLarge
@@ -471,7 +455,12 @@ enum Negyvenot {
                                 HStack(alignment: .firstTextBaseline, spacing: 12) { title.fixedSize(); Spacer(minLength: 0); note?.lineLimit(1) }
                                 VStack(alignment: .leading, spacing: 2) { title; note?.fixedSize(horizontal: false, vertical: true) }.frame(maxWidth: .infinity, alignment: .leading)
                             }
-                            number
+                            // smaller where the expected grade beside it would be under it
+                            ViewThatFits(in: .horizontal) {
+                                ForEach([100, 88, 78, 68, 58], id: \.self) { size in
+                                    Numeral(text: c.summary.badge.text, size: size).padding(.leading, -4).fixedSize().padding(.trailing, c.fact(.expected) == nil ? 0 : beside)
+                                }
+                            }
                         }
                     }
                 }

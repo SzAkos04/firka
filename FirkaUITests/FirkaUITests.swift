@@ -52,9 +52,17 @@ final class FirkaUITests: XCTestCase {
             let ids = ["Kezdőlap": "home", "Órarend": "timetable", "Jegyek": "grades", "Hiányzások": "absences", "Vizsgák": "absences", "Egyebek": "more"]
             app.launchArguments += ["-startTab", ids[tab]!]
         }
-        if Self.open, !Pace.lost, app.launchEnvironment["FIRKA_DEMO"] != nil, app.state == .runningForeground, startOver() { return }
+        if Self.open, !Pace.lost, app.launchEnvironment["FIRKA_DEMO"] != nil, app.state == .runningForeground, startOver() { return sized() }
         Pace.launching { app.launch() }
         Self.open = true
+        sized()
+    }
+
+    /// Asked for another phone's screen (FIRKA_SIZE), the app has it: else the test would only repeat this one's.
+    private func sized() {
+        guard let size = app.launchEnvironment["FIRKA_SIZE"]?.split(separator: "x").compactMap({ Double($0) }), size.count == 2 else { return }
+        let ratio = { (f: CGRect) in f.width / f.height }
+        XCTAssertTrue(poll(3) { abs(ratio(self.app.windows.firstMatch.frame) - size[0] / size[1]) < 0.01 }, "not \(size): \(app.windows.firstMatch.frame)")
     }
 
     /// false: the app didn't answer; a launch is the way then.
@@ -89,9 +97,15 @@ final class FirkaUITests: XCTestCase {
         if app.launchEnvironment["FIRKA_THEME"] == "negyvenot", !button.exists { app.tabBars.buttons.matching(NSPredicate(format: "identifier != 'runningLesson'")).firstMatch.tap(); _ = shows(button) }
         button.tap()
     }
+    /// Egyebek's last row: on a small phone further down.
+    func tapSettings() {
+        let settings = app.buttons["Beállítások"].firstMatch
+        if !shows(settings, timeout: 1) || !settings.isHittable { scrollTo(settings) }
+        settings.tap()
+    }
     func openSettings() {
         tab("Egyebek")
-        app.buttons["Beállítások"].tap()
+        tapSettings()
     }
     var weekTitle: XCUIElement { app.staticTexts["weekTitle"] }
 
@@ -140,16 +154,23 @@ final class FirkaUITests: XCTestCase {
         let size = XCUIScreen.main.screenshot().image.size
         return CGSize(width: min(size.width, size.height), height: max(size.width, size.height))
     }()
+    /// The part of it the app has: all, or another phone's screen on it (FIRKA_SIZE), a larger one drawn smaller.
+    private var stage: CGSize {
+        let all = Self.upright
+        guard let size = app.launchEnvironment["FIRKA_SIZE"]?.split(separator: "x").compactMap({ Double($0) }), size.count == 2 else { return all }
+        let scale = min(1, all.width / size[0], all.height / size[1])
+        return CGSize(width: size[0] * scale, height: size[1] * scale)
+    }
     /// Between two points of the screen, 0…1.
     func drag(from: CGVector, to: CGVector, seconds: Double = 0.25) {
-        let screen = Self.upright, point = { (v: CGVector) in CGPoint(x: screen.width * v.dx, y: screen.height * v.dy) }
+        let screen = stage, point = { (v: CGVector) in CGPoint(x: screen.width * v.dx, y: screen.height * v.dy) }
         if XCUIDevice.shared.orientation.isLandscape || !Finger.drag(from: point(from), to: point(to), seconds: seconds) {
             app.coordinate(withNormalizedOffset: from).press(forDuration: 0, thenDragTo: app.coordinate(withNormalizedOffset: to), withVelocity: 2000, thenHoldForDuration: 0)
         }
     }
     /// From one element's middle to another's.
     func drag(_ a: XCUIElement, to b: XCUIElement, seconds: Double = 0.25) {
-        let (from, to, screen) = (a.frame, b.frame, Self.upright)
+        let (from, to, screen) = (a.frame, b.frame, stage)
         drag(from: CGVector(dx: from.midX / screen.width, dy: from.midY / screen.height), to: CGVector(dx: to.midX / screen.width, dy: to.midY / screen.height), seconds: seconds)
     }
     /// The pull to refresh, over the list's middle: slow enough for iOS to take it as one. Until the refresh is over: a second
@@ -169,7 +190,7 @@ final class FirkaUITests: XCTestCase {
     /// nil: it has just gone (a list being replaced), which its `frame` would fail the test over.
     private func middle(_ e: XCUIElement) -> CGFloat? { (try? e.snapshot())?.frame.midY }
     private func under(_ bar: XCUIElement, _ middle: CGFloat, bottom: Bool) -> Bool {
-        guard bottom ? middle > Self.upright.height - 250 : middle < 250 else { return false }  // nowhere near it
+        guard bottom ? middle > stage.height - 250 : middle < 250 else { return false }  // nowhere near it
         return bar.exists && (bottom ? middle >= bar.frame.minY : middle <= bar.frame.maxY)
     }
 
@@ -258,7 +279,7 @@ final class FirkaUITests: XCTestCase {
         let settings = app.buttons["Beállítások"].firstMatch, inside = app.navigationBars.buttons["BackButton"].firstMatch
         _ = poll(1) { settings.exists || inside.exists }
         if !settings.exists || inside.exists { tab("Egyebek") }  // a page left open there: a second tap goes back to the tab's start
-        app.buttons["Beállítások"].tap()
+        tapSettings()
         app.buttons["personalizationLink"].tap()
         XCTAssertTrue(shows(app.navigationBars["Személyre szabás"]))
     }

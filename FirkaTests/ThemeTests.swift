@@ -90,7 +90,9 @@ struct ThemeTests {
         for title in ["Szia, Annamária!", "Személyre szabás", "Számonkérések", "Házi feladatok", "Hiányzások"] {
             let w = (title as NSString).size(withAttributes: [.font: t.style.largeTitle(.large)]).width
             #expect(w <= 335, "\(title): \(w)")
+            #expect(t.style.largeTitleFits(title, .large, in: 320), "\(title) with Display Zoom")
         }
+        #expect(t.style.largeTitle(.large, in: 414) == t.style.largeTitle(.large), "only on a narrower one smaller")
     }
 
     @Test("titles grow with the text size, up to a limit", arguments: AppTheme.allCases)
