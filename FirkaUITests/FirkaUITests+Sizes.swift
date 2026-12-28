@@ -75,4 +75,45 @@ extension FirkaUITests {
             }
         }
     }
+
+    /// The Duo's inner display, upright, in its two halves; folded and opened again with a page open. (Its right half is past this
+    /// phone's screen: only looked at, not tapped.)
+    func testDuoHalves() {
+        app.launchEnvironment["FIRKA_SIZE"] = "669x951"
+        launch(["FIRKA_HIDE_NEWEST": "0"], on: "Jegyek")
+        func fold(_ size: String, until shown: XCUIElement) { XCTAssertTrue(openLink("firka://debug/size?\(size)", until: shown), size) }
+        func subject(_ name: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label CONTAINS %@", ", \(name),")).firstMatch }
+        let list = app.navigationBars["Jegyek"], whole = app.buttons["wholeAverage"]
+        XCTAssertTrue(shows(app.navigationBars["Összesített átlag"]) && list.exists, "the average beside the subjects")
+        XCTAssertTrue(whole.isSelected)
+        for name in ["Matematika", "Magyar nyelv és irodalom"] {
+            subject(name).tap()
+            XCTAssertTrue(shows(app.navigationBars[name]) && list.exists, name)
+            until(NSPredicate(format: "isSelected == true"), subject(name), "\(name): its row is marked")
+        }
+        XCTAssertFalse(subject("Matematika").isSelected || whole.isSelected || app.navigationBars["Matematika"].exists, "one at a time")
+        subject("Magyar nyelv és irodalom").tap()  // the open one again: it once opened in the left half too
+        still()
+        XCTAssertTrue(list.exists && subject("Matematika").exists)
+        keepScreenshot("duo-halves-jegyek")
+
+        fold("466x678", until: app.navigationBars.buttons["BackButton"].firstMatch)
+        XCTAssertTrue(app.navigationBars["Magyar nyelv és irodalom"].exists && !whole.exists, "folded: the open page alone")
+        app.navigationBars.buttons["BackButton"].firstMatch.tap()
+        XCTAssertTrue(shows(list) && gone(app.navigationBars["Magyar nyelv és irodalom"]), "and the list under it")
+        fold("669x951", until: whole)
+
+        // a list of Egyebek's takes the menu's place; back closes it with what is open
+        XCTAssertTrue(openLink("firka://more/messages", until: rows("messageRow").firstMatch))
+        rows("messageRow").element(boundBy: 1).tap()
+        XCTAssertTrue(shows(app.buttons["messageStar"]) && rows("messageRow").firstMatch.exists)
+        until(NSPredicate(format: "isSelected == true"), rows("messageRow").element(boundBy: 1), "marked, though reading it changes it")
+        keepScreenshot("duo-halves-uzenetek")
+        fold("466x678", until: app.buttons["messageReply"])
+        XCTAssertFalse(rows("messageRow").firstMatch.exists)
+        fold("669x951", until: rows("messageRow").firstMatch)
+        XCTAssertTrue(app.buttons["messageStar"].exists, "opened: the message is still there")
+        app.navigationBars["Üzenetek"].buttons.firstMatch.tap()
+        XCTAssertTrue(shows(app.buttons["messagesMenu"]) && gone(app.buttons["messageStar"]))
+    }
 }

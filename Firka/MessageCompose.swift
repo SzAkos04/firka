@@ -271,7 +271,7 @@ struct ComposeView: View {
             }
         }
         .disabled(entry.sending)
-        .navigationTitle(id.isEmpty ? "Új üzenet" : "Válasz")
+        .halfTitle(id.isEmpty ? "Új üzenet" : "Válasz", crowded: true)
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(entry.sending)
         .toolbar {

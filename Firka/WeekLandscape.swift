@@ -65,7 +65,7 @@ struct WeekLandscape<Empty: View>: View {
                 }
             }
             // Plakát's field: this much stands, the rest is on the pages, behind their days
-            .background { if theme.style.onStrip != nil { Plakat.plan.padding(.bottom, -1).ignoresSafeArea(edges: [.top, .horizontal]) } }
+            .background { if theme.style.onStrip != nil { Plakat.plan.padding(.bottom, -1).ignoresSafeArea(edges: upright != nil && insets.trailing > 0 ? [.top, .leading] : [.top, .horizontal]) } }
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 0) {
                     ForEach(weeks, id: \.self) { w in
@@ -176,7 +176,7 @@ private struct WeekPage<Empty: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             dayHeaders
-                .background { StripGroundSlot().padding(.leading, -insets.leading).padding(.trailing, -insets.trailing) }
+                .background { StripGroundSlot().padding(.leading, -insets.leading).padding(.trailing, tests == nil ? -insets.trailing : 0) }
             ZStack {
                 if !lessons.isEmpty { GeometryReader { geo in grid(lessons, size: geo.size) } }
                 else if !skeleton.isEmpty { GeometryReader { geo in grid(skeleton, size: geo.size, known: false) }.skeleton() }

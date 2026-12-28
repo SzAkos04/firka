@@ -413,6 +413,7 @@ struct BarCover: ViewModifier {
     @Environment(\.theme) private var theme
     @Environment(\.posterTop) private var top
     @Environment(\.accessibilityReduceTransparency) private var solid
+    @Environment(\.half) private var half
     /// How far the rows are under the bar, at most `Plakat.titleField`. A large title goes first: until it has, this is 0.
     @State private var under: CGFloat = 0
     @State private var bar: CGFloat = 0
@@ -425,7 +426,8 @@ struct BarCover: ViewModifier {
 
     func body(content: Content) -> some View {
         let height = Self.height(bar: bar, status: UIApplication.shared.connectedScenes.lazy.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.safeAreaInsets.top ?? 0, under: under)
-        let paper = theme == .kockas && top != nil, field = theme == .plakat && top?.fixed == false ? top?.color : nil
+        // in two halves iOS's blur would end at a line too, where the other half begins
+        let paper = (theme == .kockas || half != nil && theme != .plakat) && top != nil, field = theme == .plakat && top?.fixed == false ? top?.color : nil
         content
             .modifier(NoEdge(top: paper || field != nil, bottom: paper && solid))
             .onScrollGeometryChange(for: CGFloat.self) { [on = paper || field != nil] in on ? min(max(0, $0.contentOffset.y + $0.contentInsets.top), Plakat.titleField) : 0 } action: { under = $1 }
@@ -435,7 +437,7 @@ struct BarCover: ViewModifier {
                     if let field {
                         Plakat.Edge().fill(field).frame(height: height + under)
                     } else if paper {
-                        Kockas.Ground().mask { fade(.bottom) }.frame(height: height)
+                        GroundSlot().mask { fade(.bottom) }.frame(height: height)
                     }
                 }
                 .frame(maxHeight: .infinity, alignment: .top).ignoresSafeArea(.container, edges: .top)
@@ -444,7 +446,7 @@ struct BarCover: ViewModifier {
             // no height of its own: it reaches to the screen's edge, where the bar is
             .overlay(alignment: .bottom) {
                 Color.clear.frame(height: 0).background(alignment: .bottom) {
-                    if paper, solid { Kockas.Ground().mask { fade(.top) }.ignoresSafeArea(.container, edges: .bottom) }
+                    if paper, solid { GroundSlot().mask { fade(.top) }.ignoresSafeArea(.container, edges: .bottom) }
                 }
                 .allowsHitTesting(false).accessibilityHidden(true)
             }

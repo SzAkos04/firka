@@ -47,7 +47,7 @@ struct PersonalizationView: View {
                 Text("A kezdőlap és a megjelenés beállításai visszaállnak. A fiókodat és a letöltött adatokat nem érinti.")
             } }
         }
-        .navigationTitle("Személyre szabás")
+        .halfTitle("Személyre szabás")
         // a standard centred alert (a confirmation dialog shows as a popover anchored to an unrelated row on iPhone)
         .alert("Személyre szabás visszaállítása?", isPresented: $confirmReset) {
             Button("Mégse", role: .cancel) {}
