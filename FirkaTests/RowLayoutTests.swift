@@ -197,7 +197,7 @@ extension Global {
             }
         }
 
-        @Test("before a lesson \"terem\" stands in the middle under the room's number, whatever its digits", arguments: ["21", "7", "121", "F9"])
+        @Test("before a lesson \"terem\" stands in the middle under the room's number, whatever its digits, and both in the middle of the card's height", arguments: ["21", "7", "121", "F9"])
         func roomOverItsWord(room: String) throws {
             var l = lesson("l", day: day, from: 480, subject: "matematika")
             l.room = room
@@ -220,6 +220,10 @@ extension Global {
             #expect(bands.count == 2, "\(bands)")
             let middle = { (r: ClosedRange<Int>) in Double(r.lowerBound + r.upperBound) / 4 }  // in points
             #expect(try abs(middle(bands.at(0)) - middle(bands.at(1))) < 1.5, "\(bands)")
+            // as much room over the number as under its word
+            let rows = (0..<h).filter { y in (w * 2 / 3..<w).contains { rgba[(y * w + $0) * 4 + 3] > 100 } }
+            let over = try #require(rows.first), under = try h - 1 - #require(rows.last)
+            #expect(abs(over - under) <= 4, "\(over / 2) pt over it, \(under / 2) pt under it")
         }
 
         @Test("the tutorial's lesson card has the room Home's has: its subject isn't broken on a 375 pt phone", arguments: [375, 390, 393, 402, 430])
