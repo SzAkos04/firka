@@ -260,6 +260,7 @@ extension Snapshot {
         s.tests.removeAll { $0.date >= week }
         s.homework.removeAll { $0.due >= week }
         s.syncedWeeks = [week, week.adding(days: 7)]
+        s.updated = now  // else the real this and next week, once downloaded, are kept as the sync's own: at the new year the break's end is one of them
         return s
     }
 
