@@ -24,6 +24,9 @@ extension Global {
         private static let teacherKind = #"{"azonosito":9,"kod":"TANAR","leiras":"Tanár leírás","nev":"Tanár","rovidNev":"T"}"#
         private let anna = Recipient(id: 101, name: "Kovács Anna", kind: CimzettTipus(azonosito: 9, kod: "TANAR", leiras: "Tanár leírás", nev: "Tanár", rovidNev: "T"))
 
+        /// A row of the sent ones' own list: flat and without the text, unlike the inbox's (`inboxJSON`).
+        private static let sentRow = #"{"azonosito":9,"uzenetAzonosito":26669244,"uzenetKuldesDatum":"2026-09-01T10:59:00","uzenetFeladoNev":"Nagy László","uzenetFeladoTitulus":"Diák","uzenetTargy":"Fakultáció","hasCsatolmany":false,"isElolvasva":true}"#
+
         /// The fake KRÉTA with the messaging side; `post` answers the message.
         private func kreta(_ post: @escaping (URLRequest) -> Stub.Reply = { _ in .init(body: "{}") }) -> (URLRequest) -> Stub.Reply {
             { r in
@@ -37,7 +40,7 @@ extension Global {
                 }
                 if p.hasSuffix("/kreta/alkalmazottak/igazgatosag") { return .init(body: #"[{"kretaAzonosito":103,"nev":"Varga Béla"}]"#) }
                 if p.hasSuffix("/postaladaelemek/elkuldott") {
-                    return .init(body: "[" + [inboxJSON(7, kind: "ELKULDOTT", read: false), inboxJSON(8, kind: "ELKULDOTT", deleted: true), #"{"azonosito":"?"}"#].joined(separator: ",") + "]")
+                    return .init(body: "[" + [Self.sentRow, inboxJSON(7, kind: "ELKULDOTT", read: false), inboxJSON(8, kind: "ELKULDOTT", deleted: true), #"{"azonosito":"?"}"#].joined(separator: ",") + "]")
                 }
                 return FakeKreta().reply(r)
             }
@@ -310,7 +313,11 @@ extension Global {
         func sent() async throws {
             let s = ready()
             let list = try await #require(Outbox.school(s)).sentMessages()
-            #expect(list.map(\.id) == ["p7"] && list.first?.unread == false)
+            #expect(list.map(\.id) == ["p7", "p9"] && list.allSatisfy { !$0.unread })
+            #expect(list.last?.title == "Fakultáció" && list.last?.date == budapest(2026, 9, 1, 10, 59), "a flat row")
+            // the only one, as on the owner's phone: with it unreadable the whole list failed
+            let alone = try Kreta.apiDecoder.decode([Lossy<PostaladaElem>].self, from: Data("[\(Self.sentRow)]".utf8))
+            #expect(try Lossy.values(in: alone).map(\.id) == ["p9"])
         }
 
         @Test("a reply finds its sender by name, never one of two of the same name")
