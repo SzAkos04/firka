@@ -178,6 +178,7 @@ struct MainTabs: View {
     private func open(_ url: URL) {
         #if DEBUG
         if url.absoluteString == "firka://debug/switch-account" { store.demoSwitchAccount(); return }
+        if store.isDemo, DemoStart.resize(url) { return }
         #endif
         guard let t = AppTab(url: url) else { return }
         tab = t
