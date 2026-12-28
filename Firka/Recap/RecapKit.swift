@@ -118,7 +118,8 @@ struct RecapTold<Picture: View>: View {
             picture.environment(\.recapSmall, small).frame(maxWidth: .infinity)
             Spacer(minLength: 8)
         }
-        .padding(.horizontal, 24).padding(.vertical, 8).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(.horizontal, 24).padding(.vertical, 8).frame(maxWidth: 560, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity)  // a line stays easy to read on an open iPhone Duo
         .dynamicTypeSize(...DynamicTypeSize.accessibility4)  // at the largest a long word is wider than the phone
         .accessibilityElement(children: whole ? .ignore : .contain)
         .accessibilityLabel(whole ? [story.spoken, pictured].filter { !$0.isEmpty }.joined(separator: " ") : "")

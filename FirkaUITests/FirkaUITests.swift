@@ -92,9 +92,10 @@ final class FirkaUITests: XCTestCase {
     /// A moment, as the fixtures' clocks take it.
     func iso(_ d: Date) -> String { ISO8601DateFormatter().string(from: d) }
     func tab(_ name: String) {
-        let button = app.tabBars.buttons[name].firstMatch
+        // the iPhone Duo's bar at the side is no TabBar to XCTest, the one at the bottom is
+        let button = (XCUIDevice.shared.hinge == nil || app.tabBars.firstMatch.exists ? app.tabBars : app.toolbars).buttons[name].firstMatch
         // Negyvenöt's bar shrinks to its selected tab while a lesson is on and a list scrolls down; a tap on it opens it
-        if app.launchEnvironment["FIRKA_THEME"] == "negyvenot", !button.exists { app.tabBars.buttons.matching(NSPredicate(format: "identifier != 'runningLesson'")).firstMatch.tap(); _ = shows(button) }
+        if app.launchEnvironment["FIRKA_THEME"] == "negyvenot", app.tabBars.firstMatch.exists, !button.exists { app.tabBars.buttons.matching(NSPredicate(format: "identifier != 'runningLesson'")).firstMatch.tap(); _ = shows(button) }
         button.tap()
     }
     /// Egyebek's last row: on a small phone further down.
@@ -304,9 +305,15 @@ final class FirkaUITests: XCTestCase {
         attach(name)
         XCUIDevice.shared.appearance = .light
     }
+    /// The one the app is on: an iPhone Duo's main screen is the outer one, dark while it is open.
+    private func screen() -> XCUIScreenshot {
+        guard XCUIDevice.shared.hinge != nil else { return XCUIScreen.main.screenshot() }
+        let window = app.windows.firstMatch.frame.size
+        return XCUIScreen.screens.lazy.map { $0.screenshot() }.first { min($0.image.size.width, $0.image.size.height) == min(window.width, window.height) } ?? app.screenshot()
+    }
     /// The screen's, not the app's: that one looks the app up first, and sideways comes out cropped on an upright canvas.
     private func attach(_ name: String) {
-        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        let shot = XCTAttachment(screenshot: screen())
         shot.name = name
         shot.lifetime = .keepAlways
         add(shot)

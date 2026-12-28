@@ -43,6 +43,9 @@ struct WeekLandscape<Empty: View>: View {
     /// Where the arrows are taking it: a second tap before the slide ends goes a week further, not the same week again.
     @State private var pending: Date?
 
+    /// Sideways the last day keeps clear of the screen's edge also where nothing is at that side (iPhone Duo).
+    private var sides: EdgeInsets { EdgeInsets(top: 0, leading: insets.leading, bottom: 0, trailing: upright == nil ? max(insets.trailing, 8) : insets.trailing) }
+
     private var weeks: [Date] { TimetableNav.weekPages(anchor: anchor ?? week, today: today) }
 
     var body: some View {
@@ -69,8 +72,8 @@ struct WeekLandscape<Empty: View>: View {
                         // a size of its own, the week drawn in it: to open on the shown week iOS measures every page before it,
                         // and with their lessons that took over a second, while the phone was already turned
                         Color.clear.containerRelativeFrame(.horizontal).overlay {
-                            WeekPage(days: days(w), lessons: lessons(w), skeleton: skeleton(w), today: today, working: Set(days(w).filter(workingWeekend)), tests: upright?(w), insets: insets, reasons: reasons, open: open) { empty(w) }
-                                .padding(.leading, insets.leading).padding(.trailing, insets.trailing)
+                            WeekPage(days: days(w), lessons: lessons(w), skeleton: skeleton(w), today: today, working: Set(days(w).filter(workingWeekend)), tests: upright?(w), insets: sides, reasons: reasons, open: open) { empty(w) }
+                                .padding(.leading, sides.leading).padding(.trailing, sides.trailing)
                         }
                     }
                 }
@@ -101,7 +104,7 @@ struct WeekLandscape<Empty: View>: View {
             .modifier(BarCover())
         }
         .onGeometryChange(for: EdgeInsets.self, of: \.safeAreaInsets) { insets = $0 }
-        .background { GroundSlot().ignoresSafeArea() }
+        .themedGround()
         .toolbar {
             // upright; sideways the bar is hidden, and it is in the header
             if upright != nil { ToolbarItem(placement: .topBarTrailing) { Button("Ma") { turn(to: todayWeek) }.disabled(atToday) } }

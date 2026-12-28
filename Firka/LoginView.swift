@@ -75,7 +75,7 @@ struct LoginScreen: View {
                     #endif
                 }
                 .padding(24)
-                .frame(minHeight: screen.size.height)
+                .frame(maxWidth: 480, minHeight: screen.size.height).frame(maxWidth: .infinity)  // no buttons across an open iPhone Duo
             }
             .scrollBounceBehavior(.basedOnSize)
             .background { GroundSlot().ignoresSafeArea() }

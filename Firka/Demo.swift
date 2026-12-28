@@ -842,9 +842,9 @@ final class DemoServer: @unchecked Sendable {
             window.bounds = CGRect(x: 0, y: 0, width: w, height: h)
             window.center = CGPoint(x: w * scale / 2, y: h * scale / 2)
             window.layoutIfNeeded()
-            let sideways = w > h, button = max(w, h) / min(w, h) < 1.9, own = window.safeAreaInsets
+            let duo = inner || size == [466, 678], sideways = w > h, button = max(w, h) / min(w, h) < 1.9, own = window.safeAreaInsets
             let want: UIEdgeInsets = switch (sideways, button) {
-            case _ where inner: .init(top: 24, left: 0, bottom: 21, right: 0)
+            case _ where duo: inner && !sideways ? .init(top: 82, left: 0, bottom: 34, right: 0) : .init(top: 0, left: 0, bottom: 34, right: 84)  // iOS's bars at the side
             case (true, true): .zero
             case (true, false): .init(top: 0, left: 59, bottom: 21, right: 59)
             case (false, true): .init(top: 20, left: 0, bottom: 0, right: 0)

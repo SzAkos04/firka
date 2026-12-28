@@ -206,6 +206,18 @@ struct GroundSlot: View {
     }
 }
 
+extension EnvironmentValues {
+    /// How much of a page iOS's bars take at its right (iPhone Duo: closed, or open on its side).
+    @Entry var sideBar: CGFloat = 0
+}
+
+extension View {
+    /// The theme's ground, to the screen's edges.
+    func themedGround() -> some View {
+        background { GeometryReader { page in GroundSlot().environment(\.sideBar, page.safeAreaInsets.trailing).ignoresSafeArea() } }
+    }
+}
+
 /// Behind a list's row (its `listRowBackground`).
 struct CardSlot: View {
     @Environment(\.theme) private var theme
