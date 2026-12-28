@@ -816,6 +816,7 @@ final class DemoServer: @unchecked Sendable {
 
     /// FIRKA_SIZE=<width>x<height>: another phone's screen on this one, in its corner; a larger one drawn smaller. Without it the whole
     /// screen. Its insets as those phones have them: the status bar's alone under a home button, else the notch's or the island's.
+    /// The iPhone Duo's inner display (669x951, 951x669) stays as given however the phone is held, regular in both directions.
     static func applySize() {
         _ = followsTurns
         let size = ProcessInfo.processInfo.environment["FIRKA_SIZE"].map { $0.split(separator: "x").compactMap { Double($0) } }
@@ -825,10 +826,17 @@ final class DemoServer: @unchecked Sendable {
                 if window.bounds.size != scene.screen.bounds.size {
                     (window.transform, window.frame, root.additionalSafeAreaInsets) = (.identity, scene.screen.bounds, .zero)
                 }
+                window.traitOverrides.remove(UITraitHorizontalSizeClass.self)
+                window.traitOverrides.remove(UITraitVerticalSizeClass.self)
                 continue
             }
             let long = max(size[0], size[1]), short = min(size[0], size[1]), turned = scene.interfaceOrientation.isLandscape
-            let (w, h) = turned ? (long, short) : (short, long), screen = scene.screen.bounds.size, scale = min(1, screen.width / w, screen.height / h)
+            let inner = short > 500
+            if inner { (window.traitOverrides.horizontalSizeClass, window.traitOverrides.verticalSizeClass) = (.regular, .regular) } else {
+                window.traitOverrides.remove(UITraitHorizontalSizeClass.self)
+                window.traitOverrides.remove(UITraitVerticalSizeClass.self)
+            }
+            let (w, h) = inner ? (size[0], size[1]) : turned ? (long, short) : (short, long), screen = scene.screen.bounds.size, scale = min(1, screen.width / w, screen.height / h)
             root.additionalSafeAreaInsets = .zero
             window.transform = CGAffineTransform(scaleX: scale, y: scale)
             window.bounds = CGRect(x: 0, y: 0, width: w, height: h)
@@ -836,6 +844,7 @@ final class DemoServer: @unchecked Sendable {
             window.layoutIfNeeded()
             let sideways = w > h, button = max(w, h) / min(w, h) < 1.9, own = window.safeAreaInsets
             let want: UIEdgeInsets = switch (sideways, button) {
+            case _ where inner: .init(top: 24, left: 0, bottom: 21, right: 0)
             case (true, true): .zero
             case (true, false): .init(top: 0, left: 59, bottom: 21, right: 59)
             case (false, true): .init(top: 20, left: 0, bottom: 0, right: 0)
@@ -844,6 +853,14 @@ final class DemoServer: @unchecked Sendable {
             ThemeBars.apply(Personalization.shared.theme, DynamicTypeSize(window.traitCollection.preferredContentSizeCategory) ?? .large)  // its large titles go by the width
             root.additionalSafeAreaInsets = .init(top: want.top - own.top, left: want.left - own.left, bottom: want.bottom - own.bottom, right: want.right - own.right)
         }
+    }
+
+    /// firka://debug/size?669x951: folded or opened while it runs.
+    static func resize(_ url: URL) -> Bool {
+        guard url.host() == "debug", url.path() == "/size", let size = url.query() else { return false }
+        setenv("FIRKA_SIZE", size, 1)
+        applySize()
+        return true
     }
 
     /// iOS gives the window the whole screen again as the phone turns.
