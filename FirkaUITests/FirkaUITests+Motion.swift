@@ -221,7 +221,8 @@ extension FirkaUITests {
         Thread.sleep(forTimeInterval: 0.6)  // the row leaves once the menu has closed
         move("Visszavonás", .slide, at: "Órarend") { button("Visszavonás").tap() }
         move("Hónap", .fade, at: "Hónap") { button("Hónap").tap() }
-        move("a day in the month", .jump) { app.descendants(matching: .any).matching(identifier: "monthDay").element(boundBy: 22).tap() }
+        let days = app.descendants(matching: .any).matching(identifier: "monthDay"), other = days.element(boundBy: days.element(boundBy: 22).isSelected ? 21 : 22)
+        move("a day in the month", .jump) { other.tap() }
         move("the next month", .jump) { button("Következő hónap").tap() }
         move("Ma in the month", .jump, at: "Hónap") { app.navigationBars.buttons["Ma"].tap() }
         move("Hét", .fade, at: "Órarend") { button("Hét").tap() }

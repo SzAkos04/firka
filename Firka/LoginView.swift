@@ -81,7 +81,6 @@ struct LoginScreen: View {
             .background { GroundSlot().ignoresSafeArea() }
             .modifier(BarCover())
         }
-        .environment(\.posterTop, PosterTop())  // Egyebek's coloured field stays there
         .confirmsLogout($confirmLogout, of: several ? store.label : nil, next: store.parked.first?.label) {
             if store.logout() { store.needsReauth = false } else { error = store.error }  // the login is still there: said
         }
@@ -95,6 +94,7 @@ struct LoginScreen: View {
                 }
             }
         }
+        .environment(\.posterTop, PosterTop())  // Egyebek's coloured field stays there, off the sheets too
     }
 
     /// The expired login's page says whose it is only when there is another one.
