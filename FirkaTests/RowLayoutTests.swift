@@ -25,6 +25,10 @@ extension Global {
             MessageRow(message: Message(id: "p1", title: title, author: sender, date: day, html: "Szia", unread: true), sender: sender, starred: true)
         }
 
+        func absence(_ name: String, _ state: Absence.State = .pending, excuse: String? = nil) -> some View {
+            AbsenceRow(absence: Absence(id: "a", subject: Subject(id: name, raw: name), date: day, lessonNumber: 4, late: false, state: state, excuse: excuse))
+        }
+
         /// Each row that has a subject's name in it.
         func rows(_ name: String) -> [(row: String, view: AnyView)] {
             let g = grade(name), due = Date().startOfDay.adding(days: 1)
@@ -42,6 +46,7 @@ extension Global {
                     ("subject", AnyView(subject(name))),
                     ("course", AnyView(CourseRow(course: g, hidden: true))),
                     ("exam", AnyView(ExamRow(exam: Exam(id: "e", subject: g.subject, start: day, room: "K.287", kind: "írásbeli", registered: true, result: 5)))),
+                    ("absence", AnyView(absence(name))),
                     ("absences", AnyView(AbsenceSubjectRow(name: g.subject.name, stats: late)))]
         }
 
@@ -264,6 +269,10 @@ extension Global {
                 #expect(height(a, width, size) > height(b, width, size) + 1, "\(what) at \(Int(width)) pt, \(size)")
             }
             taller("subject", subject("mozgóképkultúra és médiaismeret"), subject("ének"), .large)
+            // both long, as KRÉTA has them
+            let film = "mozgóképkultúra és médiaismeret", excuse = "Pályaválasztási célú igazolás"
+            taller("an absence's subject", absence(film, .excused, excuse: excuse), absence("ének", .excused, excuse: excuse), .large)
+            taller("its excuse", absence(film, .excused, excuse: excuse), absence(film, .excused, excuse: "Orvosi"), .large)
             taller("sender", message(from: "Kovácsné Nagy-Szabó Bernadett", "Szia"), message(from: "Éva", "Szia"), .accessibility3)
             taller("title", message(from: "Éva", "Szülői értekezlet és fogadóóra"), message(from: "Éva", "Szia"), .accessibility3)
             taller("new grade's type", NewGradeRow(grade: grade("ének", topic: "Írásbeli témazáró dolgozat"), hidden: true, note: nil) {},
