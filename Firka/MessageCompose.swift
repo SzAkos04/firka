@@ -396,7 +396,7 @@ struct SentList: View {
         ThemeList {
             if failed, messages != nil { StaleRow(note: "Nem sikerült frissíteni az elküldött üzeneteket.", id: "sentStale") }
             ForEach(loading ? Skeleton.sample.messageList : messages ?? []) { m in
-                NavigationLink(value: MessagePage.sentMessage(m)) { MessageRow(message: m, sender: nil, starred: false) }
+                NavigationLink(value: MessagePage.sentMessage(m)) { MessageRow(message: m, sender: nil, starred: false, excerpt: !m.html.isEmpty) }
                     .accessibilityIdentifier("sentRow")
             }
         }

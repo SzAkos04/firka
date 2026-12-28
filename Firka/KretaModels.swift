@@ -174,6 +174,26 @@ struct PostaladaElem: Decodable {
     var id: String { "p\(azonosito)" }
 }
 
+extension PostaladaElem {
+    private enum Key: String, CodingKey {
+        case azonosito, isElolvasva, isToroltElem, tipus, uzenet
+        case uzenetAzonosito, uzenetKuldesDatum, uzenetFeladoNev, uzenetFeladoTitulus, uzenetTargy
+    }
+    /// The message is in `uzenet` in the inbox (`sajat`) and on its own; in the sent ones' list (`elkuldott`) its fields are the row's, without the text.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Key.self)
+        azonosito = try c.decode(Int.self, forKey: .azonosito)
+        isElolvasva = try c.decodeIfPresent(Bool.self, forKey: .isElolvasva)
+        isToroltElem = try c.decodeIfPresent(Bool.self, forKey: .isToroltElem)
+        tipus = try c.decodeIfPresent(Tipus.self, forKey: .tipus)
+        uzenet = c.contains(.uzenetKuldesDatum)
+            ? Uzenet(azonosito: try c.decode(Int.self, forKey: .uzenetAzonosito), kuldesDatum: try c.decode(Date.self, forKey: .uzenetKuldesDatum),
+                     feladoNev: try c.decodeIfPresent(String.self, forKey: .uzenetFeladoNev), feladoTitulus: try c.decodeIfPresent(String.self, forKey: .uzenetFeladoTitulus),
+                     targy: try c.decodeIfPresent(String.self, forKey: .uzenetTargy))
+            : try c.decode(Uzenet.self, forKey: .uzenet)
+    }
+}
+
 /// A kind of recipient; its whole row goes back with a message.
 struct CimzettTipus: Codable, Hashable {
     var azonosito: Int
