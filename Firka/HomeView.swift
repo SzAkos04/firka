@@ -11,64 +11,57 @@ struct HomeView: View {
     @State private var statusOpen = false
     @State private var width = CGFloat.infinity
     @Environment(\.dynamicTypeSize) private var typeSize
-    /// A revealed grade tapped: its page.
-    @State private var openedGrade: Grade?
-    /// The lesson card's "Utána" tapped: its page.
-    @State private var openedLesson: Lesson?
+    @State private var path = NavigationPath()
 
     /// Home's own pushed pages.
-    enum Route: Hashable { case search, grades }
+    enum Route: Hashable {
+        case search, grades
+        @MainActor @ViewBuilder var screen: some View {
+            switch self {
+            case .search: SearchView()
+            case .grades: AllGradesList()
+            }
+        }
+    }
+    /// All of it, or a half (iPhone Duo's inner display).
+    private enum Part { case whole, left, right }
 
     var body: some View {
-        NavigationStack {
-            TimelineView(.periodic(from: .now, by: HomeLogic.redraw)) { ctx in
-                let now = HomeLogic.now(ctx.date)
-                list(now: now)
-                    .toolbarTitleDisplayMode(theme.style.inlineTitle ? .inlineLarge : .automatic)
-                    .navigationTitle(HomeLogic.greeting(name: store.data.studentName, hour: Calendar.hu.component(.hour, from: now),
-                                                         fits: { theme.style.largeTitleFits($0, typeSize, in: width) }))
-                    .toolbar {
-                        // KRÉTA's: its results open the school's pages (a university's come with Neptun)
-                        if !store.data.university {
-                            ToolbarItem(placement: .topBarTrailing) {
-                                NavigationLink(value: Route.search) { Image(systemName: "magnifyingglass") }
-                                    .accessibilityLabel("Keresés")
-                                    .accessibilityIdentifier("homeSearch")
-                            }
-                        }
-                    }
-            }
-            .refreshable { await store.pulled() }
+        HalvesView(path: $path, returns: true) { two in page(two ? .left : .whole) } other: { page(.right) }
+            .recapCover($recap)
+            .sheet(isPresented: $statusOpen) { StatusDetails().presentationDetents([.medium, .large]) }
             // past a break, the next school day: once per sync, whichever of Home and Órarend asks first
             .task(id: store.data.updated) { store.searchAhead(from: HomeLogic.now(Date())) }
-            .navigationDestination(for: Lesson.self) { LessonDetail(lesson: $0) }
-            .navigationDestination(for: Grade.self) { GradeDetail(grade: $0) }
-            .navigationDestination(item: $openedGrade) { GradeDetail(grade: $0) }
-            .navigationDestination(item: $openedLesson) { LessonDetail(lesson: $0) }
-            .navigationDestination(for: Homework.self) { HomeworkDetail(hw: $0) }
-            .navigationDestination(for: AnnouncedTest.self) { TestDetail(test: $0) }
-            .navigationDestination(for: Message.self) { MessageDetail(message: $0) }
-            .navigationDestination(for: Route.self) { route in
-                switch route {
-                case .search: SearchView()
-                case .grades: AllGradesList()
+    }
+
+    private func page(_ part: Part) -> some View {
+        TimelineView(.periodic(from: .now, by: HomeLogic.redraw)) { ctx in
+            let now = HomeLogic.now(ctx.date)
+            list(now: now, part)
+                .toolbarTitleDisplayMode(part == .right ? .inline : part == .left || theme.style.inlineTitle ? .inlineLarge : .automatic)
+                .navigationTitle(part == .right ? "" : HomeLogic.greeting(name: store.data.studentName, hour: Calendar.hu.component(.hour, from: now),
+                                                     fits: { theme.style.largeTitleFits($0, typeSize, in: width) }))
+                .toolbar {
+                    // KRÉTA's: its results open the school's pages (a university's come with Neptun)
+                    if !store.data.university, part != .left {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            NavigationLink(value: Route.search) { Image(systemName: "magnifyingglass") }
+                                .accessibilityLabel("Keresés")
+                                .accessibilityIdentifier("homeSearch")
+                        }
+                    }
                 }
-            }
-            .navigationDestination(for: Subject.self) { SubjectView(subject: $0) }  // a search result
-            .navigationDestination(for: Absence.self) { AbsenceDetail(absence: $0) }
-            .navigationDestination(for: StatsRoute.self) { StatsDestination(route: $0) }
-            .recapCover($recap)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-            .sheet(isPresented: $statusOpen) { StatusDetails().presentationDetents([.medium, .large]) }
-            .navigationDestination(for: MoreView.Page.self) { $0.screen }
         }
+        .refreshable { await store.pulled() }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if part != .right { width = $0 } }
     }
 
     @ViewBuilder
-    private func list(now: Date) -> some View {
+    private func list(now: Date, _ part: Part) -> some View {
         let data = store.shown, now = store.firstSync ? Skeleton.now : now
         let p = Personalization.shared
-        let sections = p.home.visible(university: data.university)
+        let all = p.home.visible(university: data.university), halves = HomeLogic.halves(all)
+        let sections = switch part { case .whole: all; case .left: halves.left; case .right: halves.right }
         let (current, next, day, dayLessons) = HomeLogic.today(data.lessons, now: now, isHidden: HiddenLessons.shared.isHidden)
         let freshness = HomeLogic.freshness(updated: data.updated, syncedWeeks: data.syncedWeeks, now: now)
         let hiddenToday = data.lessons.filter { $0.start.startOfDay == day && !$0.isEvent && HiddenLessons.shared.isHidden($0) }
@@ -81,7 +74,7 @@ struct HomeView: View {
             ? HomeLogic.upcomingTests(data.tests, lessons: data.lessons, verified: store.trustedWeeks(at: now), now: now) : []
         // a test marked in a lesson still to come today is the tests' data too
         let rowTests = HomeLogic.rowTests(tests, lessons: data.lessons)
-        let stale = HomeLogic.staleNote(sections, failed: data.failed, testsInToday: dayLessons.contains { $0.end > now && rowTests[$0] != nil })
+        let stale = HomeLogic.staleNote(all, failed: data.failed, testsInToday: dayLessons.contains { $0.end > now && rowTests[$0] != nil })
         // every section shown has nothing to show (and no problem to tell): one line, not a blank Home
         let has = { (s: HomeSection) -> Bool in
             switch s {
@@ -101,7 +94,7 @@ struct HomeView: View {
             // one line when something is wrong (a failed sync says it; else the lists kept from before, else the
             // timetable weeks that didn't come), its details and the retry a tap away; nothing while everything is
             // current. The details are KRÉTA's parts: a university's line is just the line.
-            if let line = store.error ?? stale ?? (freshness == .incomplete ? "Az órarend egy részét még nem sikerült letölteni." : nil) {
+            if part != .right, let line = store.error ?? stale ?? (freshness == .incomplete ? "Az órarend egy részét még nem sikerült letölteni." : nil) {
                 let label = Label(line, systemImage: "exclamationmark.triangle").foregroundStyle(Color.pending).font(.footnote)
                     .multilineTextAlignment(.leading)
                     .accessibilityIdentifier(store.error == nil ? "homeStale" : "homeError")
@@ -124,16 +117,16 @@ struct HomeView: View {
                 }
             }
             // the finished year's recap, on top until the next one starts; it is in Jegyek › Bizonyítvány too
-            RecapCard(onHome: true, now: now, recap: $recap)
+            if part != .right { RecapCard(onHome: true, now: now, recap: $recap) }
             // the timetable's state and the retry are never hidden along with the lesson card
-            if !sections.contains(.now) { Section { FreshnessNotes(freshness: freshness) } }
+            if part != .right, !all.contains(.now) { Section { FreshnessNotes(freshness: freshness) } }
 
             ForEach(sections) { section in
                 switch section {
                 case .now: nowSection(card: card, now: now, freshness: freshness, free: free)
-                case .surprise: NewGradesSection(open: data.university ? nil : { openedGrade = $0 })
+                case .surprise: NewGradesSection(open: data.university ? nil : { path.append($0) })
                 case .today: todaySection(day: day, lessons: dayLessons, current: current, rowTests: rowTests, now: now, fresh: freshness == .fresh,
-                                          free: sections.contains(.now) ? nil : free)
+                                          free: all.contains(.now) ? nil : free)
                 case .tests: testsSection(tests, limit: p.home.limit(.tests))
                 case .homework: homeworkSection(now: now, limit: p.home.limit(.homework))
                 case .grades: gradesSection(limit: p.home.limit(.grades))
@@ -144,7 +137,7 @@ struct HomeView: View {
 
             if sections.isEmpty {
                 Section {
-                    customizeButton("Minden szakasz el van rejtve. Kezdőlap testreszabása")
+                    customizeButton(all.isEmpty ? "Minden szakasz el van rejtve. Kezdőlap testreszabása" : "Kezdőlap testreszabása")
                 }
             } else if nothing {
                 Section {
@@ -154,7 +147,7 @@ struct HomeView: View {
                 }
             }
 
-            if let u = data.updated {
+            if part != .right, let u = data.updated {
                 Text("Frissítve: \(u.hu("MMMd HH:mm"))").font(.caption).foregroundStyle(.second)
                     .frame(maxWidth: .infinity).listRowBackground(Color.clear)
             }
@@ -187,7 +180,7 @@ struct HomeView: View {
         let apart = theme != .kockas && card != nil  // the card ends round: rows of its section would cut it off square, and hang on it
         Section {
             if let card {
-                NavigationLink(value: card.lesson) { NowCard(card: card, now: now).environment(\.nextLesson, card.then.map { NextLesson(lesson: $0, opened: $openedLesson) }) }
+                NavigationLink(value: card.lesson) { NowCard(card: card, now: now).environment(\.nextLesson, card.then.map { next in NextLesson(lesson: next) { path.append(next) } }) }
                     .navigationLinkIndicatorVisibility(.hidden)  // iOS's grey one would be lost on the card's colour
                     .plainRowLink(full: true)
                     .listRowBackground(NowGroundSlot())
@@ -241,6 +234,7 @@ struct HomeView: View {
                         LessonRow(lesson: l, active: l.id == current?.id, test: over ? nil : rowTests[l], over: over)
                     }
                     .plainRowLink(full: true)
+                    .opens(l)
                 }
             } header: {
                 HStack(alignment: .firstTextBaseline) {

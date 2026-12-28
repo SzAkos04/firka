@@ -224,6 +224,15 @@ enum HomeLogic {
         data.updated != nil && (!data.absences.isEmpty || (data.loadedHistory.contains("absences") && !syncFailed && !data.failed.contains("absences")))
     }
 
+    /// Home in two halves (iPhone Duo's inner display): the lesson and the day, and beside them the rest, in the student's order. With
+    /// only one of the two, half of what is shown on each side.
+    static func halves(_ sections: [HomeSection]) -> (left: [HomeSection], right: [HomeSection]) {
+        let day = sections.filter { $0 == .now || $0 == .today }, rest = sections.filter { !day.contains($0) }
+        if !day.isEmpty && !rest.isEmpty { return (day, rest) }
+        let half = (sections.count + 1) / 2
+        return (Array(sections.prefix(half)), Array(sections.dropFirst(half)))
+    }
+
     /// A home section's preview: five, and whether a link to the whole list is needed (only with a sixth).
     static func preview<T>(_ items: [T], limit: Int = 5) -> ([T], Bool) { (Array(items.prefix(limit)), items.count > limit) }
 

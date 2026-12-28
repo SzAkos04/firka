@@ -166,7 +166,7 @@ struct CountContent: Identifiable {
 /// The lesson after the card's, and where to put it to open it.
 struct NextLesson {
     let lesson: Lesson
-    @Binding var opened: Lesson?
+    let open: () -> Void
 }
 
 extension EnvironmentValues {
@@ -181,7 +181,7 @@ struct OpensNext: ViewModifier {
     func body(content: Content) -> some View {
         Group {
             if let next {
-                Button { next.opened = next.lesson } label: { content.padding(.vertical, 14).contentShape(Rectangle()) }  // as high as a finger
+                Button(action: next.open) { content.padding(.vertical, 14).contentShape(Rectangle()) }  // as high as a finger
                     .buttonStyle(.plain)
                     .padding(.vertical, -14)
             } else {
