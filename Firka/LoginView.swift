@@ -78,7 +78,10 @@ struct LoginScreen: View {
                 .frame(minHeight: screen.size.height)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .background { GroundSlot().ignoresSafeArea() }
+            .modifier(BarCover())
         }
+        .environment(\.posterTop, PosterTop())  // Egyebek's coloured field stays there
         .confirmsLogout($confirmLogout, of: several ? store.label : nil, next: store.parked.first?.label) {
             if store.logout() { store.needsReauth = false } else { error = store.error }  // the login is still there: said
         }

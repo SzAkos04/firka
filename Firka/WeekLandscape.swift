@@ -96,6 +96,7 @@ struct WeekLandscape<Empty: View>: View {
             .accessibilityIdentifier("weekPages")
             // edge to edge, so a page is as wide as a paging step; each page keeps clear of the notch itself
             .ignoresSafeArea(.container, edges: .horizontal)
+            .modifier(BarCover())
         }
         .onGeometryChange(for: EdgeInsets.self, of: \.safeAreaInsets) { insets = $0 }
         .background { GroundSlot().ignoresSafeArea() }
