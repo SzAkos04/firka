@@ -1,5 +1,5 @@
-import Foundation
 import Testing
+import UIKit
 @testable import Firka
 
 /// The sideways week's layout: where each lesson goes, side by side when they overlap.
@@ -9,6 +9,20 @@ struct DayGridTests {
     func at(_ id: String, _ h: Int, _ m: Int, minutes: Int = 45) -> Lesson { lesson(id, day: day, from: h * 60 + m, minutes: minutes) }
     func lanes(_ g: DayGrid.Layout) -> [String: [Int]] {
         Dictionary(uniqueKeysWithValues: g.blocks.map { ($0.lesson.id, [$0.lane, $0.lanes]) })
+    }
+
+    @Test("a holiday's name across its column while its longest word is whole there, smaller if need be; else down the column")
+    func holidayName() {
+        let font = { UIFont.systemFont(ofSize: $0, weight: .semibold) }
+        #expect(WeekDayOff.size("Ünnepnap", across: 64, font) == 12, "five days on the owner's phone")
+        #expect(WeekDayOff.size("Tanítás nélküli munkanap", across: 64, font) != nil, "it wraps between its words")
+        #expect(WeekDayOff.size("Ünnepnap", across: 38, font) == nil, "six days on a 375 pt phone")
+        for title in ["Ünnepnap", "Munkaszüneti nap", "Szenteste"] {
+            for width in stride(from: 30.0, through: 90, by: 3) {
+                guard let size = WeekDayOff.size(title, across: width, font) else { continue }
+                #expect(title.split(separator: " ").allSatisfy { ($0 as NSString).size(withAttributes: [.font: font(size)]).width <= width }, "\(title) at \(width)")
+            }
+        }
     }
 
     @Test("on from its first minute until its last, as in the day list")

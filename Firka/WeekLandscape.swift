@@ -129,7 +129,7 @@ struct WeekLandscape<Empty: View>: View {
         HStack(spacing: 4) {
             Spacer()
             WeekArrow(forward: false) { turn(to: (pending ?? week).adding(days: -7)) }
-            Text(title).themeFont(theme.style.week.size, theme.style.week.weight, as: .headline).lineLimit(1).accessibilityIdentifier("weekTitle")
+            Text(title).themeFont(theme.style.week.size, theme.style.week.weight, as: .headline).lineLimit(1).minimumScaleFactor(0.6).accessibilityIdentifier("weekTitle")
             WeekArrow(forward: true) { turn(to: (pending ?? week).adding(days: 7)) }
             Spacer()
         }
@@ -242,7 +242,7 @@ private struct WeekPage<Empty: View>: View {
                     }
                     ForEach(days, id: \.self) { d in
                         if known, byDay[d] == nil, case let why = reasons(d), !why.isEmpty {
-                            WeekDayOff(day: d, reasons: why).frame(width: column - 7, height: y(span.upperBound) - 2).offset(x: x(d) + 2, y: 1)
+                            WeekDayOff(day: d, reasons: why, width: column - 7).frame(width: column - 7, height: y(span.upperBound) - 2).offset(x: x(d) + 2, y: 1)
                         }
                         let layout = DayGrid.layout(byDay[d] ?? [])
                         ForEach(layout.blocks, id: \.lesson.id) { b in
@@ -288,11 +288,17 @@ private struct WeekPage<Empty: View>: View {
 }
 
 /// A day without lessons, down its whole column: why, as the day list's cards say it.
-private struct WeekDayOff: View {
+struct WeekDayOff: View {
     let day: Date
     let reasons: [SchoolBreak.Reason]
+    let width: CGFloat
     @Environment(\.theme) private var theme
     @Environment(\.dynamicTypeSize) private var type
+
+    /// The size at which its longest word is whole across the column, down to what is easily read; nil: only down the column.
+    nonisolated static func size(_ title: String, across width: CGFloat, _ font: (CGFloat) -> UIFont) -> CGFloat? {
+        [12, 11, 10].first { size in title.split(separator: " ").allSatisfy { ($0 as NSString).size(withAttributes: [.font: font(size)]).width <= width } }
+    }
 
     var body: some View {
         let look = theme.block(.ahead)
@@ -300,9 +306,15 @@ private struct WeekDayOff: View {
             ForEach(reasons.indices, id: \.self) { i in
                 VStack(alignment: .leading, spacing: 3) {
                     Image(systemName: reasons[i].symbol).font(.caption).foregroundStyle(.purple)
-                    let title = reasons[i].title
-                    // no more lines than words: a long word gets smaller, not broken up; large text would be cut so
-                    Text(title).blockName().foregroundStyle(look.ink).lineLimit(type > .xLarge ? nil : title.split(separator: " ").count).minimumScaleFactor(0.5)
+                    let title = reasons[i].title, font = { (size: CGFloat) in BlockName.font(size, theme, type) }
+                    if let size = Self.size(title, across: width - 10, font) {
+                        Text(title).font(Font(font(size))).foregroundStyle(look.ink)
+                    } else {
+                        // six days, a zoomed phone, large text
+                        let line = (title as NSString).size(withAttributes: [.font: font(12)])
+                        Text(title).font(Font(font(12))).foregroundStyle(look.ink).fixedSize()
+                            .rotationEffect(.degrees(90)).frame(width: line.height, height: line.width).padding(.top, 2)
+                    }
                 }
             }
         }
@@ -338,14 +350,15 @@ private struct WeekBlock: View {
         Button { if test != nil && group.count == 1 { open(l) } else { showing = true } } label: {
             GeometryReader { geo in
                 let narrow = geo.size.width < 60, short = geo.size.height < 30
+                let name = geo.size.width < 100 ? l.shortTitle : l.title  // a small phone's six days, lessons side by side
                 VStack(alignment: .leading, spacing: 0) {
                     if let test {
                         UprightLabel(lesson: l, room: room, test: test, look: look)
                     } else if short {
-                        (Text(l.title).substituted(l) + Text(narrow ? "" : room.map { " · \($0)" } ?? "").foregroundStyle(look.second)).blockName().lineLimit(1)
+                        (Text(name).substituted(l) + Text(narrow ? "" : room.map { " · \($0)" } ?? "").foregroundStyle(look.second)).blockName().lineLimit(1)
                     } else {
                         // the sign at the room, or here when that isn't shown
-                        (narrow || room == nil ? Text(l.title).substituted(l) : Text(l.title)).marked(look.marked).blockName().lineLimit(2)
+                        (narrow || room == nil ? Text(name).substituted(l) : Text(name)).marked(look.marked).blockName().lineLimit(2)
                         if !narrow, let room { Text(room).substituted(l).font(.caption2).foregroundStyle(look.second).lineLimit(1) }
                     }
                 }
@@ -403,9 +416,12 @@ private struct WeekBlock: View {
 private struct BlockName: ViewModifier {
     @Environment(\.theme) private var theme
     @Environment(\.dynamicTypeSize) private var type
-    func body(content: Content) -> some View {
-        // the rows' own typeface, where the theme has one
-        content.font(theme.style.row == nil ? .caption.weight(.semibold) : Font(theme.style.face.ui(ThemeStyle.scaled(12, .caption1, type), theme.style.nameWeight)))
+    func body(content: Content) -> some View { content.font(theme.style.row == nil ? .caption.weight(.semibold) : Font(Self.font(12, theme, type))) }
+
+    /// The rows' own typeface, where the theme has one.
+    static func font(_ size: CGFloat, _ theme: AppTheme, _ type: DynamicTypeSize) -> UIFont {
+        theme.style.row == nil ? .systemFont(ofSize: ThemeStyle.scaled(size, .caption1, type, limit: 4), weight: .semibold)
+            : theme.style.face.ui(ThemeStyle.scaled(size, .caption1, type), theme.style.nameWeight)
     }
 }
 

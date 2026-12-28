@@ -831,8 +831,7 @@ struct AbsenceStatsView: View {
                 }
             }
         }
-        .navigationTitle("Hiányzások statisztikája")
-        .navigationBarTitleDisplayMode(.inline)
+        .fullTitle("Hiányzások statisztikája")
     }
 }
 

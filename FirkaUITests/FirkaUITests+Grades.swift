@@ -343,7 +343,7 @@ extension FirkaUITests {
         // Beállítások › Kerekítés: 5 from 4,75
         tab("Egyebek")
         if !shows(app.buttons["Beállítások"], timeout: 1) { tab("Egyebek") }
-        app.buttons["Beállítások"].tap()
+        tapSettings()
         let five = app.steppers["rounding5"]
         scrollTo(five, 8)
         XCTAssertTrue(text(five).contains("4,50"), text(five))
@@ -856,7 +856,7 @@ extension FirkaUITests {
         XCTAssertTrue(shows(app.navigationBars["Átnevezés"]))
         XCTAssertFalse(saying("KRÉTA").exists, "Neptun's name stays, not KRÉTA's")
         back()
-        app.buttons["Beállítások"].tap()
+        tapSettings()
         XCTAssertTrue(shows(app.switches["Új jegyek"]) && app.switches["Üzenetek, feljegyzések"].exists)
         XCTAssertFalse(app.switches["Házi feladatok, számonkérések"].exists || app.switches["Hiányzások, késések"].exists)
     }
