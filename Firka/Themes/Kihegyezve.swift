@@ -52,7 +52,7 @@ enum Kihegyezve {
                 if stacked {
                     VStack(alignment: .leading, spacing: 8) { words; lead(.leading) }
                 } else {
-                    HStack(alignment: .top, spacing: 12) { words.frame(maxWidth: .infinity, alignment: .leading); lead(.trailing) }
+                    HStack(alignment: c.minutesLeft == nil ? .center : .top, spacing: 12) { words.frame(maxWidth: .infinity, alignment: .leading); lead(.trailing) }
                 }
                 if let sub = c.substitute {  // under both: beside the number a name would break
                     HStack(spacing: 7) { Image(systemName: "person.2.fill").font(.footnote); Text(sub) }
@@ -89,11 +89,12 @@ enum Kihegyezve {
             if let lead = c.minutesLeft.map(String.init) ?? c.shortRoom {
                 // the room's number and its word are one thing, the shorter in the middle of the longer; its digits as wide as they are, as they don't count
                 VStack(alignment: minutes || stackedNumber ? side : .center, spacing: 0) {
-                    (minutes ? Text(lead).monospacedDigit() : Text(lead)).tracking(minutes ? -3 : -1.5).themeFont(minutes ? 62 : 42, .heavy, as: .largeTitle, limit: 1.4)
+                    (minutes ? Text(lead).monospacedDigit() : Text(lead)).tracking(minutes ? -3 : -1.5).themeFont(minutes ? 62 : 38, .heavy, as: .largeTitle, limit: 1.4)
                         .padding(.vertical, stackedNumber ? 0 : minutes ? -8 : -6)  // its line is higher than its digits
                         .contentTransition(still ? .identity : .numericText(countsDown: true))
                         .animation(still ? nil : .snappy, value: lead)
-                    Text(minutes ? "perc van hátra" : "terem").font(.subheadline.weight(.semibold))
+                    // the room's word about as wide and as dark as its number, which would weigh the card down at the top over a light one
+                    if minutes { Text("perc van hátra").font(.subheadline.weight(.semibold)) } else { Text("terem").themeFont(15, .bold, as: .subheadline, limit: 1.6) }
                 }
                 .fixedSize()
                 .accessibilityElement(children: .combine)
