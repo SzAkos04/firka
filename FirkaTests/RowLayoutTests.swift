@@ -197,6 +197,31 @@ extension Global {
             }
         }
 
+        @Test("before a lesson \"terem\" stands in the middle under the room's number, whatever its digits", arguments: ["21", "7", "121", "F9"])
+        func roomOverItsWord(room: String) throws {
+            var l = lesson("l", day: day, from: 480, subject: "matematika")
+            l.room = room
+            let c = NowContent(.init(kind: .nextDay, lesson: l), now: day.addingTimeInterval(-600 * 60))
+            let renderer = ImageRenderer(content: Kihegyezve.NowCard(c: c).environment(\.theme, .kihegyezve).environment(\.dynamicTypeSize, .large).frame(width: 340))
+            renderer.scale = 2
+            let cg = try #require(renderer.cgImage), w = cg.width, h = cg.height
+            var rgba = [UInt8](repeating: 0, count: w * h * 4)
+            let ctx = try #require(CGContext(data: &rgba, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+            // the ink in the right third, row by row: the number, a gap, the word
+            var bands: [ClosedRange<Int>] = [], open = false
+            for y in 0..<h {
+                let ink = (w * 2 / 3..<w).filter { rgba[(y * w + $0) * 4 + 3] > 100 }
+                guard let a = ink.first, let b = ink.last else { open = false; continue }
+                if open, let last = bands.popLast() { bands.append(min(last.lowerBound, a)...max(last.upperBound, b)) } else { bands.append(a...b) }
+                open = true
+            }
+            #expect(bands.count == 2, "\(bands)")
+            let middle = { (r: ClosedRange<Int>) in Double(r.lowerBound + r.upperBound) / 4 }  // in points
+            #expect(try abs(middle(bands.at(0)) - middle(bands.at(1))) < 1.5, "\(bands)")
+        }
+
         @Test("the tutorial's lesson card has the room Home's has: its subject isn't broken on a 375 pt phone", arguments: [375, 390, 393, 402, 430])
         func tutorialCard(screen: CGFloat) {
             let picture = min(350, screen - 4 * TutorialPage.pictureEdge(screen: screen))

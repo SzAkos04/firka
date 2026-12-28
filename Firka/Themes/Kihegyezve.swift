@@ -87,9 +87,10 @@ enum Kihegyezve {
         @ViewBuilder private func lead(_ side: HorizontalAlignment) -> some View {
             let minutes = c.minutesLeft != nil
             if let lead = c.minutesLeft.map(String.init) ?? c.shortRoom {
-                VStack(alignment: side, spacing: 0) {
-                    Text(lead).themeFont(minutes ? 62 : 42, .heavy, as: .largeTitle, limit: 1.4).monospacedDigit().tracking(minutes ? -3 : -1.5)
-                        .padding(.vertical, stackedNumber ? 0 : minutes ? -8 : -4)  // its line is higher than its digits
+                // the room's number and its word are one thing, the shorter in the middle of the longer; its digits as wide as they are, as they don't count
+                VStack(alignment: minutes || stackedNumber ? side : .center, spacing: 0) {
+                    (minutes ? Text(lead).monospacedDigit() : Text(lead)).tracking(minutes ? -3 : -1.5).themeFont(minutes ? 62 : 42, .heavy, as: .largeTitle, limit: 1.4)
+                        .padding(.vertical, stackedNumber ? 0 : minutes ? -8 : -6)  // its line is higher than its digits
                         .contentTransition(still ? .identity : .numericText(countsDown: true))
                         .animation(still ? nil : .snappy, value: lead)
                     Text(minutes ? "perc van hátra" : "terem").font(.subheadline.weight(.semibold))
