@@ -38,21 +38,22 @@ extension FirkaUITests {
     /// The iPhone Duo's displays: the outer, and the inner upright and sideways.
     private static let duo = ["466x678", "669x951", "951x669"]
 
-    /// The Duo's own simulator folds and turns (only by hand: the scripts' one is another phone); elsewhere its sizes (FIRKA_SIZE),
-    /// without the hinge and iOS's bars at the side.
-    private func duo(_ size: String) {
-        guard let hinge = XCUIDevice.shared.hinge else { app.launchEnvironment["FIRKA_SIZE"] = size; return }
-        hinge.angle = size == Self.duo[0] ? 0 : .pi
-        XCUIDevice.shared.orientation = size == Self.duo[2] ? .landscapeLeft : .portrait
+    /// On the Duo's own simulator (only by hand: the scripts' one is another phone) the display that is lit, as it is held, with iOS's
+    /// bars at its side: XCTest can neither fold nor turn it. Elsewhere all of them, by their sizes (FIRKA_SIZE).
+    private var displays: [String] {
+        guard XCUIDevice.shared.hinge != nil else { return Self.duo }
+        launch()
+        let window = app.windows.firstMatch.frame
+        return ["\(Int(window.width))x\(Int(window.height))"]
     }
 
     /// Every main screen on them, in every theme: no text reaches out of the screen; the pictures say the rest.
     func testDuoDisplays() {
         continueAfterFailure = true
         let now = iso(Self.monday.addingTimeInterval((24 + 10) * 3600))
-        for size in Self.duo {
+        for size in displays {
             for theme in ["kihegyezve", "kockas", "plakat", "negyvenot"] {
-                duo(size)
+                if XCUIDevice.shared.hinge == nil { app.launchEnvironment["FIRKA_SIZE"] = size }
                 launch(["FIRKA_THEME": theme, "FIRKA_HOME_NOW": now, "FIRKA_TIMETABLE_ENTRY_NOW": now], on: "Kezdőlap")
                 XCTAssertTrue(shows(app.buttons["nowCard"]), "\(size) \(theme)")
                 func look(_ screen: String) {
@@ -60,6 +61,8 @@ extension FirkaUITests {
                     let width = app.windows.firstMatch.frame.width
                     let out = all(.staticText).filter { $0.frame.width > 0 && ($0.frame.minX < -0.5 || $0.frame.maxX > width + 0.5) }.map { "\($0.label) \($0.frame)" }
                     XCTAssertEqual(out, [], "\(size) \(theme) \(screen)")
+                    let under = size == Self.duo[1] ? [] : all(.cell).filter { $0.frame.maxX > width * (1 - 70 / (Double(size.prefix(3)) ?? 0)) }.map { "\($0.label) \($0.frame)" }
+                    XCTAssertEqual(under, [], "\(size) \(theme) \(screen): under the bar at the side")
                     keepScreenshot("duo-\(size)-\(theme)-\(screen)")
                 }
                 look("1-kezdolap")

@@ -75,12 +75,15 @@ extension Plakat {
         @Environment(\.theme) private var theme
         @Environment(\.posterTop) private var top
         @Environment(\.posterScroll) private var scroll
+        @Environment(\.sideBar) private var side
 
         var body: some View {
             ZStack(alignment: .top) {
                 // nothing under a field: while the timetable's views fade into each other it would shine through
-                if let color = top?.color, top?.fixed == false, let scroll { Strip(color: color, scroll: scroll, ground: theme.style.background) }
+                if let color = top?.color, top?.fixed == false, let scroll { Strip(color: color, scroll: scroll, ground: theme.style.background).padding(.trailing, side) }
                 else { theme.style.background.padding(.top, top?.fixed == true ? 150 : 0) }
+                // beside the field, not under them: iOS's bars and clock at the side would be on both, one colour lost on either
+                if side > 0 { theme.style.background.frame(width: side).frame(maxWidth: .infinity, alignment: .trailing) }
                 if let top { Bar(top: top) }
             }
         }
@@ -152,7 +155,7 @@ extension Plakat {
         /// under them, is seconds late or doesn't: SwiftUI's own navigation controller gets the answer it leaves to UIKit's.
         private static func colorsStatusBar(_ nav: UINavigationController) {
             guard let own = object_getClass(nav), own != UINavigationController.self else { return }
-            let style: @convention(block) (UINavigationController) -> Int = { ($0.navigationBar.overrideUserInterfaceStyle == .dark ? UIStatusBarStyle.lightContent : .default).rawValue }
+            let style: @convention(block) (UINavigationController) -> Int = { ($0.navigationBar.overrideUserInterfaceStyle == .dark && $0.view.safeAreaInsets.right == 0 ? UIStatusBarStyle.lightContent : .default).rawValue }
             let answer = imp_implementationWithBlock(style)
             if !class_addMethod(own, #selector(getter: UIViewController.preferredStatusBarStyle), answer, "q@:") { imp_removeBlock(answer) }  // it has one: the first time's
         }
@@ -241,7 +244,7 @@ extension Plakat {
                 guard let cell = sequence(first: self as UIView, next: \.superview).lazy.compactMap({ $0 as? UICollectionViewCell }).first,
                       abs(cell.bounds.height - bounds.height) < 1 else { return }
                 let end = cell.frame.maxY, above: CGFloat = 1500
-                let frame = CGRect(x: list.bounds.minX, y: -above, width: list.bounds.width, height: above + end)
+                let frame = CGRect(x: list.bounds.minX, y: -above, width: list.bounds.width - list.safeAreaInsets.right, height: above + end)
                 if field.frame != frame { field.frame = frame }
             }
         }

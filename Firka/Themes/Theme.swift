@@ -368,7 +368,7 @@ private struct ThemedRows<Content: View>: View {
 
 extension View {
     /// A page that is a `ScrollView`, on the theme's ground as the lists are.
-    func themedPage() -> some View { background { GroundSlot().ignoresSafeArea() }.modifier(Plakat.Page(list: false)).modifier(BarCover()) }
+    func themedPage() -> some View { themedGround().modifier(Plakat.Page(list: false)).modifier(BarCover()) }
 }
 
 /// Bare rows have no card: no lines round their sections, and those between them from edge to edge. The others' stay iOS's.
@@ -387,15 +387,19 @@ private struct ThemedGround: ViewModifier {
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.defaultMinListRowHeight) private var least
     @Environment(\.skeletonList) private var skeleton
+    @State private var side: CGFloat = 0
 
     func body(content: Content) -> some View {
         content
             .scrollContentBackground(.hidden)
             .environment(\.defaultMinListRowHeight, theme.style.rowHeight ?? least)
             .listSectionSpacing(spacing ?? theme.style.sectionSpacing)
-            .contentMargins(theme.style.margin == nil ? [] : .horizontal, theme.style.margin, for: .scrollContent)
+            .contentMargins(theme.style.margin == nil ? [] : .leading, theme.style.margin, for: .scrollContent)
+            // from the screen's edge: a card would go on under a bar at the side (iPhone Duo). Plakát's stand in from its field
+            .contentMargins(theme.style.margin == nil ? [] : .trailing, theme.style.margin.map { theme == .plakat ? side + $0 : max($0, side) }, for: .scrollContent)
+            .onGeometryChange(for: CGFloat.self, of: \.safeAreaInsets.trailing) { side = $0 }
             .modifier(Wave(on: skeleton))
-            .background { GroundSlot().ignoresSafeArea() }
+            .themedGround()
             .fontDesign(theme.style.face == .rounded ? .rounded : nil)
             .font(theme.style.row.map { Font(theme.style.face.ui(ThemeStyle.scaled($0.size, .body, type, limit: ThemeStyle.nameLimit), $0.weight)) })
             .modifier(Plakat.Page())  // its field follows the list; nothing in the other themes

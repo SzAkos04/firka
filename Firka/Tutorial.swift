@@ -114,7 +114,7 @@ struct TutorialView: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("tutorialNext")
-            .padding(.horizontal, 20).padding(.bottom, 12)
+            .frame(maxWidth: 480).padding(.horizontal, 20).padding(.bottom, 12)
         }
         .animation(still ? nil : .snappy, value: index)
         .fontDesign(s.face == .rounded ? .rounded : nil)
@@ -162,12 +162,12 @@ private struct TutorialPageView: View {
                     if page == .theme {
                         ThemeGrid().padding(.horizontal, 24)
                     } else {
-                        picture(edge: TutorialPage.pictureEdge(screen: screen.size.width))
+                        picture(edge: TutorialPage.pictureEdge(screen: screen.size.width), short: screen.size.height < 540)
                     }
                     if !large { words }
                 }
                 .padding(.vertical, 12)
-                .frame(maxWidth: .infinity, minHeight: screen.size.height)
+                .frame(maxWidth: 480, minHeight: screen.size.height).frame(maxWidth: .infinity)  // together on an open iPhone Duo
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollIndicators(.hidden)
@@ -176,11 +176,11 @@ private struct TutorialPageView: View {
     }
 
     /// The feature itself, drawn by the theme, on a ground of its own where the theme has colours for that.
-    private func picture(edge: CGFloat) -> some View {
+    private func picture(edge: CGFloat, short: Bool) -> some View {
         TutorialPicture(page: page, shown: shown)
             .frame(maxWidth: 350)
-            .padding(.vertical, 26).padding(.horizontal, edge)
-            .frame(maxWidth: .infinity, minHeight: 330)
+            .padding(.vertical, short ? 14 : 26).padding(.horizontal, edge)  // a closed iPhone Duo's words whole under it
+            .frame(maxWidth: .infinity, minHeight: short ? 0 : 330)
             .background {
                 switch theme {
                 case .kihegyezve: RoundedRectangle(cornerRadius: 32, style: .continuous).fill(theme.style.accent.opacity(0.12))

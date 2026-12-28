@@ -210,7 +210,7 @@ struct TimetableView: View {
             dayList
                 .contentMargins(.top, theme == .plakat ? 16 : 8, for: .scrollContent)  // the strip is the header: no empty band under it
         }
-        .background { GroundSlot().ignoresSafeArea() }  // one surface with the list
+        .themedGround()  // one surface with the list
         .toolbar {
             Button("Ma") { show(today) }
                 .disabled(atOverview)
