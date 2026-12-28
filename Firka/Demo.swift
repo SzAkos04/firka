@@ -654,7 +654,8 @@ final class SlowDemo: SchoolProvider {
 final class BreakDemo: SchoolProvider {
     let breakWeek: [Lesson], monday: Date, delay: Duration
     init(breakWeek: [Lesson], monday: Date, delay: Duration = .seconds(1)) { (self.breakWeek, self.monday, self.delay) = (breakWeek, monday, delay) }
-    func fetch(old: Snapshot?) async throws -> Snapshot { old ?? Snapshot() }
+    /// No sync of its own: its data is dated `now`, days old, so one would start with the app and end the search for the next lesson.
+    func fetch(old: Snapshot?) async throws -> Snapshot { throw CancellationError() }
     func week(_ start: Date) async throws -> [Lesson] {
         try await Task.sleep(for: delay)
         let n = Calendar.hu.dateComponents([.weekOfYear], from: monday, to: start).weekOfYear ?? 0
