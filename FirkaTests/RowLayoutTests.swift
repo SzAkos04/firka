@@ -55,7 +55,8 @@ extension Global {
             for theme in AppTheme.allCases {
                 for (long, short) in zip(rows("informatika"), rows("ének")) {
                     let (a, b) = (height(long.view, width, size, theme), height(short.view, width, size, theme))
-                    #expect(abs(a - b) < 1, "\(theme) \(long.row) at \(Int(width)) pt, \(size): \(a), not \(b)")
+                    // Mérleg's lesson card sets a short name larger than a long one: only a higher card would be a broken word
+                    #expect(theme == .merleg && long.row == "lesson card" ? a - b < 1 : abs(a - b) < 1, "\(theme) \(long.row) at \(Int(width)) pt, \(size): \(a), not \(b)")
                 }
             }
         }
@@ -304,7 +305,7 @@ extension Global {
             func top(_ note: String) -> CGFloat {
                 height(VStack { AverageTopSlot(content: AverageTopContent(
                     summary: .init(badge: .init(text: "4,16", grade: 4, size: 56, kind: .average), title: "Összesített átlag", note: note),
-                    average: 4.16, classAverage: nil, facts: [], counts: [], points: [], grades: [], chartHeight: 150)) }, 343, .large, theme)
+                    average: 4.16, classAverage: nil, facts: [], counts: theme == .merleg ? [.init(grade: 4, name: "4-es", count: 19)] : [], points: [], grades: [], chartHeight: 150)) }, 343, .large, theme)
             }
             // several times over: longer than the badge beside it is high
             #expect(top(String(repeating: "19 súlyozott és 1 súly nélküli jegy alapján ", count: 5)) > top("20 jegy alapján") + 20, "\(theme): on more lines")

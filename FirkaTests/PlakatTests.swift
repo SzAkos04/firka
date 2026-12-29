@@ -224,7 +224,7 @@ extension Global {
             func fields() -> Int? { all(window, UICollectionView.self).first?.subviews.count { $0.layer.zPosition == -1 && $0.layer.cornerRadius == 40 } }
             try await comes { fields() == 1 }
             #expect(fields() == 1)
-            for (t, count) in [(AppTheme.kockas, 0), (.kihegyezve, 0), (.plakat, 1), (.negyvenot, 0)] {
+            for (t, count) in [(AppTheme.kockas, 0), (.kihegyezve, 0), (.plakat, 1), (.negyvenot, 0), (.merleg, 0)] {
                 try await open(1, shown, in: window)
                 (Personalization.shared.theme, shown.theme) = (t, t)
                 try await open(0, shown, in: window)

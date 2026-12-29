@@ -185,7 +185,7 @@ private struct TutorialPageView: View {
                 switch theme {
                 case .kihegyezve: RoundedRectangle(cornerRadius: 32, style: .continuous).fill(theme.style.accent.opacity(0.12))
                 case .plakat: RoundedRectangle(cornerRadius: 40, style: .continuous).fill(poster)
-                case .kockas, .negyvenot: EmptyView()
+                case .kockas, .negyvenot, .merleg: EmptyView()
                 }
             }
             .padding(.horizontal, edge)

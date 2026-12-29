@@ -656,6 +656,7 @@ extension FirkaUITests {
     func testScreensKockas() throws { try themeScreens("kockas") }
     func testScreensPlakat() throws { try themeScreens("plakat") }
     func testScreensNegyvenot() throws { try themeScreens("negyvenot") }
+    func testScreensMerleg() throws { try themeScreens("merleg") }
 
     private func themeScreens(_ theme: String) throws {
         try XCTSkipUnless(Self.pictures, "a run without pictures")

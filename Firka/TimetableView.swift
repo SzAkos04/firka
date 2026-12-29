@@ -215,9 +215,10 @@ struct TimetableView: View {
                 }
 
                 let testDays = Set(store.data.tests.map { $0.date.startOfDay })
+                let load = theme == .merleg ? DayContent.load(lessons, tests: testLessons(week: week), isHidden: HiddenLessons.shared.isHidden, now: TimetableNav.entryClock(now: minute)) : nil
                 HStack(spacing: 0) {
                     ForEach(days, id: \.self) { d in
-                        DayButton(date: d, selected: d == day && !nothingPicked, today: d == today, hasTest: testDays.contains(d)) {
+                        DayButton(date: d, selected: d == day && !nothingPicked, today: d == today, hasTest: testDays.contains(d), load: load.map { $0[d] ?? [] }) {
                             day = d
                             picked = true
                         }
@@ -789,15 +790,17 @@ private struct DayButton: View {
     let selected: Bool
     let today: Bool
     let hasTest: Bool
+    var load: [DayContent.Block]?
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            DaySlot(content: DayContent(letter: date.dayLetter, number: date.hu("d"), name: date.hu("EEEE").capitalizedFirst, selected: selected, today: today, hasTest: hasTest))
+            DaySlot(content: DayContent(letter: date.dayLetter, number: date.hu("d"), name: date.hu("EEEE").capitalizedFirst, selected: selected, today: today, hasTest: hasTest, load: load))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(date.hu("MMMMd EEEE"))\(today ? ", ma" : "")\(hasTest ? ", számonkérés" : "")")
+        .accessibilityValue(load.map { $0.isEmpty ? "" : "\(DayContent.count($0)) óra" } ?? "")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("day")
     }

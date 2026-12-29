@@ -24,7 +24,7 @@ struct GradesView: View {
         let top = {
             // the same average as the badge's (the mean of the subject averages), not all grades pooled
             AverageTop(average: page.average, title: $0, note: GradesLogic.basis(grades), size: 56, facts: facts(grades, classes),
-                       classAverage: classes?.theirs, counted: grades, points: page.running)
+                       classAverage: classes?.theirs, counted: grades, subjects: subjects, points: page.running)
         }
 
         HalvesView(path: $path, shown: Self.whole) { two in
@@ -179,6 +179,7 @@ struct AllGradesList: View {
 struct SubjectView: View {
     let subject: Subject
     @Environment(AppStore.self) private var store
+    @Environment(\.theme) private var theme
     @State private var whatIf: [WhatIf] = []  // "mi lenne ha" grades
     @State private var weight = 100  // the weight the next one gets
 
@@ -188,13 +189,14 @@ struct SubjectView: View {
         let classAverage = store.data.classAverages?[subject.id]
         let sorted = GradesLogic.newestFirst(grades)
         ThemeList {
+            if theme == .merleg { Merleg.SubjectTop(grades: grades, whatIf: $whatIf, weight: $weight) }
             AverageTop(average: grades.average, title: "Átlag", note: grades.teacher?.renamedTeacher, size: 64,
                        facts: facts(grades, classAverage: classAverage),
                        classAverage: classAverage, single: grades, points: grades.runningAverage, chartHeight: 160)
 
             if grades.contains(where: StatsLogic.eligible) { SubjectStatsSection(subject: subject, grades: grades) }
 
-            Section {
+            if theme != .merleg { Section {
                 Picker("Súly", selection: $weight) {
                     ForEach([50, 100, 200, 300], id: \.self) { Text("\($0)%") }
                 }
@@ -231,7 +233,7 @@ struct SubjectView: View {
             } header: { SectionTitle("Mi lenne, ha…") } footer: { Note {
                 // only about the grades added here: never as if a recorded one could be deleted
                 if !whatIf.isEmpty { Text("A hozzáadott jegyre koppintva törölheted.").accessibilityIdentifier("whatIfHint") }
-            } }
+            } } }
 
             if !store.data.university { GoalSection(subject: subject, grades: grades, weight: weight) }
 
@@ -261,12 +263,13 @@ struct SubjectView: View {
 
 /// "Mi lenne, ha…": the five grades to add.
 struct WhatIfButtons: View {
+    var size: CGFloat = 36
     let add: (Int) -> Void
 
     var body: some View {
         HStack {
             ForEach(1...5, id: \.self) { n in
-                Button { add(n) } label: { GradeBadge(text: "\(n)", grade: n) }
+                Button { add(n) } label: { GradeBadge(text: "\(n)", grade: n, size: size) }
                     .buttonStyle(.plain)
                     .frame(maxWidth: .infinity)
                     .accessibilityIdentifier("whatIf\(n)")
@@ -329,6 +332,8 @@ private struct AverageTop: View {
     let classAverage: Double?
     /// Jegyek: the grades to count, one by one.
     var counted: [Grade] = []
+    /// Jegyek's subjects.
+    var subjects: [GradesLogic.SubjectGrades] = []
     /// A subject's page: its grades, for a chart that shows them.
     var single: [Grade] = []
     let points: [(date: Date, value: Double)]
@@ -341,7 +346,8 @@ private struct AverageTop: View {
             summary: .init(badge: .init(text: average?.hu2 ?? "–", grade: average.map(store.rounding.grade), size: size, kind: .average), title: title, note: note),
             average: average, classAverage: classAverage, facts: facts,
             counts: counted.isEmpty ? [] : (1...5).map { n in .init(grade: n, name: gradeNames[n], count: weighted.filter { $0.number == n }.count) },
-            points: points, grades: single.filter(\.isWeighted).compactMap { g in g.level.map { (g.date, $0) } }.sorted { $0.0 < $1.0 }, chartHeight: chartHeight))
+            points: points, subjects: subjects.compactMap { s in s.grades.average.map { .init(name: s.subject.name, average: $0, grade: store.rounding.grade($0)) } },
+            grades: single.filter(\.isWeighted).compactMap { g in g.level.map { (g.date, $0) } }.sorted { $0.0 < $1.0 }, chartHeight: chartHeight))
     }
 }
 

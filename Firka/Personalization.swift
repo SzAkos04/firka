@@ -186,12 +186,12 @@ extension Color {
 
 extension View {
     /// An action that is only text (a list row, an inline retry, a link): the accent says it can be tapped.
-    func accentAction() -> some View { tint(Color.accent) }
+    func accentAction() -> some View { tint(Color.accent).underline(Personalization.shared.theme.style.ruled) }  // black on white, a line says it
 }
 
 /// Every switch in the accent (Personalized applies it app-wide). A Menu's content needs `.toggleStyle(.automatic)`.
 struct AccentSwitch: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
-        Toggle(configuration).toggleStyle(.switch).tint(Color.accent)
+        Toggle(configuration).toggleStyle(.switch).tint(Personalization.shared.theme.style.toggle ?? .accent)
     }
 }

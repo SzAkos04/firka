@@ -5,7 +5,7 @@ import SwiftUI
 // tap is the same in all of them.
 
 enum AppTheme: String, CaseIterable, Identifiable {
-    case kihegyezve, kockas, plakat, negyvenot
+    case kihegyezve, kockas, plakat, negyvenot, merleg
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -13,6 +13,7 @@ enum AppTheme: String, CaseIterable, Identifiable {
         case .kockas: "Kockás füzet"
         case .plakat: "Plakát"
         case .negyvenot: "Negyvenöt"
+        case .merleg: "Mérleg"
         }
     }
     var style: ThemeStyle {
@@ -21,6 +22,7 @@ enum AppTheme: String, CaseIterable, Identifiable {
         case .kockas: .kockas
         case .plakat: .plakat
         case .negyvenot: .negyvenot
+        case .merleg: .merleg
         }
     }
 }
@@ -82,6 +84,11 @@ struct ThemeStyle {
     /// The tab bar's colour on Órarend; nil: the accent.
     var timetable: Color?
 
+    /// A heavy line over each group of a list.
+    var ruled = false
+    /// A switch that is on; nil: the accent.
+    var toggle: Color?
+
     /// What a list's rows stand on.
     var rows: Color { bare ? background : card }
     /// The margin of a row that brings its own insets: bare rows start at the screen's edge, others at their card's.
@@ -120,6 +127,14 @@ struct ThemeStyle {
         titleKern: -1.1, margin: 0, rowInsets: EdgeInsets(top: 10, leading: 20, bottom: 10, trailing: 20), headerInsets: EdgeInsets(top: 10, leading: 20, bottom: 3, trailing: 20),
         noteInsets: EdgeInsets(top: 10, leading: 20, bottom: 10, trailing: 20), rowHeight: 50, sectionSpacing: .custom(9), rowChevrons: false, sectionTitle: (21, .medium),
         bare: true, week: (21, .medium), bar: 20, name: .semibold, value: 20, chipScale: 1.1)
+    static let merleg = ThemeStyle(
+        background: Color(light: 0xF2F2EF, dark: 0x000000), card: Color(light: 0xFFFFFF, dark: 0x1C1C1E), second: Color(light: 0x5A5A58, dark: 0xA8A8AA),
+        accent: Merleg.ink, now: Color(light: 0xEAEAE6, dark: 0x262628), tile: Color(light: 0xE0E0DB, dark: 0x303033),
+        hero: Merleg.ink, onHero: Merleg.onInk, chip: Merleg.ink, onChip: Merleg.substituteOnInk,
+        face: .plain, chart: ChartLook(line: 4, fill: false, ink: Merleg.ink), ink: Merleg.ink, titleKern: -1.3,
+        margin: 0, rowInsets: EdgeInsets(top: 10, leading: 20, bottom: 10, trailing: 20), headerInsets: EdgeInsets(top: 12, leading: 20, bottom: 6, trailing: 20),
+        noteInsets: EdgeInsets(top: 10, leading: 20, bottom: 10, trailing: 20), rowHeight: 50, sectionSpacing: .custom(12), rowChevrons: false, sectionTitle: (21, .heavy),
+        chipCorner: 8.5, bare: true, week: (20, .heavy), bar: 19, barWeight: .heavy, name: .semibold, value: 20, ruled: true, toggle: Color(light: 0x131313, dark: 0x8A8A8E))
 }
 
 /// How an average's chart is drawn.
@@ -147,7 +162,7 @@ struct ChartLook {
 
 /// The typeface of titles, names and numbers. Second lines stay San Francisco.
 enum ThemeFont {
-    case expanded, lexend, rounded, geologica
+    case expanded, lexend, rounded, geologica, plain
 
     /// The bundled files (Firka/Fonts, UIAppFonts), lightest first.
     static let lexendFiles = ["Lexend-Regular", "Lexend-Medium", "Lexend-SemiBold", "Lexend-ExtraBold"]
@@ -155,7 +170,7 @@ enum ThemeFont {
 
     private func file(_ w: UIFont.Weight) -> String? {
         switch self {
-        case .expanded, .rounded: nil
+        case .expanded, .rounded, .plain: nil
         case .lexend: Self.lexendFiles[w >= .bold ? 3 : w >= .semibold ? 2 : w >= .medium ? 1 : 0]
         case .geologica: Self.geologicaFiles[w >= .heavy ? 3 : w >= .semibold ? 2 : w >= .medium ? 1 : 0]
         }
@@ -180,6 +195,7 @@ enum ThemeFont {
         if let f = file(weight).flatMap({ UIFont(name: $0, size: size) }) { return f }
         if self == .expanded { return .systemFont(ofSize: size, weight: weight, width: .expanded) }
         let system = UIFont.systemFont(ofSize: size, weight: weight)
+        if self == .plain { return system }
         return system.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: size) } ?? system
     }
 }
@@ -196,7 +212,7 @@ extension ThemeStyle {
 
     /// The navigation bar's large title: as wide as "Személyre szabás" may be on a 375 pt phone; on a zoomed one, 320 pt wide, smaller.
     func largeTitle(_ type: DynamicTypeSize, in width: CGFloat = 375) -> UIFont {
-        let usual: CGFloat = switch face { case .expanded: 30; case .lexend: 32; case .rounded: 34; case .geologica: 38 }
+        let usual: CGFloat = switch face { case .expanded: 30; case .lexend: 32; case .rounded: 34; case .plain: 36; case .geologica: 38 }
         let size = width > 0 && width < 375 ? (usual * (width - 32) / 343).rounded(.down) : usual
         return face.ui(Self.scaled(size, .largeTitle, type), face == .geologica ? .light : face == .rounded ? .black : .heavy)
     }
@@ -309,7 +325,12 @@ struct DestructiveLabel: View {
 /// Nothing in the themes that have cards.
 struct GroupGap: View {
     @Environment(\.theme) private var theme
-    var body: some View { if theme.style.bare { Color.clear.frame(height: 14).listRowInsets(EdgeInsets()).accessibilityHidden(true) } }
+    var body: some View {
+        if theme.style.bare {
+            Color.clear.frame(height: 14).overlay(alignment: .bottom) { if theme.style.ruled { Merleg.ink.frame(height: 3).padding(.horizontal, theme.style.edge) } }
+                .listRowInsets(EdgeInsets()).accessibilityHidden(true)
+        }
+    }
 }
 
 /// A section's footer.
@@ -431,7 +452,7 @@ struct BarCover: ViewModifier {
     func body(content: Content) -> some View {
         let height = Self.height(bar: bar, status: UIApplication.shared.connectedScenes.lazy.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.safeAreaInsets.top ?? 0, under: under)
         // in two halves iOS's blur would end at a line too, where the other half begins
-        let field = theme == .plakat && top?.fixed == false ? top?.color : nil, paper = (theme == .kockas || theme == .negyvenot || half != nil && field == nil) && top != nil
+        let field = theme == .plakat && top?.fixed == false ? top?.color : nil, paper = (theme == .kockas || theme.style.bare || half != nil && field == nil) && top != nil
         content
             .modifier(NoEdge(top: paper || field != nil, bottom: paper && solid))
             .onScrollGeometryChange(for: CGFloat.self) { [on = paper || field != nil] in on ? min(max(0, $0.contentOffset.y + $0.contentInsets.top), Plakat.titleField) : 0 } action: { under = $1 }
@@ -503,7 +524,13 @@ private struct PlainRowLink: ViewModifier {
 
 private struct HeaderRow: ViewModifier {
     @Environment(\.theme) private var theme
-    func body(content: Content) -> some View { content.environment(\.headerPart, true).listRowInsets(theme.style.headerInsets) }
+    func body(content: Content) -> some View {
+        content.environment(\.headerPart, true)
+            .padding(.top, theme.style.ruled ? 11 : 0)
+            .frame(maxWidth: theme.style.ruled ? .infinity : nil, alignment: .leading)
+            .overlay(alignment: .top) { if theme.style.ruled { Merleg.ink.frame(height: 3).accessibilityHidden(true) } }
+            .listRowInsets(theme.style.headerInsets)
+    }
 }
 
 private struct HeaderSide: ViewModifier {
