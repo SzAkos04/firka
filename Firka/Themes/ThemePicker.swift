@@ -77,10 +77,9 @@ private struct ThemePreview: View {
         }
         .padding(14)
         .frame(width: Self.size.width, height: Self.size.height, alignment: .top)
-        .fontDesign(s.face == .rounded ? .rounded : nil)
         .background { GroundSlot() }
         .environment(\.theme, theme)
-        .environment(\.posterTop, nil)
+        .environment(\.pictured, true)
         .dynamicTypeSize(.large)  // a picture: it doesn't grow with the text
         .scaledDown(from: Self.size, most: Self.scale)
         .frame(maxWidth: .infinity)

@@ -186,7 +186,7 @@ private struct OpenRow<Value: Hashable>: ViewModifier {
 /// The right half before anything is picked.
 struct NothingPicked: View {
     var body: some View {
-        ContentUnavailableView("Válassz a listából", systemImage: "hand.tap").themedPage().environment(\.posterTop, PosterTop())
+        ContentUnavailableView("Válassz a listából", systemImage: "hand.tap").themedPage()
     }
 }
 

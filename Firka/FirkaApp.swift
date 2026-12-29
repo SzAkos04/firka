@@ -150,7 +150,7 @@ struct MainTabs: View {
         }
         // the selected tab in the accent; each tab's own content (set above) is neutral again, so its toolbars, alerts and
         // bordered buttons don't take it
-        .tint(tab == .timetable ? theme.style.timetable ?? .accent : .accent)
+        .tint(.accent)
         .modifier(RunningLesson(tab: $tab))
         .background { TurnsWhole().accessibilityHidden(true) }
         // another account (a reauthentication included): every screen starts over, no previous student's page stays

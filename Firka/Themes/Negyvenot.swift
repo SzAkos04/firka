@@ -13,7 +13,6 @@ enum Negyvenot {
     static let substitute = Color(light: 0x9A4400, dark: 0xFFB04A)
 
     typealias Ground = Kihegyezve.Ground
-    typealias StripGround = Kihegyezve.StripGround
     typealias Summary = Kihegyezve.Summary
 
     /// None but iOS's highlight under the finger.

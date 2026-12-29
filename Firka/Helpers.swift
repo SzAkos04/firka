@@ -91,7 +91,6 @@ extension View {
 private struct FullTitle: ViewModifier {
     let title: String
     @Environment(\.theme) private var theme
-    @Environment(\.posterTop) private var top
 
     func body(content: Content) -> some View {
         content
@@ -99,17 +98,17 @@ private struct FullTitle: ViewModifier {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    BarTitle(title: title, color: theme == .plakat ? top?.ink ?? (top?.color == nil ? .primary : .white) : .primary)
+                    BarTitle(title: title)
                 }
             }
     }
 }
 
 private struct BarTitle: View {
-    let title: String, color: Color
+    let title: String
     @Environment(\.theme) private var theme
     var body: some View {
-        Text(title).themeFont(theme.style.bar, theme.style.barWeight, as: .headline, limit: 1.4).foregroundStyle(color).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
+        Text(title).themeFont(theme.style.bar, theme.style.barWeight, as: .headline, limit: 1.4).foregroundStyle(.primary).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
             .fixedSize(horizontal: false, vertical: true)  // the bar offers one line's height: the second would never come
     }
 }

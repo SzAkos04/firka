@@ -273,7 +273,7 @@ extension FirkaUITests {
 
     /// The page of a cancelled lesson says so first, in every theme; a substitute's has the colour on the name.
     func testLessonPageSaysTheChangeFirst() {
-        for theme in ["kihegyezve", "kockas", "plakat", "negyvenot"] {
+        for theme in ["kihegyezve", "kockas", "negyvenot", "merleg"] {
             launch(["FIRKA_THEME": theme], on: "Órarend")
             XCTAssertTrue(shows(weekTitle))
             if Calendar.current.isDateInWeekend(Date()) { app.buttons["previousWeek"].tap() }
@@ -528,7 +528,7 @@ extension FirkaUITests {
             XCTAssertTrue(gone(skeleton, timeout: 6), "\(name): the data in their place")
             keepScreenshot("first-sync-\(name)-loaded")
         }
-        for theme in ["kockas", "plakat", "negyvenot"] {
+        for theme in ["kockas", "negyvenot", "merleg"] {
             for tab in ["Kezdőlap", "Jegyek"] {
                 launch(["FIRKA_DEMO": "slowFirst", "FIRKA_THEME": theme], on: tab)
                 XCTAssertTrue(shows(skeleton, timeout: 2), theme)
@@ -615,7 +615,7 @@ extension FirkaUITests {
     /// #242–#247 the month: one card with its legend, the break as a band, today apart from the picked day; the rows.
     func testP46Timetable() {
         continueAfterFailure = true
-        launch(Self.december.merging(["FIRKA_THEME": "plakat"]) { $1 }, on: "Órarend")
+        launch(Self.december.merging(["FIRKA_THEME": "merleg"]) { $1 }, on: "Órarend")
         app.buttons["Hónap"].tap()
         app.buttons["Előző hónap"].tap()  // opened on the first school day after the break; December opens on today
         let day = { (n: Int) in self.app.buttons.matching(identifier: "monthDay").element(boundBy: n - 1) }
@@ -710,7 +710,7 @@ extension FirkaUITests {
     /// A day off in a week with lessons: its column in the whole week says why it is empty, upright and sideways, in every theme.
     func testHolidayInTheWholeWeek() {
         let friday = iso(Self.monday.addingTimeInterval((4 * 24 + 9) * 3600))
-        for theme in ["kihegyezve", "kockas", "plakat", "negyvenot"] {
+        for theme in ["kihegyezve", "kockas", "negyvenot", "merleg"] {
             launch(["FIRKA_DEMO": "freeDays", "FIRKA_THEME": theme, "FIRKA_TIMETABLE_ENTRY_NOW": friday], on: "Órarend")
             let overview = app.navigationBars.buttons["weekOverview"], off = any("weekDayOff")
             XCTAssertTrue(shows(overview))
@@ -1219,7 +1219,7 @@ extension FirkaUITests {
         XCTAssertTrue(timetableFree.label.contains("Hétvége van") && timetableFree.label.contains("Az órarended január 3-ig érhető el"), timetableFree.exists ? timetableFree.label : "-")
         keepScreenshot("p46-week-open-weekend")
 
-        app.launchEnvironment["FIRKA_THEME"] = "plakat"
+        app.launchEnvironment["FIRKA_THEME"] = "merleg"
         open("breakGap")
         for n in [22, 30] {
             day(n).tap()

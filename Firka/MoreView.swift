@@ -35,7 +35,6 @@ struct MoreView: View {
             }
             .navigationTitle("Egyebek")
         } other: { NothingPicked() }
-        .environment(\.posterTop, PosterTop(color: Plakat.more))
     }
 }
 

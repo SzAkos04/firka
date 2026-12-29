@@ -86,7 +86,6 @@ struct LoginScreen: View {
                 }
             }
         }
-        .environment(\.posterTop, PosterTop())  // Egyebek's coloured field stays there, off the sheets too
     }
 
     @ViewBuilder private func system(_ name: String, main: Bool, action: @escaping () -> Void) -> some View {

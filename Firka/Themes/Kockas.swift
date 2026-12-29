@@ -34,7 +34,6 @@ enum Kockas {
     struct NowGround: View { var body: some View { Color.clear } }
 
     /// None of its own: the week stands on the same paper as its list.
-    struct StripGround: View { var body: some View { Color.clear } }
 
     struct NowCard: View {
         let c: NowContent

@@ -132,11 +132,11 @@ struct PersonalizationTests {
     func persistence() {
         let d = fresh()
         let p = Personalization(defaults: d)
-        p.appearance = .dark; p.theme = .plakat
+        p.appearance = .dark; p.theme = .merleg
         p.home.hidden.insert(.today); p.home.limits[.grades] = 10
         p.collapseFinished = false
         let again = Personalization(defaults: d)
-        #expect(again.appearance == .dark && again.theme == .plakat)
+        #expect(again.appearance == .dark && again.theme == .merleg)
         #expect(again.home == p.home && !again.collapseFinished)
 
         d.set("neon", forKey: Pref.theme); d.set(7, forKey: Pref.appearance); d.set(Data([0xFF]), forKey: Pref.homeLayout)

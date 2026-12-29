@@ -38,7 +38,7 @@ struct HomeView: View {
         TimelineView(.periodic(from: .now, by: HomeLogic.redraw)) { ctx in
             let now = HomeLogic.now(ctx.date)
             list(now: now, part)
-                .toolbarTitleDisplayMode(part == .right ? .inline : part == .left || theme.style.inlineTitle ? .inlineLarge : .automatic)
+                .toolbarTitleDisplayMode(part == .right ? .inline : part == .left ? .inlineLarge : .automatic)
                 .navigationTitle(part == .right ? "" : HomeLogic.greeting(name: store.data.studentName, hour: Calendar.hu.component(.hour, from: now),
                                                      fits: { theme.style.largeTitleFits($0, typeSize, in: width) }))
                 .toolbar {
@@ -155,7 +155,6 @@ struct HomeView: View {
             }
         }
         .skeleton(store.firstSync)
-        .environment(\.posterTop, part == .right ? PosterTop() : PosterTop(color: Plakat.home, poster: card != nil && sections.first == .now, title: 29))
     }
 
     private func customizeButton(_ title: String) -> some View {
@@ -212,7 +211,7 @@ struct HomeView: View {
                 if fresh {
                     ForEach(HomeLogic.dayChanges(lessons), id: \.text) { c in
                         Label(c.text, systemImage: c.cancelled ? "xmark.circle" : "person.2.fill")
-                            .font(.subheadline).fontWeight(theme == .plakat ? .bold : nil).foregroundStyle(c.cancelled ? Color.cancelled : Color.substituted)
+                            .font(.subheadline).foregroundStyle(c.cancelled ? Color.cancelled : Color.substituted)
                             .labelStyle(Kockas.Mark(ground: c.cancelled ? Kockas.cancelledWash : Kockas.changedWash)).labelStyle(Negyvenot.Mark())
                             .accessibilityIdentifier("dayChange")
                     }

@@ -15,7 +15,6 @@ enum Kihegyezve {
     }
 
     /// None of its own: one surface with the list.
-    struct StripGround: View { var body: some View { Color.clear } }
 
     struct NowCard: View {
         let c: NowContent

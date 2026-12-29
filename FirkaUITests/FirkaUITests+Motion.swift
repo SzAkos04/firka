@@ -133,7 +133,7 @@ extension FirkaUITests {
         continueAfterFailure = true
         Self.known = [:]
         defer { XCUIDevice.shared.orientation = .portrait }
-        for t in ["kihegyezve", "kockas", "plakat", "negyvenot"] {
+        for t in ["kihegyezve", "kockas", "negyvenot", "merleg"] {
             startMotion(t)
             tab("Órarend")
             let turned = { (view: String) in
@@ -151,7 +151,7 @@ extension FirkaUITests {
     private func themesMove() {
         continueAfterFailure = true
         Self.known = [:]
-        let themes = ["kihegyezve", "kockas", "plakat", "negyvenot"], tabs = ["Órarend", "Jegyek", "Hiányzások", "Kezdőlap"]
+        let themes = ["kihegyezve", "kockas", "negyvenot", "merleg"], tabs = ["Órarend", "Jegyek", "Hiányzások", "Kezdőlap"]
         for t in themes {
             startMotion(t)
             for name in tabs { move("\(t): \(name)", .jump, at: "\(t) \(name)") { tab(name) } }
@@ -172,12 +172,12 @@ extension FirkaUITests {
             _ = shows(app.buttons["nowCard"])
             move("\(t): a minute passes", .fade) {}
         }
-        // picked in Plakát, whose titles and fields are its own, with every tab open
-        startMotion("plakat")
+        // picked in another theme, with every tab open
+        startMotion("merleg")
         for name in tabs { tab(name) }
         openPersonalization()
         button("themeLink").tap()
-        for t in ["kockas", "plakat", "negyvenot", "kihegyezve"] {
+        for t in ["kockas", "negyvenot", "merleg", "kihegyezve"] {
             if t != "kockas" { tab("Egyebek") }
             move("the theme picker: \(t)", .slide) { button("theme-\(t)").tap() }
             for name in tabs { move("\(t), picked: \(name)", .jump, at: "\(t) \(name)") { tab(name) } }

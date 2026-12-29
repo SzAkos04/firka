@@ -7,7 +7,7 @@ extension FirkaUITests {
     func testOtherPhones() {
         continueAfterFailure = true
         let now = iso(Self.monday.addingTimeInterval((24 + 10) * 3600))
-        for (size, themes) in [("320x568", ["kihegyezve", "kockas", "plakat", "negyvenot"]), ("375x667", ["kihegyezve", "negyvenot"]), ("440x956", ["kihegyezve"])] {
+        for (size, themes) in [("320x568", ["kihegyezve", "kockas", "negyvenot", "merleg"]), ("375x667", ["kihegyezve", "negyvenot"]), ("440x956", ["kihegyezve"])] {
             for theme in themes {
                 launch(["FIRKA_SIZE": size, "FIRKA_THEME": theme, "FIRKA_HOME_NOW": now, "FIRKA_TIMETABLE_ENTRY_NOW": now], on: "Kezdőlap")
                 XCTAssertTrue(shows(app.buttons["nowCard"]), "\(size) \(theme)")
@@ -52,7 +52,7 @@ extension FirkaUITests {
         continueAfterFailure = true
         let now = iso(Self.monday.addingTimeInterval((24 + 10) * 3600))
         for size in displays {
-            for theme in ["kihegyezve", "kockas", "plakat", "negyvenot"] {
+            for theme in ["kihegyezve", "kockas", "negyvenot", "merleg"] {
                 if XCUIDevice.shared.hinge == nil { app.launchEnvironment["FIRKA_SIZE"] = size }
                 launch(["FIRKA_THEME": theme, "FIRKA_HOME_NOW": now, "FIRKA_TIMETABLE_ENTRY_NOW": now], on: "Kezdőlap")
                 XCTAssertTrue(shows(app.buttons["nowCard"]), "\(size) \(theme)")
