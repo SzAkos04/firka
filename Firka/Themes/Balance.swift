@@ -86,7 +86,11 @@ struct Balance {
             spin += (Double(w.grade) - support) * hit * Double(w.percent) / 100 * 6.7e-4
             (landings, lastPercent) = (landings + 1, w.percent)
         }
-        guard let mean = Self.mean(items) else { (angle, spin, isSettled) = (0, 0, items.allSatisfy(\.landed)); return }
+        guard let mean = Self.mean(items) else { 
+            (angle, spin, isSettled) = (0, 0, items.allSatisfy(\.landed))
+            if isSettled { support = 3 }
+            return
+        }
         let pull = items.filter(\.landed).reduce(0.0) { $0 + (Double($1.weight.grade) - support) * Double($1.weight.percent) / 100 }
         spin += ((min(max(pull * 0.075, -0.19), 0.19) - angle) * 74 - spin * 7.5) * dt
         angle += spin * dt

@@ -328,7 +328,7 @@ private struct AverageTop: View {
     /// Jegyek's subjects.
     var subjects: [GradesLogic.SubjectGrades] = []
     /// A subject's page: its grades, for a chart that shows them.
-    var single: [Grade] = []
+    var single: [Grade]?
     let points: [(date: Date, value: Double)]
     var chartHeight: CGFloat = 150
     @Environment(AppStore.self) private var store
@@ -340,7 +340,7 @@ private struct AverageTop: View {
             average: average, classAverage: classAverage, facts: facts,
             counts: counted.isEmpty ? [] : (1...5).map { n in .init(grade: n, name: gradeNames[n], count: weighted.filter { $0.number == n }.count) },
             points: points, subjects: subjects.compactMap { s in s.grades.average.map { .init(name: s.subject.name, average: $0, grade: store.rounding.grade($0)) } },
-            grades: single.filter(\.isWeighted).compactMap { g in g.level.map { (g.date, $0) } }.sorted { $0.0 < $1.0 }, chartHeight: chartHeight))
+            grades: (single ?? []).filter(\.isWeighted).compactMap { g in g.level.map { (g.date, $0) } }.sorted { $0.0 < $1.0 }, chartHeight: chartHeight, ofSubject: single != nil))
     }
 }
 

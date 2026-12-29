@@ -17,7 +17,6 @@ struct AverageChart: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorScheme) private var scheme
     @Environment(\.theme) private var theme
-    /// Set where the chart stands on a colour of its own.
     /// Under the line, for the dates (accessibility sizes).
     @ScaledMetric(relativeTo: .caption) private var axisRoom = 20.0
 

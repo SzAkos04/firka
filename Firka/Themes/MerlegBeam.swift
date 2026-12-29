@@ -98,18 +98,23 @@ struct SubjectsBeam: View {
                     if both { ctx.draw(Text(s.average.hu2).font(.system(size: side * 0.27, weight: .semibold)).foregroundStyle(ink), at: CGPoint(x: box.midX, y: box.midY + side * 0.22)) }
                 }
             }
-            if words { BeamNumber.draw(&ctx, text, Merleg.ink, right: at < size.width * 0.5 ? 1 : 0, ground: pen.ground, width: size.width) }
+            if words { BeamNumber.draw(&ctx, text, Merleg.ink, at: at, right: at < size.width * 0.5 ? 1 : 0, ground: pen.ground, width: size.width) }
         }
         .frame(height: 330)
         .accessibilityHidden(true)  // the average's own words are under it, each subject in its row
     }
 }
 
-private enum BeamNumber {
+enum BeamNumber {
     /// Beside the support, on the side it leaves free: `right` 0…1.
-    static func draw(_ ctx: inout GraphicsContext, _ text: String, _ color: Color, right: Double, ground: Double, width: Double) {
-        let number = ctx.resolve(heavy(text, 66, color).monospacedDigit()), wide = number.measure(in: CGSize(width: 400, height: 200)).width
+    static func draw(_ ctx: inout GraphicsContext, _ text: String, _ color: Color, at: Double, right: Double, ground: Double, width: Double) {
+        let number = ctx.resolve(heavy(text, size(at: at, right: right, width: width), color).monospacedDigit()), wide = number.measure(in: CGSize(width: 400, height: 200)).width
         ctx.draw(number, at: CGPoint(x: -3 + right * (width + 3 - wide), y: ground - 1), anchor: .bottomLeading)
+    }
+    /// "4,00" is 2.13 times as wide as large: smaller where the support's foot (38 to each side) leaves it less on a narrow phone.
+    static func size(at: Double, right: Double, width: Double) -> Double {
+        let free = (at - 38) * (1 - right) + (width - at - 38) * right
+        return max(24, min(66, free / 2.13))
     }
 }
 
@@ -118,6 +123,8 @@ private enum BeamNumber {
 struct WhatIfBeam: View {
     let grades: [Balance.Weight]
     let whatIf: [WhatIf]
+    /// The subject's average, which a grade without a weight can be too.
+    let own: Double?
     private static let margin: CGFloat = 20
     @State private var model = Model()
     /// It is drawn again and again only until it has come to rest.
@@ -147,6 +154,8 @@ struct WhatIfBeam: View {
             }
             (self.grades, self.whatIf) = (grades, whatIf)
         }
+        /// With these on it: a new one may not have been drawn yet, and the drawing must not stop before it.
+        func isAtRest(with whatIf: [WhatIf]) -> Bool { whatIf == self.whatIf && balance.isSettled }
         private func finish() { balance.advance(20); shown = [:]; right = balance.support < 3 ? 1 : 0 }
 
         func frame(at date: Date) {
@@ -179,7 +188,7 @@ struct WhatIfBeam: View {
                 ctx.translateBy(x: Self.margin, y: 0)
                 model.show(grades, whatIf, still: still)
                 if moving { model.frame(at: time.date) }
-                let before = Balance(grades).support, now = model.balance.support
+                let now = model.balance.support
                 pen.draw(&ctx, at: Balance.x(now, width: width), angle: model.balance.angle) { ctx in
                     for b in model.balls(width: width, height: 196) {
                         let r = b.radius, box = CGRect(x: b.x - r, y: -b.y - b.drop - r, width: 2 * r, height: 2 * r)
@@ -189,18 +198,20 @@ struct WhatIfBeam: View {
                     }
                 }
                 if model.balance.hasWeights {
-                    BeamNumber.draw(&ctx, now.hu2, now.hundredths < before.hundredths ? .unjustified : Merleg.ink, right: model.side, ground: pen.ground, width: width)
+                    BeamNumber.draw(&ctx, now.hu2, Merleg.SubjectTop.fell(now, own) ? .unjustified : Merleg.ink, at: Balance.x(now, width: width), right: model.side, ground: pen.ground, width: width)
                 }
             }
         }
         .padding(.horizontal, -Self.margin)
         .frame(height: 344)
-        .onChange(of: whatIf) { moving = !still }
+        // also when it comes back into sight with a grade that was added meanwhile
         .task(id: whatIf) {
-            while moving, !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(200))
-                if model.balance.isSettled { moving = false }
+            guard !still, !model.isAtRest(with: whatIf) else { return }
+            moving = true
+            while !model.isAtRest(with: whatIf) {
+                do { try await Task.sleep(for: .milliseconds(200)) } catch { return }  // the next one goes on
             }
+            moving = false
         }
         .accessibilityHidden(true)  // the line under it says the averages
     }

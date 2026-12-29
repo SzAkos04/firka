@@ -136,7 +136,7 @@ enum Merleg {
             let load = c.load ?? []
             VStack(spacing: 0) {
                 if c.load != nil {
-                    VStack(spacing: 3) { ForEach(load.indices.reversed(), id: \.self) { block(load[$0]) } }
+                    VStack(spacing: 3) { ForEach(load.indices.reversed(), id: \.self) { block(load[$0]).frame(height: Self.height(load.count)) } }
                         .padding(.horizontal, 9).padding(.bottom, 2).frame(height: 92, alignment: .bottom)
                     ink.frame(height: 4)
                 }
@@ -163,8 +163,9 @@ enum Merleg {
                 case .cancelled: Rectangle().strokeBorder(Color.cancelled, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
                 }
             }
-            .frame(height: 8)
         }
+        /// Of each block, so that all of them stay in their column.
+        nonisolated static func height(_ blocks: Int) -> Double { min(8, (90 - 3 * Double(blocks - 1)) / Double(max(blocks, 1))) }
     }
 
     // MARK: Jegyek
@@ -202,9 +203,10 @@ enum Merleg {
 
         var body: some View {
             Section {
-                if !c.counts.isEmpty {
+                if !c.ofSubject {
                     VStack(alignment: .leading, spacing: 9) {
                         if let average = c.average, !c.subjects.isEmpty { SubjectsBeam(subjects: c.subjects, average: average, text: c.summary.badge.text) }
+                        else { Text(c.summary.badge.text).themeFont(52, .black, as: .largeTitle, limit: 1.4).foregroundStyle(ink) }
                         (type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))) {
                             Text(c.summary.title).font(.headline.weight(.heavy))
                             if let note = c.summary.note { Text(note).font(.subheadline).foregroundStyle(.second).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: type.isAccessibilitySize ? .leading : .trailing) }
@@ -274,7 +276,7 @@ enum Merleg {
             let weighted = grades.filter(\.isWeighted).sorted(by: Grade.inTime)
             Section {
                 VStack(alignment: .leading, spacing: 9) {
-                    WhatIfBeam(grades: weighted.map { .init(grade: $0.number!, percent: $0.weight!) }, whatIf: whatIf)
+                    WhatIfBeam(grades: weighted.map { .init(grade: $0.number!, percent: $0.weight!) }, whatIf: whatIf, own: grades.average)
                     (type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))) {
                         Text(line).font(.headline).layoutPriority(1).accessibilityIdentifier("whatIfLine").accessibilityLabel(spoken)
                         if let teacher = grades.teacher?.renamedTeacher { Text(teacher).font(.subheadline).foregroundStyle(.second).frame(maxWidth: .infinity, alignment: type.isAccessibilitySize ? .leading : .trailing) }
@@ -298,11 +300,15 @@ enum Merleg {
             }
         }
 
-        private var line: String {
-            guard let own = grades.average else { return whatIf.isEmpty ? "Még nincs átlagod" : "Az átlagod \(grades.average(adding: whatIf)?.hu2 ?? "–") lenne." }
-            guard !whatIf.isEmpty, let new = grades.average(adding: whatIf) else { return "Átlag" }
+        private var line: String { Self.line(grades.average, grades.average(adding: whatIf), !whatIf.isEmpty, grades.contains(where: \.isWeighted)) }
+        /// `onBeam`: the average is beside the beam already.
+        nonisolated static func line(_ own: Double?, _ new: Double?, _ trying: Bool, _ onBeam: Bool) -> String {
+            guard let own else { return trying ? "Az átlagod \(new?.hu2 ?? "–") lenne." : "Még nincs átlagod" }
+            guard trying, let new else { return onBeam ? "Átlag" : "Átlag: \(own.hu2)" }
             return new.hu2 == own.hu2 ? "Marad \(own.hu2)." : "\(own.hu2) helyett \(new.hu2) lenne."
         }
+        /// Red: lower than the student's own, as both are shown.
+        nonisolated static func fell(_ now: Double, _ own: Double?) -> Bool { own.map { now.hundredths < $0.hundredths } ?? false }
         /// The number beside the beam isn't read by itself.
         private var spoken: String { whatIf.isEmpty && grades.average != nil ? "Átlag, \(grades.average!.hu2)" : line }
     }

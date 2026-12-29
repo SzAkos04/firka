@@ -116,4 +116,50 @@ struct MerlegTests {
         let half = Balance.numbers(10.25)
         #expect(half.map(\.0) == [10, 11] && half.map(\.1) == [0.75, 0.25])
     }
+
+    @Test("a subject whose average no weight makes still says it, and only a lower average is red")
+    func withoutWeights() {
+        let own = Merleg.SubjectTop.line, fell = Merleg.SubjectTop.fell
+        #expect(own(5, 5, false, false) == "Átlag: 5,00" && own(4, 4, false, true) == "Átlag")
+        #expect(own(nil, nil, false, false) == "Még nincs átlagod" && own(nil, 2, true, false) == "Az átlagod 2,00 lenne.")
+        #expect(own(5, 4, true, false) == "5,00 helyett 4,00 lenne." && own(2, 2, true, false) == "Marad 2,00.")
+        #expect(fell(4, 5) && !fell(2, nil) && !fell(2, 2) && !fell(3.999, 4.001) && !fell(4, 3))
+    }
+
+    @Test("an empty beam rests on its middle again once what was tried is taken back")
+    func emptyAgain() {
+        var b = Balance([])
+        b.set([WhatIf(5)])
+        b.advance(8)
+        #expect(b.support == 5 && b.isSettled)
+        b.set([])
+        b.advance(8)
+        #expect(b.support == 3 && b.isSettled)
+    }
+
+    @Test("it isn't at rest for a grade it hasn't been told of: the drawing would stop with it in the air")
+    @MainActor func restsOnlyWithWhatItWasGiven() {
+        let model = WhatIfBeam.Model()
+        model.show([.init(grade: 4, percent: 100)], [], still: false)
+        #expect(model.isAtRest(with: []) && !model.isAtRest(with: [WhatIf(1)]))
+        model.show([.init(grade: 4, percent: 100)], [WhatIf(1)], still: false)
+        #expect(!model.isAtRest(with: [WhatIf(1)]))
+        model.balance.advance(10)
+        #expect(model.isAtRest(with: [WhatIf(1)]))
+    }
+
+    @Test("the average beside the support is smaller where a narrow screen leaves it less room")
+    func numberFits() {
+        #expect(BeamNumber.size(at: 187, right: 0, width: 374) == 66 && BeamNumber.size(at: 270, right: 0, width: 374) == 66)
+        for at in stride(from: 27.0, through: 253, by: 5) {
+            let right = at < 140 ? 1.0 : 0, free = right == 1 ? 280 - at - 38 : at - 38
+            #expect(BeamNumber.size(at: at, right: right, width: 280) * 2.13 <= free + 0.5, "\(at)")
+        }
+    }
+
+    @Test("a day's blocks stay in their column, however many lessons there are")
+    func dayBlocks() {
+        #expect(Merleg.Day.height(6) == 8 && Merleg.Day.height(8) == 8)
+        for n in 1...16 { #expect(Double(n) * Merleg.Day.height(n) + Double(n - 1) * 3 <= 90.01, "\(n)") }
+    }
 }
