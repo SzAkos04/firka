@@ -66,6 +66,7 @@ enum Merleg {
                 if !right.isEmpty { Text(right) }
             }
             .font(.callout.weight(.semibold).monospacedDigit())
+            .contentTransition(still ? .identity : .numericText()).animation(still ? nil : .snappy, value: left)
             .padding(.top, 7)
         }
     }

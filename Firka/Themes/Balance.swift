@@ -158,6 +158,11 @@ struct Balance {
 
     /// The beam's angle with the minutes over on its left and those left on its right: level at half-time.
     static func tilt(over: Double, left: Double) -> Double { over + left > 0 ? 0.28 * (left - over) / (over + left) : 0 }
+    /// The whole numbers a passing minute is between, each as strong as it is near; a whole minute is one number.
+    static func numbers(_ minutes: Double) -> [(Int, Double)] {
+        let low = minutes.rounded(.down), up = minutes - low
+        return [(Int(low), 1 - up), (Int(low) + 1, up)].filter { $0.1 > 0.01 }
+    }
     /// How large a square that many minutes are; its area is their share.
     static func side(_ minutes: Double, of all: Double) -> Double { minutes > 0 && all > 0 ? max(46, (minutes / all).squareRoot() * 158) : 0 }
 }

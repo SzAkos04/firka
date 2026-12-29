@@ -109,4 +109,11 @@ struct MerlegTests {
         #expect(c.contrast(Merleg.substitute, s.background, mode) >= 4.5 && c.contrast(Merleg.substituteOnInk, Merleg.ink, mode) >= 4.5)
         #expect(c.contrast(.white, s.toggle ?? .white, mode) >= 2, "a switch's knob on it")
     }
+
+    @Test("a passing minute fades from one number into the next; a whole one is only itself")
+    func numbers() {
+        #expect(Balance.numbers(10).map(\.0) == [10] && Balance.numbers(0).map(\.0) == [0])
+        let half = Balance.numbers(10.25)
+        #expect(half.map(\.0) == [10, 11] && half.map(\.1) == [0.75, 0.25])
+    }
 }
