@@ -33,8 +33,6 @@ enum Kockas {
     /// The paper: the card is a stack of tiles of its own.
     struct NowGround: View { var body: some View { Color.clear } }
 
-    /// None of its own: the week stands on the same paper as its list.
-
     struct NowCard: View {
         let c: NowContent
         @Environment(\.theme) private var theme

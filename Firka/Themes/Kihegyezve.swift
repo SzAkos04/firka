@@ -14,8 +14,6 @@ enum Kihegyezve {
         var body: some View { theme.style.hero }
     }
 
-    /// None of its own: one surface with the list.
-
     struct NowCard: View {
         let c: NowContent
         @Environment(\.theme) private var theme

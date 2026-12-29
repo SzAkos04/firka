@@ -157,6 +157,8 @@ struct AverageTopContent {
     /// A subject's grades one by one, for a chart that shows them; empty on Jegyek.
     var grades: [(date: Date, grade: Int)]
     var chartHeight: CGFloat
+    /// Of one subject, not Jegyek's.
+    var ofSubject = false
 
     func fact(_ kind: Fact.Kind) -> Fact? { facts.first { $0.kind == kind } }
 }

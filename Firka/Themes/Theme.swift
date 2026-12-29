@@ -585,6 +585,10 @@ enum ThemeBars {
             for stack in scene.windows.compactMap(\.rootViewController).flatMap(stacks) {
                 let bar = stack.navigationBar
                 (bar.largeTitleTextAttributes, bar.titleTextAttributes) = (large, small)
+                // a bar with an appearance of its own reads only this
+                let own = bar.standardAppearance
+                (own.largeTitleTextAttributes, own.titleTextAttributes) = (large, small)
+                bar.standardAppearance = own
                 bar.setNeedsLayout()
             }
         }
