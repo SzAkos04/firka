@@ -96,7 +96,6 @@ struct AbsencesView: View {
                 path = NavigationPath()
             }
         } other: { StatsDestination(route: .absences) }
-        .environment(\.posterTop, PosterTop(color: Plakat.absences))
     }
 }
 

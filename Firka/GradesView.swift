@@ -18,9 +18,6 @@ struct GradesView: View {
         let page = store.shownGradesPage, grades = page.grades, subjects = page.subjects, classes = page.classes
         let hasTermGrades = page.hasTermGrades
 
-        // Plakát's poster is the page's top: the new grades come under it
-        let posterFirst = theme == .plakat
-        let average = store.shown.grades.isEmpty ? PosterTop(title: 29) : .average(page.average.map(store.rounding.grade), title: 29)
         let top = {
             // the same average as the badge's (the mean of the subject averages), not all grades pooled
             AverageTop(average: page.average, title: $0, note: GradesLogic.basis(grades), size: 56, facts: facts(grades, classes),
@@ -31,7 +28,7 @@ struct GradesView: View {
             ScrollViewReader { proxy in
                 ThemeList {
                     StaleRow(note: store.gradesNote, id: "gradesStale")
-                    if two || !posterFirst { NewGradesSection { path.append($0) } }
+                    NewGradesSection { path.append($0) }
 
                     // no grades at all: an empty summary would only sit under the overlay's message
                     if !store.shown.grades.isEmpty {
@@ -49,7 +46,6 @@ struct GradesView: View {
                             top("Összesített átlag")
                         }
                     }
-                    if !two, posterFirst { NewGradesSection { path.append($0) } }
                     if !store.shown.grades.isEmpty {
                         // its own section: the subjects' card keeps its rounded top corners, no separator above it
                         Section {
@@ -83,11 +79,10 @@ struct GradesView: View {
                     }
                 }
                 .skeleton(store.firstSync, grey: true)
-                .environment(\.posterTop, two ? PosterTop(title: 29) : average)  // one poster on the screen: what is open has it
                 // hidden grades aren't "no grades": their rows to flip are in the list
                 .listState("grades", isEmpty: store.data.grades.isEmpty, empty: "Még nincs jegyed", image: "star")
                 .recapCover($recap)
-                .toolbarTitleDisplayMode(two || theme.style.inlineTitle ? .inlineLarge : .automatic)
+                .toolbarTitleDisplayMode(two ? .inlineLarge : .automatic)
                 .navigationTitle("Jegyek")
                 .toolbar {
                     // the statistics, once a grade counts in them
@@ -130,7 +125,6 @@ struct GradesView: View {
                 .contentMargins(.top, 8, for: .scrollContent)
                 .skeleton(store.firstSync, grey: true)
                 .fullTitle("Összesített átlag")
-                .environment(\.posterTop, average)
             }
         }
     }
@@ -243,7 +237,6 @@ struct SubjectView: View {
         }
         .contentMargins(.top, 8, for: .scrollContent)  // the card right under the bar
         .fullTitle(subject.name)
-        .environment(\.posterTop, PosterTop.average(grades.average.map(store.rounding.grade)))
     }
 
     private func facts(_ grades: [Grade], classAverage: Double?) -> [AverageTopContent.Fact] {
@@ -313,7 +306,7 @@ struct SubjectAverageRow: View {
                         Text("osztály")
                         Text(c.hu2).monospacedDigit()
                     }
-                    .font(theme == .plakat ? .footnote.weight(.semibold) : .caption)
+                    .font(.caption)
                     .foregroundStyle(.second)
                     .fixedSize()
                 }

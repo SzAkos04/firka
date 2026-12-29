@@ -18,7 +18,6 @@ struct AverageChart: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.theme) private var theme
     /// Set where the chart stands on a colour of its own.
-    @Environment(\.chartInk) private var groundInk
     /// Under the line, for the dates (accessibility sizes).
     @ScaledMetric(relativeTo: .caption) private var axisRoom = 20.0
 
@@ -131,7 +130,7 @@ struct AverageChart: View {
     }
 
     /// Numbers, dates and the class average's line.
-    private var quiet: Color { groundInk ?? theme.style.second }
+    private var quiet: Color { theme.style.second }
 
     @ViewBuilder private var chart: some View {
         #if DEBUG
@@ -143,10 +142,10 @@ struct AverageChart: View {
             // coloured by its value at the student's own thresholds: one section per grade, cut where the curve crosses
             let curve = GradeCurve.sample(points.map { .init(x: $0.date.timeIntervalSinceReferenceDate, y: $0.value) }, per: GradeCurve.steps(points.count))
             let runs = GradeCurve.runs(curve, rounding: store.rounding)
-            let look = theme.style.chart, ink = groundInk ?? look.ink
+            let look = theme.style.chart, ink = look.ink
             let core = look.core && grades.isEmpty
             let large = typeSize.isAccessibilitySize
-            let scale = PlotScale(from: points.first!.date, to: points.last!.date, pad: look.ring ? 17 : 9)
+            let scale = PlotScale(from: points.first!.date, to: points.last!.date, pad: 9)
             let ticks = Self.xTicks(from: points.first!.date, to: points.last!.date, count: Self.xLabelCount(large: large))
             Chart {
                 if look.grades {
@@ -188,8 +187,7 @@ struct AverageChart: View {
                     }
                     .overlay { PickedLine(points: points, pick: pick, scale: scale) }
                     .overlay {
-                        CurveLine(runs: runs, scale: scale, look: look, ink: ink, core: core, dot: look.ring && groundInk == nil ? theme.style.card : nil,
-                                  halo: groundInk == nil && look.halo == 0 ? theme.style.rows : nil)
+                        CurveLine(runs: runs, scale: scale, look: look, ink: ink, core: core, halo: look.halo == 0 ? theme.style.rows : nil)
                             .allowsHitTesting(false).accessibilityHidden(true)  // the averages' own points say it
                     }
                     .overlay { dates(scale, ticks: ticks) }
@@ -242,13 +240,13 @@ struct AverageChart: View {
             .chartXScale(domain: points.first!.date...points.last!.date, range: .plotDimension(endPadding: scale.pad))  // the last average's dot, clear of the axis' numbers
             .chartYAxis {
                 AxisMarks(values: Self.yLabels(large: typeSize.isAccessibilitySize)) { _ in
-                    if look.squares == nil { AxisGridLine().foregroundStyle(groundInk?.opacity(0.2) ?? Color(.separator)) }
+                    if look.squares == nil { AxisGridLine().foregroundStyle(Color(.separator)) }
                     AxisValueLabel().foregroundStyle(quiet)
                 }
             }
             .chartXAxis {
                 AxisMarks(values: ticks) { mark in
-                    if look.squares == nil, look.ruler == nil, groundInk == nil { AxisGridLine() }
+                    if look.squares == nil, look.ruler == nil { AxisGridLine() }
                     AxisValueLabel { if let d = mark.as(Date.self) { Text(Self.xLabel(d)).padding(.top, large ? axisRoom * 0.4 : 0).hidden() } }
                 }
             }
@@ -330,8 +328,8 @@ struct PlotScale: Equatable {
 private struct CurveLine: View {
     let runs: [GradeCurve.Run], scale: PlotScale
     let look: ChartLook, ink: Color?, core: Bool
-    /// In the ring; nil: the grade's colour. Round the plain dot; nil: nothing.
-    let dot: Color?, halo: Color?
+    /// Round the dot; nil: nothing.
+    let halo: Color?
     /// A wide stroke, and the dot, reach over the plot's edge.
     private static let edge: CGFloat = 12
 
@@ -350,13 +348,8 @@ private struct CurveLine: View {
             guard let last = runs.last, let end = last.points.last.map({ scale.point($0, plot) }) else { return }
             func circle(_ d: CGFloat) -> Path { Path(ellipseIn: CGRect(x: end.x - d / 2, y: end.y - d / 2, width: d, height: d)) }
             let line = ink ?? Color.onGrade(last.grade)
-            if look.ring {
-                ctx.fill(circle(23), with: .color(dot ?? .grade(last.grade)))
-                ctx.stroke(circle(18), with: .color(line), lineWidth: 5)
-            } else {
-                if let halo { ctx.fill(circle(17), with: .color(halo)) }
-                ctx.fill(circle(11), with: .color(line))
-            }
+            if let halo { ctx.fill(circle(17), with: .color(halo)) }
+            ctx.fill(circle(11), with: .color(line))
         }
         .padding(-Self.edge)
     }

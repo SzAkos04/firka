@@ -19,7 +19,7 @@ extension FirkaUITests {
 
         openPersonalization()
         app.buttons["themeLink"].tap()
-        for (id, there) in [("plakat", false), ("negyvenot", true), ("kihegyezve", false)] {
+        for (id, there) in [("merleg", false), ("negyvenot", true), ("kihegyezve", false)] {
             app.buttons["theme-\(id)"].tap()
             XCTAssertTrue(poll(3) { app.buttons["theme-\(id)"].isSelected }, id)
             XCTAssertTrue(there ? shows(bar) : gone(bar), id)

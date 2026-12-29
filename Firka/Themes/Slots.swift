@@ -1,8 +1,8 @@
 import SwiftUI
 
 // The parts each theme draws in its own way. The shared view (NowCard, LessonRow, …) works out what is shown and what
-// VoiceOver says; the theme gets that and only draws. Kockás füzet, Plakát and Negyvenöt draw Kihegyezve's until they have
-// their own: replace the call in the theme's file.
+// VoiceOver says; the theme gets that and only draws. A part a theme has none of its own for is
+// Kihegyezve's (a typealias in the theme's file).
 
 /// What the lesson card says (`HomeLogic.Card`), for every theme alike.
 struct NowContent: Equatable {
@@ -208,22 +208,16 @@ struct GroundSlot: View {
         switch theme {
         case .kihegyezve: Kihegyezve.Ground()
         case .kockas: Kockas.Ground()
-        case .plakat: Plakat.Ground()
         case .negyvenot: Negyvenot.Ground()
         case .merleg: Merleg.Ground()
         }
     }
 }
 
-extension EnvironmentValues {
-    /// How much of a page iOS's bars take at its right (iPhone Duo: closed, or open on its side).
-    @Entry var sideBar: CGFloat = 0
-}
-
 extension View {
     /// The theme's ground, to the screen's edges.
     func themedGround() -> some View {
-        background { GeometryReader { page in GroundSlot().environment(\.sideBar, page.safeAreaInsets.trailing).ignoresSafeArea() } }
+        background { GroundSlot().ignoresSafeArea() }
     }
 }
 
@@ -234,7 +228,6 @@ struct CardSlot: View {
         switch theme {
         case .kihegyezve: Kihegyezve.Card()
         case .kockas: Kockas.Card()
-        case .plakat: Plakat.Card()
         case .negyvenot: Negyvenot.Card()
         case .merleg: Merleg.Card()
         }
@@ -248,23 +241,8 @@ struct NowGroundSlot: View {
         switch theme {
         case .kihegyezve: Kihegyezve.NowGround()
         case .kockas: Kockas.NowGround()
-        case .plakat: Plakat.NowGround()
         case .negyvenot: Negyvenot.NowGround()
         case .merleg: Merleg.NowGround()
-        }
-    }
-}
-
-/// Behind the week's title and its days, up to the top of the screen.
-struct StripGroundSlot: View {
-    @Environment(\.theme) private var theme
-    var body: some View {
-        switch theme {
-        case .kihegyezve: Kihegyezve.StripGround()
-        case .kockas: Kockas.StripGround()
-        case .plakat: Plakat.StripGround()
-        case .negyvenot: Negyvenot.StripGround()
-        case .merleg: Merleg.StripGround()
         }
     }
 }
@@ -276,7 +254,6 @@ struct NowCardSlot: View {
         switch theme {
         case .kihegyezve: Kihegyezve.NowCard(c: content)
         case .kockas: Kockas.NowCard(c: content)
-        case .plakat: Plakat.NowCard(c: content)
         case .negyvenot: Negyvenot.NowCard(c: content)
         case .merleg: Merleg.NowCard(c: content)
         }
@@ -290,7 +267,6 @@ struct LessonRowSlot: View {
         switch theme {
         case .kihegyezve: Kihegyezve.LessonRow(c: content)
         case .kockas: Kockas.LessonRow(c: content)
-        case .plakat: Plakat.LessonRow(c: content)
         case .negyvenot: Negyvenot.LessonRow(c: content)
         case .merleg: Merleg.LessonRow(c: content)
         }
@@ -304,7 +280,6 @@ struct DaySlot: View {
         switch theme {
         case .kihegyezve: Kihegyezve.Day(c: content)
         case .kockas: Kockas.Day(c: content)
-        case .plakat: Plakat.Day(c: content)
         case .negyvenot: Negyvenot.Day(c: content)
         case .merleg: Merleg.Day(c: content)
         }
@@ -318,7 +293,6 @@ struct BadgeSlot: View {
         switch theme {
         case .kihegyezve: Kihegyezve.Badge(c: content)
         case .kockas: Kockas.Badge(c: content)
-        case .plakat: Plakat.Badge(c: content)
         case .negyvenot: Negyvenot.Badge(c: content)
         case .merleg: Merleg.Badge(c: content)
         }
@@ -332,7 +306,6 @@ struct AverageTopSlot: View {
         switch theme {
         case .kihegyezve: Kihegyezve.AverageTop(c: content)
         case .kockas: Kockas.AverageTop(c: content)
-        case .plakat: Plakat.AverageTop(c: content)
         case .negyvenot: Negyvenot.AverageTop(c: content)
         case .merleg: Merleg.AverageTop(c: content)
         }
@@ -348,7 +321,6 @@ struct RowLabel: View {
         switch theme {
         case .kihegyezve: Kihegyezve.Setting(title: title, symbol: symbol)
         case .kockas: Kockas.Setting(title: title, symbol: symbol)
-        case .plakat: Plakat.Setting(title: title, symbol: symbol)
         case .negyvenot: Negyvenot.Setting(title: title, symbol: symbol)
         case .merleg: Merleg.Setting(title: title, symbol: symbol)
         }
@@ -400,7 +372,6 @@ struct SummarySlot: View {
         switch theme {
         case .kihegyezve: Kihegyezve.Summary(c: content)
         case .kockas: Kockas.Summary(c: content)
-        case .plakat: Plakat.Summary(c: content)
         case .negyvenot: Negyvenot.Summary(c: content)
         case .merleg: Merleg.Summary(c: content)
         }
@@ -414,7 +385,6 @@ struct CountsSlot: View {
         switch theme {
         case .kihegyezve: Kihegyezve.Counts(counts: counts)
         case .kockas: Kockas.Counts(counts: counts)
-        case .plakat: Plakat.Counts(counts: counts)
         case .negyvenot: Negyvenot.Counts(counts: counts)
         case .merleg: Merleg.Counts(counts: counts)
         }

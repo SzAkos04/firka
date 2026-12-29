@@ -3,7 +3,7 @@
 # and checks nothing of a date, a time or a week. Written as for ONLY: Suite, Global.Suite, Suite/test(labels:).
 Global.AccountsTests                        # which account's data and login is there, also after a change cut short
 Global.TutorialTests                        # its pictures, when it is shown, the opening tab
-Global.PosterFieldTests                     # the colours of Plakát's bar
+Global.ThemeBarTests                        # the colours and typeface of the themes' bars
 Global.SearchClose                          # the list as the keyboard leaves
 Global.RowLayoutTests/settingsWords(theme:) # settings rows at large text; the rest of the suite draws lessons and stays
 RecapShareTests                             # room on the recap's pictures

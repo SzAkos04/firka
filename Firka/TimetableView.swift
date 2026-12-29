@@ -116,13 +116,12 @@ struct TimetableView: View {
                 // the views cross-fade, one over the other: the upper one comes and goes, what is under it stays as it is
                 if landscape { weekPages(upright: false) }
                 else if monthMode {
-                    MonthTimetable(selected: $day, picked: $picked, lessonDays: $monthLessonDays, loader: month, whole: !two, retries: monthRetries).environment(\.posterTop, PosterTop(color: Plakat.plan))
+                    MonthTimetable(selected: $day, picked: $picked, lessonDays: $monthLessonDays, loader: month, whole: !two, retries: monthRetries)
                         .zIndex(2).transition(.opacity)
                 }
-                else if wholeWeek { weekPages(upright: true).environment(\.posterTop, PosterTop(color: Plakat.plan, fixed: true)).zIndex(1).transition(.opacity) }
+                else if wholeWeek { weekPages(upright: true).zIndex(1).transition(.opacity) }
                 else {
-                    weekView.environment(\.posterTop, PosterTop(color: Plakat.plan, fixed: true))
-                        .transition(AsymmetricTransition(insertion: .identity, removal: Stays()))
+                    weekView.transition(AsymmetricTransition(insertion: .identity, removal: Stays()))
                 }
             }
             .animation(landscape ? nil : .easeInOut(duration: 0.22), value: monthMode)
@@ -147,18 +146,12 @@ struct TimetableView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    Group {
-                        if theme == .plakat {
-                            Plakat.ViewSwitch(month: $monthMode)
-                        } else {
-                            Picker("Nézet", selection: $monthMode) {
-                                Text("Hét").tag(false)
-                                Text("Hónap").tag(true)
-                            }
-                            .pickerStyle(.segmented)
-                            .frame(width: 170)
-                        }
+                    Picker("Nézet", selection: $monthMode) {
+                        Text("Hét").tag(false)
+                        Text("Hónap").tag(true)
                     }
+                    .pickerStyle(.segmented)
+                    .frame(width: 170)
                     .padding(.trailing, weekAlone ? 2 * aside : 0)
                 }
                 // in the month too, where it leads to the whole week: without it the bar would move as the views change
@@ -178,7 +171,7 @@ struct TimetableView: View {
             } else if let lesson = beside {
                 LessonDetail(lesson: lesson).environment(\.besideRow, true).id(lesson.occurrence)
             } else {
-                Color.clear.themedPage().environment(\.posterTop, PosterTop())
+                Color.clear.themedPage()
             }
         }
         // iOS's bars at the side: it lies open on its side, the fold from top to bottom
@@ -210,7 +203,7 @@ struct TimetableView: View {
 
                 if let note = (day == autoSelected ? entryNote : nil)
                     ?? TimetableNav.weekendNote(today: today, shown: day, lessonDays: lessonDays, synced: store.data.syncedWeeks) {
-                    Text(note).font(.footnote).foregroundStyle(theme.style.onStrip ?? theme.style.second).multilineTextAlignment(.center)
+                    Text(note).font(.footnote).foregroundStyle(theme.style.second).multilineTextAlignment(.center)
                         .padding(.horizontal).padding(.bottom, 4).accessibilityIdentifier("entryNote")
                 }
 
@@ -225,7 +218,7 @@ struct TimetableView: View {
                     }
                 }
                 .padding(.horizontal)
-                .padding(.bottom, theme == .plakat ? 14 : 10)  // room under the test dots before the strip's edge
+                .padding(.bottom, 10)
                 // swiping here changes the day; on the lesson rows it's the hide action
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 30).onEnded { v in
@@ -233,11 +226,9 @@ struct TimetableView: View {
                     step(v.translation.width < 0 ? 1 : -1)
                 })
             }
-            .foregroundStyle(theme.style.onStrip ?? .primary)
-            .background { StripGroundSlot().ignoresSafeArea(edges: .top) }
 
             dayList
-                .contentMargins(.top, theme == .plakat ? 16 : 8, for: .scrollContent)  // the strip is the header: no empty band under it
+                .contentMargins(.top, 8, for: .scrollContent)  // the strip is the header: no empty band under it
         }
         .themedGround()  // one surface with the list
         .toolbar {
@@ -673,9 +664,8 @@ private struct MonthDayPage: View {
 
     var body: some View {
         ThemeList { MonthDay(day: day, loader: loader, named: false, retry: retry) }
-            .contentMargins(.top, theme == .plakat ? 28 : 8, for: .scrollContent)  // level with the calendar, under Plakát's field
+            .contentMargins(.top, 8, for: .scrollContent)
             .fullTitle(MonthDay.name(day))
-            .environment(\.posterTop, PosterTop())
     }
 }
 

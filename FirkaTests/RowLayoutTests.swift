@@ -245,18 +245,6 @@ extension Global {
             }
         }
 
-        @Test("Plakát's flip cards leave room for when the lesson is, or it goes under them: never down a column of a word a line")
-        func whenBesideTheFlips() {
-            func card(_ room: String, _ width: CGFloat = 288) -> CGFloat {
-                var l = lesson("l", day: day, from: 480, subject: "fizika")
-                l.room = room
-                return height(NowCard(card: .init(kind: .before, lesson: l), now: day.addingTimeInterval(450 * 60)), width, .large, .plakat)
-            }
-            #expect(card("107") <= card("7") + 70 && card("B204") <= card("7") + 70, "\(card("107")), \(card("B204")), not \(card("7"))")
-            // on Home with Display Zoom: three cards leave room for "terem" beside them, four don't, so it is on a line of its own
-            #expect(card("B204", 316) > card("107", 316) + 15, "\(card("B204", 316)), not \(card("107", 316))")
-        }
-
         @Test("the substitute's sign stays with the lesson in the narrowest column, under its room where there is no space beside it")
         func signInTheNarrowestColumn() {
             func label(_ substitute: String?, _ width: CGFloat, _ size: DynamicTypeSize) -> CGFloat {

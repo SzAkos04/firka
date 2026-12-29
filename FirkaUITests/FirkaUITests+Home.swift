@@ -531,7 +531,7 @@ extension FirkaUITests {
     func testListsWorkInEveryTheme() {
         continueAfterFailure = true
         let now = iso(Self.monday.addingTimeInterval(34 * 3600))
-        for theme in ["kihegyezve", "kockas", "plakat", "negyvenot"] {
+        for theme in ["kihegyezve", "kockas", "negyvenot", "merleg"] {
             launch(["FIRKA_THEME": theme, "FIRKA_HOME_NOW": now, "FIRKA_TIMETABLE_ENTRY_NOW": now], on: "Órarend")
             let row = rows("lessonRow").element(boundBy: 3)
             XCTAssertTrue(shows(row), theme)
@@ -575,7 +575,7 @@ extension FirkaUITests {
         link.tap()
         XCTAssertTrue(shows(app.buttons["theme-kihegyezve"]) && app.buttons["theme-kihegyezve"].isSelected)
         keepScreenshot("theme-picker")
-        for (id, title) in [("negyvenot", "Negyvenöt"), ("plakat", "Plakát"), ("kockas", "Kockás füzet")] {
+        for (id, title) in [("negyvenot", "Negyvenöt"), ("merleg", "Mérleg"), ("kockas", "Kockás füzet")] {
             app.buttons["theme-\(id)"].tap()
             XCTAssertTrue(poll(3) { app.buttons["theme-\(id)"].isSelected } && !app.buttons["theme-kihegyezve"].isSelected, title)
             keepScreenshot("theme-picker-\(id)")
@@ -608,7 +608,7 @@ extension FirkaUITests {
     func testScreensKihegyezve() throws { try themeScreens("kihegyezve") }
     /// The lesson card ends round: what follows is a card of its own, not one cut off at it. (Kockás füzet's rows are tiles, each apart.)
     func testRetryStandsApartFromTheLessonCard() {
-        for theme in ["plakat", "kihegyezve", "negyvenot"] {
+        for theme in ["merleg", "kihegyezve", "negyvenot"] {
             launch(["FIRKA_THEME": theme, "FIRKA_HOME_NOW": iso(Self.monday.addingTimeInterval(7 * 86400 + 10 * 3600))], on: "Kezdőlap")  // next week's Monday, not synced since
             let retry = app.buttons["homeRetry"], card = app.cells.containing(.button, identifier: "nowCard").firstMatch
             XCTAssertTrue(shows(retry) && shows(card))
@@ -654,7 +654,6 @@ extension FirkaUITests {
     }
 
     func testScreensKockas() throws { try themeScreens("kockas") }
-    func testScreensPlakat() throws { try themeScreens("plakat") }
     func testScreensNegyvenot() throws { try themeScreens("negyvenot") }
     func testScreensMerleg() throws { try themeScreens("merleg") }
 

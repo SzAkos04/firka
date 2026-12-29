@@ -11,7 +11,6 @@ enum Merleg {
     static let quiet = Color(light: 0xB9B9B3, dark: 0x5E5E61)
 
     typealias Ground = Kihegyezve.Ground
-    typealias StripGround = Kihegyezve.StripGround
     typealias Card = Negyvenot.Card
     typealias NowGround = Negyvenot.NowGround
     typealias Setting = Kihegyezve.Setting

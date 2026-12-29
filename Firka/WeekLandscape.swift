@@ -58,16 +58,13 @@ struct WeekLandscape<Empty: View>: View {
                 if let stale {
                     HStack(spacing: 8) {
                         Label(ListState.staleNote(failed: true, isEmpty: false)!, systemImage: "exclamationmark.triangle")
-                            .font(.footnote).foregroundStyle(theme.style.onStrip ?? .pending).lineLimit(2)
+                            .font(.footnote).foregroundStyle(Color.pending).lineLimit(2)
                             .accessibilityIdentifier("landscapeStale")
-                        let again = Button("Újrapróbálás", action: stale).font(.footnote).buttonStyle(.borderless)
-                        if let ink = theme.style.onStrip { again.bold().foregroundStyle(ink) } else { again.accentAction() }
+                        Button("Újrapróbálás", action: stale).font(.footnote).buttonStyle(.borderless).accentAction()
                     }
                     .padding(.horizontal).padding(.bottom, 2)
                 }
             }
-            // Plakát's field: this much stands, the rest is on the pages, behind their days
-            .background { if theme.style.onStrip != nil { Plakat.plan.padding(.bottom, -1).ignoresSafeArea(edges: upright != nil && insets.trailing > 0 ? [.top, .leading] : [.top, .horizontal]) } }
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 0) {
                     ForEach(weeks, id: \.self) { w in
@@ -140,11 +137,10 @@ struct WeekLandscape<Empty: View>: View {
         }
         .padding(.trailing, 2 * aside)
         .font(.title3.weight(.semibold))
-        .foregroundStyle(theme.style.onStrip ?? .primary)
         .overlay(alignment: .trailing) {
             // the upright toolbar's "Ma" (the bar is hidden sideways)
             if upright == nil { Button { turn(to: todayWeek) } label: {
-                let label = Text("Ma").foregroundStyle(theme.style.onStrip.map { $0.opacity(atToday ? 0.6 : 1) } ?? (atToday ? Color.secondary : .primary)).lineLimit(1)
+                let label = Text("Ma").foregroundStyle(atToday ? Color.secondary : .primary).lineLimit(1)
                     .padding(.horizontal, 14).frame(minWidth: 56, minHeight: 44)  // grows with large text, never clips
                 if #available(iOS 26, *) { label.glassEffect(.regular.interactive(), in: .capsule) } else { label }
             }
@@ -179,7 +175,6 @@ private struct WeekPage<Empty: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             dayHeaders
-                .background { StripGroundSlot().padding(.leading, -insets.leading).padding(.trailing, tests == nil ? -insets.trailing : 0) }
             ZStack {
                 if !lessons.isEmpty { GeometryReader { geo in grid(lessons, size: geo.size) } }
                 else if !skeleton.isEmpty { GeometryReader { geo in grid(skeleton, size: geo.size, known: false) }.skeleton() }
@@ -208,8 +203,7 @@ private struct WeekPage<Empty: View>: View {
             }
         }
         .padding(.leading, gutter)
-        .padding(.bottom, theme.style.onStrip != nil && tests != nil ? 10 : 2)
-        .foregroundStyle(theme.style.onStrip ?? .primary)
+        .padding(.bottom, 2)
     }
 
     /// `known`: false for the shapes of a week still loading, which nothing is on or over in.
@@ -235,7 +229,7 @@ private struct WeekPage<Empty: View>: View {
                     }
                     if look.ruler { ruler(span, y: y, now: known && days.contains(today) ? now : nil) }
                     ForEach(Array(stride(from: span.lowerBound, through: span.upperBound, by: 60)), id: \.self) { m in
-                        Rectangle().fill(look.line).frame(width: size.width - gutter, height: theme == .plakat ? 2 : 0.5).offset(x: gutter, y: y(m))
+                        Rectangle().fill(look.line).frame(width: size.width - gutter, height: 0.5).offset(x: gutter, y: y(m))
                         if !nowShown || abs(y(m) - y(now)) > 14 {
                             Text("\(m / 60)").themeFont(12.5, look.hour, as: .caption2).monospacedDigit().foregroundStyle(.second)
                                 .padding(.horizontal, 2).background(theme.style.noteGround ?? .clear, in: RoundedRectangle(cornerRadius: 3))  // over the paper's lines
@@ -424,7 +418,7 @@ struct BlockName: ViewModifier {
     /// The rows' own typeface, where the theme has one.
     static func font(_ size: CGFloat, _ theme: AppTheme, _ type: DynamicTypeSize) -> UIFont {
         theme.style.row == nil ? .systemFont(ofSize: ThemeStyle.scaled(size, .caption1, type, limit: 4), weight: .semibold)
-            : theme.style.face.ui(ThemeStyle.scaled(size, .caption1, type), theme.style.nameWeight)
+            : theme.style.face.ui(ThemeStyle.scaled(size, .caption1, type), .medium)
     }
 }
 

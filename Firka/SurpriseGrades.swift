@@ -138,7 +138,7 @@ struct NewGradeRow: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
-        let action = Text("Felfedés").font(.subheadline).fontWeight(theme == .plakat ? .semibold : nil).foregroundStyle(.second).transition(gone)
+        let action = Text("Felfedés").font(.subheadline).foregroundStyle(.second).transition(gone)
         let opens = !hidden && onOpen != nil
         HStack(spacing: 12) {
             if large {

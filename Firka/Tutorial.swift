@@ -110,14 +110,13 @@ struct TutorialView: View {
                 Text(last ? "Kezdjük" : "Tovább").themeFont(18, .bold, as: .headline, limit: 1.7)
                     .foregroundStyle(theme == .negyvenot ? Negyvenot.live : s.onHero)
                     .frame(maxWidth: .infinity, minHeight: 54)
-                    .background(s.hero, in: RoundedRectangle(cornerRadius: theme == .kockas ? 14 : theme == .plakat ? 18 : 27, style: .continuous))
+                    .background(s.hero, in: RoundedRectangle(cornerRadius: theme == .kockas ? 14 : 27, style: .continuous))
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("tutorialNext")
             .frame(maxWidth: 480).padding(.horizontal, 20).padding(.bottom, 12)
         }
         .animation(still ? nil : .snappy, value: index)
-        .fontDesign(s.face == .rounded ? .rounded : nil)
         .background { GroundSlot().ignoresSafeArea() }
         .onChange(of: index) { focused = index }
     }
@@ -184,25 +183,14 @@ private struct TutorialPageView: View {
             .background {
                 switch theme {
                 case .kihegyezve: RoundedRectangle(cornerRadius: 32, style: .continuous).fill(theme.style.accent.opacity(0.12))
-                case .plakat: RoundedRectangle(cornerRadius: 40, style: .continuous).fill(poster)
                 case .kockas, .negyvenot, .merleg: EmptyView()
                 }
             }
             .padding(.horizontal, edge)
             .dynamicTypeSize(.large)  // a picture: it doesn't grow with the text
-            .environment(\.posterTop, nil)
+            .environment(\.pictured, true)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
-    }
-
-    private var poster: Color {
-        switch page {
-        case .theme, .home: Plakat.plan
-        case .surprise: Plakat.absences
-        case .hide: Plakat.plan
-        case .widgets: Plakat.home
-        case .notifications: Plakat.more
-        }
     }
 }
 

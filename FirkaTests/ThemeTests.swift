@@ -8,10 +8,10 @@ struct ThemeTests {
 
     @Test("the bar's cover leaves a large title be, and is all of the bar once rows are under it")
     func barCover() {
-        #expect(BarCover.height(bar: 150, status: 44, under: 0) == 44 + BarCover.line, "at rest under a large title")
-        #expect(BarCover.height(bar: 150, status: 44, under: 3) == 150, "rows under a search field too")
-        #expect(BarCover.height(bar: 60, status: 44, under: 0) == 60, "a sheet's bar has no status bar over it")
-        #expect(BarCover.height(bar: 0, status: 44, under: 9) == 0, "a list lower on its page, under no bar")
+        #expect(BarCover.height(bar: 150, status: 44, under: false) == 44 + BarCover.line, "at rest under a large title")
+        #expect(BarCover.height(bar: 150, status: 44, under: true) == 150, "rows under a search field too")
+        #expect(BarCover.height(bar: 60, status: 44, under: false) == 60, "a sheet's bar has no status bar over it")
+        #expect(BarCover.height(bar: 0, status: 44, under: true) == 0, "a list lower on its page, under no bar")
     }
 
     @Test("Kihegyezve unless another is saved; an unknown one is Kihegyezve too")
@@ -63,8 +63,6 @@ struct ThemeTests {
             #expect(ColorTests().contrast(look.second, ground, mode) >= 4.5, "\(state): the room")
             #expect(UIColor(look.fill).resolvedColor(with: UITraitCollection(userInterfaceStyle: mode)).cgColor.alpha == 1, "\(state): the line of the time now would cross its name")
         }
-        // over the part of the lesson that is behind it
-        if t == .plakat { for ink in [t.block(.now).ink, t.block(.now).second] { #expect(ColorTests().contrast(ink, try #require(t.block(.now).passed), mode) >= 4.5) } }
         #expect(ColorTests().contrast(t.week.onChip, t.week.chip, mode) >= 4.5, "the time now")
         #expect(t.block(.now).fill != t.block(.ahead).fill || t.block(.now).marked, "the lesson on now stands out")
     }

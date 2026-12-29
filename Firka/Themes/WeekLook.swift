@@ -53,13 +53,6 @@ extension AppTheme {
             case .substituted: (look.fill, look.ink, look.second) = (Kockas.changedWash, Kockas.changed, Kockas.changed)
             }
             return look
-        case .plakat:
-            switch state {
-            case .ahead, .over: return BlockLook(fill: s.card, ink: s.ink ?? .primary, second: s.second, radius: 14)
-            case .now: return BlockLook(fill: Plakat.yellow, ink: Plakat.onYellow, second: Plakat.secondOnYellow, radius: 14, passed: Color(hex: 0xF2BE1C))
-            case .cancelled: return BlockLook(fill: Color(light: 0xE9EBE4, dark: 0x2B2D28), ink: .cancelled, second: .cancelled, radius: 14)
-            case .substituted: return BlockLook(fill: s.chip, ink: s.onChip, second: s.onChip, radius: 14)
-            }
         case .negyvenot:
             switch state {
             case .ahead: return BlockLook(fill: s.card, ink: .primary, second: s.second)
@@ -85,7 +78,6 @@ extension AppTheme {
         return switch self {
         case .kihegyezve: WeekLook(line: Color(.separator), hour: .semibold, chip: s.accent, onChip: Color(.systemBackground), now: s.accent, today: s.accent.opacity(0.1))
         case .kockas: WeekLook(line: .clear, hour: .medium, chip: Kockas.marker, onChip: Kockas.onMarker, now: Kockas.pen)
-        case .plakat: WeekLook(line: s.tile, hour: .bold, chip: Plakat.yellow, onChip: Plakat.onYellow, now: Plakat.yellow)
         case .negyvenot: WeekLook(line: .clear, hour: .medium, chip: s.hero, onChip: Negyvenot.live, now: s.accent, ruler: true)
         case .merleg: WeekLook(line: Color(.separator), hour: .bold, chip: Merleg.ink, onChip: Merleg.onInk, now: Merleg.ink)
         }
@@ -103,8 +95,8 @@ struct WeekDayLine: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        let s = theme.style, second = s.onStrip ?? s.second
-        let letter = Text(day.dayLetter).font(.caption.weight(s.onStrip == nil ? .regular : .semibold)).foregroundStyle(second).lineLimit(1).fixedSize()
+        let s = theme.style, second = s.second
+        let letter = Text(day.dayLetter).font(.caption).foregroundStyle(second).lineLimit(1).fixedSize()
         let label = Text("munkanap").font(.caption2).foregroundStyle(second).lineLimit(1).fixedSize()
         // large text in a narrow column: the letter, then "munkanap" give way; the date always shows
         ViewThatFits(in: .horizontal) {
@@ -122,7 +114,6 @@ struct WeekDayLine: View {
             switch theme {
             case .kihegyezve: text.foregroundStyle(today ? Color(.systemBackground) : .primary)
             case .kockas: if today { text.marked(reach: 7) } else { text.foregroundStyle(Kockas.ink) }
-            case .plakat: text.foregroundStyle(today ? Plakat.onYellow : .white)
             case .negyvenot: text.foregroundStyle(today ? Negyvenot.live : .primary)
             case .merleg: text.foregroundStyle(today ? Merleg.onInk : Merleg.ink)
             }
@@ -133,7 +124,6 @@ struct WeekDayLine: View {
                 switch theme {
                 case .kihegyezve: Circle().fill(s.accent)
                 case .kockas: EmptyView()
-                case .plakat: RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Plakat.yellow).rotationEffect(.degrees(-3))
                 case .negyvenot: RoundedRectangle(cornerRadius: 9).fill(s.hero)
                 case .merleg: Merleg.ink
                 }

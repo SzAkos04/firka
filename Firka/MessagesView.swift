@@ -242,7 +242,6 @@ struct MessageDetail: View {
     @State private var html: String?
     @State private var failed = false
     @Environment(\.half) private var half
-    @Environment(\.posterTop) private var top
 
     private var starred: Bool { store.data.starredMessageIDs?.contains(message.id) == true }
 
@@ -267,7 +266,6 @@ struct MessageDetail: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .themedPage()
-        .environment(\.posterTop, half?.right == true ? PosterTop() : top)  // no title in its bar: an empty strip of colour
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if !sent {
