@@ -155,7 +155,17 @@ extension Plakat {
         /// under them, is seconds late or doesn't: SwiftUI's own navigation controller gets the answer it leaves to UIKit's.
         private static func colorsStatusBar(_ nav: UINavigationController) {
             guard let own = object_getClass(nav), own != UINavigationController.self else { return }
-            let style: @convention(block) (UINavigationController) -> Int = { ($0.navigationBar.overrideUserInterfaceStyle == .dark && $0.view.safeAreaInsets.right == 0 ? UIStatusBarStyle.lightContent : .default).rawValue }
+            let style: @convention(block) (UINavigationController) -> Int = { nav in
+                // on an open iPhone Duo the clock is over the right half, whichever is asked; at its side, over no page at all
+                func shown(_ v: UIViewController) -> [UINavigationController] {
+                    if let nav = v as? UINavigationController { return nav.viewIfLoaded?.window == nil ? [] : [nav] }
+                    return v.children.flatMap(shown)
+                }
+                func edge(_ nav: UINavigationController) -> CGFloat { nav.view.convert(nav.view.bounds, to: nil).maxX }
+                let all = sequence(first: nav as UIViewController, next: \.parent).reversed().first.map(shown) ?? []
+                let under = all.max { edge($0) < edge($1) } ?? nav
+                return (under.navigationBar.overrideUserInterfaceStyle == .dark && (nav.viewIfLoaded?.window?.safeAreaInsets.right ?? 0) == 0 ? UIStatusBarStyle.lightContent : .default).rawValue
+            }
             let answer = imp_implementationWithBlock(style)
             if !class_addMethod(own, #selector(getter: UIViewController.preferredStatusBarStyle), answer, "q@:") { imp_removeBlock(answer) }  // it has one: the first time's
         }

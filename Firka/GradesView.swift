@@ -83,7 +83,7 @@ struct GradesView: View {
                     }
                 }
                 .skeleton(store.firstSync, grey: true)
-                .environment(\.posterTop, two ? PosterTop(color: average.color, ink: average.ink, title: 29) : average)
+                .environment(\.posterTop, two ? PosterTop(title: 29) : average)  // one poster on the screen: what is open has it
                 // hidden grades aren't "no grades": their rows to flip are in the list
                 .listState("grades", isEmpty: store.data.grades.isEmpty, empty: "Még nincs jegyed", image: "star")
                 .recapCover($recap)

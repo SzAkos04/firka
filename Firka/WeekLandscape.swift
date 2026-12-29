@@ -29,6 +29,8 @@ struct WeekLandscape<Empty: View>: View {
     /// Upright: a week's lessons with a test, to mark them; nil sideways. Then a block says its short subject and room
     /// however narrow, a lesson alone at its time opens at a tap, and "Ma" is the toolbar's.
     var upright: ((Date) -> Set<Lesson.Occurrence>)?
+    /// How far left of the middle its title stands (`TimetableView`): off an open iPhone Duo's fold.
+    var aside: CGFloat = 0
     /// A week without lessons (a break, or one that didn't load).
     @ViewBuilder let empty: (Date) -> Empty
     @State private var position = ScrollPosition(idType: Date.self)
@@ -136,6 +138,7 @@ struct WeekLandscape<Empty: View>: View {
             WeekArrow(forward: true) { turn(to: (pending ?? week).adding(days: 7)) }
             Spacer()
         }
+        .padding(.trailing, 2 * aside)
         .font(.title3.weight(.semibold))
         .foregroundStyle(theme.style.onStrip ?? .primary)
         .overlay(alignment: .trailing) {

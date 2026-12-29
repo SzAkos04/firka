@@ -219,6 +219,7 @@ enum Plakat {
         @Environment(\.theme) private var theme
         @Environment(\.dynamicTypeSize) private var type
         @ScaledMetric(relativeTo: .headline) private var tile = 36.0
+        @Environment(\.openRow) private var open
 
         var body: some View {
             let s = theme.style, second = c.active ? secondOnYellow : s.second
@@ -273,6 +274,7 @@ enum Plakat {
             }
             .padding(.horizontal, 18).padding(.vertical, 12)
             .background { if c.active { CardBackground(fill: yellow, radius: 20).padding(.vertical, -1) } }  // over the line above it too
+            .overlay { if c.active, open { OpenMark(radius: 18).foregroundStyle(onYellow).padding(3) } }  // it covers the row's own mark
         }
     }
 

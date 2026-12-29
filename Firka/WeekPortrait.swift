@@ -13,7 +13,7 @@ struct UprightLabel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            let shown = lesson.shortTitle
+            let shown = width < 100 ? lesson.shortTitle : lesson.title  // an open iPhone Duo's days have the room
             // a word gets smaller, down to what can be read, before it is broken up
             let font = { (size: CGFloat) in BlockName.font(size, theme, type) }
             let whole = shown.wholeSize([12, 11, 10, 9, 8], across: width - 1 - (room == nil && lesson.substitute != nil ? 18 : 0), font)

@@ -158,6 +158,7 @@ enum Negyvenot {
         @Environment(\.dynamicTypeSize) private var type
         @Environment(\.colorScheme) private var scheme
         @ScaledMetric(relativeTo: .headline) private var column = 34.0
+        @Environment(\.openRow) private var open
 
         var body: some View {
             if let rail = c.rail {
@@ -169,6 +170,7 @@ enum Negyvenot {
                     .background {
                         CardBackground(fill: c.active ? s.hero : Ruler.isOver(rail) ? .clear : s.card, radius: 18)
                     }
+                    .overlay { if open { OpenMark(radius: c.active ? 14 : 18).foregroundStyle(c.active ? s.onHero : .primary).padding(c.active ? 4 : 0) } }
                     .padding(.leading, 26).padding(.trailing, -reach)
                     .padding(.top, 1).padding(.bottom, tail - 1)
                     .background(alignment: .leading) { RulerMarks(marks: Ruler.marks(rail, active: c.active), tail: tail) }
