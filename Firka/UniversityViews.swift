@@ -151,8 +151,8 @@ struct ExamRow: View {
         layout {
             VStack(alignment: .leading, spacing: 2) {
                 Text(exam.subject.name)
-                Text([exam.start.hu("MMMMd EEEE HH:mm"), exam.room, exam.kind].compactMap { $0 }.joined(separator: " · "))
-                    .font(.caption).foregroundStyle(.second)
+                if let what = [exam.room, exam.kind].compactMap({ $0 }).joined(separator: " · ").nilIfEmpty { Text(what).font(.caption).foregroundStyle(.second) }
+                Text(exam.start.hu("MMMMd EEEE HH:mm")).font(.caption)  // when, as in an announced test's row
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let r = exam.result { GradeBadge(text: "\(r)", grade: r) }

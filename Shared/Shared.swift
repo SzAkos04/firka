@@ -191,8 +191,8 @@ extension Color {
     static let liveTrack = Color(light: 0xCCCCCC, dark: 0x444444)
     static func liveCard(light: Bool) -> Color { Color(hex: light ? 0xFFFFFF : 0x111111) }
 
-    /// The logo's green, for the main call to action (white text in both modes).
-    static let firkaLogo = Color(hex: 0x7CA120)
+    /// The main call to action, with white text in both modes: darker than the logo's green, on which white has 3 : 1.
+    static let callToAction = Color(hex: 0x3A7A0C)
 
     /// Badge background for a 1–5 grade.
     static func grade(_ value: Int) -> Color {

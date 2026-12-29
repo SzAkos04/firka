@@ -15,33 +15,33 @@ struct LessonDetail: View {
         let hw = lesson.homeworkID.flatMap { id in store.data.homework.first { $0.id == id } }
         let topic = lesson.topic.flatMap { $0.isEmpty ? nil : $0 }
         ThemeList {
-            if brief {
-                if topic == nil, test == nil, hw == nil, !lesson.isEvent {
-                    Section { Text("Ehhez az órához nincs téma, számonkérés vagy házi feladat.").foregroundStyle(.second) }
-                }
-                about(topic, test, hw)
-                if lesson.stateText != nil || lesson.attendance != nil || lesson.substitute != nil && lesson.teacher != nil {
-                    Section {
-                        if lesson.substitute != nil, let t = lesson.teacher { LabeledContent("Tanár", value: t.renamedTeacher) }
-                        if let state = lesson.stateText { LabeledContent("Állapot", value: state) }
-                        if let p = lesson.attendance { LabeledContent("Jelenlét", value: p) }
-                    } header: { GroupGap() }
-                }
-                hiding
-            } else {
+            if !brief {
                 Section {
+                    if lesson.cancelled {
+                        Label("Elmarad", systemImage: "xmark.circle").fontWeight(.semibold).foregroundStyle(Color.cancelled)
+                            .accessibilityIdentifier("lessonCancelled")
+                    }
                     LabeledContent("Időpont", value: "\(lesson.start.hu("MMMMd EEEE")) \(lesson.span)")
                     if let n = lesson.number { LabeledContent("Óraszám", value: "\(n).") }
                     if let r = lesson.room?.knownRoom { LabeledContent("Terem", value: r) }
                     if let t = lesson.teacher { LabeledContent("Tanár", value: t.renamedTeacher) }
-                    if let s = lesson.substitute { LabeledContent("Helyettes", value: s.renamedTeacher).foregroundStyle(Color.substituted) }
-                    if let state = lesson.stateText { LabeledContent("Állapot", value: state) }
+                    if let s = lesson.substitute { LabeledContent("Helyettes", value: s.renamedTeacher, color: .substituted) }
+                    // KRÉTA's "Elmaradt" is the first row
+                    if !lesson.cancelled, let state = lesson.stateText { LabeledContent("Állapot", value: state) }
                     if let p = lesson.attendance { LabeledContent("Jelenlét", value: p) }
                 }
-                if let topic { Section("Téma") { Text(topic) } }
-                hiding
-                about(nil, test, hw)
+            } else if topic == nil, test == nil, hw == nil, !lesson.isEvent {
+                Section { Text("Ehhez az órához nincs téma, számonkérés vagy házi feladat.").foregroundStyle(.second) }
             }
+            about(topic, test, hw)
+            if brief, lesson.stateText != nil || lesson.attendance != nil || lesson.substitute != nil && lesson.teacher != nil {
+                Section {
+                    if lesson.substitute != nil, let t = lesson.teacher { LabeledContent("Tanár", value: t.renamedTeacher) }
+                    if let state = lesson.stateText { LabeledContent("Állapot", value: state) }
+                    if let p = lesson.attendance { LabeledContent("Jelenlét", value: p) }
+                } header: { GroupGap() }
+            }
+            hiding
         }
         .fullTitle(lesson.title)
     }

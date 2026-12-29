@@ -64,8 +64,9 @@ extension AppTheme {
             switch state {
             case .ahead: return BlockLook(fill: s.card, ink: .primary, second: s.second)
             case .now: return BlockLook(fill: s.hero, ink: Negyvenot.live, second: Negyvenot.quiet, edge: Negyvenot.out, passed: Negyvenot.live)
-            case .over: return BlockLook(fill: .clear, ink: s.second, second: s.second)
-            case .cancelled: return BlockLook(fill: .clear, ink: .cancelled, second: .cancelled)
+            // the ground itself: the line of the time now goes under it, not through its name
+            case .over: return BlockLook(fill: s.background, ink: s.second, second: s.second)
+            case .cancelled: return BlockLook(fill: s.background, ink: .cancelled, second: .cancelled)
             case .substituted: return BlockLook(fill: s.card, ink: Negyvenot.substitute, second: Negyvenot.substitute)
             }
         }

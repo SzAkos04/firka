@@ -255,10 +255,10 @@ struct ComposeView: View {
                     LabeledContent("Címzett") { Text(entry.draft.names.nilIfEmpty ?? "Válassz") }
                 }
                 .accessibilityIdentifier("composeRecipients")
-                TextField("Tárgy", text: draft.subject).accessibilityIdentifier("composeSubject")
+                TextField("Tárgy", text: draft.subject, prompt: Text("Tárgy").foregroundStyle(.second)).accessibilityIdentifier("composeSubject")
             }
             Section {
-                TextField("Üzenet", text: draft.text, axis: .vertical).lineLimit(8...).accessibilityIdentifier("composeText")
+                TextField("Üzenet", text: draft.text, prompt: Text("Üzenet").foregroundStyle(.second), axis: .vertical).lineLimit(8...).accessibilityIdentifier("composeText")
             } header: { GroupGap() }
             if outbox.drafts.contains(where: { $0.id == id }) {
                 Section {

@@ -251,6 +251,8 @@ extension FirkaUITests {
         row.firstMatch.tap()
         let test = app.buttons["lessonTest"]
         XCTAssertTrue(shows(test))
+        let hide = app.buttons["Óra elrejtése…"]
+        XCTAssertTrue(!hide.exists || hide.frame.minY > test.frame.maxY, "the test before hiding the lesson")
         keepScreenshot("lesson-page-test")
         test.tap()
         XCTAssertTrue(shows(app.staticTexts["Bejelentve"]), "the test's own page")
@@ -262,10 +264,35 @@ extension FirkaUITests {
         let homework = app.buttons["lessonHomework"]
         XCTAssertTrue(shows(homework))
         XCTAssertTrue(homework.label.hasPrefix("Határidő"), homework.label)
+        XCTAssertTrue(!hide.exists || hide.frame.minY > homework.frame.maxY, "the homework too")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '42. oldal'")).firstMatch.exists, "its text stays on the page")
         keepScreenshot("lesson-page-homework")
         homework.tap()
         XCTAssertTrue(shows(app.staticTexts["Feladva"]), "the homework's own page")
+    }
+
+    /// The page of a cancelled lesson says so first, in every theme; a substitute's has the colour on the name.
+    func testLessonPageSaysTheChangeFirst() {
+        for theme in ["kihegyezve", "kockas", "plakat", "negyvenot"] {
+            launch(["FIRKA_THEME": theme], on: "Órarend")
+            XCTAssertTrue(shows(weekTitle))
+            if Calendar.current.isDateInWeekend(Date()) { app.buttons["previousWeek"].tap() }
+            let row = { (what: String) in self.app.buttons.matching(identifier: "lessonRow").matching(NSPredicate(format: "label CONTAINS %@", what)).firstMatch }
+            app.buttons.matching(identifier: "day").element(boundBy: 2).tap()
+            scrollTo(row("Elmarad"))
+            row("Elmarad").tap()
+            let cancelled = any("lessonCancelled")
+            XCTAssertTrue(shows(cancelled), theme)
+            XCTAssertLessThan(cancelled.frame.minY, app.staticTexts["Időpont"].frame.minY, "\(theme): before when it would have been")
+            XCTAssertFalse(app.staticTexts["Elmaradt"].exists, "\(theme): said once")
+            both("lesson-cancelled-\(theme)")
+            back()
+            app.buttons.matching(identifier: "day").element(boundBy: 1).tap()
+            row("Helyettesítés").tap()
+            XCTAssertTrue(shows(app.staticTexts["Fekete Lili"]) || saying("Fekete Lili").exists, theme)
+            both("lesson-substituted-\(theme)")
+            back()
+        }
     }
 
     func testMonthViewAndBack() {
@@ -542,11 +569,9 @@ extension FirkaUITests {
         tab("Egyebek")
         app.buttons["Elrejtett órák"].tap()
         XCTAssertTrue(shows(app.staticTexts["A tantárgy összes órája"]))
-        XCTAssertTrue(shows(any("hiddenLessonsHint")), "how to bring it back, said")
         XCTAssertFalse(app.navigationBars.buttons.matching(NSPredicate(format: "label IN {'Edit', 'Szerkesztés'}")).firstMatch.exists, "nothing to delete")
         keepScreenshot("hidden-lessons")
-        app.cells.firstMatch.swipeLeft()
-        app.buttons["Visszaállítás"].firstMatch.tap()
+        app.buttons["Visszaállítás"].firstMatch.tap()  // in sight, no swipe to know of
         XCTAssertTrue(shows(app.staticTexts["Nincs elrejtett óra"]))
         tab("Órarend")
         wait(rows, count: "==", before, "shown again")

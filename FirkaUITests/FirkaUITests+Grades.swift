@@ -53,7 +53,7 @@ extension FirkaUITests {
         scrollTo(set)
         set.tap()
         scrollTo(remove)
-        says(["8 db 5-ös"], "the next better grade, 5 from 4,50")
+        says(["Még 8 db 5-ös kell hozzá"], "the next better grade, 5 from 4,50")
         XCTAssertFalse(app.staticTexts["goalWeight"].exists, "100%: the weight goes unsaid")
         keepScreenshot("goal-light")
         keepDark("goal-dark", fade: 1)
@@ -61,7 +61,7 @@ extension FirkaUITests {
         scrollUp(4) { reachable(heavy) }
         heavy.tap()
         scrollTo(remove)
-        says(["4 db 5-ös"], "at 200%")
+        says(["Még 4 db 5-ös kell hozzá"], "at 200%")
         XCTAssertEqual(app.staticTexts["goalWeight"].label, "200%-os jegyekkel számolva.")
         stepper.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(shows(reached), "a 4 is there already")
@@ -70,12 +70,12 @@ extension FirkaUITests {
         XCTAssertTrue(shows(reached), "the same aim as an average: 3,50")
         for n in [10, 1] { stepper.buttons.element(boundBy: 1).tap(withNumberOfTaps: n, numberOfTouches: 1) }
         scrollTo(remove)
-        says(["1 db 5-ös"], "4,05 at 200%")
+        says(["Még 1 db 5-ös kell hozzá"], "4,05 at 200%")
         // saved: there again on the page opened anew
         back()
         openMath()
         scrollTo(remove)
-        says(["1 db 5-ös"], "4,05 at 100%, the page's weight anew")
+        says(["Még 1 db 5-ös kell hozzá"], "4,05 at 100%, the page's weight anew")
         XCTAssertFalse(app.staticTexts["goalWeight"].exists)
         remove.tap()
         XCTAssertTrue(shows(set) && !stepper.exists, "removed")
@@ -86,7 +86,7 @@ extension FirkaUITests {
         scrollTo(set, 20)
         set.tap()
         scrollTo(app.staticTexts["goalRow"].firstMatch, 8)
-        says(["8 db 5-ös"], "at the largest text")
+        says(["Még 8 db 5-ös kell hozzá"], "at the largest text")
         both("goal-large")
     }
 
@@ -848,6 +848,7 @@ extension FirkaUITests {
         XCTAssertFalse(app.tabBars.buttons["Hiányzások"].exists)
         tab("Vizsgák")
         XCTAssertTrue(shows(app.descendants(matching: .any).matching(identifier: "examRow").firstMatch))
+        keepScreenshot("exams")
         tab("Egyebek")
         XCTAssertTrue(shows(app.buttons["Üzenetek"]), "one mailbox: just Üzenetek")
         XCTAssertFalse(app.buttons["Házi feladatok"].exists, "universities have none in Neptun")
