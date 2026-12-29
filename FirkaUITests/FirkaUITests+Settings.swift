@@ -64,6 +64,8 @@ extension FirkaUITests {
         app.buttons["Tantárgyak, tanárok átnevezése"].tap()
         let field = app.textFields["Matematika"]
         XCTAssertTrue(shows(field))
+        XCTAssertEqual(field.placeholderValue, "Új név", "the name itself is over the field")
+        keepScreenshot("rename")
         field.tap()
         field.typeText("Matek\n")  // Return puts the on-screen keyboard away: it covers the tab bar where the simulator shows it
         XCTAssertTrue(gone(app.keyboards.firstMatch))
@@ -191,6 +193,7 @@ extension FirkaUITests {
         launch(["FIRKA_DEMO": "loggedOut"])
         XCTAssertTrue(shows(app.buttons["loginKreta"]))
         XCTAssertEqual(app.buttons["loginNeptun"].label, "Neptun (egyetem)", "named like KRÉTA (iskola)")
+        both("login")
         XCTAssertEqual(app.buttons["loginKreta"].label, "KRÉTA (iskola)", "primary schools use it too")
         app.buttons["loginNeptun"].tap()
         let search = app.searchFields.firstMatch
@@ -296,6 +299,7 @@ extension FirkaUITests {
         let expired = app.staticTexts["A bejelentkezésed lejárt. Jelentkezz be újra."], refused = app.staticTexts
             .matching(NSPredicate(format: "label BEGINSWITH 'Nem sikerült kijelentkezni'")).firstMatch
         XCTAssertTrue(shows(expired))
+        both("login-expired")
         func logout() {
             app.buttons["Kijelentkezés"].firstMatch.tap()
             XCTAssertTrue(shows(app.alerts["Biztosan kijelentkezel?"]), "AUD-005 asked first, as in Settings")

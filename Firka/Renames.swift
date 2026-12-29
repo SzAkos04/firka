@@ -81,7 +81,8 @@ private struct RenameRow: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(original).font(.caption).foregroundStyle(.second)
             HStack {
-                TextField(original, text: Binding(get: { custom ?? "" }, set: { custom = $0.isEmpty ? nil : $0 }))
+                TextField(original, text: Binding(get: { custom ?? "" }, set: { custom = $0.isEmpty ? nil : $0 }), prompt: Text("Új név").foregroundStyle(.second))
+                    .accessibilityLabel(original)  // iOS says the prompt in its place
                     .autocorrectionDisabled()
                     .focused(editing)
                 if custom != nil {

@@ -267,10 +267,10 @@ extension FirkaUITests {
         XCTAssertTrue(shows(search))
         let bar = app.tabBars.firstMatch.frame.minY
         let field = list.textFields.allElementsBoundByIndex.filter { $0.frame.maxY < bar }.max { $0.frame.minY < $1.frame.minY }!
-        let name = field.placeholderValue!
+        let name = field.label
         field.tap()
         XCTAssertTrue(up())
-        let edited = list.textFields.matching(NSPredicate(format: "placeholderValue == %@", name)).firstMatch
+        let edited = list.textFields.matching(NSPredicate(format: "label == %@", name)).firstMatch
         settle(edited)
         XCTAssertLessThanOrEqual(edited.frame.maxY, keyboard.frame.minY, "the field being edited isn't under the keyboard")
         keepScreenshot("rename-keyboard-field")

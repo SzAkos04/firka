@@ -181,9 +181,11 @@ private struct MonthSlotChart: View {
     /// The plot's frame, for a tap (equal slots across it).
     @State private var plot = CGRect.zero
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.theme) private var theme
 
     var body: some View {
-        let large = typeSize.isAccessibilitySize
+        let large = typeSize.isAccessibilitySize, second = theme.style.second
         let everyValue = StatsLogic.everyValueFits(width: plot.width, count: slots.count, value: "4,40".width(.caption2, min(typeSize, .accessibility1)))
         let axis = StatsLogic.countAxis(max: Int(slots.map { $0.bars.reduce(0) { $0 + $1.value } }.max() ?? 0))
         Chart {
@@ -209,7 +211,7 @@ private struct MonthSlotChart: View {
                             .annotation(position: .top, spacing: 3, overflowResolution: .init(x: .fit, y: .disabled)) {
                                 if on || everyValue {
                                     Text(a.value.hu2).font(.caption2.weight(on ? .semibold : .regular).monospacedDigit())
-                                        .foregroundStyle(on ? .primary : .secondary).fixedSize()
+                                        .foregroundStyle(on ? .primary : second).fixedSize()
                                         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                                 }
                             }
@@ -239,12 +241,12 @@ private struct MonthSlotChart: View {
             if averages {
                 AxisMarks(position: .trailing, values: large ? [1.0, 3, 5] : [1.0, 2, 3, 4, 5]) { _ in
                     AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(.secondary.opacity(0.35))
-                    AxisValueLabel()
+                    AxisValueLabel().foregroundStyle(second)
                 }
             } else {
                 AxisMarks(position: .trailing, values: axis.ticks.map(Double.init)) { _ in
                     AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(.secondary.opacity(0.35))
-                    AxisValueLabel(format: FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0)))
+                    AxisValueLabel(format: FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0))).foregroundStyle(second)
                 }
             }
         }
@@ -254,7 +256,7 @@ private struct MonthSlotChart: View {
             AxisMarks { v in
                 AxisValueLabel {
                     if let k = v.as(String.self), let i = slots.firstIndex(where: { $0.title == k }), StatsLogic.labelled(i, count: slots.count, capacity: capacity) {
-                        Text(StatsLogic.slotLabel(slots[i].range)).fontWeight(i == selected ? .semibold : .regular)
+                        Text(StatsLogic.slotLabel(slots[i].range)).fontWeight(i == selected ? .semibold : .regular).foregroundStyle(second)
                     }
                 }
             }
@@ -278,6 +280,7 @@ private struct MonthSlotChart: View {
         .simultaneousGesture(SpatialTapGesture().onEnded { tap in
             if let i = StatsLogic.slot(at: tap.location.x, in: plot.minX...plot.maxX, count: slots.count) { selected = i }
         })
+        .id(scheme)  // as the averages' chart: its axis keeps the colours of the appearance it was made in
         .accessibilityIdentifier("monthsChart")
     }
 }

@@ -12,7 +12,12 @@ extension FirkaUITests {
         XCTAssertTrue(shows(app.staticTexts["Rögzítette"]), "the detail says who recorded it")
         back()
         filterAbsences("Tantárgyanként")
-        XCTAssertTrue(shows(app.staticTexts.matching(identifier: "absenceSubject").firstMatch))
+        let subject = app.buttons.matching(identifier: "absenceSubject").firstMatch
+        XCTAssertTrue(shows(subject))
+        subject.tap()
+        XCTAssertTrue(shows(self.rows("statsAbsenceRow").firstMatch), "a subject opens its absences, as in the statistics")
+        keepScreenshot("absences-of-a-subject")
+        back()
         filterAbsences("Igazolatlan")
         XCTAssertTrue(shows(app.staticTexts["Nincs igazolatlan hiányzásod"]), "an empty tab says so, not a blank page")
     }
@@ -43,7 +48,7 @@ extension FirkaUITests {
         XCTAssertFalse(active.exists)
         menu.tap()
         app.buttons["Tantárgyanként"].tap()
-        XCTAssertTrue(shows(app.staticTexts.matching(identifier: "absenceSubject").firstMatch))
+        XCTAssertTrue(shows(app.buttons.matching(identifier: "absenceSubject").firstMatch))
         both("p46-absences-subjects")
     }
 

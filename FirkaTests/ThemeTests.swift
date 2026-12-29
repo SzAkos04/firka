@@ -61,6 +61,7 @@ struct ThemeTests {
             let look = t.block(state), ground = look.fill == .clear ? s.background : look.fill
             #expect(ColorTests().contrast(look.marked ? Kockas.onMarker : look.ink, look.marked ? Kockas.marker : ground, mode) >= 4.5, "\(state): the name")
             #expect(ColorTests().contrast(look.second, ground, mode) >= 4.5, "\(state): the room")
+            #expect(UIColor(look.fill).resolvedColor(with: UITraitCollection(userInterfaceStyle: mode)).cgColor.alpha == 1, "\(state): the line of the time now would cross its name")
         }
         // over the part of the lesson that is behind it
         if t == .plakat { for ink in [t.block(.now).ink, t.block(.now).second] { #expect(ColorTests().contrast(ink, try #require(t.block(.now).passed), mode) >= 4.5) } }

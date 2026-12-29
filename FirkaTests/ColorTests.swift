@@ -38,6 +38,12 @@ struct ColorTests {
         for c in AppTheme.allCases.map(\.style.accent) { #expect(contrast(c, .breakBand, style) >= 3, "the outline of today") }
     }
 
+    @Test("the login's button: its white text reads, and it stands out from every theme's ground", arguments: [UIUserInterfaceStyle.light, .dark])
+    func loginButton(_ style: UIUserInterfaceStyle) {
+        #expect(contrast(.white, .callToAction, style) >= 4.5)
+        for t in AppTheme.allCases { #expect(contrast(.callToAction, t.style.background, style) >= 3, "\(t)") }
+    }
+
     @Test("the recap's text reads on its whole ground and on its cards", arguments: [UIUserInterfaceStyle.light, .dark])
     func recapText(_ style: UIUserInterfaceStyle) {
         for ground in RecapLook.ground + [RecapLook.card] { for text in [RecapLook.fg, RecapLook.soft] { #expect(contrast(text, ground, style) >= 4.5) } }

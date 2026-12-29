@@ -45,18 +45,10 @@ struct LoginScreen: View {
                         Text(error).foregroundStyle(Color.unjustified).font(.footnote).multilineTextAlignment(.center)
                     }
                     Spacer()
-                    Button { showWeb = true } label: {
-                        Text("KRÉTA (iskola)").font(.headline).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity).padding(.vertical, 6)
-                            .foregroundStyle(.white)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.firkaLogo)  // exactly the logo's background
-                    .accessibilityIdentifier("loginKreta")
-                    Button { showUniversity = true } label: {
-                        Text("Neptun (egyetem)").font(.headline).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity).padding(.vertical, 6)
-                    }
-                    .buttonStyle(.bordered)
-                    .accessibilityIdentifier("loginNeptun")
+                    // the system whose login expired stands out
+                    let neptun = reauth && store.data.university
+                    system("KRÉTA (iskola)", main: !neptun) { showWeb = true }.accessibilityIdentifier("loginKreta")
+                    system("Neptun (egyetem)", main: neptun) { showUniversity = true }.accessibilityIdentifier("loginNeptun")
                     if several {
                         Menu("Váltás másik fiókra") {
                             ForEach(store.parked) { account in
@@ -68,7 +60,7 @@ struct LoginScreen: View {
                     }
                     if reauth {
                         Button("Később") { store.postponeLogin() }.accentAction().accessibilityIdentifier("loginLater")
-                        Button("Kijelentkezés", role: .destructive) { confirmLogout = true }
+                        Button(role: .destructive) { confirmLogout = true } label: { DestructiveLabel("Kijelentkezés") }
                     }
                     #if DEBUG
                     if !reauth && !adding { Button("Demó mód (tesztadatok)") { store.startDemo() }.font(.footnote).accentAction() }
@@ -95,6 +87,15 @@ struct LoginScreen: View {
             }
         }
         .environment(\.posterTop, PosterTop())  // Egyebek's coloured field stays there, off the sheets too
+    }
+
+    @ViewBuilder private func system(_ name: String, main: Bool, action: @escaping () -> Void) -> some View {
+        let label = Text(name).font(.headline).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity).padding(.vertical, 6)
+        if main {
+            Button(action: action) { label.foregroundStyle(.white) }.buttonStyle(.borderedProminent).tint(.callToAction)
+        } else {
+            Button(action: action) { label }.buttonStyle(.bordered)
+        }
     }
 
     /// The expired login's page says whose it is only when there is another one.

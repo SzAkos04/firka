@@ -633,6 +633,26 @@ extension FirkaUITests {
         XCTAssertGreaterThanOrEqual(gap(any("composeSubject"), any("composeText")), 20, "Új üzenet")
     }
 
+    /// The black average card goes under Jegyek's bar without a trace; sideways the line of the time now goes under the lessons.
+    func testNegyvenotBarAndTimeLine() {
+        let now = iso(Self.monday.addingTimeInterval(34 * 3600))
+        launch(["FIRKA_THEME": "negyvenot", "FIRKA_HOME_NOW": now, "FIRKA_TIMETABLE_ENTRY_NOW": now], on: "Jegyek")
+        XCTAssertTrue(shows(app.buttons["Legutóbbiak"]))
+        drag(from: CGVector(dx: 0.985, dy: 0.78), to: CGVector(dx: 0.985, dy: 0.4), seconds: 0.6)
+        still()
+        keepScreenshot("negyvenot-bar")
+        let shot = XCUIScreen.main.screenshot(), bar = app.navigationBars.firstMatch.frame
+        let ground = luminance(pixel(shot, CGPoint(x: 4, y: app.frame.midY)))
+        XCTAssertLessThan(luminance(pixel(shot, CGPoint(x: app.frame.midX, y: bar.maxY + 14))), 0.1, "the card reaches under the bar")
+        for x in [0.15, 0.3, 0.7] { XCTAssertEqual(luminance(pixel(shot, CGPoint(x: app.frame.width * x, y: bar.minY + 6))), ground, accuracy: 0.03, "\(x)") }
+        tab("Órarend")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        XCTAssertTrue(shows(any("weekGrid")))
+        still()
+        keepScreenshot("negyvenot-sideways")
+    }
+
     func testScreensKockas() throws { try themeScreens("kockas") }
     func testScreensPlakat() throws { try themeScreens("plakat") }
     func testScreensNegyvenot() throws { try themeScreens("negyvenot") }

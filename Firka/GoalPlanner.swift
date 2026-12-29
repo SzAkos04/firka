@@ -74,7 +74,7 @@ struct GoalSection: View {
                     Text("Ez 20 jegyen belül egyik jeggyel sem érhető el.").accessibilityIdentifier("goalImpossible")
                 } else {
                     ForEach(ways, id: \.grade) { w in
-                        Text("\(w.count) db \(gradeNames[w.grade])").monospacedDigit().accessibilityIdentifier("goalRow")
+                        Text("Még \(w.count) db \(gradeNames[w.grade]) kell hozzá").monospacedDigit().accessibilityIdentifier("goalRow")
                     }
                 }
                 Button(role: .destructive) { set(nil) } label: { DestructiveLabel("Cél törlése") }.accessibilityIdentifier("goalRemove")

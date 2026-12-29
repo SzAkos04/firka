@@ -298,12 +298,11 @@ struct SecondText: ShapeStyle {
 }
 extension ShapeStyle where Self == SecondText { static var second: SecondText { SecondText() } }
 
-/// A list row's button that deletes or resets: iOS's red has under 3 : 1 on a bare ground, and Plakát has its own.
+/// A button that deletes, resets or logs out: iOS's red has 3.6 : 1 on white, and less on the themes' grounds.
 struct DestructiveLabel: View {
     let title: String
-    @Environment(\.theme) private var theme
     init(_ title: String) { self.title = title }
-    var body: some View { if theme.style.bare || theme == .plakat { Text(title).foregroundStyle(Color.unjustified) } else { Text(title) } }
+    var body: some View { Text(title).foregroundStyle(Color.unjustified) }
 }
 
 /// The header of a group without a title, one that isn't its list's first: without cards only room tells it from the one above.
@@ -333,6 +332,11 @@ struct ThemedLabeledContent: LabeledContentStyle {
     func makeBody(configuration: Configuration) -> some View {
         LabeledContent { configuration.content.foregroundStyle(.second) } label: { configuration.label }.labeledContentStyle(.automatic)
     }
+}
+
+extension LabeledContent where Label == Text, Content == Text {
+    /// A value in a colour of its own (a state, a substitute): `.foregroundStyle` on the whole reaches only the label.
+    init(_ title: String, value: String, color: Color) { self.init { Text(value).foregroundStyle(color) } label: { Text(title) } }
 }
 
 /// `List` in the theme's look, for every list: its ground, cards and typeface. Rows with a background of their own keep it.
@@ -407,8 +411,8 @@ private struct ThemedGround: ViewModifier {
     }
 }
 
-/// Behind the bars what the page stands on, over the rows that scroll under them: Kockás füzet's paper, Plakát's field. iOS's
-/// own blur, or its plain band with "Áttetszőség csökkentése", cuts both off at a line. The tab bar's band is only there with that.
+/// Behind the bars what the page stands on, over the rows that scroll under them: Kockás füzet's paper, Plakát's field, Negyvenöt's
+/// ground (its black card smears through iOS's blur). iOS's own, or its plain band with "Áttetszőség csökkentése", cuts the first two off at a line. The tab bar's band is only there with that.
 struct BarCover: ViewModifier {
     @Environment(\.theme) private var theme
     @Environment(\.posterTop) private var top
@@ -427,7 +431,7 @@ struct BarCover: ViewModifier {
     func body(content: Content) -> some View {
         let height = Self.height(bar: bar, status: UIApplication.shared.connectedScenes.lazy.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.safeAreaInsets.top ?? 0, under: under)
         // in two halves iOS's blur would end at a line too, where the other half begins
-        let field = theme == .plakat && top?.fixed == false ? top?.color : nil, paper = (theme == .kockas || half != nil && field == nil) && top != nil
+        let field = theme == .plakat && top?.fixed == false ? top?.color : nil, paper = (theme == .kockas || theme == .negyvenot || half != nil && field == nil) && top != nil
         content
             .modifier(NoEdge(top: paper || field != nil, bottom: paper && solid))
             .onScrollGeometryChange(for: CGFloat.self) { [on = paper || field != nil] in on ? min(max(0, $0.contentOffset.y + $0.contentInsets.top), Plakat.titleField) : 0 } action: { under = $1 }

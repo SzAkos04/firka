@@ -43,9 +43,12 @@ struct AbsencesView: View {
                         .listRowSeparator(.hidden)
                         .accessibilityIdentifier("absencesEmpty")
                 } else if filter == .subjects {
+                    let range = DayRange(start: all[all.count - 1].date.startOfDay, last: all[0].date.startOfDay)  // every one of them: newest first
                     Section {
                         ForEach(StatsLogic.absenceSubjects(all), id: \.subject.id) { s in
-                            AbsenceSubjectRow(name: s.subject.name, stats: s.stats).accessibilityIdentifier("absenceSubject")
+                            let route = StatsRoute.absenceList(title: s.subject.name, pick: .init(kind: .all, range: range, subjectID: s.subject.id))
+                            NavigationLink(value: route) { AbsenceSubjectRow(name: s.subject.name, stats: s.stats) }.opens(route)
+                                .accessibilityIdentifier("absenceSubject")
                         }
                     } footer: { Note { Text("Mulasztott órák tantárgyanként, a késések percben.") } }
                 } else {
@@ -137,7 +140,7 @@ struct AbsenceDetail: View {
                 LabeledContent("Óra", value: [a.lessonNumber.map { "\($0)." }, "\(start.time)–\(end.time)"].compactMap { $0 }.joined(separator: " "))
             }
             LabeledContent("Típus", value: a.late ? "Késés (\(Absence.validLateMinutes(a.lateMinutes).map { "\($0) perc" } ?? "ismeretlen időtartam"))" : "Hiányzás")
-            LabeledContent("Állapot", value: a.state.name).foregroundStyle(a.state.color)
+            LabeledContent("Állapot", value: a.state.name, color: a.state.color)
             if a.state == .excused, let t = a.excuse { LabeledContent("Igazolás", value: t) }
             if let t = a.recordedBy { LabeledContent("Rögzítette", value: t.renamedTeacher) }
         }

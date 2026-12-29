@@ -136,27 +136,23 @@ struct HiddenFooter: View {
 /// Egyebek › Elrejtett órák: every rule, and the way back. Not iOS's red delete, which looks like deleting the lesson.
 struct HiddenLessonsView: View {
     @Environment(AppStore.self) private var store
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let h = HiddenLessons.shared
+        let h = HiddenLessons.shared, layout = AnyLayout.beside(typeSize)
         ThemeList {
             Section {
                 ForEach(h.rules) { r in
-                    let restore = Button { store.changeHidden { h.undo(r) } } label: { Label("Visszaállítás", systemImage: "eye") }
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(Renames.shared.subject(r.subject))
-                        Text(r.summary).font(.caption).foregroundStyle(.second)
+                    layout {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(Renames.shared.subject(r.subject))
+                            Text(r.summary).font(.caption).foregroundStyle(.second)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        Button("Visszaállítás") { store.changeHidden { h.undo(r) } }.buttonStyle(.borderless).accentAction().fixedSize()
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-                    .swipeActions(edge: .trailing) { restore.tint(Color.accent) }
-                    .contextMenu { restore }
                 }
-            } footer: { Note {
-                if !h.rules.isEmpty {
-                    Text("Balra húzva vagy nyomva tartva visszaállíthatod az órát az órarendbe.").accessibilityIdentifier("hiddenLessonsHint")
-                }
-            } }
+            }
         }
         .overlay {
             if h.rules.isEmpty {
