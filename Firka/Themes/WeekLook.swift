@@ -69,6 +69,14 @@ extension AppTheme {
             case .cancelled: return BlockLook(fill: s.background, ink: .cancelled, second: .cancelled)
             case .substituted: return BlockLook(fill: s.card, ink: Negyvenot.substitute, second: Negyvenot.substitute)
             }
+        case .merleg:
+            switch state {
+            case .ahead: return BlockLook(fill: s.card, ink: Merleg.ink, second: s.second, radius: 0)
+            case .now: return BlockLook(fill: Merleg.ink, ink: Merleg.onInk, second: Merleg.onInk, radius: 0)
+            case .over: return BlockLook(fill: s.background, ink: s.second, second: s.second, radius: 0)
+            case .cancelled: return BlockLook(fill: s.background, ink: .cancelled, second: .cancelled, radius: 0)
+            case .substituted: return BlockLook(fill: s.card, ink: Merleg.substitute, second: Merleg.substitute, radius: 0)
+            }
         }
     }
 
@@ -79,6 +87,7 @@ extension AppTheme {
         case .kockas: WeekLook(line: .clear, hour: .medium, chip: Kockas.marker, onChip: Kockas.onMarker, now: Kockas.pen)
         case .plakat: WeekLook(line: s.tile, hour: .bold, chip: Plakat.yellow, onChip: Plakat.onYellow, now: Plakat.yellow)
         case .negyvenot: WeekLook(line: .clear, hour: .medium, chip: s.hero, onChip: Negyvenot.live, now: s.accent, ruler: true)
+        case .merleg: WeekLook(line: Color(.separator), hour: .bold, chip: Merleg.ink, onChip: Merleg.onInk, now: Merleg.ink)
         }
     }
 }
@@ -115,6 +124,7 @@ struct WeekDayLine: View {
             case .kockas: if today { text.marked(reach: 7) } else { text.foregroundStyle(Kockas.ink) }
             case .plakat: text.foregroundStyle(today ? Plakat.onYellow : .white)
             case .negyvenot: text.foregroundStyle(today ? Negyvenot.live : .primary)
+            case .merleg: text.foregroundStyle(today ? Merleg.onInk : Merleg.ink)
             }
         }
         .frame(minWidth: dot, minHeight: dot)  // grows with the digits: they stay inside today's mark
@@ -125,6 +135,7 @@ struct WeekDayLine: View {
                 case .kockas: EmptyView()
                 case .plakat: RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Plakat.yellow).rotationEffect(.degrees(-3))
                 case .negyvenot: RoundedRectangle(cornerRadius: 9).fill(s.hero)
+                case .merleg: Merleg.ink
                 }
             }
         }

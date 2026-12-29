@@ -744,7 +744,7 @@ private struct RulerRow: ViewModifier {
         let s = theme.style
         content
             .listRowInsets(s.bare ? EdgeInsets(top: 0, leading: s.edge, bottom: 0, trailing: s.edge) : full && s.fullRows ? EdgeInsets() : s.rowInsets)
-            .listRowSeparator(s.bare || !s.separators ? .hidden : .automatic)
+            .listRowSeparator(theme == .negyvenot || !s.separators ? .hidden : .automatic)  // on Negyvenöt's ruler the lessons touch
             .listRowBackground(Ground())
     }
 

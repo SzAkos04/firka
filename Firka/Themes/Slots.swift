@@ -112,6 +112,8 @@ struct DayContent {
     /// "Kedd"
     var name: String
     var selected: Bool, today: Bool, hasTest: Bool
+    /// Its lessons, for a theme that shows how many there are (`load`); nil where it has no room for them.
+    var load: [Block]?
 }
 
 /// An average or a grade in its colour. `grade` nil: neutral. `size`: about how high, before the text size.
@@ -150,11 +152,17 @@ struct AverageTopContent {
     /// Jegyek's; empty on a subject's page.
     var counts: [CountContent]
     var points: [(date: Date, value: Double)]
+    /// Jegyek's subjects that have an average, for a theme that sets them against each other.
+    var subjects: [SubjectWeight] = []
     /// A subject's grades one by one, for a chart that shows them; empty on Jegyek.
     var grades: [(date: Date, grade: Int)]
     var chartHeight: CGFloat
 
     func fact(_ kind: Fact.Kind) -> Fact? { facts.first { $0.kind == kind } }
+}
+
+extension AverageTopContent {
+    struct SubjectWeight: Equatable { var name: String, average: Double, grade: Int }
 }
 
 /// How many of a grade there are.
@@ -202,6 +210,7 @@ struct GroundSlot: View {
         case .kockas: Kockas.Ground()
         case .plakat: Plakat.Ground()
         case .negyvenot: Negyvenot.Ground()
+        case .merleg: Merleg.Ground()
         }
     }
 }
@@ -227,6 +236,7 @@ struct CardSlot: View {
         case .kockas: Kockas.Card()
         case .plakat: Plakat.Card()
         case .negyvenot: Negyvenot.Card()
+        case .merleg: Merleg.Card()
         }
     }
 }
@@ -240,6 +250,7 @@ struct NowGroundSlot: View {
         case .kockas: Kockas.NowGround()
         case .plakat: Plakat.NowGround()
         case .negyvenot: Negyvenot.NowGround()
+        case .merleg: Merleg.NowGround()
         }
     }
 }
@@ -253,6 +264,7 @@ struct StripGroundSlot: View {
         case .kockas: Kockas.StripGround()
         case .plakat: Plakat.StripGround()
         case .negyvenot: Negyvenot.StripGround()
+        case .merleg: Merleg.StripGround()
         }
     }
 }
@@ -266,6 +278,7 @@ struct NowCardSlot: View {
         case .kockas: Kockas.NowCard(c: content)
         case .plakat: Plakat.NowCard(c: content)
         case .negyvenot: Negyvenot.NowCard(c: content)
+        case .merleg: Merleg.NowCard(c: content)
         }
     }
 }
@@ -279,6 +292,7 @@ struct LessonRowSlot: View {
         case .kockas: Kockas.LessonRow(c: content)
         case .plakat: Plakat.LessonRow(c: content)
         case .negyvenot: Negyvenot.LessonRow(c: content)
+        case .merleg: Merleg.LessonRow(c: content)
         }
     }
 }
@@ -292,6 +306,7 @@ struct DaySlot: View {
         case .kockas: Kockas.Day(c: content)
         case .plakat: Plakat.Day(c: content)
         case .negyvenot: Negyvenot.Day(c: content)
+        case .merleg: Merleg.Day(c: content)
         }
     }
 }
@@ -305,6 +320,7 @@ struct BadgeSlot: View {
         case .kockas: Kockas.Badge(c: content)
         case .plakat: Plakat.Badge(c: content)
         case .negyvenot: Negyvenot.Badge(c: content)
+        case .merleg: Merleg.Badge(c: content)
         }
     }
 }
@@ -318,6 +334,7 @@ struct AverageTopSlot: View {
         case .kockas: Kockas.AverageTop(c: content)
         case .plakat: Plakat.AverageTop(c: content)
         case .negyvenot: Negyvenot.AverageTop(c: content)
+        case .merleg: Merleg.AverageTop(c: content)
         }
     }
 }
@@ -333,6 +350,7 @@ struct RowLabel: View {
         case .kockas: Kockas.Setting(title: title, symbol: symbol)
         case .plakat: Plakat.Setting(title: title, symbol: symbol)
         case .negyvenot: Negyvenot.Setting(title: title, symbol: symbol)
+        case .merleg: Merleg.Setting(title: title, symbol: symbol)
         }
     }
 }
@@ -384,6 +402,7 @@ struct SummarySlot: View {
         case .kockas: Kockas.Summary(c: content)
         case .plakat: Plakat.Summary(c: content)
         case .negyvenot: Negyvenot.Summary(c: content)
+        case .merleg: Merleg.Summary(c: content)
         }
     }
 }
@@ -397,6 +416,7 @@ struct CountsSlot: View {
         case .kockas: Kockas.Counts(counts: counts)
         case .plakat: Plakat.Counts(counts: counts)
         case .negyvenot: Negyvenot.Counts(counts: counts)
+        case .merleg: Merleg.Counts(counts: counts)
         }
     }
 }
