@@ -38,18 +38,23 @@ struct MinutesBeam: View, Animatable {
                 if a > 0 {
                     let box = CGRect(x: 20, y: -a, width: a, height: a)
                     ctx.stroke(Path(box.insetBy(dx: 2, dy: 2)), with: .color(Merleg.ink), lineWidth: 4)
-                    ctx.draw(heavy("\(Int(over.rounded()))", a * 0.54, Merleg.ink), at: CGPoint(x: box.midX, y: box.midY))
+                    number(&ctx, over, a * 0.54, Merleg.ink, box)
                 }
                 if b > 0 {
                     let box = CGRect(x: 354 - b, y: -b, width: b, height: b)
                     ctx.fill(Path(box), with: .color(Merleg.ink))
-                    ctx.draw(heavy("\(Int(left.rounded()))", b * 0.67, Merleg.onInk), at: CGPoint(x: box.midX, y: box.midY))
+                    number(&ctx, left, b * 0.67, Merleg.onInk, box)
                 }
             }
         }
         .aspectRatio(374 / 260, contentMode: .fit)
         .frame(maxWidth: 440)
         .accessibilityHidden(true)  // the words under it say it
+    }
+
+    /// While a minute passes one number fades into the next.
+    private func number(_ ctx: inout GraphicsContext, _ minutes: Double, _ size: Double, _ color: Color, _ box: CGRect) {
+        for (n, share) in Balance.numbers(minutes) { ctx.draw(heavy("\(n)", size, color.opacity(share)), at: CGPoint(x: box.midX, y: box.midY)) }
     }
 }
 

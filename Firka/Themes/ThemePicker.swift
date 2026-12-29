@@ -69,11 +69,13 @@ private struct ThemePreview: View {
         let s = theme.style, now = SampleDay.now, current = SampleDay.current, next = SampleDay.next
         let row = { (l: Lesson, active: Bool) in LessonRow(lesson: l, active: active).padding(.horizontal, s.fullRows ? 0 : 18).padding(.vertical, s.fullRows ? 0 : s.bare ? 7 : 11) }
         VStack(spacing: s.bare ? 6 : 14) {
-            NowCard(card: .init(kind: .lesson, lesson: current, then: next), now: now)
+            NowCard(card: .init(kind: .lesson, lesson: current, then: theme == .merleg ? nil : next), now: now)  // its beam takes all the room
                 .padding(.horizontal, s.fullRows || s.bare ? 0 : 18).padding(.vertical, s.fullRows ? 0 : 10)  // a bare theme's card reaches over its row
                 .background { NowGroundSlot() }.clipShape(RoundedRectangle(cornerRadius: s.bare ? 0 : 26))
-            VStack(spacing: 0) { row(current, true); row(next, false) }
-                .background { CardSlot() }.clipShape(RoundedRectangle(cornerRadius: 26))
+            if theme != .merleg {
+                VStack(spacing: 0) { row(current, true); row(next, false) }
+                    .background { CardSlot() }.clipShape(RoundedRectangle(cornerRadius: 26))
+            }
         }
         .padding(14)
         .frame(width: Self.size.width, height: Self.size.height, alignment: .top)
