@@ -6,38 +6,68 @@ struct LessonDetail: View {
     let lesson: Lesson
     @Environment(AppStore.self) private var store
 
+    /// Beside its row, which says when, where and who: only what it doesn't.
+    @Environment(\.besideRow) private var brief
+
     var body: some View {
+        // by the rule the lists use, against its week as known (hidden lessons too)
+        let test = lesson.announcedTest(in: store.data.tests, lessons: store.cachedLessons(week: lesson.start.startOfWeek))
+        let hw = lesson.homeworkID.flatMap { id in store.data.homework.first { $0.id == id } }
+        let topic = lesson.topic.flatMap { $0.isEmpty ? nil : $0 }
         ThemeList {
-            Section {
-                LabeledContent("Időpont", value: "\(lesson.start.hu("MMMMd EEEE")) \(lesson.span)")
-                if let n = lesson.number { LabeledContent("Óraszám", value: "\(n).") }
-                if let r = lesson.room?.knownRoom { LabeledContent("Terem", value: r) }
-                if let t = lesson.teacher { LabeledContent("Tanár", value: t.renamedTeacher) }
-                if let s = lesson.substitute { LabeledContent("Helyettes", value: s.renamedTeacher).foregroundStyle(Color.substituted) }
-                if let a = lesson.stateText { LabeledContent("Állapot", value: a) }
-                if let p = lesson.attendance { LabeledContent("Jelenlét", value: p) }
-            }
-            if let t = lesson.topic, !t.isEmpty { Section("Téma") { Text(t) } }
-            if !lesson.isEvent {
-                Section {
-                    HideLessonButton(lesson: lesson)
-                } header: { GroupGap() } footer: { Note {
-                    if !HiddenLessons.shared.isHidden(lesson) { Text("Elrejtheted az órát, ha szerepel az órarendben, de nem tartják meg.") }
-                } }
-            }
-            // by the rule the lists use, against its week as known (hidden lessons too)
-            if let test = lesson.announcedTest(in: store.data.tests, lessons: store.cachedLessons(week: lesson.start.startOfWeek)) {
-                Section("Számonkérés") { NavigationLink(value: test) { TestRow(test: test) }.accessibilityIdentifier("lessonTest") }
-            }
-            if let uid = lesson.homeworkID, let hw = store.data.homework.first(where: { $0.id == uid }) {
-                Section("Házi feladat") {
-                    NavigationLink(value: hw) { LabeledContent("Határidő", value: hw.due.hu("MMMMd EEEE")) }.accessibilityIdentifier("lessonHomework")
-                    if let state = OwnMarks.shared.homeworkState(hw) { LabeledContent("Állapot", value: state) }
-                    HTMLText(html: hw.html ?? "")
+            if brief {
+                if topic == nil, test == nil, hw == nil, !lesson.isEvent {
+                    Section { Text("Ehhez az órához nincs téma, számonkérés vagy házi feladat.").foregroundStyle(.second) }
                 }
+                about(topic, test, hw)
+                if lesson.stateText != nil || lesson.attendance != nil || lesson.substitute != nil && lesson.teacher != nil {
+                    Section {
+                        if lesson.substitute != nil, let t = lesson.teacher { LabeledContent("Tanár", value: t.renamedTeacher) }
+                        if let state = lesson.stateText { LabeledContent("Állapot", value: state) }
+                        if let p = lesson.attendance { LabeledContent("Jelenlét", value: p) }
+                    } header: { GroupGap() }
+                }
+                hiding
+            } else {
+                Section {
+                    LabeledContent("Időpont", value: "\(lesson.start.hu("MMMMd EEEE")) \(lesson.span)")
+                    if let n = lesson.number { LabeledContent("Óraszám", value: "\(n).") }
+                    if let r = lesson.room?.knownRoom { LabeledContent("Terem", value: r) }
+                    if let t = lesson.teacher { LabeledContent("Tanár", value: t.renamedTeacher) }
+                    if let s = lesson.substitute { LabeledContent("Helyettes", value: s.renamedTeacher).foregroundStyle(Color.substituted) }
+                    if let state = lesson.stateText { LabeledContent("Állapot", value: state) }
+                    if let p = lesson.attendance { LabeledContent("Jelenlét", value: p) }
+                }
+                if let topic { Section("Téma") { Text(topic) } }
+                hiding
+                about(nil, test, hw)
             }
         }
         .fullTitle(lesson.title)
+    }
+
+    @ViewBuilder private func about(_ topic: String?, _ test: AnnouncedTest?, _ hw: Homework?) -> some View {
+        if let topic { Section("Téma") { Text(topic) } }
+        if let test {
+            Section("Számonkérés") { NavigationLink(value: test) { TestRow(test: test) }.accessibilityIdentifier("lessonTest") }
+        }
+        if let hw {
+            Section("Házi feladat") {
+                NavigationLink(value: hw) { LabeledContent("Határidő", value: hw.due.hu("MMMMd EEEE")) }.accessibilityIdentifier("lessonHomework")
+                if let state = OwnMarks.shared.homeworkState(hw) { LabeledContent("Állapot", value: state) }
+                HTMLText(html: hw.html ?? "")
+            }
+        }
+    }
+
+    @ViewBuilder private var hiding: some View {
+        if !lesson.isEvent {
+            Section {
+                HideLessonButton(lesson: lesson)
+            } header: { GroupGap() } footer: { Note {
+                if !HiddenLessons.shared.isHidden(lesson) { Text("Elrejtheted az órát, ha szerepel az órarendben, de nem tartják meg.") }
+            } }
+        }
     }
 }
 

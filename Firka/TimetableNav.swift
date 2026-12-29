@@ -173,6 +173,12 @@ enum TimetableNav {
         return (w, opening.startOfWeek == w ? opening : w)
     }
 
+    /// The lesson shown beside its day before one is picked (iPhone Duo's inner display); `lessons`: the day's, in order.
+    static func beside(_ lessons: [Lesson], now: Date) -> Lesson? {
+        let held = lessons.filter { !$0.cancelled }
+        return held.first { $0.end > now } ?? held.first ?? lessons.first
+    }
+
     /// Whether `day` is where "Ma" leads, so the button has nothing to do.
     static func isAtToday(day: Date, today: Date, lessonDays: Set<Date>, synced: Set<Date> = []) -> Bool {
         day == openingDay(today: today, lessonDays: lessonDays, synced: synced)

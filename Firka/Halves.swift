@@ -10,6 +10,8 @@ struct HalvesView<First: View, Other: View>: View {
     var shown: AnyHashable?
     /// `other` is a page of its own, to go back to: Home's other sections.
     var returns = false
+    /// Off: one page over the whole display (the whole week).
+    var on = true
     /// The list; `true`: with the other half beside it.
     @ViewBuilder let list: (Bool) -> First
     /// The right half with nothing opened.
@@ -26,7 +28,7 @@ struct HalvesView<First: View, Other: View>: View {
 
     var body: some View {
         let narrow = (width ?? 400) < 350
-        let two = Halves.fit(horizontal, vertical), left = Halves.left(path, staying: staying), depth = path.count - left.count
+        let two = on && Halves.fit(horizontal, vertical), left = Halves.left(path, staying: staying), depth = path.count - left.count
         HStack(spacing: 0) {
             if two {
                 NavigationStack(path: Binding { left } set: { new in
@@ -55,6 +57,7 @@ struct HalvesView<First: View, Other: View>: View {
                 if path.count == Halves.left(path, staying: staying).count + 1, !Halves.stays(id) { opened = id }
             } : nil)
             .environment(\.half, two ? .init(right: true, narrow: narrow) : nil)
+            .environment(\.besideRow, two && picked)
             .environment(\.noWayBack, two && !returns && depth == 1 && (picked || left.count > 0))
         }
         .environment(\.horizontalSizeClass, two ? .compact : horizontal)  // each is as wide as a phone
@@ -100,6 +103,10 @@ struct Half: Equatable { let right: Bool, narrow: Bool }
 
 extension EnvironmentValues {
     @Entry var half: Half?
+    /// A page whose row is in sight beside it: it needn't say what that one does.
+    @Entry var besideRow = false
+    /// The row of the open page, for a row that draws its own block.
+    @Entry var openRow = false
     /// In the left half: what the right one shows.
     @Entry var beside: Beside?
     /// The right half's first page: nothing is under it.
@@ -114,7 +121,7 @@ struct Beside: Equatable {
 extension View {
     /// Every page the app opens, by its value.
     fileprivate func pages() -> some View {
-        navigationDestination(for: Lesson.self) { LessonDetail(lesson: $0).page($0) }
+        navigationDestination(for: Lesson.self) { LessonDetail(lesson: $0).page($0.occurrence) }
             .navigationDestination(for: Grade.self) { GradeDetail(grade: $0).page($0) }
             .navigationDestination(for: Homework.self) { HomeworkDetail(hw: $0).page($0) }
             .navigationDestination(for: AnnouncedTest.self) { TestDetail(test: $0).page($0) }
@@ -148,18 +155,28 @@ private struct InHalf: ViewModifier {
 
 extension View {
     /// A row that opens `value` (a message: its id, as reading it changes it): marked while its page is beside the list, unlike the lesson that is on.
-    func opens(_ value: some Hashable) -> some View { modifier(OpenRow(value: value)) }
+    /// `block`: a lesson in its day, on Negyvenöt's ruler, where its own block has the mark (`openRow`).
+    func opens(_ value: some Hashable, block: Bool = false) -> some View { modifier(OpenRow(value: value, block: block)) }
+}
+
+/// Round the row, or the block, of the open page.
+struct OpenMark: View {
+    let radius: CGFloat
+    var body: some View { RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(.foreground, lineWidth: 2) }
 }
 
 private struct OpenRow<Value: Hashable>: ViewModifier {
-    let value: Value
+    let value: Value, block: Bool
     @Environment(\.beside) private var beside
+    @Environment(\.theme) private var theme
 
     func body(content: Content) -> some View {
         if let beside {
             let on = beside.open == AnyHashable(value)
-            content.accessibilityAddTraits(on ? .isSelected : [])
-                .listRowBackground(CardSlot().overlay { if on { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.primary, lineWidth: 2).padding(4) } })
+            content.accessibilityAddTraits(on ? .isSelected : []).environment(\.openRow, on)
+                .listRowBackground(Group {
+                    if block, theme.style.bare { Color.clear } else { CardSlot().overlay { if on { OpenMark(radius: 14).padding(4) } } }
+                })
         } else {
             content
         }

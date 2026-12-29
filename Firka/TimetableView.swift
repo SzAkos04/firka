@@ -6,6 +6,11 @@ struct TimetableView: View {
     @Environment(\.scenePhase) private var phase
     /// Sideways: the whole week (only this tab turns, see `Orientation`).
     @Environment(\.verticalSizeClass) private var vertical
+    @Environment(\.horizontalSizeClass) private var horizontal
+    /// iPhone Duo's inner display: a day or the month in the left half; the whole week has all of it.
+    private var open: Bool { Halves.fit(horizontal, vertical) }
+    /// How far left of the bar's middle the left half's is, where the whole week keeps its switch and title too: off the fold.
+    @State private var aside: CGFloat = 0
     private var landscape: Bool { vertical == .compact }
     /// A day to open on (a timetable notification's); cleared once shown.
     @Binding var opening: Date?
@@ -39,6 +44,8 @@ struct TimetableView: View {
     /// Why it opened on another day than today; shown while that day is still the one it picked.
     @State private var entryNote: String?
     @State private var path = NavigationPath()
+    @State private var month = MonthLoad()
+    @State private var monthRetries = 0
     /// Where a step back into another week landed (its last known day), until that week has loaded.
     @State private var steppedBack: (week: Date, day: Date)?
     /// A day chosen on purpose (tapped, swiped to, linked, picked in the month): in a week with no lessons at all, that
@@ -102,13 +109,14 @@ struct TimetableView: View {
     }
 
     var body: some View {
-        NavigationStack(path: $path) {
+        let weekAlone = wholeWeek && !monthMode
+        HalvesView(path: $path, shown: beside.map { AnyHashable($0.occurrence) }, returns: monthMode, on: !weekAlone) { two in
             ZStack {
                 // one picked day for both views: the month opens on the week's day, the week on the month's
                 // the views cross-fade, one over the other: the upper one comes and goes, what is under it stays as it is
                 if landscape { weekPages(upright: false) }
                 else if monthMode {
-                    MonthTimetable(selected: $day, picked: $picked, lessonDays: $monthLessonDays).environment(\.posterTop, PosterTop(color: Plakat.plan))
+                    MonthTimetable(selected: $day, picked: $picked, lessonDays: $monthLessonDays, loader: month, whole: !two, retries: monthRetries).environment(\.posterTop, PosterTop(color: Plakat.plan))
                         .zIndex(2).transition(.opacity)
                 }
                 else if wholeWeek { weekPages(upright: true).environment(\.posterTop, PosterTop(color: Plakat.plan, fixed: true)).zIndex(1).transition(.opacity) }
@@ -130,22 +138,28 @@ struct TimetableView: View {
                 opened = true
             }
             .onChange(of: opening) { if opened { openAsked() } }
+            // in two halves another day's lesson doesn't stay beside this one; nor does one stay over the whole week
+            .onChange(of: day) { if two { path = NavigationPath() } }
+            .onChange(of: [monthMode, overview]) { if open { path = NavigationPath() } }
             // back from the background with the timetable on screen (no onAppear): the evening rule again
             .onChange(of: phase) { if phase == .active && opened { openTimetable() } }
             .navigationTitle("Órarend")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    if theme == .plakat {
-                        Plakat.ViewSwitch(month: $monthMode)
-                    } else {
-                        Picker("Nézet", selection: $monthMode) {
-                            Text("Hét").tag(false)
-                            Text("Hónap").tag(true)
+                    Group {
+                        if theme == .plakat {
+                            Plakat.ViewSwitch(month: $monthMode)
+                        } else {
+                            Picker("Nézet", selection: $monthMode) {
+                                Text("Hét").tag(false)
+                                Text("Hónap").tag(true)
+                            }
+                            .pickerStyle(.segmented)
+                            .frame(width: 170)
                         }
-                        .pickerStyle(.segmented)
-                        .frame(width: 170)
                     }
+                    .padding(.trailing, weekAlone ? 2 * aside : 0)
                 }
                 // in the month too, where it leads to the whole week: without it the bar would move as the views change
                 if !typeSize.isAccessibilitySize {
@@ -157,11 +171,25 @@ struct TimetableView: View {
                     }
                 }
             }
-            .navigationDestination(for: Lesson.self) { LessonDetail(lesson: $0) }
-            .navigationDestination(for: AnnouncedTest.self) { TestDetail(test: $0) }
-            .navigationDestination(for: Homework.self) { HomeworkDetail(hw: $0) }  // from its lesson's page
             .safeAreaInset(edge: .bottom) { UndoHideBanner() }
+        } other: {
+            if monthMode {
+                MonthDayPage(day: day, loader: month) { await store.refresh(); monthRetries += 1 }
+            } else if let lesson = beside {
+                LessonDetail(lesson: lesson).environment(\.besideRow, true).id(lesson.occurrence)
+            } else {
+                Color.clear.themedPage().environment(\.posterTop, PosterTop())
+            }
         }
+        // iOS's bars at the side: it lies open on its side, the fold from top to bottom
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.trailing > 0 ? $0.size.width / 2 - ($0.size.width + $0.safeAreaInsets.trailing) / 4 : 0 } action: { aside = $0 }
+    }
+
+    /// The day's lesson shown beside it until one is picked.
+    private var beside: Lesson? {
+        guard open, !monthMode else { return nil }
+        return TimetableNav.beside(lessons.filter { $0.start.startOfDay == day && !$0.isEvent && !HiddenLessons.shared.isHidden($0) }.sorted { $0.start < $1.start },
+                                   now: TimetableNav.entryClock(now: minute))
     }
 
     private var weekView: some View {
@@ -249,7 +277,7 @@ struct TimetableView: View {
                       stale: !loading && !store.isLoaded(week: week) && lessons.contains { !$0.isEvent && $0.start.startOfWeek == week }
                         ? { Task { await retry() } } : nil,
                       reasons: { d in SchoolBreak.reasons(d, in: d.startOfWeek == week ? lessons : store.cachedLessons(week: d.startOfWeek), breaks: breaks) },
-                      upright: upright ? { testLessons(week: $0) } : nil) { emptyWeek($0, upright: upright) }
+                      upright: upright ? { testLessons(week: $0) } : nil, aside: upright ? aside : 0) { emptyWeek($0, upright: upright) }
             .task(id: week) { await load() }
             .onChange(of: store.data.updated) { Task { await load() } }
     }
@@ -457,6 +485,7 @@ private struct DayLessonRow: View {
                 LessonRow(lesson: lesson, active: lesson.isOn(at: now), test: test, hidden: hidden, rail: .init(lesson, next: next, now: now))
             }
         }
+        .opens(lesson.occurrence, block: true)  // first: a row keeps its innermost background
         .rulerRow(full: true)
         .plainRowLink(full: true)
         .opacity(hidden ? 0.45 : 1)
@@ -477,13 +506,17 @@ struct MonthTimetable: View {
     @Binding var picked: Bool
     @Binding var lessonDays: Set<Date>
     @State private var month: Date
-    @State private var loader = MonthLoad()
+    let loader: MonthLoad
+    /// The picked day's lessons are under the calendar; else beside it (`MonthDayPage`).
+    let whole: Bool
+    /// Changes as the page beside it asks for the weeks that failed.
+    let retries: Int
     private var lessons: [Lesson] { loader.lessons }
     /// A week of it that nothing is known of yet; one at hand is only looked up again.
     private func awaited(_ day: Date) -> Bool { loader.isLoading(week: day.startOfWeek) && !store.isLoaded(week: day.startOfWeek) }
-    @State private var showHidden = false
 
-    init(selected: Binding<Date>, picked: Binding<Bool>, lessonDays: Binding<Set<Date>>) {
+    init(selected: Binding<Date>, picked: Binding<Bool>, lessonDays: Binding<Set<Date>>, loader: MonthLoad, whole: Bool, retries: Int) {
+        (self.loader, self.whole, self.retries) = (loader, whole, retries)
         _lessonDays = lessonDays
         _selected = selected
         _picked = picked
@@ -541,37 +574,7 @@ struct MonthTimetable: View {
                 .listRowInsets(EdgeInsets(top: theme.style.fullRows ? 14 : 0, leading: 20, bottom: 14, trailing: 20))
             }
 
-            let items = (byDay[selected] ?? []).sorted { $0.start < $1.start }
-            let real = items.filter { !$0.isEvent }, hidden = real.filter(HiddenLessons.shared.isHidden)
-            Section(selected.hu("MMMMd EEEE").capitalizedFirst) {
-                let events = SchoolBreak.day(selected, events: items.filter(\.isEvent), breaks: breaks)
-                let nothing = items.isEmpty && events.breaks.isEmpty && tests[selected] == nil
-                // the selected day's own week: another week still loading doesn't hold it
-                let weekFailed = !loader.isLoading(week: selected.startOfWeek) && !store.isLoaded(week: selected.startOfWeek)
-                if let note = ListState.staleNote(failed: weekFailed, isEmpty: nothing) {
-                    TimetableStaleRow(note: note) { Task { await retry() } }
-                }
-                DayEvents(breaks: events.breaks, others: events.others)
-                let shown = showHidden ? real : real.filter { !hidden.contains($0) }
-                let dayTests = HomeLogic.dayTests(tests[selected] ?? [], lessons: real, shown: shown, day: selected)
-                ForEach(shown) { l in
-                    DayLessonRow(lesson: l, next: shown.after(l), test: dayTests.inLesson[l.id], hidden: hidden.contains(l))
-                }
-                ForEach(dayTests.rest) { t in NavigationLink(value: t) { TestRow(test: t) } }
-                if nothing && awaited(selected) {
-                    SkeletonLessons(day: selected, known: store.data.lessons.filter { !HiddenLessons.shared.isHidden($0) })
-                } else if nothing {
-                    HStack {
-                        Text(weekFailed ? "Nem sikerült betölteni" : "Nincs óra").foregroundStyle(.second)
-                        if weekFailed {
-                            Spacer()
-                            Button("Újrapróbálás") { Task { await retry() } }
-                                .accentAction().accessibilityIdentifier("timetableRetry")
-                        }
-                    }
-                }
-            }
-            HiddenFooter(count: hidden.count, showing: $showHidden)
+            if whole { MonthDay(day: selected, loader: loader, retry: retry) }
         }
         .toolbar {
             // where the week view's "Ma" leads too: on a free weekend, the next school day
@@ -583,8 +586,8 @@ struct MonthTimetable: View {
         .refreshable { await retry() }
         .task(id: month) { await load() }
         .onChange(of: store.data.updated) { Task { await load() } }
+        .onChange(of: retries) { Task { await load() } }
         .onChange(of: selected) {
-            showHidden = false
             if selected.startOfMonth != month { month = selected.startOfMonth }  // picked from outside (a notification)
         }
     }
@@ -607,6 +610,71 @@ struct MonthTimetable: View {
         await loader.load(month: month, asOf: store.data.updated, weeks: weeks, seed: store.cachedLessons(week:), fetch: { await store.lessons(week: $0) },
                           stillShown: { month == self.month && AppStore.account == account })  // paged on, or logged out
         if month == self.month { lessonDays = TimetableNav.lessonDays(lessons.filter { $0.start >= month && $0.start < end }) }
+    }
+}
+
+/// The picked day in the month: its lessons, under the calendar or beside it.
+private struct MonthDay: View {
+    let day: Date
+    let loader: MonthLoad
+    var named = true
+    let retry: () async -> Void
+    static func name(_ day: Date) -> String { day.hu("MMMMd EEEE").capitalizedFirst }
+    @Environment(AppStore.self) private var store
+    @State private var showHidden = false
+    private func awaited(_ day: Date) -> Bool { loader.isLoading(week: day.startOfWeek) && !store.isLoaded(week: day.startOfWeek) }
+
+    var body: some View {
+        let tests = store.data.tests.filter { $0.date.startOfDay == day }
+        let items = loader.lessons.filter { $0.start.startOfDay == day }.sorted { $0.start < $1.start }
+        let real = items.filter { !$0.isEvent }, hidden = real.filter(HiddenLessons.shared.isHidden)
+        Section {
+            let events = SchoolBreak.day(day, events: items.filter(\.isEvent), breaks: store.schoolBreaks)
+            let nothing = items.isEmpty && events.breaks.isEmpty && tests.isEmpty
+            // the day's own week: another week still loading doesn't hold it
+            let weekFailed = !loader.isLoading(week: day.startOfWeek) && !store.isLoaded(week: day.startOfWeek)
+            if let note = ListState.staleNote(failed: weekFailed, isEmpty: nothing) {
+                TimetableStaleRow(note: note) { Task { await retry() } }
+            }
+            DayEvents(breaks: events.breaks, others: events.others)
+            let shown = showHidden ? real : real.filter { !hidden.contains($0) }
+            let dayTests = HomeLogic.dayTests(tests, lessons: real, shown: shown, day: day)
+            ForEach(shown) { l in
+                DayLessonRow(lesson: l, next: shown.after(l), test: dayTests.inLesson[l.id], hidden: hidden.contains(l))
+            }
+            ForEach(dayTests.rest) { t in NavigationLink(value: t) { TestRow(test: t) } }
+            if nothing && awaited(day) {
+                SkeletonLessons(day: day, known: store.data.lessons.filter { !HiddenLessons.shared.isHidden($0) })
+            } else if nothing {
+                HStack {
+                    Text(weekFailed ? "Nem sikerült betölteni" : "Nincs óra").foregroundStyle(.second)
+                    if weekFailed {
+                        Spacer()
+                        Button("Újrapróbálás") { Task { await retry() } }
+                            .accentAction().accessibilityIdentifier("timetableRetry")
+                    }
+                }
+            }
+        } header: {
+            if named { Text(Self.name(day)) }
+        }
+        HiddenFooter(count: hidden.count, showing: $showHidden)
+            .onChange(of: day) { showHidden = false }
+    }
+}
+
+/// Beside the month: the picked day as a page of its own, named in the bar.
+private struct MonthDayPage: View {
+    let day: Date
+    let loader: MonthLoad
+    let retry: () async -> Void
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        ThemeList { MonthDay(day: day, loader: loader, named: false, retry: retry) }
+            .contentMargins(.top, theme == .plakat ? 28 : 8, for: .scrollContent)  // level with the calendar, under Plakát's field
+            .fullTitle(MonthDay.name(day))
+            .environment(\.posterTop, PosterTop())
     }
 }
 

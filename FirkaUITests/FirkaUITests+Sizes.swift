@@ -116,4 +116,50 @@ extension FirkaUITests {
         app.navigationBars["Üzenetek"].buttons.firstMatch.tap()
         XCTAssertTrue(shows(app.buttons["messagesMenu"]) && gone(app.buttons["messageStar"]))
     }
+
+    /// Órarend there: the day and its lesson, the month and its day; the whole week alone. (The right half: as above, only looked at.)
+    func testDuoTimetable() {
+        let now = iso(Self.monday.addingTimeInterval((24 + 10) * 3600))
+        app.launchEnvironment["FIRKA_SIZE"] = "669x951"
+        launch(["FIRKA_HOME_NOW": now, "FIRKA_TIMETABLE_ENTRY_NOW": now], on: "Órarend")
+        func display(_ size: String, until shown: XCUIElement) { XCTAssertTrue(openLink("firka://debug/size?\(size)", until: shown), size) }
+        func lesson(_ name: String) -> XCUIElement { rows("lessonRow").matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch }
+        func page(_ name: String) -> XCUIElement { app.navigationBars[name] }
+        let back = app.navigationBars.buttons["BackButton"].firstMatch, marked = NSPredicate(format: "isSelected == true")
+        XCTAssertTrue(shows(page("Informatika")) && lesson("Informatika").isSelected, "the lesson that is on beside its day")
+        XCTAssertFalse(app.staticTexts["Terem"].exists || back.exists, "nothing its row says already, nowhere back to")
+        lesson("Matematika").tap()
+        until(marked, lesson("Matematika"), "the tapped lesson is marked")
+        XCTAssertTrue(shows(page("Matematika")) && gone(page("Informatika")) && !lesson("Informatika").isSelected)
+        keepScreenshot("duo-halves-orarend")
+
+        display("466x678", until: back)
+        XCTAssertTrue(page("Matematika").exists && app.staticTexts["Terem"].exists, "folded: the lesson's whole page")
+        XCTAssertFalse(lesson("Matematika").exists)
+        display("669x951", until: lesson("Matematika"))
+        XCTAssertTrue(page("Matematika").exists && lesson("Matematika").isSelected, "opened: still beside its day")
+        app.buttons.matching(identifier: "day").element(boundBy: 3).tap()
+        XCTAssertTrue(shows(page("Történelem")) && gone(page("Matematika")), "another day: its own first lesson")
+
+        let overview = app.navigationBars.buttons["weekOverview"], fold = page("Történelem").frame.minX
+        overview.tap()
+        XCTAssertTrue(shows(app.buttons["weekBlock"]) && gone(page("Történelem")), "the whole week has all the room")
+        XCTAssertGreaterThan(app.buttons.matching(identifier: "weekBlock").allElementsBoundByIndex.map(\.frame.maxX).max() ?? 0, fold + 50, "over both halves")
+        keepScreenshot("duo-halves-orarend-week")
+        overview.tap()
+        XCTAssertTrue(shows(page("Történelem")))
+
+        app.buttons["Hónap"].tap()
+        XCTAssertTrue(shows(any("monthLegend")) && gone(page("Történelem")))
+        let day = app.navigationBars.matching(NSPredicate(format: "identifier ENDSWITH 'csütörtök'")).firstMatch
+        XCTAssertTrue(shows(day), "the picked day named beside the month")
+        let first = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Fizika'")).firstMatch
+        still()
+        keepScreenshot("duo-halves-orarend-month")
+        XCTAssertGreaterThan(first.frame.minX, any("monthLegend").frame.maxX, "its lessons beside the calendar, not under it")
+        display("466x678", until: any("monthLegend"))
+        XCTAssertTrue(gone(day), "folded: the day under the calendar again")
+        app.buttons["Hét"].tap()
+        XCTAssertTrue(shows(lesson("Történelem")))
+    }
 }

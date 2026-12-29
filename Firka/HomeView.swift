@@ -236,7 +236,7 @@ struct HomeView: View {
                         LessonRow(lesson: l, active: l.id == current?.id, test: over ? nil : rowTests[l], over: over)
                     }
                     .plainRowLink(full: true)
-                    .opens(l)
+                    .opens(l.occurrence)
                 }
             } header: {
                 HStack(alignment: .firstTextBaseline) {

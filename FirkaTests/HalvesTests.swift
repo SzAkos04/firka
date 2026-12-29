@@ -50,6 +50,19 @@ import Testing
         #expect(p == path(subject))
     }
 
+    @Test("Órarend: beside the day the lesson that is on, else the next one, never a cancelled one; on another day its first")
+    func lessonBeside() {
+        let day = budapest(2026, 11, 24)
+        func lesson(_ id: String, _ hour: Double, cancelled: Bool = false) -> Lesson {
+            Lesson(id: id, start: day.addingTimeInterval(hour * 3600), end: day.addingTimeInterval((hour + 0.75) * 3600), name: id, cancelled: cancelled)
+        }
+        let all = [lesson("a", 8), lesson("b", 9, cancelled: true), lesson("c", 10)]
+        func beside(_ hour: Double, _ lessons: [Lesson]) -> String? { TimetableNav.beside(lessons, now: day.addingTimeInterval(hour * 3600))?.id }
+        #expect(beside(8.5, all) == "a" && beside(8.8, all) == "c" && beside(9.2, all) == "c")
+        #expect(beside(12, all) == "a", "over: the day from its start")
+        #expect(beside(-30, all) == "a" && beside(8.5, [lesson("b", 9, cancelled: true)]) == "b" && beside(8.5, []) == nil)
+    }
+
     @Test("Home: the lesson and the day left, the rest right in the student's order; without the two, half and half")
     func home() {
         let all = HomeSection.allCases

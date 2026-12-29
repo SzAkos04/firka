@@ -427,7 +427,7 @@ struct BarCover: ViewModifier {
     func body(content: Content) -> some View {
         let height = Self.height(bar: bar, status: UIApplication.shared.connectedScenes.lazy.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.safeAreaInsets.top ?? 0, under: under)
         // in two halves iOS's blur would end at a line too, where the other half begins
-        let paper = (theme == .kockas || half != nil && theme != .plakat) && top != nil, field = theme == .plakat && top?.fixed == false ? top?.color : nil
+        let field = theme == .plakat && top?.fixed == false ? top?.color : nil, paper = (theme == .kockas || half != nil && field == nil) && top != nil
         content
             .modifier(NoEdge(top: paper || field != nil, bottom: paper && solid))
             .onScrollGeometryChange(for: CGFloat.self) { [on = paper || field != nil] in on ? min(max(0, $0.contentOffset.y + $0.contentInsets.top), Plakat.titleField) : 0 } action: { under = $1 }
@@ -437,7 +437,7 @@ struct BarCover: ViewModifier {
                     if let field {
                         Plakat.Edge().fill(field).frame(height: height + under)
                     } else if paper {
-                        GroundSlot().mask { fade(.bottom) }.frame(height: height)
+                        ground.mask { fade(.bottom) }.frame(height: height)
                     }
                 }
                 .frame(maxHeight: .infinity, alignment: .top).ignoresSafeArea(.container, edges: .top)
@@ -446,11 +446,14 @@ struct BarCover: ViewModifier {
             // no height of its own: it reaches to the screen's edge, where the bar is
             .overlay(alignment: .bottom) {
                 Color.clear.frame(height: 0).background(alignment: .bottom) {
-                    if paper, solid { GroundSlot().mask { fade(.top) }.ignoresSafeArea(.container, edges: .bottom) }
+                    if paper, solid { ground.mask { fade(.top) }.ignoresSafeArea(.container, edges: .bottom) }
                 }
                 .allowsHitTesting(false).accessibilityHidden(true)
             }
     }
+
+    /// Plakát's own ground dresses the bar too: only its colour.
+    @ViewBuilder private var ground: some View { if theme == .kockas { Kockas.Ground() } else { theme.style.background } }
 
     /// Rows fade out under it, over its last points.
     private func fade(_ edge: UnitPoint) -> some View {
