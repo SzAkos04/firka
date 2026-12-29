@@ -206,7 +206,7 @@ struct WhatIfBeam: View {
         .frame(height: 344)
         // also when it comes back into sight with a grade that was added meanwhile
         .task(id: whatIf) {
-            guard !still, !model.isAtRest(with: whatIf) else { return }
+            guard !still, !model.isAtRest(with: whatIf) else { moving = false; return }  // it may have come to rest unseen
             moving = true
             while !model.isAtRest(with: whatIf) {
                 do { try await Task.sleep(for: .milliseconds(200)) } catch { return }  // the next one goes on
