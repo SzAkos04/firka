@@ -15,6 +15,8 @@ struct BlockLook {
     var edge: Color?
     /// How much of the lesson on now is over, from its top: over all its width, or in the edge.
     var passed: Color?
+    /// Round it, for one that its fill doesn't set apart from the ground; `dashed`: a cancelled one's.
+    var outline: Color?, dashed = false
     /// Its name under the marker.
     var marked = false
 }
@@ -33,7 +35,8 @@ struct WeekLook {
 }
 
 extension AppTheme {
-    func block(_ state: BlockLook.State) -> BlockLook {
+    /// `over`: also of a substituted lesson, which it says besides that.
+    func block(_ state: BlockLook.State, over: Bool = false) -> BlockLook {
         let s = style
         switch self {
         case .kihegyezve:
@@ -60,15 +63,15 @@ extension AppTheme {
             // the ground itself: the line of the time now goes under it, not through its name
             case .over: return BlockLook(fill: s.background, ink: s.second, second: s.second)
             case .cancelled: return BlockLook(fill: s.background, ink: .cancelled, second: .cancelled)
-            case .substituted: return BlockLook(fill: s.card, ink: Negyvenot.substitute, second: Negyvenot.substitute)
+            case .substituted: return BlockLook(fill: over ? s.background : s.card, ink: Negyvenot.substitute, second: Negyvenot.substitute)
             }
         case .merleg:
             switch state {
-            case .ahead: return BlockLook(fill: s.card, ink: Merleg.ink, second: s.second, radius: 0)
+            case .ahead: return BlockLook(fill: s.card, ink: Merleg.ink, second: s.second, radius: 0, outline: Merleg.quiet)
             case .now: return BlockLook(fill: Merleg.ink, ink: Merleg.onInk, second: Merleg.onInk, radius: 0)
-            case .over: return BlockLook(fill: s.background, ink: s.second, second: s.second, radius: 0)
-            case .cancelled: return BlockLook(fill: s.background, ink: .cancelled, second: .cancelled, radius: 0)
-            case .substituted: return BlockLook(fill: s.card, ink: Merleg.substitute, second: Merleg.substitute, radius: 0)
+            case .over: return BlockLook(fill: s.background, ink: s.second, second: s.second, radius: 0, outline: Merleg.quiet)
+            case .cancelled: return BlockLook(fill: s.background, ink: .cancelled, second: .cancelled, radius: 0, outline: .cancelled, dashed: true)
+            case .substituted: return BlockLook(fill: over ? s.background : s.card, ink: Merleg.substitute, second: Merleg.substitute, radius: 0, outline: Merleg.quiet)
             }
         }
     }

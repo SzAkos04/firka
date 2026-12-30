@@ -141,7 +141,7 @@ struct Balance {
         }
     }
 
-    /// Squares standing at `values`, over each other where they'd overlap: the largest that stay under `height`.
+    /// As wide as high, standing at `values`, over each other where they'd overlap: the largest that stay under `height`.
     static func blocks(_ values: [Double], width: Double, height: Double) -> (side: Double, places: [(x: Double, level: Int)]) {
         let order = values.indices.sorted { values[$0] < values[$1] }
         for side in stride(from: 46.0, through: 8, by: -2) {
@@ -178,12 +178,20 @@ extension DayContent {
         var kind: Kind, test: Bool
     }
 
-    /// The days' lessons in their order, without hidden ones and the school calendar's events.
-    static func load(_ lessons: [Lesson], tests: Set<Lesson.Occurrence>, isHidden: (Lesson) -> Bool, now: Date) -> [Date: [Block]] {
-        Dictionary(grouping: lessons.filter { !$0.isEvent && !isHidden($0) }) { $0.start.startOfDay }.mapValues { day in
-            day.sorted { $0.start < $1.start }.map { Block(kind: $0.cancelled ? .cancelled : $0.end <= now ? .over : .ahead, test: !$0.cancelled && tests.contains($0.occurrence)) }
+    /// A week's days, the first lesson first, without hidden ones and the school calendar's events. A place is a lesson's number, the
+    /// same on every day, so a free period is nil; of two at one time the one that is held. Without numbers (a university) one after the other.
+    static func load(_ lessons: [Lesson], tests: Set<Lesson.Occurrence>, isHidden: (Lesson) -> Bool, now: Date) -> [Date: [Block?]] {
+        let days = Dictionary(grouping: lessons.filter { !$0.isEvent && !isHidden($0) }) { $0.start.startOfDay }.mapValues { $0.sorted { $0.start < $1.start } }
+        let first = days.values.joined().compactMap(\.number).min() ?? 0
+        let placed = days.mapValues { day -> [Int: Block] in
+            let numbered = day.allSatisfy { $0.number != nil }
+            return Dictionary(day.enumerated().map { i, l in
+                (numbered ? l.number! - first : i, Block(kind: l.cancelled ? .cancelled : l.end <= now ? .over : .ahead, test: !l.cancelled && tests.contains(l.occurrence)))
+            }) { $0.kind == .cancelled ? $1 : $0 }
         }
+        let rows = (placed.values.flatMap(\.keys).max() ?? -1) + 1
+        return placed.mapValues { day in (0..<rows).map { day[$0] } }
     }
     /// How many of them are held.
-    static func count(_ load: [Block]) -> Int { load.count { $0.kind != .cancelled } }
+    static func count(_ load: [Block?]) -> Int { load.count { $0 != nil && $0?.kind != .cancelled } }
 }
