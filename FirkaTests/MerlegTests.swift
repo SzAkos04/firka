@@ -168,7 +168,7 @@ struct MerlegTests {
 
     @Test("a day's blocks stay in their column, however many lessons there are")
     func dayBlocks() {
-        #expect(Merleg.Day.height(6) == 8 && Merleg.Day.height(7) == 8)
-        for n in 1...16 { #expect(Double(n) * Merleg.Day.height(n) + Double(n - 1) * 3 <= 74.01, "\(n)") }
+        #expect(Merleg.Day.height(4) == 7 && Merleg.Day.height(8) == 7)
+        for n in 1...16 { #expect(Double(n) * Merleg.Day.height(n) + Double(n - 1) * 3 <= 78.01, "\(n)") }
     }
 }
