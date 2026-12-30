@@ -172,26 +172,15 @@ struct Balance {
 }
 
 extension DayContent {
-    /// A lesson of a day, in Mérleg's week strip.
-    struct Block: Equatable {
-        enum Kind { case over, ahead, cancelled }
-        var kind: Kind, test: Bool
-    }
+    /// A lesson of a day, a bar in Mérleg's week strip.
+    enum Block { case plain, test, substituted, cancelled }
 
-    /// A week's days, the first lesson first, without hidden ones and the school calendar's events. A place is a lesson's number, the
-    /// same on every day, so a free period is nil; of two at one time the one that is held. Without numbers (a university) one after the other.
-    static func load(_ lessons: [Lesson], tests: Set<Lesson.Occurrence>, isHidden: (Lesson) -> Bool, now: Date) -> [Date: [Block?]] {
-        let days = Dictionary(grouping: lessons.filter { !$0.isEvent && !isHidden($0) }) { $0.start.startOfDay }.mapValues { $0.sorted { $0.start < $1.start } }
-        let first = days.values.joined().compactMap(\.number).min() ?? 0
-        let placed = days.mapValues { day -> [Int: Block] in
-            let numbered = day.allSatisfy { $0.number != nil }
-            return Dictionary(day.enumerated().map { i, l in
-                (numbered ? l.number! - first : i, Block(kind: l.cancelled ? .cancelled : l.end <= now ? .over : .ahead, test: !l.cancelled && tests.contains(l.occurrence)))
-            }) { $0.kind == .cancelled ? $1 : $0 }
+    /// The days' lessons, the first one first, without hidden ones and the school calendar's events.
+    static func load(_ lessons: [Lesson], tests: Set<Lesson.Occurrence>, isHidden: (Lesson) -> Bool) -> [Date: [Block]] {
+        Dictionary(grouping: lessons.filter { !$0.isEvent && !isHidden($0) }) { $0.start.startOfDay }.mapValues { day in
+            day.sorted { $0.start < $1.start }.map { $0.cancelled ? .cancelled : tests.contains($0.occurrence) ? .test : $0.substitute != nil ? .substituted : .plain }
         }
-        let rows = (placed.values.flatMap(\.keys).max() ?? -1) + 1
-        return placed.mapValues { day in (0..<rows).map { day[$0] } }
     }
     /// How many of them are held.
-    static func count(_ load: [Block?]) -> Int { load.count { $0 != nil && $0?.kind != .cancelled } }
+    static func count(_ load: [Block]) -> Int { load.count { $0 != .cancelled } }
 }

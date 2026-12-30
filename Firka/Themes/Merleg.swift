@@ -7,7 +7,9 @@ enum Merleg {
     static let ink = Color(light: 0x131313, dark: 0xFFFFFF), onInk = Color(light: 0xFFFFFF, dark: 0x111111)
     /// Who substitutes: on the ground, and on the row that is on.
     static let substitute = Color(light: 0x9A4400, dark: 0xFFB862), substituteOnInk = Color(light: 0xFFB862, dark: 0x9A4400)
-    /// A block of the week that isn't the picked day's.
+    /// A substituted lesson's bar, apart from a test's red.
+    static let stand = Color(light: 0xD96C00, dark: 0xFFB862)
+    /// A bar of a day that isn't the picked one, and the edges of the whole week's lessons.
     static let quiet = Color(light: 0xB9B9B3, dark: 0x5E5E61)
 
     typealias Ground = Kihegyezve.Ground
@@ -127,41 +129,38 @@ enum Merleg {
         }
     }
 
-    /// Under a day its lessons, the first on top.
+    /// A day carries a bar for each of its lessons, the first on top.
     struct Day: View {
         let c: DayContent
-        @Environment(\.dynamicTypeSize) private var type
 
         var body: some View {
             let load = c.load ?? []
             VStack(spacing: 0) {
+                if c.load != nil {
+                    VStack(spacing: 3) { ForEach(load.indices, id: \.self) { bar(load[$0]).frame(height: Self.height(load.count)) } }
+                        .padding(.horizontal, 9).padding(.bottom, 4).frame(height: 78, alignment: .bottom)
+                    ink.frame(height: 4)
+                }
                 VStack(spacing: -1) {
                     Text(c.number).tracking(-1.2).themeFont(27, c.selected ? .black : .bold, as: .title2, limit: 1.3).monospacedDigit()
                     // today, while another day is picked
-                    Text([c.letter, load.isEmpty ? nil : "\(DayContent.count(load)) óra"].compactMap { $0 }.joined(separator: ", ")).font(.caption.weight(c.selected || c.today ? .bold : .medium))
+                    Text(c.letter).font(.caption.weight(c.selected || c.today ? .bold : .medium))
                         .underline(c.today && !c.selected).dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 }
                 .lineLimit(1).minimumScaleFactor(0.5)
                 .foregroundStyle(c.selected ? onInk : ink)
                 .padding(.vertical, 4).padding(.horizontal, 3).frame(maxWidth: .infinity)
                 .background { if c.selected { ink } }
-                if c.load != nil {
-                    ink.frame(height: 4)
-                    VStack(spacing: 3) { ForEach(load.indices, id: \.self) { i in Group { if let b = load[i] { block(b) } else { Color.clear } }.frame(height: Self.height(load.count)) } }
-                        .padding(.horizontal, 9).padding(.top, 4).frame(height: 78, alignment: .top)
-                }
             }
-            .overlay(alignment: .topTrailing) { if c.hasTest, !load.contains(where: { $0?.test == true }) { Circle().fill(Color.unjustified).frame(width: 8, height: 8).padding(3) } }  // of no lesson known
+            .overlay(alignment: .topTrailing) { if c.hasTest, !load.contains(.test) { Circle().fill(Color.unjustified).frame(width: 8, height: 8).padding(3) } }  // of no lesson known
         }
 
-        @ViewBuilder private func block(_ b: DayContent.Block) -> some View {
-            let color = c.selected ? ink : quiet
-            Group {
-                switch b.kind {
-                case .ahead: Rectangle().fill(b.test ? Color.unjustified : color)
-                case .over: Rectangle().strokeBorder(b.test ? Color.unjustified : color, lineWidth: 2)
-                case .cancelled: Rectangle().strokeBorder(Color.cancelled, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
-                }
+        @ViewBuilder private func bar(_ b: DayContent.Block) -> some View {
+            switch b {
+            case .plain: c.selected ? ink : quiet
+            case .test: Color.unjustified
+            case .substituted: stand
+            case .cancelled: Rectangle().strokeBorder(Color.cancelled, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
             }
         }
         /// Of each block, so that all of them stay in their column.

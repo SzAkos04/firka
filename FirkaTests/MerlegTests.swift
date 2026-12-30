@@ -94,27 +94,13 @@ struct MerlegTests {
         #expect(Balance.side(10, of: 45) < Balance.side(35, of: 45) && Balance.side(0, of: 45) == 0 && Balance.side(45, of: 45) == Balance.side(90, of: 90))
     }
 
-    @Test("a day's lessons in their order, the first on top: those over, cancelled and with a test told apart, hidden ones and events left out")
+    @Test("a day has a bar for each lesson, the first on top: cancelled, substituted and with a test told apart, hidden ones and events left out")
     func dayLoad() {
-        let a = lesson("a", day: day, from: 480), b = lesson("b", day: day, from: 535, cancelled: true), c = lesson("c", day: day, from: 590), e = lesson("e", day: day, from: 600, event: true), h = lesson("h", day: day, from: 645)
-        let load = DayContent.load([c, a, e, b, h], tests: [c.occurrence], isHidden: { $0.id == "h" }, now: day.addingTimeInterval(530 * 60))
-        #expect(load[day] == [.init(kind: .over, test: false), .init(kind: .cancelled, test: false), .init(kind: .ahead, test: true)])
-        #expect(DayContent.count(load[day] ?? []) == 2, "a cancelled one is no lesson to go to")
-    }
-
-    @Test("a lesson's place is its number, the same on every day: a free period stays free, a later start is lower")
-    func dayRows() {
-        func l(_ n: Int, _ d: Date, _ id: String, cancelled: Bool = false) -> Lesson {
-            var l = lesson(id, day: d, from: 420 + n * 55, cancelled: cancelled)
-            l.number = n
-            return l
-        }
-        let next = day.adding(days: 1), third = day.adding(days: 2)
-        let load = DayContent.load([l(1, day, "a"), l(2, day, "b"), l(4, day, "c"), l(2, next, "d"), l(3, next, "e"), l(3, next, "f", cancelled: true), lesson("g", day: third, from: 480)],
-                                   tests: [], isHidden: { _ in false }, now: day)
-        #expect(load[day]?.map { $0 != nil } == [true, true, false, true] && load[next]?.map { $0 != nil } == [false, true, true, false])
-        #expect(load[next]?[2]?.kind == .ahead && DayContent.count(load[next] ?? []) == 2, "held, whatever was cancelled at its time")
-        #expect(load[third]?.map { $0 != nil } == [true, false, false, false], "without numbers one after the other")
+        let a = lesson("a", day: day, from: 480), b = lesson("b", day: day, from: 535, cancelled: true), c = lesson("c", day: day, from: 590), d = lesson("d", day: day, from: 645, substitute: "Kiss Dóra")
+        let e = lesson("e", day: day, from: 600, event: true), h = lesson("h", day: day, from: 700), both = lesson("f", day: day, from: 755, substitute: "Kiss Dóra")
+        let load = DayContent.load([c, a, e, both, d, b, h], tests: [c.occurrence, b.occurrence, both.occurrence], isHidden: { $0.id == "h" })
+        #expect(load == [day: [.plain, .cancelled, .test, .substituted, .test]], "no test in a cancelled lesson")
+        #expect(DayContent.count(load[day] ?? []) == 4, "a cancelled one is no lesson to go to")
     }
 
     @Test("in the whole week a lesson that is over looks so, also one that was substituted, and every one has its edges")
