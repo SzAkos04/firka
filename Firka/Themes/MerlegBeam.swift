@@ -91,7 +91,7 @@ struct SubjectsBeam: View {
             pen.draw(&ctx, at: at, angle: 0) { ctx in
                 for (s, p) in zip(subjects, places) {
                     let box = CGRect(x: p.x - side / 2, y: -Double(p.level + 1) * (side + 2) + 2, width: side, height: side)
-                    ctx.fill(Path(ellipseIn: box), with: .color(.grade(s.grade)))
+                    ctx.fill(Path(box), with: .color(.grade(s.grade)))
                     guard words, side >= 22 else { continue }
                     let both = side >= 38, ink = Color.onGrade(s.grade)
                     ctx.draw(heavy(String(s.name.prefix(3)), side * 0.36, ink, .heavy), at: CGPoint(x: box.midX, y: box.midY - (both ? side * 0.16 : 0)))
@@ -192,8 +192,8 @@ struct WhatIfBeam: View {
                 pen.draw(&ctx, at: Balance.x(now, width: width), angle: model.balance.angle) { ctx in
                     for b in model.balls(width: width, height: 196) {
                         let r = b.radius, box = CGRect(x: b.x - r, y: -b.y - b.drop - r, width: 2 * r, height: 2 * r)
-                        ctx.fill(Path(ellipseIn: box), with: .color(.grade(b.grade)))
-                        if b.added { ctx.stroke(Path(ellipseIn: box.insetBy(dx: 2, dy: 2)), with: .color(Merleg.ink), lineWidth: r > 12 ? 4 : 2) }
+                        ctx.fill(Path(box), with: .color(.grade(b.grade)))
+                        if b.added { ctx.stroke(Path(box.insetBy(dx: 2, dy: 2)), with: .color(Merleg.ink), lineWidth: r > 12 ? 4 : 2) }
                         if r > 6 { ctx.draw(heavy("\(b.grade)", r * 1.06, .onGrade(b.grade)), at: CGPoint(x: box.midX, y: box.midY)) }
                     }
                 }

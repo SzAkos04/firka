@@ -169,7 +169,7 @@ enum Merleg {
 
     // MARK: Jegyek
 
-    /// What is a grade is round, as on the beam: one of them, and an average.
+    /// A grade and an average are weights: square, as on the beam.
     struct Badge: View {
         let c: BadgeContent
         @Environment(\.dynamicTypeSize) private var type
@@ -185,8 +185,8 @@ enum Merleg {
                 .frame(width: height, height: height)
                 .background {
                     switch c.kind {
-                    case .average, .grade: Circle().fill(ground)
-                    case .hidden: Circle().strokeBorder(ink, lineWidth: height > 30 ? 4 : 2.5)
+                    case .average, .grade: Rectangle().fill(ground)
+                    case .hidden: Rectangle().strokeBorder(ink, lineWidth: height > 30 ? 4 : 2.5)
                     }
                 }
         }
