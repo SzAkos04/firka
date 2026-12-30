@@ -99,6 +99,17 @@ struct ThemeTests {
         let (small, usual, huge) = (t.style.largeTitle(.small).pointSize, t.style.largeTitle(.large).pointSize, t.style.largeTitle(.accessibility5).pointSize)
         #expect(small < usual && usual < huge && huge <= usual * 1.6)
     }
+
+    @Test("a part of a week's block keeps within its round corners", arguments: AppTheme.allCases)
+    func blockParts(_ t: AppTheme) {
+        let r = CGRect(x: 0, y: 0, width: 60, height: 80), radius = t.block(.now).radius, corner = CGPoint(x: 0.3, y: 0.3)
+        let whole = BlockPart(radius: radius).path(in: r), half = BlockPart(radius: radius, height: 40).path(in: r)
+        let line = BlockPart(radius: radius, left: 3, width: 3).path(in: r)
+        #expect(whole.contains(corner) == (radius == 0) && half.contains(corner) == (radius == 0))
+        #expect(half.contains(CGPoint(x: 59, y: 38)) && !half.contains(CGPoint(x: 30, y: 41)), "over all its width, down to the time now")
+        #expect(line.contains(CGPoint(x: 4.5, y: 75)) && !line.contains(CGPoint(x: 2, y: 40)) && !line.contains(CGPoint(x: 7, y: 40)))
+        #expect(BlockPart(radius: radius, height: 0).path(in: r).boundingRect.height < 0.01, "nothing passed, nothing drawn")
+    }
 }
 
 /// What the lesson card says, worked out once for every theme.

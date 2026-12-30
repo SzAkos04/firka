@@ -325,6 +325,20 @@ struct WeekDayOff: View {
     }
 }
 
+/// A block's ground, or a part of it from its top (nil: all of its width or height), within its round corners. Drawn in that
+/// shape, not cut out by a mask: that had every lesson drawn apart on every frame, and the week's fade stuttered.
+struct BlockPart: Shape {
+    let radius: CGFloat
+    var left: CGFloat = 0
+    var width: CGFloat?, height: CGFloat?
+
+    func path(in r: CGRect) -> Path {
+        let whole = RoundedRectangle(cornerRadius: radius, style: .continuous).path(in: r)
+        if width == nil, height == nil { return whole }
+        return whole.intersection(Path(CGRect(x: r.minX + left, y: r.minY, width: width ?? r.width - left, height: height ?? r.height)))
+    }
+}
+
 /// A lesson in the week: subject and room. A tap lists it with the lessons sharing its time, with exact times.
 private struct WeekBlock: View {
     let block: DayGrid.Block
@@ -363,17 +377,15 @@ private struct WeekBlock: View {
                 .foregroundStyle(look.ink)
                 .padding(.leading, 6 + edge).padding(.trailing, 3).padding(.top, short ? 1 : 4)
                 .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
-                .background(alignment: .topLeading) {
-                    ZStack(alignment: .topLeading) {
-                        if let color = look.edge { color.frame(width: edge) }
-                        if let elapsed, let color = look.passed { color.frame(width: look.edge == nil ? nil : edge, height: elapsed) }
-                    }
-                    .padding(.leading, theme == .kockas ? 3 : 0)
-                }
             }
-            .background(look.fill)  // over the hour lines and the time now
+            .clipped()  // a short lesson's text
+            .background {  // over the hour lines and the time now
+                let left: CGFloat = theme == .kockas ? 3 : 0
+                BlockPart(radius: look.radius).fill(look.fill)
+                if let color = look.edge { BlockPart(radius: look.radius, left: left, width: edge).fill(color) }
+                if let elapsed, let color = look.passed { BlockPart(radius: look.radius, left: left, width: look.edge == nil ? nil : edge, height: elapsed).fill(color) }
+            }
             .overlay { if let color = look.outline { Rectangle().strokeBorder(color, style: StrokeStyle(lineWidth: look.dashed ? 1.5 : 1, dash: look.dashed ? [4, 3] : [])) } }
-            .clipShape(RoundedRectangle(cornerRadius: look.radius, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
