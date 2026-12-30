@@ -245,6 +245,16 @@ extension Global {
             }
         }
 
+        @Test("a new grade's row is as high before its reveal as after: the rows under it stay where they are", arguments: AppTheme.allCases)
+        func revealKeepsTheHeight(_ theme: AppTheme) {
+            for topic in ["", "Törtek"] {
+                let g = grade("fizika", topic: topic)
+                func row(_ hidden: Bool, _ note: RevealNote?) -> CGFloat { height(NewGradeRow(grade: g, hidden: hidden, note: note, onReveal: {}, onOpen: {}), 343, .large, theme) }
+                let shown = row(false, RevealNote(text: "Átlag 3,67 → 3,75 ▲", good: true))
+                #expect(abs(row(true, nil) - shown) < 0.5 && abs(row(false, nil) - shown) < 0.5, "\(topic): \(row(true, nil)), \(shown)")
+            }
+        }
+
         @Test("the substitute's sign stays with the lesson in the narrowest column, under its room where there is no space beside it")
         func signInTheNarrowestColumn() {
             func label(_ substitute: String?, _ width: CGFloat, _ size: DynamicTypeSize) -> CGFloat {

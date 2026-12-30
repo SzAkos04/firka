@@ -117,6 +117,12 @@ struct NewGradeRow: View {
         // what belongs to the "?" goes first, what the grade brings comes once there is room for it: they'd lie over each other
         let gone = AnyTransition.opacity.animation(reduceMotion ? nil : .easeOut(duration: 0.1))
         let late = AnyTransition.opacity.animation(reduceMotion ? nil : .easeOut(duration: 0.2).delay(0.25))
+        // as high from the start as with what the grade brings: a list's row grows at once, and the ones under it would jump
+        let room = VStack(alignment: .leading, spacing: 2) {
+            Text(grade.subject.name).rowName()
+            if !grade.details.isEmpty { Text(grade.details).font(.subheadline).lineLimit(large ? nil : 1) }
+            Text(note?.text ?? "Átlag").font(.caption)
+        }
         let words = VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 4) {
                 Text(grade.subject.name).rowName()
@@ -145,10 +151,10 @@ struct NewGradeRow: View {
                 // as in a grade's row: the name gets the row's width, the action goes by the badge
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 12) { badge; if hidden { action } }
-                    words
+                    ZStack(alignment: .topLeading) { room.hidden(); words }
                 }
             } else {
-                HStack(spacing: 12) { badge; words; if hidden { action } }
+                HStack(spacing: 12) { badge; ZStack(alignment: .leading) { room.hidden(); words }; if hidden { action } }
             }
             if opens { Disclosure().transition(late) }
         }
@@ -174,6 +180,7 @@ struct NewGradeRow: View {
 struct TurningBadge: View, Animatable {
     let text: String, grade: Int?
     let size: CGFloat
+    @Environment(\.theme) private var theme
     /// 0: the "?", 1: the grade.
     nonisolated var turn: Double
     nonisolated var animatableData: Double { get { turn } set { turn = newValue } }
@@ -187,6 +194,6 @@ struct TurningBadge: View, Animatable {
             BadgeSlot(content: .init(text: "?", grade: nil, size: size, kind: .hidden)).opacity(side.back ? 0 : 1)
             BadgeSlot(content: .init(text: text, grade: grade, size: size, kind: .grade)).opacity(side.back ? 1 : 0)
         }
-        .rotation3DEffect(.degrees(side.angle), axis: (0, 1, 0), perspective: 0.5)
+        .rotation3DEffect(.degrees(side.angle), axis: (0, 1, 0), perspective: theme == .merleg ? 0.12 : 0.5)  // a square's edges would splay
     }
 }
