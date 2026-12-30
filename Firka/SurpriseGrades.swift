@@ -118,6 +118,14 @@ struct NewGradeRow: View {
         let gone = AnyTransition.opacity.animation(reduceMotion ? nil : .easeOut(duration: 0.1))
         let late = AnyTransition.opacity.animation(reduceMotion ? nil : .easeOut(duration: 0.2).delay(0.25))
         let action = Text("Felfedés").font(.subheadline).foregroundStyle(.second)
+        let sparkle = Group {
+            if !hidden && good {
+                Image(systemName: "sparkle")
+                    .font(.footnote)
+                    .foregroundStyle(Color.accent)
+                    .transition(.scale.combined(with: .opacity).animation(reduceMotion ? nil : .bouncy(duration: 0.35).delay(0.25)))
+            }
+        }
         let opens = !hidden && onOpen != nil
         // The row is as high from the start as with what the grade brings: a list's row grows at once, and the ones under it would
         // jump. So "Felfedés" keeps its room beside the name, whose lines stay as they are, and the note has its line, whatever it will say.
@@ -125,15 +133,7 @@ struct NewGradeRow: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(grade.subject.name).rowName()
-                        .overlay(alignment: .trailing) {
-                            if !hidden && good {
-                                Image(systemName: "sparkle")
-                                    .font(.footnote)
-                                    .foregroundStyle(Color.accent)
-                                    .fixedSize().frame(width: 0, alignment: .leading).offset(x: 4)
-                                    .transition(.scale.combined(with: .opacity).animation(reduceMotion ? nil : .bouncy(duration: 0.35).delay(0.25)))
-                            }
-                        }
+                        .overlay(alignment: .trailing) { if !large { sparkle.fixedSize().frame(width: 0, alignment: .leading).offset(x: 4) } }  // in the room of "Felfedés"
                     if !grade.details.isEmpty { Text(grade.details).font(.subheadline).foregroundStyle(.second).lineLimit(large ? nil : 1) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -157,7 +157,7 @@ struct NewGradeRow: View {
             if large {
                 // as in a grade's row: the name gets the row's width, the action goes by the badge
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 12) { badge; if hidden { action.transition(gone) } }
+                    HStack(spacing: 12) { badge; if hidden { action.transition(gone) }; sparkle }
                     words
                 }
                 if onOpen != nil { Disclosure().hidden() }
