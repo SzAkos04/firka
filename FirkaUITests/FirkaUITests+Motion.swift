@@ -236,8 +236,9 @@ extension FirkaUITests {
         move("Tantárgyak", .jump, at: "Tantárgyak") { button("Tantárgyak").tap() }
         there("a subject", "subject", "Tantárgyak", app.buttons.matching(NSPredicate(format: "label CONTAINS ', Matematika,'")).firstMatch)
         app.buttons["statsButton"].tap()
-        move("another period", .jump) { app.segmentedControls["statsPeriod"].buttons.element(boundBy: 0).tap() }
-        there("Tantárgyanként", "Tantárgyanként", "Statisztikák, shorter", app.buttons["statsAllSubjects"])
+        // not "30 nap": on the 30th and 31st it is within one month, with none before it to go to
+        move("another period", .jump) { app.segmentedControls["statsPeriod"].buttons["Tanév"].tap() }
+        there("Tantárgyanként", "Tantárgyanként", "Statisztikák, the year", app.buttons["statsAllSubjects"])
         scrollTo(row("monthsMode"))
         move("the months' averages", .jump) { app.segmentedControls.buttons["Átlag"].tap() }
         scrollTo(app.buttons["previousMonth"])
