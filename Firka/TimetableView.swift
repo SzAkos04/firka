@@ -208,7 +208,7 @@ struct TimetableView: View {
                 }
 
                 let testDays = Set(store.data.tests.map { $0.date.startOfDay })
-                let load = theme == .merleg ? DayContent.load(lessons, tests: testLessons(week: week), isHidden: HiddenLessons.shared.isHidden, now: TimetableNav.entryClock(now: minute)) : nil
+                let load = theme == .merleg ? DayContent.load(lessons, tests: testLessons(week: week), isHidden: HiddenLessons.shared.isHidden) : nil
                 HStack(spacing: 0) {
                     ForEach(days, id: \.self) { d in
                         DayButton(date: d, selected: d == day && !nothingPicked, today: d == today, hasTest: testDays.contains(d), load: load.map { $0[d] ?? [] }) {
@@ -780,7 +780,7 @@ private struct DayButton: View {
     let selected: Bool
     let today: Bool
     let hasTest: Bool
-    var load: [DayContent.Block?]?
+    var load: [DayContent.Block]?
     let action: () -> Void
 
     var body: some View {
