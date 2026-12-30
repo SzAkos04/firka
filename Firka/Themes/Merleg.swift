@@ -138,7 +138,7 @@ enum Merleg {
             VStack(spacing: 0) {
                 if c.load != nil {
                     VStack(spacing: 3) { ForEach(load.indices, id: \.self) { bar(load[$0]).frame(height: Self.height(load.count)) } }
-                        .padding(.horizontal, 9).padding(.bottom, 4).frame(height: 78, alignment: .bottom)
+                        .padding(.horizontal, 9).padding(.bottom, 4).frame(height: 82, alignment: .bottom)
                     ink.frame(height: 4)
                 }
                 VStack(spacing: -1) {
@@ -163,8 +163,8 @@ enum Merleg {
             case .cancelled: Rectangle().strokeBorder(Color.cancelled, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
             }
         }
-        /// Of each block, so that all of them stay in their column.
-        nonisolated static func height(_ blocks: Int) -> Double { min(8, (74 - 3 * Double(blocks - 1)) / Double(max(blocks, 1))) }
+        /// Of each bar: the same up to eight, thinner beyond, so that all of them stay in their column.
+        nonisolated static func height(_ blocks: Int) -> Double { min(7, (78 - 3 * Double(blocks - 1)) / Double(max(blocks, 1))) }
     }
 
     // MARK: Jegyek
