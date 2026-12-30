@@ -115,7 +115,7 @@ struct ThemeStyle {
         face: .plain, chart: ChartLook(line: 4, fill: false, ink: Merleg.ink), ink: Merleg.ink, titleKern: -1.3,
         margin: 0, rowInsets: EdgeInsets(top: 10, leading: 20, bottom: 10, trailing: 20), headerInsets: EdgeInsets(top: 12, leading: 20, bottom: 6, trailing: 20),
         noteInsets: EdgeInsets(top: 10, leading: 20, bottom: 10, trailing: 20), rowHeight: 50, sectionSpacing: .custom(4), rowChevrons: false, sectionTitle: (21, .heavy),
-        chipCorner: 8.5, bare: true, week: (20, .heavy), bar: 19, barWeight: .heavy, name: .semibold, value: 20, ruled: true, toggle: Color(light: 0x131313, dark: 0x8A8A8E))
+        chipCorner: 0, bare: true, week: (20, .heavy), bar: 19, barWeight: .heavy, name: .semibold, value: 20, ruled: true, toggle: Color(light: 0x131313, dark: 0x8A8A8E))
 }
 
 /// How an average's chart is drawn.
