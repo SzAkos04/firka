@@ -109,7 +109,7 @@ enum BeamNumber {
     /// Beside the support, on the side it leaves free: `right` 0…1.
     static func draw(_ ctx: inout GraphicsContext, _ text: String, _ color: Color, at: Double, right: Double, ground: Double, width: Double) {
         let number = ctx.resolve(heavy(text, size(at: at, right: right, width: width), color).monospacedDigit()), wide = number.measure(in: CGSize(width: 400, height: 200)).width
-        ctx.draw(number, at: CGPoint(x: -3 + right * (width + 3 - wide), y: ground - 1), anchor: .bottomLeading)
+        ctx.draw(number, at: CGPoint(x: -3 + right * (width + 3 - wide), y: ground + 3), anchor: .bottomLeading)
     }
     /// "4,00" is 2.13 times as wide as large: smaller where the support's foot (38 to each side) leaves it less on a narrow phone.
     static func size(at: Double, right: Double, width: Double) -> Double {
@@ -184,7 +184,7 @@ struct WhatIfBeam: View {
         TimelineView(.animation(paused: !moving)) { time in
             Canvas { ctx, size in
                 // wider than the beam: a tipped one's outer grade reaches over its end
-                let model = model, width = size.width - 2 * Self.margin, pen = BeamPen(width: width, beam: 212, ground: 340)
+                let model = model, width = size.width - 2 * Self.margin, pen = BeamPen(width: width, beam: 212, ground: 352)
                 ctx.translateBy(x: Self.margin, y: 0)
                 model.show(grades, whatIf, still: still)
                 if moving { model.frame(at: time.date) }
@@ -203,7 +203,7 @@ struct WhatIfBeam: View {
             }
         }
         .padding(.horizontal, -Self.margin)
-        .frame(height: 344)
+        .frame(height: 356)
         // also when it comes back into sight with a grade that was added meanwhile
         .task(id: whatIf) {
             guard !still, !model.isAtRest(with: whatIf) else { moving = false; return }  // it may have come to rest unseen
