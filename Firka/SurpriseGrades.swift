@@ -117,45 +117,56 @@ struct NewGradeRow: View {
         // what belongs to the "?" goes first, what the grade brings comes once there is room for it: they'd lie over each other
         let gone = AnyTransition.opacity.animation(reduceMotion ? nil : .easeOut(duration: 0.1))
         let late = AnyTransition.opacity.animation(reduceMotion ? nil : .easeOut(duration: 0.2).delay(0.25))
-        // as high from the start as with what the grade brings: a list's row grows at once, and the ones under it would jump
-        let room = VStack(alignment: .leading, spacing: 2) {
-            Text(grade.subject.name).rowName()
-            if !grade.details.isEmpty { Text(grade.details).font(.subheadline).lineLimit(large ? nil : 1) }
-            Text(note?.text ?? "Átlag").font(.caption)
-        }
+        let action = Text("Felfedés").font(.subheadline).foregroundStyle(.second)
+        let opens = !hidden && onOpen != nil
+        // The row is as high from the start as with what the grade brings: a list's row grows at once, and the ones under it would
+        // jump. So "Felfedés" keeps its room beside the name, whose lines stay as they are, and the note has its line, whatever it will say.
         let words = VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 4) {
-                Text(grade.subject.name).rowName()
-                    .contentTransition(.identity)  // on fewer lines once "Felfedés" has gone: at once, its lines don't slide through each other
-                if !hidden && good {
-                    Image(systemName: "sparkle")
-                        .font(.footnote)
-                        .foregroundStyle(Color.accent)
-                        .transition(.scale.combined(with: .opacity).animation(reduceMotion ? nil : .bouncy(duration: 0.35).delay(0.25)))
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(grade.subject.name).rowName()
+                        .overlay(alignment: .trailing) {
+                            if !hidden && good {
+                                Image(systemName: "sparkle")
+                                    .font(.footnote)
+                                    .foregroundStyle(Color.accent)
+                                    .fixedSize().frame(width: 0, alignment: .leading).offset(x: 4)
+                                    .transition(.scale.combined(with: .opacity).animation(reduceMotion ? nil : .bouncy(duration: 0.35).delay(0.25)))
+                            }
+                        }
+                    if !grade.details.isEmpty { Text(grade.details).font(.subheadline).foregroundStyle(.second).lineLimit(large ? nil : 1) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if !large { action.hidden() }
+            }
+            ZStack(alignment: .topLeading) {
+                Text("Átlag 0,00 → 0,00 ▲").hidden()  // the usual one's length: on two lines at the largest text
+                if !hidden, let note {
+                    // a low grade's is longer: a little smaller before it takes another line
+                    ViewThatFits(in: .horizontal) { Text(note.text).lineLimit(1); Text(note.text).font(.caption2).lineLimit(1); Text(note.text) }
+                        .foregroundStyle(note.good ? Color.firkaGreen : .secondary)  // "better": Firka green, whatever the accent
+                        .transition(late)
                 }
             }
-            if !grade.details.isEmpty { Text(grade.details).font(.subheadline).foregroundStyle(.second).lineLimit(large ? nil : 1) }
-            if !hidden, let note {
-                Text(note.text)
-                    .font(.caption)
-                    .foregroundStyle(note.good ? Color.firkaGreen : .secondary)  // "better": Firka green, whatever the accent
-                    .transition(late)
-            }
+            .font(.caption)
+            .padding(.trailing, large ? 0 : 20)  // clear of the chevron
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
-        let action = Text("Felfedés").font(.subheadline).foregroundStyle(.second).transition(gone)
-        let opens = !hidden && onOpen != nil
         HStack(spacing: 12) {
             if large {
                 // as in a grade's row: the name gets the row's width, the action goes by the badge
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 12) { badge; if hidden { action } }
-                    ZStack(alignment: .topLeading) { room.hidden(); words }
+                    HStack(spacing: 12) { badge; if hidden { action.transition(gone) } }
+                    words
                 }
+                if onOpen != nil { Disclosure().hidden() }
             } else {
-                HStack(spacing: 12) { badge; ZStack(alignment: .leading) { room.hidden(); words }; if hidden { action } }
+                HStack(spacing: 12) { badge; words }
             }
+        }
+        .overlay(alignment: .trailing) {
+            if hidden, !large { action.transition(gone) }
             if opens { Disclosure().transition(late) }
         }
         .padding(.vertical, large || theme.style.rowInsets != nil ? 0 : -4)  // the badge fills the row: iOS's own margins would be too much around it

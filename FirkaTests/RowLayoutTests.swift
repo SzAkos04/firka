@@ -71,25 +71,23 @@ extension Global {
             }
         }
 
-        @Test("a name on two lines beside \"Felfedés\", on one without it: its lines don't slide through each other as the grade is revealed")
-        func nameRewraps() async throws {
+        @Test("a name on two lines beside \"Felfedés\" keeps them, in their place, as the grade is revealed")
+        func nameKeepsItsLines() async throws {
             let row = Row(), stage = try Stage(Revealing(row: row), CGSize(width: 382, height: 260))
             defer { stage.close() }
-            let name = CGRect(x: 68, y: 12, width: 260, height: 20)  // its first line, beside the badge, up to the sparkle
+            let name = CGRect(x: 68, y: 10, width: 130, height: 44)  // beside the badge, up to the sparkle
             try await Task.sleep(for: .milliseconds(300))
             let before = try stage.picture(name)
             withAnimation(.snappy) { row.hidden = false }
             let began = CACurrentMediaTime()
             var during: [[UInt8]] = []
-            while CACurrentMediaTime() - began < 0.3 {
+            while CACurrentMediaTime() - began < 0.7 {
                 try await Task.sleep(for: .milliseconds(16))
-                if CACurrentMediaTime() - began > 0.17 { during.append(try stage.picture(name)) }  // "Felfedés" has faded
+                during.append(try stage.picture(name))
             }
-            try await Task.sleep(for: .milliseconds(700))
-            let after = try stage.picture(name)
-            #expect(Motion.differing(before, after) > 0.05, "it was on two lines")
+            #expect(Motion.differing(before, [UInt8](repeating: 255, count: before.count)) > 0.05, "the name is there")
             #expect(!during.isEmpty)
-            for (i, picture) in during.enumerated() { #expect(Motion.differing(picture, after) < 0.1, "picture \(i) of \(during.count)") }
+            for (i, picture) in during.enumerated() { #expect(Motion.differing(picture, before) < 0.02, "picture \(i) of \(during.count)") }
         }
 
         /// Where each text's lines begin and end, counted in its characters.
@@ -247,11 +245,20 @@ extension Global {
 
         @Test("a new grade's row is as high before its reveal as after: the rows under it stay where they are", arguments: AppTheme.allCases)
         func revealKeepsTheHeight(_ theme: AppTheme) {
-            for topic in ["", "Törtek"] {
-                let g = grade("fizika", topic: topic)
-                func row(_ hidden: Bool, _ note: RevealNote?) -> CGFloat { height(NewGradeRow(grade: g, hidden: hidden, note: note, onReveal: {}, onOpen: {}), 343, .large, theme) }
-                let shown = row(false, RevealNote(text: "Átlag 3,67 → 3,75 ▲", good: true))
-                #expect(abs(row(true, nil) - shown) < 0.5 && abs(row(false, nil) - shown) < 0.5, "\(topic): \(row(true, nil)), \(shown)")
+            // a name on one line, one on more, one on two only beside "Felfedés"; what a good and what a low grade says
+            for name in ["fizika", "Bevezetés a számításelméletbe 1", "magyar nyelv és irodalom"] {
+                for topic in ["", "Törtek"] {
+                    for (width, size) in [(289, .large), (343, .large), (350, .large), (343, .xxxLarge), (343, .accessibility3)] as [(CGFloat, DynamicTypeSize)] {
+                        let g = grade(name, topic: topic)
+                        func row(_ hidden: Bool, _ note: String?) -> CGFloat {
+                            height(NewGradeRow(grade: g, hidden: hidden, note: note.map { RevealNote(text: $0, good: true) }, onReveal: {}, onOpen: {}), width, size, theme)
+                        }
+                        let before = row(true, nil)
+                        for note in [nil, "Átlag 3,67 → 3,75 ▲"] + (size == .large && width > 300 ? ["Átlag 4,50 → 4,20 · 3 ötössel újra 5-ös"] : []) {
+                            #expect(abs(row(false, note) - before) < 0.5, "\(name) \(topic), \(Int(width)) pt, \(size), \(note ?? "no note"): \(before), then \(row(false, note))")
+                        }
+                    }
+                }
             }
         }
 
