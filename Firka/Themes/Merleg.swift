@@ -127,7 +127,7 @@ enum Merleg {
         }
     }
 
-    /// A day weighs as many blocks as it has lessons.
+    /// Under a day its lessons, the first on top.
     struct Day: View {
         let c: DayContent
         @Environment(\.dynamicTypeSize) private var type
@@ -135,11 +135,6 @@ enum Merleg {
         var body: some View {
             let load = c.load ?? []
             VStack(spacing: 0) {
-                if c.load != nil {
-                    VStack(spacing: 3) { ForEach(load.indices.reversed(), id: \.self) { block(load[$0]).frame(height: Self.height(load.count)) } }
-                        .padding(.horizontal, 9).padding(.bottom, 2).frame(height: 92, alignment: .bottom)
-                    ink.frame(height: 4)
-                }
                 VStack(spacing: -1) {
                     Text(c.number).tracking(-1.2).themeFont(27, c.selected ? .black : .bold, as: .title2, limit: 1.3).monospacedDigit()
                     // today, while another day is picked
@@ -150,8 +145,13 @@ enum Merleg {
                 .foregroundStyle(c.selected ? onInk : ink)
                 .padding(.vertical, 4).padding(.horizontal, 3).frame(maxWidth: .infinity)
                 .background { if c.selected { ink } }
+                if c.load != nil {
+                    ink.frame(height: 4)
+                    VStack(spacing: 3) { ForEach(load.indices, id: \.self) { i in Group { if let b = load[i] { block(b) } else { Color.clear } }.frame(height: Self.height(load.count)) } }
+                        .padding(.horizontal, 9).padding(.top, 4).frame(height: 78, alignment: .top)
+                }
             }
-            .overlay(alignment: .topTrailing) { if c.hasTest, !load.contains(where: \.test) { Circle().fill(Color.unjustified).frame(width: 8, height: 8).padding(3) } }  // of no lesson known
+            .overlay(alignment: .topTrailing) { if c.hasTest, !load.contains(where: { $0?.test == true }) { Circle().fill(Color.unjustified).frame(width: 8, height: 8).padding(3) } }  // of no lesson known
         }
 
         @ViewBuilder private func block(_ b: DayContent.Block) -> some View {
@@ -165,29 +165,28 @@ enum Merleg {
             }
         }
         /// Of each block, so that all of them stay in their column.
-        nonisolated static func height(_ blocks: Int) -> Double { min(8, (90 - 3 * Double(blocks - 1)) / Double(max(blocks, 1))) }
+        nonisolated static func height(_ blocks: Int) -> Double { min(8, (74 - 3 * Double(blocks - 1)) / Double(max(blocks, 1))) }
     }
 
     // MARK: Jegyek
 
-    /// A grade is a weight: round, as on the beam; an average is a subject's block.
+    /// What is a grade is round, as on the beam: one of them, and an average.
     struct Badge: View {
         let c: BadgeContent
         @Environment(\.dynamicTypeSize) private var type
         @ScaledMetric private var grown = 1.0
 
         var body: some View {
-            let average = c.kind == .average, height = c.size * min(grown, c.kind == .grade ? .infinity : type.isAccessibilitySize ? 1.7 : 1.1) * (average ? 1.1 : 1)
+            let average = c.kind == .average, height = c.size * min(grown, c.kind == .grade ? .infinity : type.isAccessibilitySize ? 1.7 : 1.1) * (average ? 1.2 : 1)
             let ground = c.grade.map(Color.grade) ?? ThemeStyle.merleg.tile, text = c.grade.map(Color.onGrade) ?? .second(in: .merleg)
             Text(c.text)
-                .font(.system(size: height * (average ? 0.42 : 0.54), weight: .black)).tracking(-height * 0.02).monospacedDigit()
-                .minimumScaleFactor(0.4).lineLimit(1).padding(.horizontal, 3)
+                .font(.system(size: height * (average ? 0.36 : 0.54), weight: .black)).tracking(-height * 0.02).monospacedDigit()
+                .minimumScaleFactor(0.4).lineLimit(1).padding(.horizontal, average ? 2 : 3)
                 .foregroundStyle(c.kind == .hidden ? ink : text)
-                .frame(width: average ? height * 1.3 : height, height: height)
+                .frame(width: height, height: height)
                 .background {
                     switch c.kind {
-                    case .average: Rectangle().fill(ground)
-                    case .grade: Circle().fill(ground)
+                    case .average, .grade: Circle().fill(ground)
                     case .hidden: Circle().strokeBorder(ink, lineWidth: height > 30 ? 4 : 2.5)
                     }
                 }

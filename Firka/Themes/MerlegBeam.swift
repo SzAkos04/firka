@@ -78,7 +78,7 @@ struct RoomBeam: View {
     }
 }
 
-/// Every subject a block at its own average, the support under the average of them all.
+/// Every subject at its own average, the support under the average of them all.
 struct SubjectsBeam: View {
     let subjects: [AverageTopContent.SubjectWeight]
     let average: Double, text: String
@@ -91,7 +91,7 @@ struct SubjectsBeam: View {
             pen.draw(&ctx, at: at, angle: 0) { ctx in
                 for (s, p) in zip(subjects, places) {
                     let box = CGRect(x: p.x - side / 2, y: -Double(p.level + 1) * (side + 2) + 2, width: side, height: side)
-                    ctx.fill(Path(box), with: .color(.grade(s.grade)))
+                    ctx.fill(Path(ellipseIn: box), with: .color(.grade(s.grade)))
                     guard words, side >= 22 else { continue }
                     let both = side >= 38, ink = Color.onGrade(s.grade)
                     ctx.draw(heavy(String(s.name.prefix(3)), side * 0.36, ink, .heavy), at: CGPoint(x: box.midX, y: box.midY - (both ? side * 0.16 : 0)))

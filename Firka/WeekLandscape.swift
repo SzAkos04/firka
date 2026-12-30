@@ -342,7 +342,7 @@ private struct WeekBlock: View {
     var body: some View {
         let l = block.lesson
         let room = l.room?.knownRoom
-        let look = theme.block(l.cancelled ? .cancelled : elapsed != nil ? .now : l.substitute != nil ? .substituted : over ? .over : .ahead)
+        let look = theme.block(l.cancelled ? .cancelled : elapsed != nil ? .now : l.substitute != nil ? .substituted : over ? .over : .ahead, over: over)
         let edge: CGFloat = look.edge == nil ? 0 : 3
         Button { if test != nil && group.count == 1 { open(l) } else { showing = true } } label: {
             GeometryReader { geo in
@@ -372,6 +372,7 @@ private struct WeekBlock: View {
                 }
             }
             .background(look.fill)  // over the hour lines and the time now
+            .overlay { if let color = look.outline { Rectangle().strokeBorder(color, style: StrokeStyle(lineWidth: look.dashed ? 1.5 : 1, dash: look.dashed ? [4, 3] : [])) } }
             .clipShape(RoundedRectangle(cornerRadius: look.radius, style: .continuous))
             .contentShape(Rectangle())
         }

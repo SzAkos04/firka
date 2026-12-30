@@ -780,7 +780,7 @@ private struct DayButton: View {
     let selected: Bool
     let today: Bool
     let hasTest: Bool
-    var load: [DayContent.Block]?
+    var load: [DayContent.Block?]?
     let action: () -> Void
 
     var body: some View {

@@ -113,7 +113,7 @@ struct DayContent {
     var name: String
     var selected: Bool, today: Bool, hasTest: Bool
     /// Its lessons, for a theme that shows how many there are (`load`); nil where it has no room for them.
-    var load: [Block]?
+    var load: [Block?]?
 }
 
 /// An average or a grade in its colour. `grade` nil: neutral. `size`: about how high, before the text size.
