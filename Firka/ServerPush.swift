@@ -446,9 +446,10 @@ enum ServerPush {
     }
 
     /// Whether the server sends the notifications right now: in charge, healthy and polling this phone's account, all
-    /// from one status answer. Otherwise the phone notifies itself: a possible double beats a missed one.
+    /// from one status answer, and it has this phone's last settings (a kind switched on may not
+    /// have reached it). Otherwise the phone notifies itself: a possible double beats a missed one.
     static func servesNow(base: URL? = base, active: Bool = active) async -> Bool {
-        guard active, let base, let st = try? await status(from: base, timeout: 8) else { return false }
+        guard active, !UserDefaults.standard.bool(forKey: Pref.serverUnsent), let base, let st = try? await status(from: base, timeout: 8) else { return false }
         return st.serves(currentAccount)
     }
 

@@ -845,6 +845,17 @@ extension Global {
             #expect(Stub.requests.isEmpty, "not in charge: not even asked")
         }
 
+        /// A kind switched on while the server couldn't be reached: it's back, but still has the old settings.
+        @Test("settings the server hasn't had: the phone notifies")
+        func unsentSettingsPhoneAnnounces() async {
+            let restore = await serverFixture()
+            defer { restore() }
+            testToken(user: "A").save()
+            UserDefaults.standard.set(true, forKey: Pref.serverUnsent)
+            Stub.start { _ in .init(body: Self.polling("A")) }
+            #expect(await !ServerPush.servesNow(base: base, active: true))
+        }
+
         static func polling(_ user: String, healthy: Bool = true) -> String {
             #"{"loggedIn":true,"account":{"iss":"klik000000001","user":"\#(user)"},"generation":0,"healthy":\#(healthy)}"#
         }

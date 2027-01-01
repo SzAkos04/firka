@@ -545,6 +545,42 @@ extension Global {
             #expect(LessonLive.asked.count == 1)
         }
 
+        @Test("news downloaded while the app is left is announced; in front it's only on screen")
+        func refreshEndingInTheBackgroundAnnounces() async {
+            let was = Background.away
+            defer { Background.away = was }
+            UserDefaults.standard.set(false, forKey: Pref.serverPush)
+            for away in [false, true] {
+                Background.away = { away }
+                Notifier.sent = []
+                let s = store(cache: cachedSnapshot())
+                await s.refresh()
+                #expect(s.data.grades.count == 2)
+                #expect(Notifier.sent.map(\.id) == (away ? ["grades"] : []))
+            }
+        }
+
+        @Test("no Live Activity is ended to be started again from the background")
+        func noActivityStartFromTheBackground() async {
+            let was = Background.away
+            defer { Background.away = was }
+            for away in [true, false] {
+                Background.away = { away }
+                LessonLive.lastCanStart = nil
+                await LessonLive.sync([], canStart: true)
+                #expect(LessonLive.lastCanStart == !away)
+            }
+        }
+
+        @Test("a lesson hidden or renamed may replace a Live Activity that was handed over")
+        func lessonChangeMayRestartTheActivity() async {
+            let s = store(cache: cachedSnapshot())
+            LessonLive.lastCanStart = nil
+            s.lessonsChanged()
+            for _ in 0..<200 where LessonLive.lastCanStart == nil { try? await Task.sleep(for: .milliseconds(10)) }
+            #expect(LessonLive.lastCanStart == true)
+        }
+
         @Test("an older foreground download finishing last adopts the newer background data")
         func foregroundOlderThanBackground() async throws {
             let s = store(cache: Snapshot())

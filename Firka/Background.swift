@@ -1,4 +1,4 @@
-import Foundation
+import UIKit
 import BackgroundTasks
 
 // MARK: - Background refresh
@@ -6,6 +6,9 @@ import BackgroundTasks
 enum Background {
     /// "$(APP_ID).refresh", from Info.plist (BGTaskSchedulerPermittedIdentifiers), so the two can't drift apart.
     static let id = (Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String])?.first ?? ""
+
+    /// Whether the app has been left; a var so the tests can say so.
+    @MainActor static var away: () -> Bool = { UIApplication.shared.applicationState == .background }
 
     static func register() {
         // on the main queue: scheduling reads the hidden lessons and renames the UI edits (not thread-safe)

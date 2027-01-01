@@ -219,7 +219,6 @@ const weekday = new Intl.DateTimeFormat('hu-HU', { weekday: 'long' })
 // A date KRÉTA sent unusably is left out of the words, never a failed poll: each returns null for it.
 // only a non-empty text that parses is a date: null, 0 or '' would be 1 January 1970
 const valid = (iso) => { if (typeof iso !== 'string' || !iso.trim()) return null; const d = new Date(iso); return Number.isNaN(d.getTime()) ? null : d }
-const when = (iso) => { const d = valid(iso); return d ? `${weekday.format(d)} ${hm(iso)}` : null }
 // a lesson's end only when it is after its start
 const endOf = (o) => { const s = valid(o.KezdetIdopont), e = valid(o.VegIdopont); return s && e && e > s ? hm(o.VegIdopont) : null }
 const hm = (iso) => { const d = valid(iso); return d && `${d.getHours()}:${pad(d.getMinutes())}` }
@@ -236,9 +235,11 @@ const enough = (what) => (what === 'timetable' ? 200 : 2)
 const same = (a, b) => a.toLowerCase() === b.toLowerCase()
 // a test's topic and type are only compared: the state keeps this, not the text
 const mark = (v) => (spaced(v) ? createHash('sha256').update(spaced(v).toLowerCase()).digest('base64url').slice(0, 12) : null)
-const lessonWhen = (o) => {
+// "hétfő", or "hétfő, jan. 25." outside `now`'s week: a bare weekday reads as this week's (the app's Notifier.weekday)
+const weekdayAt = (d, now) => (weekOf(d.toISOString()) === weekOf(now.toISOString()) ? weekday.format(d) : `${weekday.format(d)}, ${monthDay.format(d)}`)
+const lessonWhen = (o, now) => {
   const d = valid(o.KezdetIdopont), n = count(o.Oraszam), end = endOf(o)
-  return `${d ? cap(weekday.format(d)) : 'Óra'}${n !== null ? `, ${n}. óra` : ''}${d ? ` · ${hm(o.KezdetIdopont)}${end ? `–${end}` : ''}` : ''}`
+  return `${d ? cap(weekdayAt(d, now)) : 'Óra'}${n !== null ? `, ${n}. óra` : ''}${d ? ` · ${hm(o.KezdetIdopont)}${end ? `–${end}` : ''}` : ''}`
 }
 
 /** The phone's settings for the account logged in now. Another account's are the defaults until its own arrive. */
@@ -439,38 +440,38 @@ export function changes(old, d, now, prefs = {}) {
     // one alert per lesson: a cancellation says it all, a new time names the room and the substitute too, a substitution the room
     const kind = ({ o, off, moved, sub, room }) => (cancelled(o) ? (off ? null : 'cancelled') : moved ? 'moved' : sub ? 'substituted' : room ? 'room' : null)
     const news = Object.groupBy(ahead.filter(kind), kind)
-    const time = (d) => `${weekday.format(d)} ${hm(d.toISOString())}`, start = (l) => new Date(l.o.KezdetIdopont)
+    const time = (d, at) => `${weekdayAt(d, at)} ${hm(d.toISOString())}`, start = (l) => new Date(l.o.KezdetIdopont)
     // a weekly lesson's room or time change that says exactly the same a week later is told once, both known (`also`);
     // another room or substitute there is its own news
     const once = (list, item) => {
       const first = new Map()
       return list.toSorted((a, b) => start(a) - start(b)).filter((l) => {
-        const says = JSON.stringify(item(l)), earlier = first.get(says)
+        const says = JSON.stringify(item(l, start(l))), earlier = first.get(says)
         if (earlier) { (earlier.also ??= []).push(l); return false }
         return first.set(says, l)
       })
     }
-    const path = (l) => {
-      const a = new Date(l.was.start), b = start(l), dates = weekOf(l.was.day) !== l.week
+    const path = (l, at_) => {
+      const a = new Date(l.was.start), b = start(l), dates = weekOf(l.was.day) !== l.week || l.week !== weekOf(at_.toISOString())
       const at = (d) => `${weekday.format(d)}${dates ? `, ${monthDay.format(d)}` : ''}, ${hm(d.toISOString())}`
       return l.was.day === l.day ? `${at(a)} → ${hm(b.toISOString())}` : `${at(a)} → ${at(b)}`
     }
     const place = (l) => (l.room ? [`Terem: ${l.room}`] : []), who = ({ o }) => teacher(sub(o))
     const items = {
-      cancelled: [(l) => ({ title: `Elmarad: ${title(l.o)}`, body: [lessonWhen(l.o)], line: `${title(l.o)} · ${lessonWhen(l.o).toLowerCase()}` }), (n) => `${n} elmaradt óra`],
-      moved: [(l) => ({ title: `Áthelyezett óra: ${title(l.o)}`,
-        body: [cap(path(l)), ...(l.room ? place(l) : spaced(l.o.TeremNeve) ? [`Terem: ${spaced(l.o.TeremNeve)}`] : []), ...(l.sub ? [`Helyettesít: ${who(l)}`] : [])],
-        line: `${title(l.o)} · ${path(l)}` }), (n) => `${n} áthelyezett óra`],
-      substituted: [(l) => ({ title: `Helyettesítés: ${title(l.o)}`,
-        body: [lessonWhen(l.o) + (!l.room && said(l.o.TeremNeve) ? ` · ${said(l.o.TeremNeve)}` : ''), `Helyettesít: ${who(l)}`, ...place(l)],
-        line: `${[title(l.o), when(l.o.KezdetIdopont)].filter(Boolean).join(' · ')}: ${who(l)}${l.room ? ` · terem: ${l.room}` : ''}` }), (n) => `${n} helyettesítés`],
-      room: [(l) => ({ title: `Teremváltozás: ${title(l.o)}`, body: [lessonWhen(l.o), l.room], line: `${title(l.o)} · ${time(start(l))}: ${l.room}` }), (n) => `${n} teremváltozás`],
+      cancelled: [(l, at) => ({ title: `Elmarad: ${title(l.o)}`, body: [lessonWhen(l.o, at)], line: `${title(l.o)} · ${lessonWhen(l.o, at).toLowerCase()}` }), (n) => `${n} elmaradt óra`],
+      moved: [(l, at) => ({ title: `Áthelyezett óra: ${title(l.o)}`,
+        body: [cap(path(l, at)), ...(l.room ? place(l) : spaced(l.o.TeremNeve) ? [`Terem: ${spaced(l.o.TeremNeve)}`] : []), ...(l.sub ? [`Helyettesít: ${who(l)}`] : [])],
+        line: `${title(l.o)} · ${path(l, at)}` }), (n) => `${n} áthelyezett óra`],
+      substituted: [(l, at) => ({ title: `Helyettesítés: ${title(l.o)}`,
+        body: [lessonWhen(l.o, at) + (!l.room && said(l.o.TeremNeve) ? ` · ${said(l.o.TeremNeve)}` : ''), `Helyettesít: ${who(l)}`, ...place(l)],
+        line: `${title(l.o)} · ${time(start(l), at)}: ${who(l)}${l.room ? ` · terem: ${l.room}` : ''}` }), (n) => `${n} helyettesítés`],
+      room: [(l, at) => ({ title: `Teremváltozás: ${title(l.o)}`, body: [lessonWhen(l.o, at), l.room], line: `${title(l.o)} · ${time(start(l), at)}: ${l.room}` }), (n) => `${n} teremváltozás`],
     }
     for (const [what, [item, many]] of Object.entries(items)) {
       const list = what === 'moved' || what === 'room' ? once(news[what] ?? [], item) : news[what] ?? []
       // one alert per school day (Budapest's), so a tap has one day to open, as in the app (Notifier.changes)
       for (const [d, ls] of Object.entries(Object.groupBy(list, (l) => l.day)).sort(([a], [b]) => (a < b ? -1 : 1))) {
-        addItems(what, ls.map(item), many, { day: d, uids: ls.map((l) => l.o.Uid),
+        addItems(what, ls.map((l) => item(l, now)), many, { day: d, uids: ls.map((l) => l.o.Uid),
           told: ls.flatMap((l) => [l, ...(l.also ?? [])]).map((l) => ({ week: l.week, key: l.key, uid: l.o.Uid, ...(l.moved && { from: { week: l.was.week, key: l.was.key } }) })) })
       }
     }

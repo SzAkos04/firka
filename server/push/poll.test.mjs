@@ -226,8 +226,8 @@ test('#190 #196 a test lesson only by real ids; an unusable date or time range i
   const { state } = changes(null, data({ lessons: [lesson('l0', '2026-11-27T08:00:00+01:00')] }), now)
   const off = lesson('l1', '2026-12-02T08:00:00+01:00', { Allapot: { Nev: 'Elmaradt' }, Oraszam: 1 })
   const cancelledLines = (o) => changes(state, data({ lessons: [o] }), now).alerts.find((a) => a.id === 'cancelled')?.lines
-  assert.deepEqual(cancelledLines(off), ['Szerda, 1. óra · 8:00–8:45'])
-  assert.deepEqual(cancelledLines({ ...off, VegIdopont: '2026-12-02T06:00:00+01:00' }), ['Szerda, 1. óra · 8:00'], 'an end before the start')
+  assert.deepEqual(cancelledLines(off), ['Szerda, dec. 2., 1. óra · 8:00–8:45'])
+  assert.deepEqual(cancelledLines({ ...off, VegIdopont: '2026-12-02T06:00:00+01:00' }), ['Szerda, dec. 2., 1. óra · 8:00'], 'an end before the start')
   assert.equal(cancelledLines({ ...off, VegIdopont: null }), undefined, 'without an end it is not known to be ahead: not announced (as before)')
   const sub = lesson('l3', '2026-12-02T08:00:00+01:00', { HelyettesTanarNeve: 'Kiss Anna', KezdetIdopont: 'x' })
   assert.doesNotThrow(() => changes(state, data({ lessons: [sub, { ...sub, Uid: 'l4' }] }), now), 'several substitutions, one without a start')
@@ -246,7 +246,7 @@ test('#204 a line without a topic or mode has no empty separator; the first mean
   assert.equal(one({ Temaja: '  ', Modja: { Leiras: ' ' } }), 'Számonkérés')
   const { state } = changes(null, data({ lessons: [lesson('l0', '2026-11-27T08:00:00+01:00')] }), now)
   const sub = changes(state, data({ lessons: [lesson('s', '2026-12-01T08:55:00+01:00', { HelyettesTanarNeve: 'Kiss Anna', TeremNeve: '  ', Oraszam: 2 })] }), now).alerts[0]
-  assert.equal(sub.lines[0], 'Kedd, 2. óra · 8:55–9:40')
+  assert.equal(sub.lines[0], 'Kedd, dec. 1., 2. óra · 8:55–9:40')
 })
 
 test('a timetable change opens its school day: one alert per day, other alerts just their tab', () => {
@@ -274,7 +274,7 @@ test('substitutions on Tuesday and Wednesday: two notifications; Wednesday faili
   // a baseline with a lesson in the week the fake answers (a week answered empty where it had one would be held back)
   writeFileSync(join(d, 'state.json'), JSON.stringify(changes(null, data({ grades: known, lessons: [lesson('l0', '2026-11-30T08:00:00+01:00')] }), now).state))
   await assert.rejects(pollOnce(d, { k: f.k, ntfy: f.ntfy, now }))
-  assert.deepEqual(f.sent.map((m) => [m.click, m.message]), [['firka://timetable/2026-12-01', 'Kedd · 9:00–9:45\nHelyettesít: Nagy Béla']])
+  assert.deepEqual(f.sent.map((m) => [m.click, m.message]), [['firka://timetable/2026-12-01', 'Kedd, dec. 1. · 9:00–9:45\nHelyettesít: Nagy Béla']])
   assert.deepEqual(JSON.parse(readFileSync(join(d, 'state.json'))).subst, { s1: 'Nagy Béla' }, "only Tuesday's is known")
   down = false
   assert.equal(await pollOnce(d, { k: f.k, ntfy: f.ntfy, now }), '1 sent')

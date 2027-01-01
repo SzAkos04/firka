@@ -169,10 +169,10 @@ async function sequence(s, polls) {
 test('#215 another room for a known lesson: said once, opens its day; spaces, case and a missing room are no change', async (t) => {
   const s = school(t)
   const said = await sequence(s, [[math()], [math({ TeremNeve: ' 112 ' })], [math({ TeremNeve: null })], [math({ TeremNeve: 7 })], [math()], [math({ TeremNeve: '204' })]])
-  assert.deepEqual(said, [[], [], [], [], [], [['Teremváltozás: Matematika', 'Kedd, 2. óra · 8:55–9:40\n112 → 204']]])
+  assert.deepEqual(said, [[], [], [], [], [], [['Teremváltozás: Matematika', 'Kedd, dec. 1., 2. óra · 8:55–9:40\n112 → 204']]])
   assert.equal(s.sent[0].click, 'firka://timetable/2026-12-01')
   assert.deepEqual(await sequence(s, [[math({ TeremNeve: '204' })], [math({ TeremNeve: '' })], [math({ TeremNeve: '301' })]]),
-    [[], [], [['Teremváltozás: Matematika', 'Kedd, 2. óra · 8:55–9:40\n204 → 301']]], 'from the last known room, across an answer without one')
+    [[], [], [['Teremváltozás: Matematika', 'Kedd, dec. 1., 2. óra · 8:55–9:40\n204 → 301']]], 'from the last known room, across an answer without one')
   assert.deepEqual(await sequence(s, [[math({ Uid: 'n', KezdetIdopont: '2026-12-02T07:00:00Z', VegIdopont: '2026-12-02T07:45:00Z', TeremNeve: null })],
     [math({ Uid: 'n', KezdetIdopont: '2026-12-02T07:00:00Z', VegIdopont: '2026-12-02T07:45:00Z' })]]), [[], []], 'a room first learnt is no change')
 })
@@ -181,15 +181,15 @@ test('#252 a room of only dashes or spaces is no room, as in the app: never show
   const s = school(t), rooms = () => Object.values(s.state().weeks['2026-11-30'].rows).filter((r) => r.n === 2).map((r) => r.room)
   // each on a server that knows nothing yet
   const anew = (polls) => { rmSync(join(s.d, 'state.json'), { force: true }); return sequence(s, polls) }
-  const change = [['Teremváltozás: Matematika', 'Kedd, 2. óra · 8:55–9:40\n112 → 204']]
+  const change = [['Teremváltozás: Matematika', 'Kedd, dec. 1., 2. óra · 8:55–9:40\n112 → 204']]
   for (const none of ['-', '–', ' - ', '— —', '\u2010\u2011\u2012―−']) {
     assert.deepEqual(await anew([[math()], [math({ TeremNeve: none })], [math({ TeremNeve: '204' })]]), [[], [], change], `"${none}": the last known room stays`)
     const sub = { HelyettesTanarNeve: 'Kiss Anna', TeremNeve: none }
     assert.deepEqual(await anew([[math({ TeremNeve: none })], [math(sub)]]),
-      [[], [['Helyettesítés: Matematika', 'Kedd, 2. óra · 8:55–9:40\nHelyettesít: Kiss Anna']]], `"${none}": a substitution without a room`)
+      [[], [['Helyettesítés: Matematika', 'Kedd, dec. 1., 2. óra · 8:55–9:40\nHelyettesít: Kiss Anna']]], `"${none}": a substitution without a room`)
     assert.deepEqual(rooms(), [null], `"${none}": not saved`)
     const [, moved] = await anew([[math({ TeremNeve: none })], [math({ TeremNeve: none, KezdetIdopont: '2026-12-01T09:50:00+01:00', VegIdopont: '2026-12-01T10:35:00+01:00' })]])
-    assert.deepEqual(moved, [['Áthelyezett óra: Matematika', 'Kedd, 8:55 → 9:50']], `"${none}": a move without a room`)
+    assert.deepEqual(moved, [['Áthelyezett óra: Matematika', 'Kedd, dec. 1., 8:55 → 9:50']], `"${none}": a move without a room`)
     // the same lesson listed twice, once with dashes and once without a room: one record
     assert.deepEqual(await anew([[math({ TeremNeve: none }), math({ TeremNeve: null })]]), [[]])
     assert.deepEqual(rooms(), [null], `"${none}": both rows say the same`)
@@ -204,7 +204,7 @@ test('#252 a room of only dashes or spaces is no room, as in the app: never show
     assert.equal(await s.poll(), 'ok')
     assert.deepEqual([s.said(), rooms()], [[], [next === '-' ? null : '112']], `"-" saved, now ${next}`)
   }
-  assert.deepEqual(await anew([[math()], [math({ TeremNeve: 'A-1' })]]), [[], [['Teremváltozás: Matematika', 'Kedd, 2. óra · 8:55–9:40\n112 → A-1']]], 'a dash in a name is a name')
+  assert.deepEqual(await anew([[math()], [math({ TeremNeve: 'A-1' })]]), [[], [['Teremváltozás: Matematika', 'Kedd, dec. 1., 2. óra · 8:55–9:40\n112 → A-1']]], 'a dash in a name is a name')
 })
 
 test('#215 silent: a finished or hidden lesson, timetable alerts off; a cancellation says only that; renamed subjects; one alert with a substitution', async (t) => {
@@ -213,10 +213,10 @@ test('#215 silent: a finished or hidden lesson, timetable alerts off; a cancella
     ['finished', done('1'), done('2'), {}, []],
     ['hidden', math(), math({ TeremNeve: '204' }), { hidden: [{ kind: 'weekly', subject: 'Matematika', weekday: 3, slot: '2' }] }, []],
     ['off', math(), math({ TeremNeve: '204' }), { kinds: { notifyLessons: false } }, []],
-    ['cancelled', math(), math({ TeremNeve: '204', Allapot: { Nev: 'Elmaradt' } }), {}, [['Elmarad: Matematika', 'Kedd, 2. óra · 8:55–9:40']]],
-    ['renamed', math(), math({ TeremNeve: '204' }), { subjects: { Matematika: 'Matek' } }, [['Teremváltozás: Matek', 'Kedd, 2. óra · 8:55–9:40\n112 → 204']]],
+    ['cancelled', math(), math({ TeremNeve: '204', Allapot: { Nev: 'Elmaradt' } }), {}, [['Elmarad: Matematika', 'Kedd, dec. 1., 2. óra · 8:55–9:40']]],
+    ['renamed', math(), math({ TeremNeve: '204' }), { subjects: { Matematika: 'Matek' } }, [['Teremváltozás: Matek', 'Kedd, dec. 1., 2. óra · 8:55–9:40\n112 → 204']]],
     ['substituted', math(), math({ TeremNeve: '204', HelyettesTanarNeve: 'Kiss Anna' }), {},
-      [['Helyettesítés: Matematika', 'Kedd, 2. óra · 8:55–9:40\nHelyettesít: Kiss Anna\nTerem: 112 → 204']]],
+      [['Helyettesítés: Matematika', 'Kedd, dec. 1., 2. óra · 8:55–9:40\nHelyettesít: Kiss Anna\nTerem: 112 → 204']]],
   ]) {
     const s = school(t)
     s.prefs(prefs)
@@ -240,14 +240,14 @@ test('#216 the same lesson at another time: same day, another day, next week; th
   const phys = (start, extra = {}) => lesson('f', start, { Tantargy: subj('fizika'), TeremNeve: '204', ...extra })
   const from = '2026-12-01T09:50:00+01:00'
   for (const [what, before, after, title, body, day] of [
-    ['same day', phys(from), phys('2026-12-01T11:40:00+01:00'), 'Áthelyezett óra: Fizika', 'Kedd, 9:50 → 11:40\nTerem: 204', '2026-12-01'],
-    ['another day', phys(from), phys('2026-12-02T11:40:00+01:00'), 'Áthelyezett óra: Fizika', 'Kedd, 9:50 → szerda, 11:40\nTerem: 204', '2026-12-02'],
+    ['same day', phys(from), phys('2026-12-01T11:40:00+01:00'), 'Áthelyezett óra: Fizika', 'Kedd, dec. 1., 9:50 → 11:40\nTerem: 204', '2026-12-01'],
+    ['another day', phys(from), phys('2026-12-02T11:40:00+01:00'), 'Áthelyezett óra: Fizika', 'Kedd, dec. 1., 9:50 → szerda, dec. 2., 11:40\nTerem: 204', '2026-12-02'],
     ['another week', phys('2026-11-27T09:50:00+01:00'), phys('2026-12-02T11:40:00+01:00'), 'Áthelyezett óra: Fizika',
       'Péntek, nov. 27., 9:50 → szerda, dec. 2., 11:40\nTerem: 204', '2026-12-02'],
     ['room and substitute too', phys(from), phys('2026-12-02T11:40:00+01:00', { TeremNeve: '301', HelyettesTanarNeve: 'Kiss Anna' }), 'Áthelyezett óra: Fizika',
-      'Kedd, 9:50 → szerda, 11:40\nTerem: 204 → 301\nHelyettesít: Kiss Anna', '2026-12-02'],
-    ['no room', phys(from, { TeremNeve: null }), phys('2026-12-02T11:40:00+01:00', { TeremNeve: null }), 'Áthelyezett óra: Fizika', 'Kedd, 9:50 → szerda, 11:40', '2026-12-02'],
-    ['and cancelled', phys(from), phys('2026-12-02T11:40:00+01:00', { Allapot: { Nev: 'Elmaradt' } }), 'Elmarad: Fizika', 'Szerda · 11:40–12:25', '2026-12-02'],
+      'Kedd, dec. 1., 9:50 → szerda, dec. 2., 11:40\nTerem: 204 → 301\nHelyettesít: Kiss Anna', '2026-12-02'],
+    ['no room', phys(from, { TeremNeve: null }), phys('2026-12-02T11:40:00+01:00', { TeremNeve: null }), 'Áthelyezett óra: Fizika', 'Kedd, dec. 1., 9:50 → szerda, dec. 2., 11:40', '2026-12-02'],
+    ['and cancelled', phys(from), phys('2026-12-02T11:40:00+01:00', { Allapot: { Nev: 'Elmaradt' } }), 'Elmarad: Fizika', 'Szerda, dec. 2. · 11:40–12:25', '2026-12-02'],
   ]) {
     const s = school(t)
     s.a.lessons = [L0, M0, before]; await s.poll()
@@ -596,7 +596,7 @@ test('#223 a week with an unreadable lesson is not known: its baseline stays, a 
     s.week = undefined
     s.a.lessons = [L0, M0, math({ TeremNeve: '204' })]
     assert.equal(await s.poll(), '1 sent', what)
-    assert.deepEqual(s.said(), [['Teremváltozás: Matematika', 'Kedd, 2. óra · 8:55–9:40\n112 → 204']], what)
+    assert.deepEqual(s.said(), [['Teremváltozás: Matematika', 'Kedd, dec. 1., 2. óra · 8:55–9:40\n112 → 204']], what)
     assert.equal(await s.poll(), 'ok', `${what}: once`)
     t.mock.restoreAll()
   }
@@ -619,20 +619,20 @@ test('#225 no move while the id is ambiguous; a genuine one stays; a blank id is
   }
   const s = school(t)
   assert.deepEqual(await sequence(s, [[a], [m(T2, '112'), m(T2, '113')], [m('2026-12-01T11:40:00+01:00', '112')]]),
-    [[], [], [['Áthelyezett óra: Matematika', 'Kedd, 8:55 → 11:40\nTerem: 112']]], 'against the last usable answer')
+    [[], [], [['Áthelyezett óra: Matematika', 'Kedd, dec. 1., 8:55 → 11:40\nTerem: 112']]], 'against the last usable answer')
 })
 
 test('#226 a room belongs to its subject: another subject under the same id is no room change, and inherits none', async (t) => {
   const phys = (extra = {}) => math({ Tantargy: subj('fizika'), ...extra }), none = (extra = {}) => math({ Tantargy: null, Nev: 'matematika', ...extra })
   for (const [what, polls, expected] of [
-    ['another subject', [math(), phys({ TeremNeve: '204' }), phys({ TeremNeve: '301' })], [[], [], [['Teremváltozás: Fizika', 'Kedd, 2. óra · 8:55–9:40\n204 → 301']]]],
+    ['another subject', [math(), phys({ TeremNeve: '204' }), phys({ TeremNeve: '301' })], [[], [], [['Teremváltozás: Fizika', 'Kedd, dec. 1., 2. óra · 8:55–9:40\n204 → 301']]]],
     ['another subject, its room later', [math(), phys({ TeremNeve: null }), phys({ TeremNeve: '204' })], [[], [], []]],
-    ['the subject missing for a while', [math(), none({ TeremNeve: '204' }), math({ TeremNeve: '204' })], [[], [], [['Teremváltozás: Matematika', 'Kedd, 2. óra · 8:55–9:40\n112 → 204']]]],
+    ['the subject missing for a while', [math(), none({ TeremNeve: '204' }), math({ TeremNeve: '204' })], [[], [], [['Teremváltozás: Matematika', 'Kedd, dec. 1., 2. óra · 8:55–9:40\n112 → 204']]]],
     ['the subject missing, then another', [math(), none({ TeremNeve: '204' }), phys({ TeremNeve: '204' })], [[], [], []]],
-    ['no subject ever', [none(), none({ TeremNeve: '204' })], [[], [['Teremváltozás: Matematika', 'Kedd, 2. óra · 8:55–9:40\n112 → 204']]]],
+    ['no subject ever', [none(), none({ TeremNeve: '204' })], [[], [['Teremváltozás: Matematika', 'Kedd, dec. 1., 2. óra · 8:55–9:40\n112 → 204']]]],
     ['renamed in KRÉTA, the same subject', [math(), math({ TeremNeve: '204', Tantargy: subj('emelt matematika', 'matematika') })],
-      [[], [['Teremváltozás: Emelt matematika', 'Kedd, 2. óra · 8:55–9:40\n112 → 204']]]],
-    ['another subject, substituted', [math(), phys({ TeremNeve: '204', HelyettesTanarNeve: 'Kiss Anna' })], [[], [['Helyettesítés: Fizika', 'Kedd, 2. óra · 8:55–9:40 · 204\nHelyettesít: Kiss Anna']]]],
+      [[], [['Teremváltozás: Emelt matematika', 'Kedd, dec. 1., 2. óra · 8:55–9:40\n112 → 204']]]],
+    ['another subject, substituted', [math(), phys({ TeremNeve: '204', HelyettesTanarNeve: 'Kiss Anna' })], [[], [['Helyettesítés: Fizika', 'Kedd, dec. 1., 2. óra · 8:55–9:40 · 204\nHelyettesít: Kiss Anna']]]],
   ]) {
     const s = school(t)
     assert.deepEqual(await sequence(s, polls.map((l) => [l])), expected, what)
@@ -643,7 +643,7 @@ test('#226 a room belongs to its subject: another subject under the same id is n
 test('#227 a weekly change is told once only when it says the same: another room or substitute is its own alert, delivered and retried', async (t) => {
   const days = ['2026-11-27', '2026-12-04']
   const at = (time, extra = [{}, {}]) => days.map((d, i) => lesson('p', `${d}T${time}:00+01:00`, { TeremNeve: '112', ...extra[i] }))
-  const said = [['Áthelyezett óra: Matematika', 'Péntek, 8:00 → 10:00\nTerem: 112\nHelyettesít: Kiss Anna'], ['Áthelyezett óra: Matematika', 'Péntek, 8:00 → 10:00\nTerem: 303\nHelyettesít: Nagy Béla']], before = at('08:00', [{}, { TeremNeve: '303' }])
+  const said = [['Áthelyezett óra: Matematika', 'Péntek, 8:00 → 10:00\nTerem: 112\nHelyettesít: Kiss Anna'], ['Áthelyezett óra: Matematika', 'Péntek, dec. 4., 8:00 → 10:00\nTerem: 303\nHelyettesít: Nagy Béla']], before = at('08:00', [{}, { TeremNeve: '303' }])
   const after = at('10:00', [{ HelyettesTanarNeve: 'Kiss Anna' }, { HelyettesTanarNeve: 'Nagy Béla', TeremNeve: '303' }])
   let s = school(t)
   assert.deepEqual(await sequence(s, [before, after]), [[], said])
@@ -762,13 +762,13 @@ test('#224 the backups server/README.md once made next to data/ are ignored too 
 
 test('#226a without a subject id a room is its source name\'s: another name is no room change, a missing one leaves what was known', async (t) => {
   const n = (Nev, TeremNeve, extra = {}) => math({ Tantargy: null, Nev, TeremNeve, ...extra })
-  const change = (title, rooms) => [[`Teremváltozás: ${title}`, `Kedd, 2. óra · 8:55–9:40\n${rooms}`]]
+  const change = (title, rooms) => [[`Teremváltozás: ${title}`, `Kedd, dec. 1., 2. óra · 8:55–9:40\n${rooms}`]]
   for (const [what, polls, expected, prefs] of [
     ['different names', [n('matematika', '112'), n('fizika', '204'), n('fizika', '301')], [[], [], change('Fizika', '204 → 301')]],
     ['different names, renamed alike', [n('matematika', '112'), n('fizika', '204')], [[], []], { subjects: { Matematika: 'Óra', Fizika: 'Óra' } }],
     ['another name, its room later', [n('matematika', '112'), n('fizika', null), n('fizika', '204')], [[], [], []]],
     ['the same name', [n('matematika', '112'), n('matematika', '204')], [[], change('Matematika', '112 → 204')]],
-    ['spaces and case', [n('emelt matematika', '112'), n(' Emelt  Matematika ', '204')], [[], [['Teremváltozás:  Emelt  Matematika ', 'Kedd, 2. óra · 8:55–9:40\n112 → 204']]]],
+    ['spaces and case', [n('emelt matematika', '112'), n(' Emelt  Matematika ', '204')], [[], [['Teremváltozás:  Emelt  Matematika ', 'Kedd, dec. 1., 2. óra · 8:55–9:40\n112 → 204']]]],
     ['the subject\'s name without an id', [n(null, '112', { Tantargy: { Nev: 'matematika' } }), n(null, '204', { Tantargy: { Nev: 'fizika', Uid: ' ' } })], [[], []]],
     ['no name either time', [n(null, '112'), n(' ', '204')], [[], []]],
     ['the name missing for a while', [n('matematika', '112'), n(null, '204'), n('matematika', '204')], [[], [], change('Matematika', '112 → 204')]],
@@ -826,7 +826,7 @@ test('a cut leaves no broken character, keeps the last line and the whole reques
 
 test('a lesson logged under a new id is the known one: only what really changed is said', async (t) => {
   const off = { Allapot: { Nev: 'Elmaradt' } }, kiss = { HelyettesTanarNeve: 'Kiss Anna' }, nagy = { HelyettesTanarNeve: 'Nagy Béla' }
-  const at = 'Kedd, 2. óra · 8:55–9:40', gone = ['Elmarad: Matematika', at], by = (who) => ['Helyettesítés: Matematika', `${at} · 112\nHelyettesít: ${who}`]
+  const at = 'Kedd, dec. 1., 2. óra · 8:55–9:40', gone = ['Elmarad: Matematika', at], by = (who) => ['Helyettesítés: Matematika', `${at} · 112\nHelyettesít: ${who}`]
   const logged = (extra) => math({ Uid: 'logged', ...extra }), other = (extra) => math({ Uid: 'other', ...extra })
   const phys = (extra) => math({ Uid: 'f', Tantargy: subj('fizika'), ...extra }), none = { Tantargy: { Nev: 'matematika' } }
   for (const [what, polls, expected] of [
@@ -858,4 +858,19 @@ test('a change under a new id whose alert went out isn\'t sent again when a late
   s.refuse = () => false
   await s.poll()
   assert.deepEqual(s.said().map(([x]) => x), ['Új üzenet: Kovács Anna'])
+})
+
+test("another week's change carries its date, this week's doesn't; a weekly one is still told once", async (t) => {
+  const at = (uid, day, room, from = '08:55') => lesson(uid, `${day}T${from}:00+01:00`, { Oraszam: 2, TeremNeve: room })
+  const anew = async (lessons) => {
+    const s = school(t), said = []
+    for (const room of ['112', '204']) { s.a.lessons = [L0, M0, ...lessons(room)]; await s.poll(); said.push(...s.said()) }
+    return said
+  }
+  assert.deepEqual(await anew((r) => [at('a', '2026-11-27', r), at('b', '2026-12-04', r)]),
+    [['Teremváltozás: Matematika', 'Péntek, 2. óra · 8:55–9:40\n112 → 204']])
+  assert.deepEqual(await anew((r) => [at('b', '2026-12-04', r)]),
+    [['Teremváltozás: Matematika', 'Péntek, dec. 4., 2. óra · 8:55–9:40\n112 → 204']])
+  assert.deepEqual(await anew((r) => [at('a', '2026-12-01', r), at('c', '2026-12-01', r, '09:50')]),
+    [['2 teremváltozás', 'Matematika · kedd, dec. 1. 8:55: 112 → 204\nMatematika · kedd, dec. 1. 9:50: 112 → 204']])
 })

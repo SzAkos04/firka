@@ -46,8 +46,8 @@ struct NotifierChangeTests {
     func roomChange() throws {
         let m = { (room: String?) in snapshot([math(tue, room: room, number: 2)]) }
         let out = sequence([m("112a"), m(" 112A "), m(nil), m("112a"), m("204"), m("204"), m(""), m("301")])
-        #expect(out.map(said) == [[], [], [], ["Teremváltozás: Matematika\nKedd, 2. óra · 8:55–9:40\n112a → 204"], [], [],
-                                  ["Teremváltozás: Matematika\nKedd, 2. óra · 8:55–9:40\n204 → 301"]])
+        #expect(out.map(said) == [[], [], [], ["Teremváltozás: Matematika\nKedd, dec. 1., 2. óra · 8:55–9:40\n112a → 204"], [], [],
+                                  ["Teremváltozás: Matematika\nKedd, dec. 1., 2. óra · 8:55–9:40\n204 → 301"]])
         #expect(try links(out.at(3)) == ["firka://timetable/2026-12-01"])
         #expect(sequence([m(nil), m("112")]).map(said) == [[]], "a room first learnt is no change")
     }
@@ -55,21 +55,33 @@ struct NotifierChangeTests {
     @Test("#252 a room of only dashes or spaces is no room: never said nor compared, a last known one neither", arguments: ["-", "–", " - ", "— —"])
     func roomOfDashes(none: String) {
         let m = { (room: String?) in snapshot([math(tue, room: room, number: 2)]) }
-        #expect(sequence([m("112"), m(none), m("204")]).map(said) == [[], ["Teremváltozás: Matematika\nKedd, 2. óra · 8:55–9:40\n112 → 204"]], "the last known room stays")
+        #expect(sequence([m("112"), m(none), m("204")]).map(said) == [[], ["Teremváltozás: Matematika\nKedd, dec. 1., 2. óra · 8:55–9:40\n112 → 204"]], "the last known room stays")
         #expect(sequence([m(none), m("112")]).map(said) == [[]], "a last known one")
         let sub = { (room: String?) in math(tue, room: room, number: 2, substitute: "Kiss Anna") }
-        let replaced = ["Helyettesítés: Matematika\nKedd, 2. óra · 8:55–9:40\nHelyettesít: Kiss Anna"]
+        let replaced = ["Helyettesítés: Matematika\nKedd, dec. 1., 2. óra · 8:55–9:40\nHelyettesít: Kiss Anna"]
         #expect(said(changes(m(none), snapshot([sub(none)]))) == replaced)
-        #expect(said(changes(m(none), snapshot([math(tue, 590, room: none)]))) == ["Áthelyezett óra: Matematika\nKedd, 8:55 → 9:50"])
+        #expect(said(changes(m(none), snapshot([math(tue, 590, room: none)]))) == ["Áthelyezett óra: Matematika\nKedd, dec. 1., 8:55 → 9:50"])
         #expect(said(changes(m(nil), snapshot([sub(none), sub(nil)]))) == replaced, "listed with dashes and without a room: one lesson, no conflict")
+    }
+
+    @Test("another week's change carries its date, this week's doesn't; a weekly one is still told once")
+    func otherWeekDated() {
+        let fri = budapest(2026, 11, 27), next = budapest(2026, 12, 4)
+        let m = { (day: Date, room: String, id: String) in math(day, id: id, room: room, number: 2) }
+        let both = { (room: String) in snapshot([m(fri, room, "a"), m(next, room, "b")]) }
+        #expect(said(changes(both("112"), both("204"))) == ["Teremváltozás: Matematika\nPéntek, 2. óra · 8:55–9:40\n112 → 204"])
+        #expect(said(changes(snapshot([m(next, "112", "b")]), snapshot([m(next, "204", "b")])))
+                == ["Teremváltozás: Matematika\nPéntek, dec. 4., 2. óra · 8:55–9:40\n112 → 204"])
+        let two = { (room: String) in snapshot([m(tue, room, "a"), math(tue, 590, id: "c", room: room, number: 3)]) }
+        #expect(changes(two("112"), two("204")).flatMap(\.lines) == ["Matematika · kedd, dec. 1. 8:55: 112 → 204", "Matematika · kedd, dec. 1. 9:50: 112 → 204"])
     }
 
     @Test("#215 one alert per lesson; hidden, finished and switched-off ones are silent")
     func roomChangeWithOthers() {
         let before = snapshot([math(tue, room: "112", number: 2)])
-        #expect(said(changes(before, snapshot([math(tue, room: "204", number: 2, cancelled: true)]))) == ["Elmarad: Matematika\nKedd, 2. óra · 8:55–9:40"])
+        #expect(said(changes(before, snapshot([math(tue, room: "204", number: 2, cancelled: true)]))) == ["Elmarad: Matematika\nKedd, dec. 1., 2. óra · 8:55–9:40"])
         #expect(said(changes(before, snapshot([math(tue, room: "204", number: 2, substitute: "Kiss Anna")])))
-                == ["Helyettesítés: Matematika\nKedd, 2. óra · 8:55–9:40\nHelyettesít: Kiss Anna\nTerem: 112 → 204"])
+                == ["Helyettesítés: Matematika\nKedd, dec. 1., 2. óra · 8:55–9:40\nHelyettesít: Kiss Anna\nTerem: 112 → 204"])
         let after = snapshot([math(tue, room: "204", number: 2)])
         #expect(changes(before, after, off: ["notifyLessons"]).isEmpty && changes(before, after, hidden: { $0.id == "m" }).isEmpty)
         let today = budapest(2026, 11, 26)
@@ -86,10 +98,10 @@ struct NotifierChangeTests {
         let f = { (day: Date, from: Int, room: String?, sub: String?) in math(day, from, id: "f", room: room, subject: "fizika", substitute: sub) }
         let old = snapshot([f(tue, 590, "204", nil)])
         let cases: [(Lesson, String, String)] = [
-            (f(tue, 700, "204", nil), "Áthelyezett óra: Fizika\nKedd, 9:50 → 11:40\nTerem: 204", "firka://timetable/2026-12-01"),
-            (f(wed, 700, "204", nil), "Áthelyezett óra: Fizika\nKedd, 9:50 → szerda, 11:40\nTerem: 204", "firka://timetable/2026-12-02"),
-            (f(wed, 700, "301", "Kiss Anna"), "Áthelyezett óra: Fizika\nKedd, 9:50 → szerda, 11:40\nTerem: 204 → 301\nHelyettesít: Kiss Anna", "firka://timetable/2026-12-02"),
-            (math(wed, 700, id: "f", subject: "fizika", cancelled: true), "Elmarad: Fizika\nSzerda · 11:40–12:25", "firka://timetable/2026-12-02"),
+            (f(tue, 700, "204", nil), "Áthelyezett óra: Fizika\nKedd, dec. 1., 9:50 → 11:40\nTerem: 204", "firka://timetable/2026-12-01"),
+            (f(wed, 700, "204", nil), "Áthelyezett óra: Fizika\nKedd, dec. 1., 9:50 → szerda, dec. 2., 11:40\nTerem: 204", "firka://timetable/2026-12-02"),
+            (f(wed, 700, "301", "Kiss Anna"), "Áthelyezett óra: Fizika\nKedd, dec. 1., 9:50 → szerda, dec. 2., 11:40\nTerem: 204 → 301\nHelyettesít: Kiss Anna", "firka://timetable/2026-12-02"),
+            (math(wed, 700, id: "f", subject: "fizika", cancelled: true), "Elmarad: Fizika\nSzerda, dec. 2. · 11:40–12:25", "firka://timetable/2026-12-02"),
         ]
         for (l, text, link) in cases {
             let a = changes(old, snapshot([l]))
@@ -121,19 +133,19 @@ struct NotifierChangeTests {
     func newIdWhenLogged() {
         let m = { (id: String, sub: String?) in math(tue, id: id, number: 2, substitute: sub) }
         let off = { (id: String) in math(tue, id: id, number: 2, cancelled: true) }
-        let cancelled = "Elmarad: Matematika\nKedd, 2. óra · 8:55–9:40", replaced = { (who: String) in "Helyettesítés: Matematika\nKedd, 2. óra · 8:55–9:40\nHelyettesít: \(who)" }
+        let cancelled = "Elmarad: Matematika\nKedd, dec. 1., 2. óra · 8:55–9:40", replaced = { (who: String) in "Helyettesítés: Matematika\nKedd, dec. 1., 2. óra · 8:55–9:40\nHelyettesít: \(who)" }
         #expect(said(changes(snapshot([m("plan", "Kiss Anna")]), snapshot([m("log", "Kiss Anna")]))) == [], "already announced")
         #expect(said(changes(snapshot([off("plan")]), snapshot([off("log")]))) == [], "a cancelled one too")
         #expect(said(changes(snapshot([m("plan", "Kiss Anna")]), snapshot([m("log", "Nagy Béla")]))) == [replaced("Nagy Béla")])
         #expect(said(changes(snapshot([m("plan", nil)]), snapshot([off("log")]))) == [cancelled], "newly cancelled")
         let rooms = { (id: String, room: String) in snapshot([math(tue, id: id, room: room, number: 2)]) }
-        #expect(said(changes(rooms("plan", "112"), rooms("log", "204"))) == ["Teremváltozás: Matematika\nKedd, 2. óra · 8:55–9:40\n112 → 204"])
+        #expect(said(changes(rooms("plan", "112"), rooms("log", "204"))) == ["Teremváltozás: Matematika\nKedd, dec. 1., 2. óra · 8:55–9:40\n112 → 204"])
     }
 
     @Test("a new id is matched to no lesson when more than one could be it")
     func newIdAmbiguous() {
         let off = { (id: String) in math(tue, id: id, number: 2, cancelled: true) }, on = { (id: String) in math(tue, id: id, number: 2) }
-        let cancelled = ["Elmarad: Matematika\nKedd, 2. óra · 8:55–9:40"]
+        let cancelled = ["Elmarad: Matematika\nKedd, dec. 1., 2. óra · 8:55–9:40"]
         #expect(said(changes(snapshot([off("a"), off("b")]), snapshot([off("c")]))) == cancelled, "two groups known")
         #expect(said(changes(snapshot([off("a")]), snapshot([off("c"), on("d")]))) == cancelled, "two groups now")
         #expect(said(changes(snapshot([off("a")]), snapshot([off("a"), off("c")]))) == cancelled, "the known one is still there")
@@ -147,10 +159,10 @@ struct NotifierChangeTests {
     @Test("#214 #221 a lesson listed twice is one; two different ones under one id say nothing until they agree")
     func duplicateLessons() {
         let plain = snapshot([math(tue, number: 2)]), sub = { (who: String) in math(tue, number: 2, substitute: who) }
-        #expect(said(changes(plain, snapshot([sub("Kiss Anna"), sub("Kiss Anna")]))) == ["Helyettesítés: Matematika\nKedd, 2. óra · 8:55–9:40\nHelyettesít: Kiss Anna"])
+        #expect(said(changes(plain, snapshot([sub("Kiss Anna"), sub("Kiss Anna")]))) == ["Helyettesítés: Matematika\nKedd, dec. 1., 2. óra · 8:55–9:40\nHelyettesít: Kiss Anna"])
         let conflict = snapshot([sub("Kiss Anna"), sub("Nagy Béla")])
         let out = sequence([plain, conflict, conflict, snapshot([sub("Nagy Béla")]), snapshot([sub("Nagy Béla")])])
-        #expect(out.map(said) == [[], [], ["Helyettesítés: Matematika\nKedd, 2. óra · 8:55–9:40\nHelyettesít: Nagy Béla"], []])
+        #expect(out.map(said) == [[], [], ["Helyettesítés: Matematika\nKedd, dec. 1., 2. óra · 8:55–9:40\nHelyettesít: Nagy Béla"], []])
     }
 
     func exam(_ day: Date, _ number: Int? = 2, topic: String? = "Törtek", mode: String? = "Írásbeli témazáró dolgozat") -> AnnouncedTest {
@@ -244,7 +256,7 @@ struct NotifierChangeTests {
         #expect(changes(old, snapshot(twice)).isEmpty && changes(old, snapshot(twice.reversed())).isEmpty, "the first occurrence is still there")
         #expect(changes(snapshot(twice), old).isEmpty && changes(snapshot(twice), snapshot([m(800, "112")])).isEmpty, "conflicting before")
         #expect(sequence([old, snapshot(twice), old]).map(said) == [[], []])
-        let moved = ["Áthelyezett óra: Matematika\nKedd, 8:55 → 11:40\nTerem: 112"]
+        let moved = ["Áthelyezett óra: Matematika\nKedd, dec. 1., 8:55 → 11:40\nTerem: 112"]
         #expect(sequence([old, snapshot([m(535, "112"), m(535, "113")]), snapshot([m(700, "112")])]).last.map(said) == moved, "against the last usable answer")
         #expect(said(changes(old, snapshot([m(700, "112"), m(700, "112")]))) == moved, "an exact repeat is one lesson")
         for id in ["", "  "] {
@@ -272,7 +284,7 @@ struct NotifierChangeTests {
             l.subject = nil
             return snapshot([l])
         }
-        let phys = "Teremváltozás: Fizika\nKedd, 2. óra · 8:55–9:40\n204 → 301", maths = "Teremváltozás: Matematika\nKedd, 2. óra · 8:55–9:40\n112 → 204"
+        let phys = "Teremváltozás: Fizika\nKedd, dec. 1., 2. óra · 8:55–9:40\n204 → 301", maths = "Teremváltozás: Matematika\nKedd, dec. 1., 2. óra · 8:55–9:40\n112 → 204"
         #expect(sequence([m("112"), p("204"), p("301")]).map(said) == [[], [phys]])
         #expect(sequence([m("112"), p(nil), p("204")]).map(said) == [[], []], "its room later")
         #expect(sequence([m("112"), none("204"), m("204")]).map(said) == [[], [maths]], "the subject missing for a while")
@@ -280,9 +292,9 @@ struct NotifierChangeTests {
         #expect(sequence([none("112"), none("204")]).map(said) == [[maths]], "no subject ever")
         var renamed = m("204")
         renamed.lessons[2].subject?.raw = "emelt matematika"
-        #expect(said(changes(m("112"), renamed)) == ["Teremváltozás: Emelt matematika\nKedd, 2. óra · 8:55–9:40\n112 → 204"])
+        #expect(said(changes(m("112"), renamed)) == ["Teremváltozás: Emelt matematika\nKedd, dec. 1., 2. óra · 8:55–9:40\n112 → 204"])
         let sub = snapshot([math(tue, room: "204", number: 2, subject: "fizika", substitute: "Kiss Anna")])
-        #expect(said(changes(m("112"), sub)) == ["Helyettesítés: Fizika\nKedd, 2. óra · 8:55–9:40 · 204\nHelyettesít: Kiss Anna"])
+        #expect(said(changes(m("112"), sub)) == ["Helyettesítés: Fizika\nKedd, dec. 1., 2. óra · 8:55–9:40 · 204\nHelyettesít: Kiss Anna"])
     }
 
     @Test("#226a without a subject id a room is its source name's")
@@ -293,7 +305,7 @@ struct NotifierChangeTests {
             return snapshot([l])
         }
         let m = { (room: String) in snapshot([math(tue, room: room, number: 2)]) }
-        let change = { (rooms: String) in ["Kedd, 2. óra · 8:55–9:40\n" + rooms] }
+        let change = { (rooms: String) in ["Kedd, dec. 1., 2. óra · 8:55–9:40\n" + rooms] }
         func said(_ s: [Snapshot]) -> [[String]] { sequence(s).map { $0.map { $0.lines.joined(separator: "\n") } } }
         #expect(said([n("matematika", "112"), n("fizika", "204"), n("fizika", "301")]) == [[], change("204 → 301")], "different names")
         #expect(said([n("matematika", "112"), n("fizika", nil), n("fizika", "204")]) == [[], []], "its room later")
@@ -322,7 +334,7 @@ struct NotifierChangeTests {
             return snapshot([Lesson(kreta: o)])
         }
         func said(_ s: [Snapshot]) -> [[String]] { sequence(s).map(self.said) }
-        let change = { (title: String, rooms: String) in ["Teremváltozás: \(title)\nKedd, 2. óra · 8:55–9:40\n\(rooms)"] }
+        let change = { (title: String, rooms: String) in ["Teremváltozás: \(title)\nKedd, dec. 1., 2. óra · 8:55–9:40\n\(rooms)"] }
         #expect(try said([kreta("112", name: nil), kreta("204", name: nil)]) == [[]], "A: nothing says it's the same lesson")
         #expect(try said([kreta("112", name: "matematika"), kreta("204", name: nil), kreta("204", name: "matematika"), kreta("204", name: "matematika")])
                 == [[], change("Matematika", "112 → 204"), []], "B: the name missing for a while hides no change")
@@ -352,7 +364,7 @@ struct NotifierChangeTests {
         }
         let a = changes(at(480, ["112", "303"]), at(600, ["112", "303"], ["Kiss Anna", "Nagy Béla"]))
         #expect(said(a) == ["Áthelyezett óra: Matematika\nPéntek, 8:00 → 10:00\nTerem: 112\nHelyettesít: Kiss Anna",
-                            "Áthelyezett óra: Matematika\nPéntek, 8:00 → 10:00\nTerem: 303\nHelyettesít: Nagy Béla"])
+                            "Áthelyezett óra: Matematika\nPéntek, dec. 4., 8:00 → 10:00\nTerem: 303\nHelyettesít: Nagy Béla"])
         #expect(links(a) == ["firka://timetable/2026-11-27", "firka://timetable/2026-12-04"])
         #expect(changes(at(480, [nil, nil]), at(600, ["1", "2"])).count == 2)
         #expect(said(changes(at(480), at(600))) == ["Áthelyezett óra: Matematika\nPéntek, 8:00 → 10:00\nTerem: 112"], "the same change: once")

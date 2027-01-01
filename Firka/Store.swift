@@ -437,7 +437,7 @@ final class AppStore {
         guard loggedIn else { return }
         adoptBackgroundSnapshot()
         data.writeWidgetData()
-        Task { await LessonLive.sync(data.widgetLessons, canStart: false) }
+        Task { await LessonLive.sync(data.widgetLessons, canStart: true) }  // a handed-over one shows it only as a new one
         Task { await ServerPush.sync() }  // the server applies them at its next poll
     }
 
@@ -516,6 +516,8 @@ final class AppStore {
         let base = data  // what the download falls back on
         do {
             var new = try await provider.fetch(old: data)
+            // left while it downloaded: nobody sees the news on screen (true: nothing for the phone to announce)
+            let server = await (Background.away() ? ServerPush.servesNow() : true)
             let disk = if let ownFile { ownFile } else { await Snapshot.loadAside() }  // nothing waits from here to the save
             guard self.provider === provider else { return }  // logged out (or switched) while downloading
             guard !Task.isCancelled else { return }
@@ -530,6 +532,7 @@ final class AppStore {
             new.keepBodies(from: data)  // a message opened while it downloaded
             data = new
             let saved = write(data)
+            if saved { Notifier.post(old: disk ?? base, new: new, server: server) }
             OwnMarks.shared.dropOldTicks(after: new)
             seedSeenGrades()
             weeks = [:]
