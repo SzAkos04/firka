@@ -92,9 +92,12 @@ enum SearchLogic {
         let cached = { (l: Lesson) in verified.contains(l.start.startOfWeek) ? "" : " · korábbi adat" }
 
         // subjects: what's on the screens now; one only in hidden lessons stays out
-        var subjects: [String: Subject] = [:]
+        var subjects: [String: Subject] = [:], raws: [String: Set<String>] = [:]  // the timetable's name can be shorter
         for s in visibleGrades.map(\.subject) + shown.compactMap(\.subject) + data.tests.map(\.subject) + data.homework.map(\.subject)
-            + data.absences.map(\.subject) { subjects[s.id] = subjects[s.id] ?? s }
+            + data.absences.map(\.subject) {
+            subjects[s.id] = subjects[s.id] ?? s
+            raws[s.id, default: []].insert(s.raw)
+        }
         let gradesBySubject = Dictionary(grouping: visibleGrades, by: \.subject.id)
         for s in subjects.values {
             let g = gradesBySubject[s.id] ?? []
@@ -102,7 +105,7 @@ enum SearchLogic {
             out.append(SearchItem(kind: .subject, id: "s:" + s.id, title: s.name,
                                   subtitle: [s.name != s.raw.capitalizedFirst ? "KRÉTA: \(s.raw.capitalizedFirst)" : nil, teacher?.renamedTeacher]
                                       .compactMap { $0 }.joined(separator: " · "),
-                                  keys: [s.name, s.raw].map(fold), date: nil, target: .subject(s), average: g.average))
+                                  keys: ([s.name] + (raws[s.id] ?? [])).map(fold), date: nil, target: .subject(s), average: g.average))
         }
         // rooms: the lesson held there now, else the next one, never one that's over or cancelled; `now`
         // moves on at each lesson start and end (`nextChange`)
@@ -117,9 +120,9 @@ enum SearchLogic {
             let state = l.cancelled ? " · elmarad" : l.substitute != nil ? " · helyettesítés" : ""
             out.append(SearchItem(kind: .lesson, id: "l:\(l.id)|\(l.start.timeIntervalSince1970)", title: l.title,
                                   subtitle: "\(HomeLogic.dayText(l.start, now: now)), \(l.number.map { "\($0). óra · " } ?? "")\(l.start.time)"
-                                      + (l.room?.knownRoom.map { " · \($0)" } ?? "") + state + cached(l),
+                                      + (l.room?.knownRoom.map { " · \($0.roomLabel)" } ?? "") + state + cached(l),
                                   keys: ([l.title, l.subject?.raw, l.room?.roomName, l.teacher, l.teacher?.renamedTeacher, l.substitute,
-                                          l.substitute?.renamedTeacher] as [String?]).compactMap { $0 }.map(fold),
+                                          l.substitute?.renamedTeacher] as [String?]).compactMap { $0 }.map(fold) + (l.subject.flatMap { raws[$0.id] } ?? []).map(fold),
                                   date: l.start, target: .lesson(l), end: l.end))
         }
         for t in data.tests {

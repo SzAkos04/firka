@@ -476,7 +476,7 @@ struct ScreenLogicTests {
         d.grades = try grades(gradeJSON("a", 5, 100), gradeJSON("b", 4, 100, subject: historyJSON))
         d.lessons = [lesson("l", day: monday, from: 480, substitute: "Ács Béla")]
         let n = Renames.names(in: d)
-        #expect(n.subjects == ["Matematika", "Történelem"])
+        #expect(n.subjects == [["Matematika"], ["Történelem"]])
         #expect(n.teachers == ["Ács Béla", "Kovács Anna"])
         #expect(Renames.matches("Matematika", search: "", custom: nil))
         #expect(Renames.matches("Matematika", search: "mat", custom: nil))
@@ -1067,5 +1067,90 @@ struct ScreenLogicTests {
         #expect(s.widgetLessons.allSatisfy { $0.room == nil } && s.lessons[0].room == raw)
         l.room = "A-12"
         #expect(l.spoken.hasSuffix("terem: A-12"))
+    }
+
+    @Test("a lesson's page: its own day's test, though another day's lesson has the same id")
+    func testOfAReusedIDsPage() {
+        let monday = lesson("1", day: Self.examDay, from: 645, number: 4), tuesday = lesson("1", day: Self.examDay.adding(days: 1), from: 645, number: 4)
+        let tests = [Self.test("t", 4)]
+        #expect(monday.announcedTest(in: tests, lessons: [monday, tuesday])?.id == "t")
+        #expect(tuesday.announcedTest(in: tests, lessons: [monday, tuesday]) == nil)
+    }
+
+    @Test("a lesson's page left open over a sync keeps its test")
+    func testOfASyncedLesson() {
+        let pushed = lesson("1", day: Self.examDay, from: 645, number: 4)
+        var synced = pushed
+        synced.topic = "Törtek"
+        #expect(pushed.announcedTest(in: [Self.test("t", 4)], lessons: [synced])?.id == "t")
+    }
+
+    @Test("an open page shows its item as the last sync has it, else as it was opened")
+    func latest() {
+        let pushed = lesson("1", day: Self.examDay, from: 645), other = lesson("1", day: Self.examDay.adding(days: 1), from: 645)
+        var cancelled = lesson("1", day: Self.examDay, from: 700)
+        cancelled.cancelled = true
+        #expect(pushed.latest(in: [other, cancelled]) == cancelled, "the same id that day, moved")
+        #expect(pushed.latest(in: [cancelled, pushed]) == pushed, "the very one first")
+        #expect(pushed.latest(in: [other]) == pushed)
+        var changed = Self.test("t", 4)
+        changed.topic = "Más"
+        #expect(Self.test("t", 4).latest(in: [changed]) == changed && Self.test("t", 4).latest(in: []) == Self.test("t", 4))
+    }
+
+    @Test("a coming lesson has no state yet; one that started, or is cancelled, says it")
+    func shownState() {
+        var l = lesson("1", day: monday, from: 480)
+        l.stateText = "Nem naplózott"
+        #expect(l.shownState(at: monday) == nil && l.shownState(at: l.start) == "Nem naplózott")
+        var off = lesson("2", day: monday, from: 480, cancelled: true)
+        off.stateText = "Elmaradt"
+        #expect(off.shownState(at: monday) == "Elmaradt")
+    }
+
+    @Test("a substituted lesson's room is said as a room")
+    func substitutedRoom() {
+        var l = lesson("1", day: monday, from: 480, substitute: "Fekete Lili")
+        l.room = "8"
+        #expect(l.rowDetails == "Helyettes: Fekete Lili · \("8-as terem".unbroken)")
+    }
+
+    @Test("a grade's weight is not said again beside words that name it")
+    func weightBesideMode() {
+        var g = grade("a", 5, 50, on: monday)
+        g.mode = "Házi dolgozat 50%"
+        #expect(g.weightNote(beside: g.mode) == nil && g.weightNote(beside: "Törtek") == "50%")
+        g.weight = 100
+        #expect(g.weightNote(beside: "Törtek") == nil)
+    }
+
+    @Test("an absence's lesson is written as a test's; a grade's word has a space before its number")
+    func wording() {
+        var a = Absence(id: "a", subject: Subject(id: "s", raw: "matematika"), date: monday, lessonNumber: 3, late: false, state: .pending)
+        #expect(a.lessonText == nil)
+        (a.lessonStart, a.lessonEnd) = (monday.addingTimeInterval(590 * 60), monday.addingTimeInterval(635 * 60))
+        #expect(a.lessonText == "3. óra · 9:50–10:35")
+        var g = grade("g", 5, on: monday)
+        g.text = "Jeles(5)"
+        #expect(g.valueText == "Jeles (5)")
+        g.text = "Kiválóan teljesített (dicséret)"
+        #expect(g.valueText == g.text)
+    }
+
+    @Test("one subject under two names: one row, the longer name, and a new name saved under both")
+    func renameOneSubject() {
+        var d = Snapshot()
+        var short = lesson("l", day: monday, from: 480, subject: "digitális 2")
+        short.subject?.id = "s"
+        d.lessons = [short]
+        d.grades = [grade("g", 5, on: monday, subject: "digitális kultúra 2")]
+        d.grades[0].subject.id = "s"
+        d.messageList = [Message(id: "f1", title: "t", author: "Rendszerüzenet", date: monday, html: ""),
+                         Message(id: "f2", title: "t", author: "Kovács Anna", date: monday, html: "")]
+        let n = Renames.names(in: d)
+        #expect(n.subjects == [["Digitális kultúra 2", "Digitális 2"]])
+        #expect(n.teachers == ["Kovács Anna"], "no system sender to rename")
+        #expect(Renames.spread(["Digitális 2": "Digi"], over: n.subjects) == ["Digitális 2": "Digi", "Digitális kultúra 2": "Digi"])
+        #expect(Renames.spread(["Digitális 2": "A", "Digitális kultúra 2": "B"], over: n.subjects) == ["Digitális 2": "A", "Digitális kultúra 2": "B"])
     }
 }

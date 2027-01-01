@@ -10,8 +10,11 @@ struct LessonDetail: View {
     @Environment(\.besideRow) private var brief
 
     var body: some View {
+        let week = store.cachedLessons(week: self.lesson.start.startOfWeek)
+        let lesson = self.lesson.latest(in: week)
+        let state = lesson.shownState(at: HomeLogic.now(Date()))
         // by the rule the lists use, against its week as known (hidden lessons too)
-        let test = lesson.announcedTest(in: store.data.tests, lessons: store.cachedLessons(week: lesson.start.startOfWeek))
+        let test = lesson.announcedTest(in: store.data.tests, lessons: week)
         let hw = lesson.homeworkID.flatMap { id in store.data.homework.first { $0.id == id } }
         let topic = lesson.topic.flatMap { $0.isEmpty ? nil : $0 }
         ThemeList {
@@ -27,21 +30,21 @@ struct LessonDetail: View {
                     if let t = lesson.teacher { LabeledContent("Tanár", value: t.renamedTeacher) }
                     if let s = lesson.substitute { LabeledContent("Helyettes", value: s.renamedTeacher, color: .substituted) }
                     // KRÉTA's "Elmaradt" is the first row
-                    if !lesson.cancelled, let state = lesson.stateText { LabeledContent("Állapot", value: state) }
+                    if !lesson.cancelled, let state { LabeledContent("Állapot", value: state) }
                     if let p = lesson.attendance { LabeledContent("Jelenlét", value: p) }
                 }
             } else if topic == nil, test == nil, hw == nil, !lesson.isEvent {
                 Section { Text("Ehhez az órához nincs téma, számonkérés vagy házi feladat.").foregroundStyle(.second) }
             }
             about(topic, test, hw)
-            if brief, lesson.stateText != nil || lesson.attendance != nil || lesson.substitute != nil && lesson.teacher != nil {
+            if brief, state != nil || lesson.attendance != nil || lesson.substitute != nil && lesson.teacher != nil {
                 Section {
                     if lesson.substitute != nil, let t = lesson.teacher { LabeledContent("Tanár", value: t.renamedTeacher) }
-                    if let state = lesson.stateText { LabeledContent("Állapot", value: state) }
+                    if let state { LabeledContent("Állapot", value: state) }
                     if let p = lesson.attendance { LabeledContent("Jelenlét", value: p) }
                 } header: { GroupGap() }
             }
-            hiding
+            hiding(lesson)
         }
         .fullTitle(lesson.title)
     }
@@ -49,7 +52,7 @@ struct LessonDetail: View {
     @ViewBuilder private func about(_ topic: String?, _ test: AnnouncedTest?, _ hw: Homework?) -> some View {
         if let topic { Section("Téma") { Text(topic) } }
         if let test {
-            Section("Számonkérés") { NavigationLink(value: test) { TestRow(test: test) }.accessibilityIdentifier("lessonTest") }
+            Section("Számonkérés") { NavigationLink(value: test) { TestRow(test: test, now: HomeLogic.now(Date())) }.accessibilityIdentifier("lessonTest") }
         }
         if let hw {
             Section("Házi feladat") {
@@ -60,7 +63,7 @@ struct LessonDetail: View {
         }
     }
 
-    @ViewBuilder private var hiding: some View {
+    @ViewBuilder private func hiding(_ lesson: Lesson) -> some View {
         if !lesson.isEvent {
             Section {
                 HideLessonButton(lesson: lesson)
@@ -78,6 +81,7 @@ struct GradeDetail: View {
     var body: some View {
         // Neptun's `kindText` is the term and `mode` the course code; it dates no result, only Firka's first download
         let university = store.data.university
+        let grade = self.grade.latest(in: store.visibleGrades)
         ThemeList {
             HStack {
                 Spacer()
@@ -91,7 +95,7 @@ struct GradeDetail: View {
                 if let m = grade.mode { LabeledContent(university ? "Tárgykód" : "Mód", value: m) }
                 if university, let c = grade.credit { LabeledContent("Kredit", value: c.creditText) }
                 if let w = grade.weight { LabeledContent("Súly", value: "\(w)%") }
-                if let s = grade.text { LabeledContent("Érték", value: s) }
+                if let s = grade.valueText { LabeledContent("Érték", value: s) }
                 if let t = grade.teacher { LabeledContent("Tanár", value: t.renamedTeacher) }
                 if university {
                     LabeledContent("Megjelent a Firkában", value: grade.date.hu("yMMMMd"))
@@ -107,8 +111,10 @@ struct GradeDetail: View {
 
 struct HomeworkDetail: View {
     let hw: Homework
+    @Environment(AppStore.self) private var store
 
     var body: some View {
+        let hw = self.hw.latest(in: store.data.homework)
         ThemeList {
             Section {
                 LabeledContent("Feladva", value: hw.given.hu("MMMMd EEEE"))
@@ -132,6 +138,7 @@ struct TestDetail: View {
     @Environment(AppStore.self) private var store
 
     var body: some View {
+        let test = self.test.latest(in: store.data.tests)
         // its lesson only when certain and current (`HomeLogic.confirmedLesson`); otherwise KRÉTA's number, not a guess
         let lesson = HomeLogic.confirmedLesson(of: test, in: store.knownLessons, verified: store.trustedWeeks(at: HomeLogic.now(Date())))
         ThemeList {

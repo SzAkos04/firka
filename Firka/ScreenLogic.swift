@@ -8,16 +8,23 @@ extension Lesson {
     /// The test announced for this lesson, by the one rule every screen uses (`HomeLogic.lesson(of:in:)`);
     /// `lessons`: the timetable around it, its hidden lessons too.
     func announcedTest(in tests: [AnnouncedTest], lessons: [Lesson]) -> AnnouncedTest? {
-        let day = lessons.contains(self) ? lessons : lessons + [self]
-        return tests.first { HomeLogic.lesson(of: $0, in: day)?.id == id }
+        // by occurrence: another day's lesson may have this id, and a sync may have changed this one under an open page
+        let day = lessons.contains { $0.occurrence == occurrence } ? lessons : lessons + [self]
+        return tests.first { HomeLogic.lesson(of: $0, in: day)?.occurrence == occurrence }
     }
 
     /// Cancelled or substituted, in words (not only by strikethrough and colour).
+    /// This lesson as its week has it now (a page stays open over a sync): the same one, else that day's with its id.
+    func latest(in week: [Lesson]) -> Lesson {
+        week.first { $0.occurrence == occurrence } ?? week.first { $0.id == id && $0.start.startOfDay == start.startOfDay } ?? self
+    }
+    /// The school system's word for its state; a coming lesson's is only its placeholder ("Nem naplózott"), so none.
+    func shownState(at now: Date) -> String? { start <= now || cancelled ? stateText : nil }
     var status: String? { cancelled ? "Elmarad" : substitute != nil ? "Helyettesítés" : nil }
     /// Its row's second line: who and where; a substitute's name with its word, so that both fit one line.
     var rowDetails: String {
-        if let sub = substitute { return [cancelled ? status : nil, "Helyettes: \(sub.renamedTeacher)", room?.knownRoom].compactMap { $0 }.joined(separator: " · ") }
         let place = room?.knownRoom.map { $0.roomLabel }.map { $0.count > 16 ? $0 : $0.unbroken }  // "7-es terem", not a bare "7"
+        if let sub = substitute { return [cancelled ? status : nil, "Helyettes: \(sub.renamedTeacher)", place].compactMap { $0 }.joined(separator: " · ") }
         return [status, teacher?.renamedTeacher.meaningful, place].compactMap { $0 }.joined(separator: " · ")  // a missing one leaves no gap
     }
     /// "8:55–9:40"
@@ -538,11 +545,31 @@ enum GradesLogic {
     }
 }
 
+extension Identifiable {
+    /// This item as the last sync has it (a page stays open over one); as it was when it's gone.
+    func latest(in now: [Self]) -> Self { now.first { $0.id == id } ?? self }
+}
+
+extension Absence {
+    /// "3. óra · 9:50–10:35", as a test's lesson is written.
+    var lessonText: String? {
+        guard let start = lessonStart, let end = lessonEnd else { return nil }
+        return [lessonNumber.map { "\($0). óra" }, "\(start.time)–\(end.time)"].compactMap { $0 }.joined(separator: " · ")
+    }
+}
+
 extension Grade {
+    /// KRÉTA's "Jeles(5)" with its space.
+    var valueText: String? { text?.replacing(/(\p{L})\((\d)/) { "\($0.1) (\($0.2)" } }
+
+    /// "200%": none at 100%, nor beside words that name it already.
+    func weightNote(beside words: String?) -> String? {
+        weight.flatMap { $0 == 100 || words?.contains("\($0)%") == true ? nil : "\($0)%" }
+    }
+
     /// "Törtek · Írásbeli röpdolgozat · 200%"; the weight only when it isn't 100% and isn't in the mode already.
     var details: String {
-        let weight = self.weight.flatMap { $0 == 100 || mode?.contains("\($0)%") == true ? nil : "\($0)%" }
-        return [topic, mode, weight].compactMap { $0 }.joined(separator: " · ")
+        return [topic, mode, weightNote(beside: mode)].compactMap { $0 }.joined(separator: " · ")
     }
 }
 

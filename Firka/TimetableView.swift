@@ -366,7 +366,7 @@ struct TimetableView: View {
             }
             HiddenFooter(count: hidden.count, showing: $showHidden)
             if !tests.rest.isEmpty {
-                Section("Számonkérés") { ForEach(tests.rest) { t in NavigationLink(value: t) { TestRow(test: t) } } }
+                Section("Számonkérés") { ForEach(tests.rest) { t in NavigationLink(value: t) { TestRow(test: t, now: HomeLogic.now(minute)) } } }
             }
         }
         .overlay {
@@ -634,7 +634,7 @@ private struct MonthDay: View {
             ForEach(shown) { l in
                 DayLessonRow(lesson: l, next: shown.after(l), test: dayTests.inLesson[l.id], hidden: hidden.contains(l))
             }
-            ForEach(dayTests.rest) { t in NavigationLink(value: t) { TestRow(test: t) } }
+            ForEach(dayTests.rest) { t in NavigationLink(value: t) { TestRow(test: t, now: HomeLogic.now(Date())) } }
             if nothing && awaited(day) {
                 SkeletonLessons(day: day, known: store.data.lessons.filter { !HiddenLessons.shared.isHidden($0) })
             } else if nothing {

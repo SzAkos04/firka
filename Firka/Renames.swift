@@ -48,7 +48,9 @@ struct RenameView: View {
         let (subjects, teachers) = Renames.names(in: store.data)
         ThemeForm {
             Section {
-                ForEach(filtered(subjects), id: \.self) { s in RenameRow(original: s, custom: $r.subjects[s], editing: $editing) }
+                ForEach(subjects.filter { !filtered($0).isEmpty }, id: \.self) { names in
+                    RenameRow(original: names[0], custom: custom(under: names), editing: $editing)
+                }
             } header: {
                 SectionTitle("Tantárgyak")
             } footer: { Note {
@@ -63,8 +65,18 @@ struct RenameView: View {
         .keyboardOverList(editing: editing)
         .searchable(text: $search, prompt: "Keresés")
         .navigationTitle("Átnevezés")
+        .onAppear {
+            let all = Renames.spread(r.subjects, over: subjects)
+            if all != r.subjects { r.subjects = all }
+        }
         // the widget and the Live Activity get their lesson names from the saved data
         .onDisappear { store.lessonsChanged() }
+    }
+
+    /// One new name for a subject, saved under every name KRÉTA has for it.
+    private func custom(under names: [String]) -> Binding<String?> {
+        Binding(get: { names.lazy.compactMap { Renames.shared.subjects[$0] }.first },
+                set: { new in for name in names { Renames.shared.subjects[name] = new } })
     }
 
     private func filtered(_ names: [String]) -> [String] {
@@ -96,15 +108,38 @@ private struct RenameRow: View {
 }
 
 extension Renames {
-    /// Every subject and teacher in the data, once each, in Hungarian alphabetical order.
-    static func names(in d: Snapshot) -> (subjects: [String], teachers: [String]) {
-        let subjects = Set(d.grades.map(\.subject.raw) + d.lessons.compactMap { $0.subject?.raw } + d.tests.map(\.subject.raw)
-                           + d.homework.map(\.subject.raw) + d.absences.map(\.subject.raw)).map(\.capitalizedFirst)
+    /// Every subject's names and every teacher in the data, once each, in Hungarian alphabetical order. A subject's names:
+    /// all that came under one id (KRÉTA's timetable can call it shorter than its grades), the longest, shown, first.
+    static func names(in d: Snapshot) -> (subjects: [[String]], teachers: [String]) {
+        let all = d.grades.map(\.subject) + d.lessons.compactMap(\.subject) + d.tests.map(\.subject)
+            + d.homework.map(\.subject) + d.absences.map(\.subject)
+        var groups: [Set<String>] = []  // no name in two of them
+        for same in Dictionary(grouping: all, by: \.id).values {
+            var names = Set(same.map(\.raw.capitalizedFirst))
+            groups.removeAll { group in
+                if group.isDisjoint(with: names) { return false }
+                names.formUnion(group)
+                return true
+            }
+            groups.append(names)
+        }
+        // not the school system's own notes: "Rendszerüzenet" is nobody to rename
+        let notes = d.messageList.filter { $0.source == "f" && $0.author?.localizedCaseInsensitiveContains("rendszer") != true }
         let teachers = Set(d.lessons.flatMap { [$0.teacher, $0.substitute] }
                            + d.grades.map(\.teacher) + d.tests.map(\.teacher) + d.homework.map(\.teacher)
-                           + d.messageList.filter { $0.source == "f" }.map(\.author)).compactMap { $0 }
+                           + notes.map(\.author)).compactMap { $0 }
         let sort = { (a: [String]) in a.sorted { $0.compare($1, locale: .hu) == .orderedAscending } }
-        return (sort(Array(subjects)), sort(teachers))
+        let before = { (a: String, b: String) in a.compare(b, locale: .hu) == .orderedAscending }
+        let subjects = groups.map { $0.sorted { $0.count != $1.count ? $0.count > $1.count : before($0, $1) } }
+        return (subjects.sorted { before($0[0], $1[0]) }, sort(teachers))
+    }
+
+    /// A subject renamed under one of its names only (the other came later, or two rows listed them): the rest get it too.
+    static func spread(_ renames: [String: String], over subjects: [[String]]) -> [String: String] {
+        subjects.reduce(into: renames) { renames, names in
+            guard let new = names.compactMap({ renames[$0] }).first else { return }
+            for name in names where renames[name] == nil { renames[name] = new }
+        }
     }
 
     /// The search on the rename screen finds the original and the own name.
