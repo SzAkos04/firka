@@ -1,3 +1,4 @@
+import SwiftUI
 import Testing
 import UIKit
 @testable import Firka
@@ -148,3 +149,20 @@ struct DayGridTests {
     }
 }
 
+
+@MainActor @Suite("Week block names")
+struct BlockLinesTests {
+    let long = "Történelem és állampolgári ismeretek"  // three lines in this width
+
+    private func picture(_ view: some View, height: CGFloat) -> Data? {
+        ImageRenderer(content: view.frame(width: 100, height: height, alignment: .topLeading)).uiImage?.pngData()
+    }
+    private func text(_ name: String, _ limit: Int?) -> some View { Text(name).font(.system(size: 12)).lineLimit(limit) }
+
+    @Test("a name over two lines is whole where there is room, else short: never cut")
+    func neverCut() {
+        let block = BlockLines(name: long, short: "Töri", lines: text)
+        #expect(picture(block, height: 200) == picture(text(long, nil), height: 200), "room for every line")
+        #expect(picture(block, height: 32) == picture(text("Töri", 2), height: 32), "room for two")
+    }
+}

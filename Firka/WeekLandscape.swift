@@ -372,14 +372,13 @@ private struct WeekBlock: View {
                         }
                         ViewThatFits(in: .horizontal) { line(name); line(l.shortTitle) }
                     } else {
-                        let lines = { (name: String) in
+                        BlockLines(name: name, short: l.shortTitle) { name, limit in
                             VStack(alignment: .leading, spacing: 0) {
                                 // the sign at the room, or here when that isn't shown
-                                (narrow || room == nil ? Text(name).substituted(l) : Text(name)).marked(look.marked).blockName().lineLimit(2)
+                                (narrow || room == nil ? Text(name).substituted(l) : Text(name)).marked(look.marked).blockName().lineLimit(limit)
                                 if !narrow, let room { Text(room).substituted(l).font(.caption2).foregroundStyle(look.second).lineLimit(1) }
                             }
                         }
-                        ViewThatFits(in: .vertical) { lines(name); lines(l.shortTitle) }
                     }
                 }
                 .strikethrough(l.cancelled)
@@ -429,6 +428,18 @@ private struct WeekBlock: View {
             .frame(minWidth: 300)
             .presentationCompactAdaptation(.popover)
         }
+    }
+}
+
+/// A taller block's subject and room: the subject's name, or its short one where the block hasn't the height.
+struct BlockLines<Lines: View>: View {
+    let name: String
+    let short: String
+    @ViewBuilder let lines: (_ name: String, _ limit: Int?) -> Lines
+
+    var body: some View {
+        // unlimited and at its own height, so a cut name doesn't pass as fitting
+        ViewThatFits(in: .vertical) { lines(name, nil).fixedSize(horizontal: false, vertical: true); lines(short, 2) }
     }
 }
 
