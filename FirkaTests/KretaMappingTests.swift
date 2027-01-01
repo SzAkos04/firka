@@ -18,6 +18,12 @@ struct KretaMappingTests {
         #expect(l.stateText == "Naplózott" && l.attendance == "Jelen" && l.testID == "t1" && l.homeworkID == "h1")
     }
 
+    @Test("KRÉTA's placeholder for an attendance not yet recorded is none")
+    func placeholderAttendance() throws {
+        let o: Ora = try decode(#"{"Uid":"l1","Datum":"2026-11-22T23:00:00Z","KezdetIdopont":"2026-11-23T07:00:00Z","VegIdopont":"2026-11-23T07:45:00Z","Tipus":{"Nev":"TanitasiOra"},"TanuloJelenlet":{"Nev":"Na","Leiras":"Nem definiált"}}"#)
+        #expect(Lesson(kreta: o).attendance == nil)
+    }
+
     @Test("cancelled lessons and school-calendar events")
     func lessonKinds() throws {
         let gone: Ora = try decode(lessonJSON("a", start: .now, cancelled: true))

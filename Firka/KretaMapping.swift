@@ -15,7 +15,8 @@ extension Lesson {
                   subject: o.tantargy.map(Subject.init(kreta:)), name: o.nev?.unlessBlank ?? o.tipus.leiras, nameIsType: o.nev?.unlessBlank == nil ? true : nil, number: o.oraszam,
                   teacher: o.tanarNeve?.unlessBlank, substitute: o.helyettesTanarNeve?.unlessBlank, room: o.teremNeve, topic: o.tema?.meaningful,
                   cancelled: (o.allapot?.nev ?? "").lowercased().contains("elmarad") || o.tipus.nev == "UresOra",
-                  stateText: o.allapot?.leiras?.meaningful, attendance: o.tanuloJelenlet?.leiras?.meaningful,
+                  stateText: o.allapot?.leiras?.meaningful,
+                  attendance: o.tanuloJelenlet?.leiras?.meaningful.flatMap { $0 == "Nem definiált" ? nil : $0 },
                   testID: o.bejelentettSzamonkeresUid?.unlessBlank, homeworkID: o.haziFeladatUid?.unlessBlank)
     }
 }

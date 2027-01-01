@@ -21,6 +21,19 @@ extension FirkaUITests {
         XCTAssertTrue(["K.287", "IB.025", "F29", "QBF13"].contains { uni.label.contains($0) }, "the room whole: \(uni.label)")
     }
 
+    /// The day passes while Home is open: homework due tomorrow says "Ma" after midnight, nothing else having changed.
+    func testDueDayFollowsMidnight() {
+        // this week's Thursday, 23:58: the demo's open maths homework is due on Friday; the clock starts 15 s from now,
+        // a minute of it a second, so midnight comes a little after the launch
+        let late = Self.monday.addingTimeInterval(3 * 86400 + 23 * 3600 + 58 * 60)
+        launch(["FIRKA_DEMO": "1", "FIRKA_HOME_SECTIONS": "homework", "FIRKA_HOME_NOW": iso(late),
+                "FIRKA_HOME_TICKS": "\(Date().timeIntervalSince1970 + 15)", "FIRKA_HOME_REDRAW": "1"])
+        let due = any("homeworkDue")
+        XCTAssertTrue(shows(due))
+        XCTAssertTrue(due.label.hasSuffix("Határidő: holnap"), due.label)  // the row's words, its day last
+        XCTAssertTrue(poll(40) { due.label.hasSuffix("Határidő: ma") }, due.label)
+    }
+
     func testSurpriseGradesReveal() {
         launch()
         let hidden = app.buttons.matching(NSPredicate(format: "label CONTAINS 'jegy, rejtve'"))

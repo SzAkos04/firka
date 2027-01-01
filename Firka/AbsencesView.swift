@@ -130,14 +130,13 @@ struct AbsenceRow: View {
 
 struct AbsenceDetail: View {
     let absence: Absence
+    @Environment(AppStore.self) private var store
 
     var body: some View {
-        let a = absence
+        let a = absence.latest(in: store.data.absences)
         ThemeList {
             LabeledContent("Dátum", value: a.date.hu("yMMMMd EEEE"))
-            if let start = a.lessonStart, let end = a.lessonEnd {
-                LabeledContent("Óra", value: [a.lessonNumber.map { "\($0)." }, "\(start.time)–\(end.time)"].compactMap { $0 }.joined(separator: " "))
-            }
+            if let lesson = a.lessonText { LabeledContent("Óra", value: lesson) }
             LabeledContent("Típus", value: a.late ? "Késés (\(Absence.validLateMinutes(a.lateMinutes).map { "\($0) perc" } ?? "ismeretlen időtartam"))" : "Hiányzás")
             LabeledContent("Állapot", value: a.state.name, color: a.state.color)
             if a.state == .excused, let t = a.excuse { LabeledContent("Igazolás", value: t) }

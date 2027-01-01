@@ -41,6 +41,19 @@ import UIKit
         #expect(avg == [g("g1", 5, 100), g("g2", 4, 100)].average)
     }
 
+    @Test("a subject the timetable calls shorter: its lessons are found by either name, their room said as one")
+    func searchShortName() {
+        var l = lesson("l", day: monday.adding(days: 1), from: 480, number: 1, subject: "digitális 2")
+        l.subject?.id = "s-digitális kultúra 2"
+        l.room = "8"
+        let items = index(lessons: [l], grades: [g("g1", 5, 100, subject: "digitális kultúra 2")])
+        for query in ["digitális kultúra", "digitális 2"] {
+            let found = SearchLogic.search(query, in: items, now: now)
+            #expect(found.contains { $0.kind == .lesson } && found.contains { $0.kind == .subject }, "\(query)")
+        }
+        #expect(items.first { $0.kind == .lesson }?.subtitle.contains("8-as terem") == true)
+    }
+
     @Test("search privacy: an unrevealed grade or a hidden lesson isn't there, nor a subject only they have")
     func searchPrivacy() {
         let hid = lesson("h", day: monday.adding(days: 1), from: 800, number: 7, subject: "hittan")

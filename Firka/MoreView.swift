@@ -56,19 +56,24 @@ struct HomeworkList: View {
     @Environment(AppStore.self) private var store
 
     var body: some View {
-        let today = HomeLogic.now(Date()).startOfDay
+        // redrawn as Home is: "Holnap" becomes "Ma" at midnight
+        TimelineView(.periodic(from: .now, by: HomeLogic.redraw)) { list(now: HomeLogic.now($0.date)) }
+            .skeleton(store.firstSync)
+            .listState("homework", isEmpty: store.shown.homework.isEmpty, empty: "Nincs házi feladat", image: "party.popper")
+            .navigationTitle("Házi feladatok")
+            .refreshable { await store.pulled() }
+    }
+
+    private func list(now: Date) -> some View {
+        let today = now.startOfDay
         let (open, done, past) = HomeLogic.homeworkSections(store.shown.homework, today: today, isDone: OwnMarks.shared.isDone)
-        let rows = { (items: [Homework]) in ForEach(items) { h in NavigationLink(value: h) { HomeworkRow(hw: h) }.opens(h) } }
-        ThemeList {
+        let rows = { (items: [Homework]) in ForEach(items) { h in NavigationLink(value: h) { HomeworkRow(hw: h, now: now) }.opens(h) } }
+        return ThemeList {
             StaleRow(note: store.staleNote("homework", isEmpty: store.shown.homework.isEmpty))
             if !open.isEmpty { Section("Közelgő") { rows(open) } }
             if !done.isEmpty { Section { DisclosureGroup { rows(done) } label: { Text("Kész").accessibilityIdentifier("doneHomework") } } header: { GroupGap() } }
             if !past.isEmpty { Section("Korábbi") { rows(past) } }
         }
-        .skeleton(store.firstSync)
-        .listState("homework", isEmpty: store.shown.homework.isEmpty, empty: "Nincs házi feladat", image: "party.popper")
-        .navigationTitle("Házi feladatok")
-        .refreshable { await store.pulled() }
     }
 }
 
@@ -76,17 +81,20 @@ struct TestsList: View {
     @Environment(AppStore.self) private var store
 
     var body: some View {
+        TimelineView(.periodic(from: .now, by: HomeLogic.redraw)) { list(now: HomeLogic.now($0.date)) }
+            .skeleton(store.firstSync)
+            .listState("tests", isEmpty: store.shown.tests.isEmpty, empty: "Nincs bejelentett számonkérés", image: "checkmark")
+            .navigationTitle("Számonkérések")
+            .refreshable { await store.pulled() }
+    }
+
+    private func list(now: Date) -> some View {
         // Home's rule: over when its certain lesson has ended, else at the end of its day
-        let now = HomeLogic.now(Date())
         let (upcoming, past) = HomeLogic.testSections(store.shown.tests, lessons: store.shown.lessons, verified: store.trustedWeeks(at: now), now: now)
-        ThemeList {
+        return ThemeList {
             StaleRow(note: store.staleNote("tests", isEmpty: store.shown.tests.isEmpty))
-            if !upcoming.isEmpty { Section("Közelgő") { ForEach(upcoming) { t in NavigationLink(value: t) { TestRow(test: t) }.opens(t) } } }
-            if !past.isEmpty { Section("Korábbi") { ForEach(past) { t in NavigationLink(value: t) { TestRow(test: t) }.opens(t) } } }
+            if !upcoming.isEmpty { Section("Közelgő") { ForEach(upcoming) { t in NavigationLink(value: t) { TestRow(test: t, now: now) }.opens(t) } } }
+            if !past.isEmpty { Section("Korábbi") { ForEach(past) { t in NavigationLink(value: t) { TestRow(test: t, now: now) }.opens(t) } } }
         }
-        .skeleton(store.firstSync)
-        .listState("tests", isEmpty: store.shown.tests.isEmpty, empty: "Nincs bejelentett számonkérés", image: "checkmark")
-        .navigationTitle("Számonkérések")
-        .refreshable { await store.pulled() }
     }
 }

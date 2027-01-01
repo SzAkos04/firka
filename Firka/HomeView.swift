@@ -129,7 +129,7 @@ struct HomeView: View {
                 case .surprise: NewGradesSection(open: data.university ? nil : { path.append($0) })
                 case .today: todaySection(day: day, lessons: dayLessons, current: current, rowTests: rowTests, now: now, fresh: freshness == .fresh,
                                           free: all.contains(.now) ? nil : free)
-                case .tests: testsSection(tests, limit: p.home.limit(.tests))
+                case .tests: testsSection(tests, now: now, limit: p.home.limit(.tests))
                 case .homework: homeworkSection(now: now, limit: p.home.limit(.homework))
                 case .grades: gradesSection(limit: p.home.limit(.grades))
                 case .messages: messagesSection(limit: p.home.limit(.messages))
@@ -253,11 +253,11 @@ struct HomeView: View {
     }
 
     @ViewBuilder
-    private func testsSection(_ tests: [AnnouncedTest], limit: Int) -> some View {
+    private func testsSection(_ tests: [AnnouncedTest], now: Date, limit: Int) -> some View {
         if !tests.isEmpty {
             let (shown, more) = HomeLogic.preview(tests, limit: limit)
             Section {
-                ForEach(shown) { t in NavigationLink(value: t) { TestRow(test: t) } }
+                ForEach(shown) { t in NavigationLink(value: t) { TestRow(test: t, now: now) } }
                 if more { NavigationLink("Összes számonkérés", value: MoreView.Page.tests).accessibilityIdentifier("allTests") }
             } header: { header("Közelgő számonkérések", cached: store.data.failed.contains("tests")) }
         }
@@ -269,7 +269,7 @@ struct HomeView: View {
         if !homework.isEmpty {
             let (shown, more) = HomeLogic.preview(homework, limit: limit)
             Section {
-                ForEach(shown) { h in NavigationLink(value: h) { HomeworkRow(hw: h) } }
+                ForEach(shown) { h in NavigationLink(value: h) { HomeworkRow(hw: h, now: now) } }
                 if more { NavigationLink("Összes házi feladat", value: MoreView.Page.homework).accessibilityIdentifier("allHomework") }
             } header: { header("Házi feladatok", cached: store.data.failed.contains("homework")) }
         }

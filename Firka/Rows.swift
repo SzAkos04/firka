@@ -38,7 +38,7 @@ struct GradeRow: View {
         let badge = GradeBadge(text: grade.badge, grade: grade.level)
         let when = Group {
             Text(grade.date.hu("MMMd").unbroken)
-            if let w = grade.weight, w != 100 { Text("\(w)%") }
+            if let w = grade.weightNote(beside: details) { Text(w) }
             if !grade.isMidYear { Text(grade.kindText ?? "") }
         }
         .font(.caption)
@@ -73,11 +73,12 @@ struct GradeRow: View {
 /// only when its lesson is certain (`HomeLogic.testWhen`), else the day.
 struct TestRow: View {
     let test: AnnouncedTest
+    /// The parent's clock: a row reading the time itself isn't redrawn when only the day changes.
+    let now: Date
     @Environment(AppStore.self) private var store
     @Environment(\.theme) private var theme
 
     var body: some View {
-        let now = HomeLogic.now(Date())
         let when = HomeLogic.testWhen(test, lessons: store.knownLessons, verified: store.trustedWeeks(at: now), now: now)
         VStack(alignment: .leading, spacing: 2) {
             Text(test.subject.name).fontWeight(theme.style.lead)
@@ -90,6 +91,8 @@ struct TestRow: View {
 
 struct HomeworkRow: View {
     let hw: Homework
+    /// The parent's clock, as `TestRow`'s.
+    let now: Date
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.theme) private var theme
 
@@ -106,7 +109,7 @@ struct HomeworkRow: View {
                 Label(state, systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(.second)
             } else {
                 // relative, by Budapest's days ("Holnap"); the date stays on its page
-                let due = HomeLogic.dayText(hw.due, now: HomeLogic.now(Date()))
+                let due = HomeLogic.dayText(hw.due, now: now)
                 Text(due).font(.caption)
                     .accessibilityLabel("Határidő: \(due.lowercased())")
                     .accessibilityIdentifier("homeworkDue")
