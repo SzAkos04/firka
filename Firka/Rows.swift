@@ -28,13 +28,21 @@ struct LessonRow: View {
     }
 }
 
+extension Grade {
+    /// Under the subject in a grade's row.
+    var rowDetails: String {
+        // a term grade's kind stands under its day already
+        [level == nil ? text : nil, topic ?? mode ?? (isMidYear ? kindText : nil)].compactMap { $0 }.joined(separator: " · ")
+    }
+}
+
 struct GradeRow: View {
     let grade: Grade
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         // text grades ("Nem írt" etc.) only have a short "-" badge, so spell them out here
-        let details = [grade.level == nil ? grade.text : nil, grade.topic ?? grade.mode ?? grade.kindText].compactMap { $0 }.joined(separator: " · ")
+        let details = grade.rowDetails
         let badge = GradeBadge(text: grade.badge, grade: grade.level)
         let when = Group {
             Text(grade.date.hu("MMMd").unbroken)
@@ -51,7 +59,7 @@ struct GradeRow: View {
                     VStack(alignment: .leading, spacing: 0) { when }.accessibilitySortPriority(-1)  // said last, as at ordinary sizes
                 }
                 Text(grade.subject.name).font(.body)  // wide enough for iOS to hyphenate a long word properly
-                Text(details).font(.caption).foregroundStyle(.second)
+                if !details.isEmpty { Text(details).font(.caption).foregroundStyle(.second) }
             }
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         } else {
@@ -59,7 +67,7 @@ struct GradeRow: View {
                 badge
                 VStack(alignment: .leading, spacing: 2) {
                     Text(grade.subject.name).rowName()
-                    Text(details).font(.subheadline).foregroundStyle(.second).lineLimit(1)
+                    if !details.isEmpty { Text(details).font(.subheadline).foregroundStyle(.second).lineLimit(1) }
                 }
                 .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }  // from the name, as in a lesson's row
                 Spacer()

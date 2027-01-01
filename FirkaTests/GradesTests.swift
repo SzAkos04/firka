@@ -344,6 +344,20 @@ struct GradesTests {
         #expect(try row("a", all).expected == nil && row("b", all).expected(.end) == 3)
         #expect(try row("c", all).expected(.half) == nil && row("c", all).expected(.end) == 4, "one without a half-year grade")
     }
+
+    @MainActor @Test("a revealed grade says what it did to the average; a hidden one says nothing of it")
+    func revealedNoteIsSpoken() throws {
+        let g = try grades(gradeJSON("a", 5, 100)).at(0), note = RevealNote(text: "Átlag 4,00 → 4,50 ▲", good: true)
+        #expect(NewGradeRow.spoken(g, hidden: false, note: note).hasSuffix("Átlag 4,00 → 4,50 ▲"))
+        #expect(!NewGradeRow.spoken(g, hidden: true, note: note).contains("Átlag"))
+    }
+
+    @Test("a year-end grade's kind is said once in its row")
+    func termGradeKindOnce() throws {
+        var g = try grades(gradeJSON("y", 5, 100, kind: "evvegi_jegy_ertekeles")).at(0)
+        (g.topic, g.mode, g.kindText) = (nil, nil, "Év végi jegy")
+        #expect(!g.isMidYear && !g.rowDetails.contains("Év végi jegy"), "said by the day already: \(g.rowDetails)")
+    }
 }
 
 @Suite("Surprise grade reveal notes")

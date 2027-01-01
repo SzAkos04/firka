@@ -293,7 +293,7 @@ private struct MonthHeader: View {
     var body: some View {
         let s = slots[selected]
         HStack {
-            Button { selected -= 1 } label: { Image(systemName: "chevron.left") }
+            Button { selected = max(selected - 1, 0) } label: { Image(systemName: "chevron.left") }
                 .disabled(selected == 0)
                 .accessibilityLabel("Előző hónap")
                 .accessibilityIdentifier("previousMonth")
@@ -313,7 +313,7 @@ private struct MonthHeader: View {
                     }
                 }
                 .accessibilityIdentifier("monthTitle")
-            Button { selected += 1 } label: { Image(systemName: "chevron.right") }
+            Button { selected = min(selected + 1, slots.count - 1) } label: { Image(systemName: "chevron.right") }
                 .disabled(selected == slots.count - 1)
                 .accessibilityLabel("Következő hónap")
                 .accessibilityIdentifier("nextMonth")
