@@ -942,6 +942,21 @@ extension Global {
             #expect(!s.loggedIn && s.data.grades.isEmpty)
         }
 
+        @Test("moved to a new phone: the settings come with the backup, the logins don't; a new login is let in, with nothing of the old one's",
+              arguments: ["A", "N"])
+        func newPhone(_ old: String) async throws {
+            _ = world(old, parked: ["B"])
+            Token.delete()
+            NeptunSession.delete()
+            Keychain.delete(account: Accounts.key)
+            let s = launch()
+            #expect(!s.loggedIn && s.data.grades.isEmpty && Snapshot.load() == nil)
+            #expect(await s.signedIn(testToken(user: "uj")) && s.loggedIn && s.error != AppStore.notSaved)
+            #expect(who(Login.active) == "j" && s.parked.isEmpty && s.data.grades.isEmpty && s.seenGrades == nil)
+            // as after a logout, Firka's calendar is all that stays
+            #expect(Set(settings().allKeys as? [String] ?? []).isSubset(of: [Pref.calendarID, Pref.calendarSource]), "\(settings())")
+        }
+
         // MARK: KRÉTA's login page
 
         @Test("the known user and school go into KRÉTA's login page, whatever is in them, and nowhere else; never a password, never half of it")

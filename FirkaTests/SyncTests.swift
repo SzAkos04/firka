@@ -1524,6 +1524,13 @@ extension Global {
             #expect(s.data.studentName == "Háttérben frissült" && Stub.requests.isEmpty)
         }
 
+        @Test("a clock set ahead and back again: a sync stamped in the future isn't a fresh one")
+        func clockSetBack() async {
+            let s = store(cache: cachedSnapshot("Jövőbeli", age: -86_400))
+            await s.refreshIfStale()
+            #expect(!Stub.requests.isEmpty)
+        }
+
         @Test("back in the app, the saved file is read only if it is another one than the last time")
         func unchangedFileNotRead() async {
             let c = cachedSnapshot("Friss", age: 60)

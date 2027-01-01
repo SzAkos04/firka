@@ -590,7 +590,8 @@ final class AppStore {
     func refreshIfStale() async {
         adoptBackgroundSnapshot()
         await LessonLive.sync(data.widgetLessons, canStart: true)
-        if let u = data.updated, Date().timeIntervalSince(u) < 300 { return }
+        // either way: one stamped ahead (the clock was set forward, then back) would stay fresh until then
+        if let u = data.updated, abs(Date().timeIntervalSince(u)) < 300 { return }
         await refresh(asked: false)
     }
 

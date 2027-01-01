@@ -297,7 +297,9 @@ enum Accounts {
         var whose = owner
         // the first change ever, and the phone died before the owner reached the disk: the settings are the parked one's
         if whose == nil, let login, !list.isEmpty, !list.contains(where: { $0.login.isAccount(of: login) }) { whose = Owner.halfway }
-        if login != nil || whose == Owner.leaving || whose == Owner.halfway {
+        // someone's settings and no login (a new phone gets them from the backup, not the Keychain's logins): they're
+        // cleared like after a logout, or no login would ever be let in
+        if login != nil || (whose != nil && whose != Owner.nobody) {
             // no owner yet: the update that brought it, with one account as ever
             if let id, exists(snapshotFile(id)), Snapshot.load() == nil {
                 Snapshot.delete()
