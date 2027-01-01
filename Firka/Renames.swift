@@ -32,6 +32,12 @@ extension Subject {
     var name: String { Renames.shared.subject(raw.capitalizedFirst) }
 }
 
+extension Subject {
+    /// What one subject's names are gathered by: its id. A university's is the course code ("EA"), which unrelated
+    /// subjects share, and a blank one is none: then the name itself.
+    func nameKey(university: Bool) -> String { university ? raw : id.meaningful ?? raw }
+}
+
 extension String {
     /// A teacher's name as the user renamed it.
     var renamedTeacher: String { Renames.shared.teacher(self) }
@@ -114,7 +120,7 @@ extension Renames {
         let all = d.grades.map(\.subject) + d.lessons.compactMap(\.subject) + d.tests.map(\.subject)
             + d.homework.map(\.subject) + d.absences.map(\.subject)
         var groups: [Set<String>] = []  // no name in two of them
-        for same in Dictionary(grouping: all, by: \.id).values {
+        for same in Dictionary(grouping: all, by: { $0.nameKey(university: d.university) }).values {
             var names = Set(same.map(\.raw.capitalizedFirst))
             groups.removeAll { group in
                 if group.isDisjoint(with: names) { return false }
