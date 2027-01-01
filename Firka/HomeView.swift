@@ -92,11 +92,14 @@ struct HomeView: View {
         }
         let nothing = !sections.isEmpty && data.updated != nil && stale == nil && store.error == nil && !sections.contains(where: has)
 
+        let warning = store.error ?? stale ?? (freshness == .incomplete ? "Az órarend egy részét még nem sikerült letölteni." : nil)
+        // the warning's details have the retry (a university's line has none): no second one further down
+        let retry = warning == nil || (data.university && !store.loginPostponed)
         ThemeList {
             // one line when something is wrong (a failed sync says it; else the lists kept from before, else the
             // timetable weeks that didn't come), its details and the retry a tap away; nothing while everything is
             // current. The details are KRÉTA's parts: a university's line is just the line.
-            if part != .right, let line = store.error ?? stale ?? (freshness == .incomplete ? "Az órarend egy részét még nem sikerült letölteni." : nil) {
+            if part != .right, let line = warning {
                 let label = Label(line, systemImage: "exclamationmark.triangle").foregroundStyle(Color.pending).font(.footnote)
                     .multilineTextAlignment(.leading)
                     .accessibilityIdentifier(store.error == nil ? "homeStale" : "homeError")
@@ -121,11 +124,11 @@ struct HomeView: View {
             // the finished year's recap, on top until the next one starts; it is in Jegyek › Bizonyítvány too
             if part != .right { RecapCard(onHome: true, now: now, recap: $recap) }
             // the timetable's state and the retry are never hidden along with the lesson card
-            if part != .right, !all.contains(.now) { Section { FreshnessNotes(freshness: freshness) } }
+            if part != .right, !all.contains(.now) { Section { FreshnessNotes(freshness: freshness, retry: retry) } }
 
             ForEach(sections) { section in
                 switch section {
-                case .now: nowSection(card: card, now: now, freshness: freshness, free: free)
+                case .now: nowSection(card: card, now: now, freshness: freshness, free: free, retry: retry)
                 case .surprise: NewGradesSection(open: data.university ? nil : { path.append($0) })
                 case .today: todaySection(day: day, lessons: dayLessons, current: current, rowTests: rowTests, now: now, fresh: freshness == .fresh,
                                           free: all.contains(.now) ? nil : free)
@@ -177,7 +180,7 @@ struct HomeView: View {
 
     /// Arriving at the lesson comes first: what and where.
     @ViewBuilder
-    private func nowSection(card: HomeLogic.Card?, now: Date, freshness: HomeLogic.Freshness, free: TimetableNav.Ahead?) -> some View {
+    private func nowSection(card: HomeLogic.Card?, now: Date, freshness: HomeLogic.Freshness, free: TimetableNav.Ahead?, retry: Bool) -> some View {
         let apart = theme != .kockas && card != nil  // the card ends round: rows of its section would cut it off square, and hang on it
         Section {
             if let card {
@@ -191,9 +194,9 @@ struct HomeView: View {
             } else if freshness == .neverLoaded && !store.loading {
                 Text("Nem sikerült betölteni az órarendet.").foregroundStyle(.second)
             }
-            if !apart { FreshnessNotes(freshness: freshness) }
+            if !apart { FreshnessNotes(freshness: freshness, retry: retry) }
         }
-        if apart, freshness != .fresh { Section { FreshnessNotes(freshness: freshness) } }
+        if apart, freshness != .fresh { Section { FreshnessNotes(freshness: freshness, retry: retry) } }
     }
 
     @ViewBuilder
@@ -242,7 +245,9 @@ struct HomeView: View {
                     SectionTitle(day == now.startOfDay ? "Mai órák" : day.hu("EEEE, MMMM d.").capitalizedFirst)
                     Spacer(minLength: 8)
                     if let summary {
-                        Text("\(summary.whole ? "" : "még ")\(summary.count) óra · \(summary.end.time)-ig")
+                        let left = "\(summary.whole ? "" : "még ")\(summary.count) óra · ", until = "\(summary.end.time)-ig"
+                        Text(left + until.unbroken)  // no line break at the hyphen
+                            .accessibilityLabel(left + until)
                             .headerSide().foregroundStyle(.second)
                             .accessibilityIdentifier("daySummary")
                     }
@@ -309,10 +314,11 @@ struct HomeView: View {
         if !store.shown.absences.isEmpty {
             Section {
                 Button { openURL(AppTab.absences.url) } label: {
-                    LabeledContent {
-                        Disclosure()
-                    } label: {
+                    // not LabeledContent: a wrapped summary pushed the arrow under itself
+                    HStack {
                         Text(AbsenceStats(store.shown.absences).summary).foregroundStyle(.primary)
+                        Spacer(minLength: 8)
+                        Disclosure()
                     }
                 }
                 .accessibilityIdentifier("homeAbsences")
@@ -325,12 +331,14 @@ struct HomeView: View {
 private struct FreshnessNotes: View {
     @Environment(AppStore.self) private var store
     let freshness: HomeLogic.Freshness
+    /// False while the line on top offers it.
+    let retry: Bool
 
     var body: some View {
         if case .stale(let since) = freshness {
             Text("Az órarend legutóbbi sikeres frissítése: \(since.hu("MMMd HH:mm"))").font(.footnote).foregroundStyle(.second)
         }
-        if freshness != .fresh && !store.loading {
+        if retry && freshness != .fresh && !store.loading {
             Button("Újrapróbálás") { Task { await store.refresh() } }.accentAction().accessibilityIdentifier("homeRetry")
         }
     }

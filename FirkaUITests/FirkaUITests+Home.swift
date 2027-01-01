@@ -176,6 +176,13 @@ extension FirkaUITests {
         keepScreenshot("p4-tests-list")
     }
 
+    /// The warning on top has the retry a tap away: no second one stands alone further down.
+    func testHomeWarningHasTheOnlyRetry() {
+        launch(["FIRKA_DEMO": "offlineFirst"], on: "Kezdőlap")
+        XCTAssertTrue(shows(app.buttons["homeStatus"], timeout: 10))
+        XCTAssertFalse(app.buttons["homeRetry"].exists)
+    }
+
     /// One line when something's wrong, its details and the retry a tap away; the affected section marked.
     func testHomeStatusDetails() {
         continueAfterFailure = true
