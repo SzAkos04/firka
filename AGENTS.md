@@ -95,8 +95,7 @@ finding short, but leave none out.
 
 ## Parallel work: one agent, one worktree, one pull request
 
-Several agents work on this Mac at once: assume another one is working right now. The main checkout is
-`<main checkout>`.
+Several agents work on this Mac at once: assume another one is working right now. The main checkout is the first line of `git worktree list`.
 
 **Before starting**
 - `git fetch origin`, then look at what is going on: `git worktree list`, `gh pr list -R SzAkos04/firka` (drafts too).
