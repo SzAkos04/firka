@@ -38,8 +38,11 @@ enum TimetableNav {
     }
 
     /// Coming back to the app, the timetable opens again by the day's rules (the evening move) only while it still shows
-    /// the day it chose itself, not one chosen on purpose, even the same date.
-    static func reopensAutomatically(day: Date, autoSelected: Date?, picked: Bool) -> Bool { !picked && day == autoSelected }
+    /// the day it chose itself, not one chosen on purpose, even the same date. `jumped`: where "Ma" led; once that day has passed,
+    /// it was today's, not a day chosen.
+    static func reopensAutomatically(day: Date, autoSelected: Date?, picked: Bool, jumped: Date? = nil, today: Date = .distantPast) -> Bool {
+        !picked && (day == autoSelected || (day == jumped && day < today))
+    }
 
     /// The last day (a Sunday) of the loaded weeks in a row from `week` on; nil when `week` itself isn't loaded.
     /// Nothing past a gap: a later week loaded on its own says nothing about the one before it.
@@ -272,7 +275,8 @@ enum TimetableNav {
     private var month: Date?
     private var latest = 0
     private var running: (month: Date, asOf: Date?)?
-    private var joined: [CheckedContinuation<Void, Never>] = []
+    /// Loads of the same, waiting for the running one: told whether it landed.
+    private var joined: [CheckedContinuation<Bool, Never>] = []
 
     var lessons: [Lesson] { byWeek.values.flatMap { $0 } }
     var loading: Bool { !pending.isEmpty }
@@ -283,7 +287,11 @@ enum TimetableNav {
     func load(month: Date, asOf: Date? = nil, weeks: [Date], seed: (Date) -> [Lesson], fetch: @escaping @Sendable (Date) async -> [Lesson],
               stillShown: @escaping () -> Bool) async {
         // the same month on the same data is already loading (a pull to refresh and its sync's own reload): wait for it
-        if let r = running, r.month == month, r.asOf == asOf { return await withCheckedContinuation { joined.append($0) } }
+        if let r = running, r.month == month, r.asOf == asOf {
+            // one cancelled (the month left, and back at once) landed nothing: this one loads it itself
+            if await withCheckedContinuation({ joined.append($0) }) || Task.isCancelled || !stillShown() { return }
+            return await self.load(month: month, asOf: asOf, weeks: weeks, seed: seed, fetch: fetch, stillShown: stillShown)
+        }
         latest += 1
         let ticket = latest
         running = (month, asOf)
@@ -300,7 +308,8 @@ enum TimetableNav {
         guard ticket == latest else { return }  // a newer load ends the waits
         pending = []  // cancelled or no longer shown: no spinner left behind
         running = nil
-        joined.forEach { $0.resume() }
+        let landed = !Task.isCancelled && stillShown(), waiting = joined
         joined = []
+        waiting.forEach { $0.resume(returning: landed) }
     }
 }

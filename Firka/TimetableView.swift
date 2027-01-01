@@ -41,6 +41,8 @@ struct TimetableView: View {
     @State private var monthLessonDays = Set<Date>()
     @State private var opened = false
     @State private var autoSelected: Date?
+    /// Where "Ma" led, in the week or the month.
+    @State private var jumped: Date?
     /// Why it opened on another day than today; shown while that day is still the one it picked.
     @State private var entryNote: String?
     @State private var path = NavigationPath()
@@ -86,7 +88,7 @@ struct TimetableView: View {
     private func openTimetable() {
         if opening != nil { openAsked(); return }
         let now = TimetableNav.entryClock(now: Date(), returning: opened)
-        guard !opened || TimetableNav.reopensAutomatically(day: day, autoSelected: autoSelected, picked: picked) else {
+        guard !opened || TimetableNav.reopensAutomatically(day: day, autoSelected: autoSelected, picked: picked, jumped: jumped, today: now.startOfDay) else {
             if day <= now.startOfDay { entryNote = nil }  // its day has come: nothing left to explain
             return
         }
@@ -116,7 +118,7 @@ struct TimetableView: View {
                 // the views cross-fade, one over the other: the upper one comes and goes, what is under it stays as it is
                 if landscape { weekPages(upright: false) }
                 else if monthMode {
-                    MonthTimetable(selected: $day, picked: $picked, lessonDays: $monthLessonDays, loader: month, whole: !two, retries: monthRetries)
+                    MonthTimetable(selected: $day, picked: $picked, jumped: $jumped, lessonDays: $monthLessonDays, loader: month, whole: !two, retries: monthRetries)
                         .zIndex(2).transition(.opacity)
                 }
                 else if wholeWeek { weekPages(upright: true).zIndex(1).transition(.opacity) }
@@ -232,7 +234,7 @@ struct TimetableView: View {
         }
         .themedGround()  // one surface with the list
         .toolbar {
-            Button("Ma") { show(today) }
+            Button("Ma") { show(today); jumped = day }
                 .disabled(atOverview)
         }
         .task(id: week) { await load() }
@@ -422,12 +424,13 @@ struct WeekArrow: View {
 private struct TimetableStaleRow: View {
     let note: String
     let retry: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack {
+        (AnyLayout.beside(typeSize)) {
             Label(note, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Color.pending)
                 .accessibilityIdentifier("timetableStale")
-            Spacer()
+            if !typeSize.isAccessibilitySize { Spacer() }
             Button("Újrapróbálás", action: retry)
                 .font(.footnote).buttonStyle(.borderless).accentAction().accessibilityIdentifier("timetableStaleRetry")
         }
@@ -496,6 +499,7 @@ struct MonthTimetable: View {
     @Binding var selected: Date
     /// A day tapped here is chosen on purpose (the week view keeps its column); "Ma" and another month aren't.
     @Binding var picked: Bool
+    @Binding var jumped: Date?
     @Binding var lessonDays: Set<Date>
     @State private var month: Date
     let loader: MonthLoad
@@ -507,11 +511,12 @@ struct MonthTimetable: View {
     /// A week of it that nothing is known of yet; one at hand is only looked up again.
     private func awaited(_ day: Date) -> Bool { loader.isLoading(week: day.startOfWeek) && !store.isLoaded(week: day.startOfWeek) }
 
-    init(selected: Binding<Date>, picked: Binding<Bool>, lessonDays: Binding<Set<Date>>, loader: MonthLoad, whole: Bool, retries: Int) {
+    init(selected: Binding<Date>, picked: Binding<Bool>, jumped: Binding<Date?>, lessonDays: Binding<Set<Date>>, loader: MonthLoad, whole: Bool, retries: Int) {
         (self.loader, self.whole, self.retries) = (loader, whole, retries)
         _lessonDays = lessonDays
         _selected = selected
         _picked = picked
+        _jumped = jumped
         _month = State(initialValue: selected.wrappedValue.startOfMonth)
     }
 
@@ -572,7 +577,7 @@ struct MonthTimetable: View {
             // where the week view's "Ma" leads too: on a free weekend, the next school day
             let opening = TimetableNav.openingDay(today: now, lessonDays: TimetableNav.lessonDays(store.data.lessons + lessons),
                                                    synced: store.data.syncedWeeks)
-            Button("Ma") { month = opening.startOfMonth; selected = opening; picked = false }
+            Button("Ma") { month = opening.startOfMonth; selected = opening; picked = false; jumped = opening }
                 .disabled(month == opening.startOfMonth && selected == opening)
         }
         .refreshable { await retry() }
@@ -614,6 +619,7 @@ private struct MonthDay: View {
     static func name(_ day: Date) -> String { day.hu("MMMMd EEEE").capitalizedFirst }
     @Environment(AppStore.self) private var store
     @State private var showHidden = false
+    @Environment(\.dynamicTypeSize) private var typeSize
     private func awaited(_ day: Date) -> Bool { loader.isLoading(week: day.startOfWeek) && !store.isLoaded(week: day.startOfWeek) }
 
     var body: some View {
@@ -638,17 +644,17 @@ private struct MonthDay: View {
             if nothing && awaited(day) {
                 SkeletonLessons(day: day, known: store.data.lessons.filter { !HiddenLessons.shared.isHidden($0) })
             } else if nothing {
-                HStack {
+                (AnyLayout.beside(typeSize)) {
                     Text(weekFailed ? "Nem sikerült betölteni" : "Nincs óra").foregroundStyle(.second)
                     if weekFailed {
-                        Spacer()
+                        if !typeSize.isAccessibilitySize { Spacer() }
                         Button("Újrapróbálás") { Task { await retry() } }
                             .accentAction().accessibilityIdentifier("timetableRetry")
                     }
                 }
             }
         } header: {
-            if named { Text(Self.name(day)) }
+            if named { SectionTitle(Self.name(day)) }
         }
         HiddenFooter(count: hidden.count, showing: $showHidden)
             .onChange(of: day) { showHidden = false }
@@ -680,6 +686,7 @@ private struct DayCell: View {
     /// Its week is still loading: a grey dot on a school day until it's known.
     let awaited: Bool
     let loaded: Bool
+    @Environment(\.theme) private var theme
 
     var body: some View {
         let real = lessons.filter { !$0.isEvent && !HiddenLessons.shared.isHidden($0) }
@@ -690,10 +697,11 @@ private struct DayCell: View {
             Text(date.hu("d"))
                 .font(.callout.monospacedDigit().weight(today && selected ? .bold : .regular))
                 .lineLimit(1).minimumScaleFactor(0.3)  // the largest text shrinks into the circle
+                .padding(.horizontal, 4)  // clear of its edge
                 .frame(width: 32, height: 32)
                 // the picked day is filled, today only outlined unless it's the picked one
                 .background { if selected { Circle().fill(Color.accent) } else if today { Circle().strokeBorder(Color.accent, lineWidth: 1.5) } }
-                .foregroundStyle(selected ? Color(.systemBackground) : today || !real.isEmpty || schoolBreak != nil ? .primary : .secondary)
+                .foregroundStyle(selected ? Color(.systemBackground) : today || !real.isEmpty || schoolBreak != nil ? .primary : theme.style.second)
                 .frame(maxWidth: .infinity)
                 .background { if let b = schoolBreak { band(b) } }
             HStack(spacing: 3) {

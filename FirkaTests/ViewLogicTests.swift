@@ -467,6 +467,23 @@ struct MonthLoadTests {
         #expect(await calls.n == 4, "newer data (another sync) loads again")
     }
 
+    /// Leaving the month and coming straight back: the new load joins the one just cancelled, which lands nothing.
+    @Test("joined to a cancelled load: loads the month itself")
+    func joinedACancelledLoad() async {
+        let screen = MonthLoad(), gate = Gate()
+        let load = { await screen.load(month: self.month, weeks: [self.c], seed: { _ in [] },
+                                       fetch: self.fetch([self.c: self.ls("december", self.c)], held: [self.c: gate]), stillShown: { true }) }
+        let first = Task { await load() }
+        await until { screen.loading }
+        let second = Task { await load() }
+        await Task.yield()
+        first.cancel()
+        gate.release()
+        await first.value
+        await second.value
+        #expect(screen.byWeek[c]?.map(\.id) == ["december"] && !screen.loading)
+    }
+
     actor Counter { var n = 0; func add() { n += 1 } }
 
     @Test("logged out or another account meanwhile: nothing pending lands")

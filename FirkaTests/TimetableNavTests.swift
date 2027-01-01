@@ -276,6 +276,10 @@ struct TimetableNavTests {
         #expect(!TimetableNav.reopensAutomatically(day: saturday, autoSelected: saturday, picked: true), "the same date picked on purpose")
         #expect(!TimetableNav.reopensAutomatically(day: friday, autoSelected: saturday, picked: false), "moved elsewhere")
         #expect(!TimetableNav.reopensAutomatically(day: saturday, autoSelected: nil, picked: false), "opened by a link")
+        // "Ma" leads to a day of its own: once that has passed, the day's rules again
+        #expect(TimetableNav.reopensAutomatically(day: friday, autoSelected: saturday, picked: false, jumped: friday, today: saturday), "\"Ma\", next morning")
+        #expect(!TimetableNav.reopensAutomatically(day: friday, autoSelected: saturday, picked: false, jumped: friday, today: friday), "\"Ma\", the same day")
+        #expect(!TimetableNav.reopensAutomatically(day: friday, autoSelected: saturday, picked: true, jumped: friday, today: saturday), "picked since")
     }
 
     @Test("#113 the same free weekend day: chosen automatically, no column; picked on purpose (link, tap, month), its column")
