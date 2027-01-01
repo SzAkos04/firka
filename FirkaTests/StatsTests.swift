@@ -445,6 +445,11 @@ struct StatsTests {
     @Test("the absences' days, oldest to newest; none without any")
     func absenceRange() throws {
         #expect(StatsLogic.absenceRange([]) == nil)
+        let older = budapest(2026, 10, 1), newer = budapest(2026, 12, 11)
+        for list in [[absence("a", newer), absence("b", older)], [absence("b", older), absence("a", newer)]] {
+            let range = try #require(StatsLogic.absenceRange(list))
+            #expect(range == DayRange(start: older, last: newer))
+        }
     }
 
     @Test("the class difference is between the two averages as they are shown")
@@ -452,5 +457,6 @@ struct StatsTests {
         let day = budapest(2026, 10, 1, 8)
         let c = StatsLogic.classComparison([g("m", 4, 100, day)], classAverages: ["mat": 3.925])
         #expect(c?.theirs.hu2 == "3,93" && c?.difference.signedHu2 == "+0,07")
+        #expect(StatsLogic.shownDifference(4, 3.925).signedHu2 == "+0,07", "a subject's row and page")
     }
 }

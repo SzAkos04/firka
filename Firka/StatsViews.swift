@@ -635,7 +635,7 @@ struct ClassComparisonView: View {
                 Section {
                     ForEach(c.rows, id: \.subject.id) { r in
                         NavigationLink(value: r.subject) {
-                            ValueRow(title: r.subject.name, subtitle: "\(r.mine.hu2) · osztály \(r.theirs.hu2)", value: (r.mine - r.theirs).signedHu2)
+                            ValueRow(title: r.subject.name, subtitle: "\(r.mine.hu2) · osztály \(r.theirs.hu2)", value: StatsLogic.shownDifference(r.mine, r.theirs).signedHu2)
                         }
                         .accessibilityIdentifier("classRow")
                     }
@@ -669,7 +669,7 @@ struct SubjectStatsSection: View {
                 // the class average itself is in the page's summary; an earlier sync's is said here too
                 ValueRow(title: "Osztályátlaghoz képest",
                          subtitle: StatsLogic.classAveragesCurrent(store.data) ? nil : "a korábban letöltött osztályátlaggal számolva",
-                         value: (a - c).signedHu2)
+                         value: StatsLogic.shownDifference(a, c).signedHu2)
                     .accessibilityIdentifier("subjectClass")
             }
             if let next = StatsLogic.nextGrade(grades, rounding: store.rounding) {
