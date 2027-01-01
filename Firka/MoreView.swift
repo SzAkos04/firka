@@ -17,10 +17,11 @@ struct MoreView: View {
                     // the unread count before the chevron, like Mail's mailboxes (.badge would draw it after)
                     let unread = store.data.unreadCount, title = MessageFilter.menuTitle(university: store.data.university)
                     NavigationLink(value: Page.messages) {
-                        LabeledContent {
-                            if unread > 0 { Text(unread, format: .number) }
-                        } label: {
+                        // not LabeledContent: in a narrow row it put the count under the icon
+                        HStack {
                             RowLabel(title, systemImage: "envelope")
+                            Spacer(minLength: 8)
+                            if unread > 0 { Text(unread, format: .number).foregroundStyle(.second).fixedSize() }
                         }
                     }
                     .accessibilityLabel(title)  // the number once, in words: "3 olvasatlan üzenet"

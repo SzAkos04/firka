@@ -48,6 +48,8 @@ struct RenameView: View {
     @Environment(AppStore.self) private var store
     @State private var search = ""
     @FocusState private var editing: Bool
+    /// The name last typed into: its row stays, though the new name may not match the search any more.
+    @State private var typed: String?
 
     var body: some View {
         @Bindable var r = Renames.shared
@@ -55,7 +57,7 @@ struct RenameView: View {
         ThemeForm {
             Section {
                 ForEach(subjects.filter { !filtered($0).isEmpty }, id: \.self) { names in
-                    RenameRow(original: names[0], custom: custom(under: names), editing: $editing)
+                    RenameRow(original: names[0], custom: custom(under: names).noting { typed = names[0] }, editing: $editing)
                 }
             } header: {
                 SectionTitle("Tantárgyak")
@@ -64,12 +66,13 @@ struct RenameView: View {
             } }
             if !teachers.isEmpty {
                 Section("Tanárok") {
-                    ForEach(filtered(teachers), id: \.self) { t in RenameRow(original: t, custom: $r.teachers[t], editing: $editing) }
+                    ForEach(filtered(teachers), id: \.self) { t in RenameRow(original: t, custom: $r.teachers[t].noting { typed = t }, editing: $editing) }
                 }
             }
         }
         .keyboardOverList(editing: editing)
         .searchable(text: $search, prompt: "Keresés")
+        .onChange(of: search) { typed = nil }
         .navigationTitle("Átnevezés")
         .onAppear {
             let all = Renames.spread(r.subjects, over: subjects)
@@ -86,7 +89,14 @@ struct RenameView: View {
     }
 
     private func filtered(_ names: [String]) -> [String] {
-        names.filter { Renames.matches($0, search: search, custom: Renames.shared.subjects[$0] ?? Renames.shared.teachers[$0]) }
+        Renames.shown(names, search: search, keep: typed) { Renames.shared.subjects[$0] ?? Renames.shared.teachers[$0] }
+    }
+}
+
+private extension Binding where Value: Sendable {
+    /// `note` runs before every write.
+    func noting(_ note: @escaping @MainActor () -> Void) -> Binding {
+        Binding(get: { wrappedValue }, set: { note(); wrappedValue = $0 })
     }
 }
 
@@ -146,6 +156,10 @@ extension Renames {
             guard let new = names.compactMap({ renames[$0] }).first else { return }
             for name in names where renames[name] == nil { renames[name] = new }
         }
+    }
+
+    static func shown(_ names: [String], search: String, keep: String?, custom: (String) -> String?) -> [String] {
+        names.filter { $0 == keep || matches($0, search: search, custom: custom($0)) }
     }
 
     /// The search on the rename screen finds the original and the own name.

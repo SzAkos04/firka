@@ -212,22 +212,34 @@ private struct HalfTitle: ViewModifier {
     }
 }
 
+/// Whether equal parts of a segmented picker this wide would cut the longest of `titles`.
+func segmentsCut(_ titles: [String], width: CGFloat) -> Bool {
+    let font = UIFont.systemFont(ofSize: 13, weight: .semibold), margins: CGFloat = 12
+    let longest = titles.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+    return width > 0 && longest + margins > width / CGFloat(max(titles.count, 1))
+}
+
 private struct WholeSegments: ViewModifier {
     @Environment(\.half) private var half
-    func body(content: Content) -> some View { content.background { if half?.narrow == true { Probe().accessibilityHidden(true) } } }
+    func body(content: Content) -> some View { content.background { Probe(narrow: half?.narrow == true).accessibilityHidden(true) } }
 
     /// SwiftUI has no way to say it: the picker is found beside this view.
     private struct Probe: UIViewRepresentable {
+        let narrow: Bool
         func makeUIView(context: Context) -> Finder { Finder() }
-        func updateUIView(_: Finder, context: Context) {}
+        func updateUIView(_ finder: Finder, context: Context) { finder.narrow = narrow; finder.setNeedsLayout() }
     }
     private final class Finder: UIView {
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
+        /// A narrow half: by content whatever the words.
+        var narrow = false
+        override func layoutSubviews() {
+            super.layoutSubviews()
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 func picker(_ v: UIView) -> UISegmentedControl? { v as? UISegmentedControl ?? v.subviews.lazy.compactMap(picker).first { _ in true } }
-                sequence(first: self as UIView, next: \.superview).prefix(8).lazy.compactMap(picker).first { _ in true }?.apportionsSegmentWidthsByContent = true
+                guard let found = sequence(first: self as UIView, next: \.superview).prefix(8).lazy.compactMap(picker).first(where: { _ in true }) else { return }
+                let titles = (0..<found.numberOfSegments).compactMap(found.titleForSegment)
+                found.apportionsSegmentWidthsByContent = narrow || segmentsCut(titles, width: bounds.width)
             }
         }
     }

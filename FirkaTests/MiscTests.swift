@@ -112,6 +112,17 @@ struct MiscTests {
         #expect(KretaError.badAnswer.errorDescription == "A szerver válasza nem értelmezhető. Próbáld újra később.")
         #expect(KretaError.storage.errorDescription == AppStore.notSaved, "one failure, one text")
     }
+
+    @Test("the row being renamed stays while its new name no longer matches the search")
+    func renamedRowStays() {
+        let shown = Renames.shown(["Matematika", "Fizika"], search: "matek", keep: "Matematika") { _ in "Mate" }
+        #expect(shown == ["Matematika"])
+    }
+
+    @Test("a message's preview goes on past the greeting's line")
+    func messagePreview() {
+        #expect("<p>Kedves Diák!</p><p>Holnap rövidített órák lesznek.</p>".preview.split(separator: "\n").count == 1)
+    }
 }
 
 @Suite("Background refresh, and coming to the front")

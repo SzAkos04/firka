@@ -73,3 +73,12 @@ import Testing
         #expect(HomeLogic.halves([.now]) == ([.now], []) && HomeLogic.halves([]) == ([], []))
     }
 }
+
+@Suite("A segmented picker's words")
+struct SegmentWidthTests {
+    @Test("equal parts while the longest word has room, else by content")
+    func cut() {
+        let titles = MessageFilter.allCases.map(\.rawValue)
+        #expect(segmentsCut(titles, width: 288) && !segmentsCut(titles, width: 390))
+    }
+}
