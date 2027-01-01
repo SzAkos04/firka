@@ -72,6 +72,12 @@ struct RecapPagesATests {
         #expect(columns(1, [1, 2, 2, 3, 4, 0, 9]).map(\.count) == [1, 2, 2, 3, 4, 9] && columns(1, [1, 2, 2, 3, 4, 0, 9]).last?.grade == 5)
     }
 
+    @Test("the first place's card counts its fives, and says nothing of them without one")
+    func firstPlace() {
+        let line = { (fives: Int) in RecapTopPage.fivesLine(.init(subject: Subject(id: "a", raw: "a"), average: 4, fives: fives)) }
+        #expect(line(12) == "12 ötös az évben" && line(1) == "1 ötös az évben" && line(0) == nil)
+    }
+
     /// In dark mode the words are pure white, the ground nowhere.
     private func hasWhite(_ image: UIImage) throws -> Bool {
         let cg = try #require(image.cgImage)
