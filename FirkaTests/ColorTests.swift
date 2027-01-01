@@ -73,4 +73,19 @@ struct ColorTests {
         let want = Color(hex: style == .light ? 0x3A7A0C : 0xA7DC22)
         #expect(contrast(.firkaGreen, want, style) < 1.01, "the same green as before, in \(style == .light ? "light" : "dark")")
     }
+
+    @Test("an absence state reads on its own capsule, which is the same in every theme", arguments: [UIUserInterfaceStyle.light, .dark])
+    func absenceCapsule(_ style: UIUserInterfaceStyle) {
+        let trait = UITraitCollection(userInterfaceStyle: style)
+        /// `top` as it looks laid on `ground`.
+        func over(_ top: Color, _ ground: Color) -> Color {
+            var (r, g, b, a, x, y, z, w): (CGFloat, CGFloat, CGFloat, CGFloat, CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0, 0, 0, 0, 0)
+            UIColor(top).resolvedColor(with: trait).getRed(&r, green: &g, blue: &b, alpha: &a)
+            UIColor(ground).resolvedColor(with: trait).getRed(&x, green: &y, blue: &z, alpha: &w)
+            return Color(red: r * a + x * (1 - a), green: g * a + y * (1 - a), blue: b * a + z * (1 - a))
+        }
+        for state in [Absence.State.excused, .unexcused, .pending] {
+            #expect(contrast(state.color, over(state.capsule, Absence.State.capsuleGround), style) >= 4.5, "\(state)")
+        }
+    }
 }
