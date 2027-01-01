@@ -44,8 +44,12 @@ enum Notifier {
     struct Item { var title: String; var body: [String]; var line: String; var target: String? = nil }
 
     /// "Hétfő, 3. óra · 9:50–10:35": a lesson's day and time; the number only when KRÉTA gives one.
-    static func lessonWhen(_ l: Lesson) -> String {
-        "\(l.start.hu("EEEE").capitalizedFirst)\(l.number.map { ", \($0). óra" } ?? "") · \(l.span)"
+    static func lessonWhen(_ l: Lesson, now: Date) -> String {
+        "\(weekday(l.start, now: now).capitalizedFirst)\(l.number.map { ", \($0). óra" } ?? "") · \(l.span)"
+    }
+    /// "hétfő", or "hétfő, jan. 25." outside `now`'s week: a bare weekday reads as this week's.
+    static func weekday(_ d: Date, now: Date) -> String {
+        d.startOfWeek == now.startOfWeek ? d.hu("EEEE") : "\(d.hu("EEEE")), \(d.hu("MMMd"))"
     }
     /// "Kedd, jan. 19.": a date, with its weekday, that stays right whenever it's read.
     static func dayText(_ d: Date) -> String { "\(d.hu("EEEE").capitalizedFirst), \(d.hu("MMMd"))" }
@@ -73,9 +77,9 @@ enum Notifier {
         /// "112 → 204"
         var room: String?
 
-        var path: String {
+        func path(now: Date) -> String {
             guard let a = was?.start else { return "" }
-            let b = lesson.start, dates = a.startOfWeek != b.startOfWeek
+            let b = lesson.start, dates = a.startOfWeek != b.startOfWeek || b.startOfWeek != now.startOfWeek
             func at(_ d: Date) -> String { "\(d.hu("EEEE"))\(dates ? ", \(d.hu("MMMd"))" : ""), \(d.time)" }
             return a.startOfDay == b.startOfDay ? "\(at(a)) → \(b.time)" : "\(at(a)) → \(at(b))"
         }
@@ -162,7 +166,7 @@ enum Notifier {
     nonisolated(unsafe) static var sent: [Alert] = []
     #endif
 
-    /// Background refresh only: in the foreground the user sees the changes on screen.
+    /// Only for what is downloaded with the app left: in front the user sees the changes on screen.
     static func post(old: Snapshot, new: Snapshot, server: Bool) {
         // Meglepetésjegyek alone decides what a grade alert says (Notifier.changes); nothing else masks it
         for a in toPost(old: old, new: new, server: server, enabled: Pref.on, surprise: Pref.on(Pref.surpriseGrades),
@@ -196,13 +200,17 @@ enum Notifier {
         /// One notification per day, so its tap has one day to open.
         /// `once`: a weekly lesson's change that says exactly the same a week later is told once; another room or substitute
         /// there is its own news.
-        func addByDay(_ id: String, _ news: [LessonNews], once: Bool = false, many: (Int) -> String, item: (LessonNews) -> Item) {
-            var all = news.map { (day: $0.lesson.start.startOfDay, item: item($0)) }
+        func addByDay(_ id: String, _ news: [LessonNews], once: Bool = false, many: (Int) -> String, item: (LessonNews, _ now: Date) -> Item) {
+            var told = news
             if once {
                 var seen: Set<[String]> = []
-                all = news.sorted { $0.lesson.start < $1.lesson.start }.map { (day: $0.lesson.start.startOfDay, item: item($0)) }
-                    .filter { seen.insert([$0.item.title, $0.item.line] + $0.item.body).inserted }
+                // compared without its date: as if said in its own week
+                told = news.sorted { $0.lesson.start < $1.lesson.start }.filter {
+                    let i = item($0, $0.lesson.start)
+                    return seen.insert([i.title, i.line] + i.body).inserted
+                }
             }
+            let all = told.map { (day: $0.lesson.start.startOfDay, item: item($0, now)) }
             for (day, ls) in Dictionary(grouping: all, by: \.day).sorted(by: { $0.key < $1.key }) { add(id, ls.map(\.item), many: many, day: day) }
         }
 
@@ -231,23 +239,24 @@ enum Notifier {
             let ahead = lessonNews(old: old, new: new, now: now, isHidden: isHidden), on = ahead.filter { !$0.lesson.cancelled }
             func substituted(_ n: LessonNews) -> Bool { n.lesson.substitute != nil && n.was?.substitute != n.lesson.substitute }
             func who(_ n: LessonNews) -> String { n.lesson.substitute?.renamedTeacher ?? "" }
-            addByDay("cancelled", ahead.filter { $0.lesson.cancelled && $0.was?.cancelled != true }, many: { "\($0) elmaradt óra" }) { n in
-                Item(title: "Elmarad: \(n.lesson.title)", body: [lessonWhen(n.lesson)], line: "\(n.lesson.title) · \(lessonWhen(n.lesson).lowercased())")
+            addByDay("cancelled", ahead.filter { $0.lesson.cancelled && $0.was?.cancelled != true }, many: { "\($0) elmaradt óra" }) { n, now in
+                Item(title: "Elmarad: \(n.lesson.title)", body: [lessonWhen(n.lesson, now: now)], line: "\(n.lesson.title) · \(lessonWhen(n.lesson, now: now).lowercased())")
             }
-            addByDay("moved", on.filter(\.moved), once: true, many: { "\($0) áthelyezett óra" }) { n in
-                Item(title: "Áthelyezett óra: \(n.lesson.title)",
-                     body: [n.path.capitalizedFirst, (n.room ?? n.lesson.room?.knownRoom?.spaced).map { "Terem: \($0)" }, substituted(n) ? "Helyettesít: \(who(n))" : nil].compactMap { $0 },
-                     line: "\(n.lesson.title) · \(n.path)")
+            addByDay("moved", on.filter(\.moved), once: true, many: { "\($0) áthelyezett óra" }) { n, now in
+                let path = n.path(now: now)
+                return Item(title: "Áthelyezett óra: \(n.lesson.title)",
+                     body: [path.capitalizedFirst, (n.room ?? n.lesson.room?.knownRoom?.spaced).map { "Terem: \($0)" }, substituted(n) ? "Helyettesít: \(who(n))" : nil].compactMap { $0 },
+                     line: "\(n.lesson.title) · \(path)")
             }
-            addByDay("substituted", on.filter { !$0.moved && substituted($0) }, many: { "\($0) helyettesítés" }) { n in
+            addByDay("substituted", on.filter { !$0.moved && substituted($0) }, many: { "\($0) helyettesítés" }) { n, now in
                 let l = n.lesson
                 return Item(title: "Helyettesítés: \(l.title)",
-                            body: [lessonWhen(l) + (n.room == nil ? l.room?.knownRoom?.meaningful.map { " · \($0)" } ?? "" : ""), "Helyettesít: \(who(n))"] + (n.room.map { ["Terem: \($0)"] } ?? []),
-                            line: "\(l.title) · \(l.start.hu("EEEE")) \(l.start.time): \(who(n))" + (n.room.map { " · terem: \($0)" } ?? ""))
+                            body: [lessonWhen(l, now: now) + (n.room == nil ? l.room?.knownRoom?.meaningful.map { " · \($0)" } ?? "" : ""), "Helyettesít: \(who(n))"] + (n.room.map { ["Terem: \($0)"] } ?? []),
+                            line: "\(l.title) · \(weekday(l.start, now: now)) \(l.start.time): \(who(n))" + (n.room.map { " · terem: \($0)" } ?? ""))
             }
-            addByDay("room", on.filter { !$0.moved && !substituted($0) && $0.room != nil }, once: true, many: { "\($0) teremváltozás" }) { n in
-                Item(title: "Teremváltozás: \(n.lesson.title)", body: [lessonWhen(n.lesson), n.room ?? ""],
-                     line: "\(n.lesson.title) · \(n.lesson.start.hu("EEEE")) \(n.lesson.start.time): \(n.room ?? "")")
+            addByDay("room", on.filter { !$0.moved && !substituted($0) && $0.room != nil }, once: true, many: { "\($0) teremváltozás" }) { n, now in
+                Item(title: "Teremváltozás: \(n.lesson.title)", body: [lessonWhen(n.lesson, now: now), n.room ?? ""],
+                     line: "\(n.lesson.title) · \(weekday(n.lesson.start, now: now)) \(n.lesson.start.time): \(n.room ?? "")")
             }
         }
         if enabled("notifyHomework") {

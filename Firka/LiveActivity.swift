@@ -11,6 +11,8 @@ enum LessonLive {
     @MainActor static var asked: [[WidgetLesson]] = []
     /// The newest this many: the foreground loop calls sync every 30 s for as long as the app is open.
     static let askedLimit = 100
+    /// ...and whether the last one may have started an activity.
+    @MainActor static var lastCanStart: Bool?
     #endif
 
     /// - canStart: iOS only lets an app start an activity while it's in the foreground.
@@ -25,7 +27,12 @@ enum LessonLive {
         let task = Task { @MainActor in
             await previous?.value
             guard AppStore.account == account else { return }
-            await syncNow(all, now: now, canStart: canStart)
+            // from the background iOS refuses the start, and what was ended for it would be gone
+            let start = canStart && !Background.away()
+            #if DEBUG
+            lastCanStart = start
+            #endif
+            await syncNow(all, now: now, canStart: start)
         }
         queue = task
         await task.value
