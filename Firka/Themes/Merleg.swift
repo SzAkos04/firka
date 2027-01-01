@@ -65,7 +65,8 @@ enum Merleg {
         private func beside(_ left: String, _ right: String) -> some View {
             (type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 8))) {
                 Text(left).frame(maxWidth: .infinity, alignment: .leading)
-                if !right.isEmpty { Text(right) }
+                // the room's number is on the beam, which VoiceOver skips: said here
+                if !right.isEmpty { Text(right).accessibilityLabel(c.room ?? right) }
             }
             .font(.callout.weight(.semibold).monospacedDigit())
             .contentTransition(still ? .identity : .numericText()).animation(still ? nil : .snappy, value: left)
@@ -290,7 +291,7 @@ enum Merleg {
                     SectionTitle("Mi lenne, ha…")
                     Spacer()
                     if !whatIf.isEmpty {
-                        Button("Vissza") { whatIf.removeLast() }.accentAction().headerSide(.semibold).textCase(nil)
+                        Button("Vissza") { _ = whatIf.popLast() }.accentAction().headerSide(.semibold).textCase(nil)
                             .accessibilityHint("Leveszi az utoljára hozzáadott jegyet.").accessibilityIdentifier("whatIfUndo")
                     }
                 }
