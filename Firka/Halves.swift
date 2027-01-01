@@ -214,7 +214,7 @@ private struct HalfTitle: ViewModifier {
 
 /// Whether equal parts of a segmented picker this wide would cut the longest of `titles`.
 func segmentsCut(_ titles: [String], width: CGFloat) -> Bool {
-    let font = UIFont.systemFont(ofSize: 13, weight: .semibold), margins: CGFloat = 12
+    let font = UIFont.systemFont(ofSize: 13, weight: .semibold), margins: CGFloat = 8
     let longest = titles.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
     return width > 0 && longest + margins > width / CGFloat(max(titles.count, 1))
 }

@@ -79,6 +79,6 @@ struct SegmentWidthTests {
     @Test("equal parts while the longest word has room, else by content")
     func cut() {
         let titles = MessageFilter.allCases.map(\.rawValue)
-        #expect(segmentsCut(titles, width: 288) && !segmentsCut(titles, width: 390))
+        #expect(segmentsCut(titles, width: 288) && !segmentsCut(titles, width: 374), "equal on a 414 pt phone")
     }
 }
