@@ -450,11 +450,13 @@ enum StatsLogic {
         return DayRange(start: first, last: last)
     }
 
+    /// Of two averages as they are shown, so the three numbers add up.
+    static func shownDifference(_ mine: Double, _ theirs: Double) -> Double { (mine.hundredths - theirs.hundredths) / 100 }
+
     struct ClassComparison {
         var rows: [(subject: Subject, mine: Double, theirs: Double)]
         var mine: Double, theirs: Double
-        /// Of the two averages as they are shown, so the three numbers add up.
-        var difference: Double { (mine.hundredths - theirs.hundredths) / 100 }
+        var difference: Double { StatsLogic.shownDifference(mine, theirs) }
         /// Subjects with an average of the student's: more than `rows` when some have no class average.
         var subjects: Int
         /// What it's made of, where it's shown: "9 közös tantárgy alapján".
