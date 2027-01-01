@@ -220,11 +220,16 @@ struct MessageRow: View {
                 if !large { Spacer(minLength: 4); marks }
             }
             if sender != nil { Text(m.title).font(.subheadline).lineLimit(large ? nil : 1) }
-            if excerpt { Text(m.html.strippingTags).font(.footnote).foregroundStyle(.second).lineLimit(1) }
+            if excerpt { Text(m.html.preview).font(.footnote).foregroundStyle(.second).lineLimit(1) }
             // at the largest text on a line of their own: beside the sender they left it a few letters
             if large { HStack(spacing: 8) { marks } }
         }
     }
+}
+
+extension String {
+    /// A message's text as its one-line preview shows it.
+    var preview: String { strippingTags.split(whereSeparator: \.isNewline).joined(separator: " ") }
 }
 
 /// The icon after the text (the clear-filters "×").

@@ -77,7 +77,7 @@ private struct ThemePreview: View {
                     .background { CardSlot() }.clipShape(RoundedRectangle(cornerRadius: 26))
             }
         }
-        .padding(14)
+        .padding(theme == .merleg ? 30 : 14)  // no card round its text: clear of the picture's round corners
         .frame(width: Self.size.width, height: Self.size.height, alignment: .top)
         .background { GroundSlot() }
         .environment(\.theme, theme)
