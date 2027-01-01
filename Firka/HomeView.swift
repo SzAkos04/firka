@@ -93,7 +93,8 @@ struct HomeView: View {
         let nothing = !sections.isEmpty && data.updated != nil && stale == nil && store.error == nil && !sections.contains(where: has)
 
         let warning = store.error ?? stale ?? (freshness == .incomplete ? "Az órarend egy részét még nem sikerült letölteni." : nil)
-        // the warning's details have the retry (a university's line has none): no second one further down
+        // the warning's details have the retry (a university's line has none): no second one standing alone further down
+        // (the one under the lesson card, or under the timetable's note, stays)
         let retry = warning == nil || (data.university && !store.loginPostponed)
         ThemeList {
             // one line when something is wrong (a failed sync says it; else the lists kept from before, else the
@@ -194,9 +195,9 @@ struct HomeView: View {
             } else if freshness == .neverLoaded && !store.loading {
                 Text("Nem sikerült betölteni az órarendet.").foregroundStyle(.second)
             }
-            if !apart { FreshnessNotes(freshness: freshness, retry: retry) }
+            if !apart { FreshnessNotes(freshness: freshness, retry: retry || card != nil) }
         }
-        if apart, freshness != .fresh { Section { FreshnessNotes(freshness: freshness, retry: retry) } }
+        if apart, freshness != .fresh { Section { FreshnessNotes(freshness: freshness, retry: retry || card != nil) } }
     }
 
     @ViewBuilder
@@ -331,14 +332,15 @@ struct HomeView: View {
 private struct FreshnessNotes: View {
     @Environment(AppStore.self) private var store
     let freshness: HomeLogic.Freshness
-    /// False while the line on top offers it.
+    /// False while the line on top offers it and nothing here goes with the button.
     let retry: Bool
 
     var body: some View {
-        if case .stale(let since) = freshness {
+        let since: Date? = if case .stale(let date) = freshness { date } else { nil }
+        if let since {
             Text("Az órarend legutóbbi sikeres frissítése: \(since.hu("MMMd HH:mm"))").font(.footnote).foregroundStyle(.second)
         }
-        if retry && freshness != .fresh && !store.loading {
+        if (retry || since != nil) && freshness != .fresh && !store.loading {
             Button("Újrapróbálás") { Task { await store.refresh() } }.accentAction().accessibilityIdentifier("homeRetry")
         }
     }
