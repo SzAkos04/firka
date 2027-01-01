@@ -13,7 +13,6 @@ extension Lesson {
         return tests.first { HomeLogic.lesson(of: $0, in: day)?.occurrence == occurrence }
     }
 
-    /// Cancelled or substituted, in words (not only by strikethrough and colour).
     /// This lesson as its week has it now (a page stays open over a sync): the same one, else that day's with its id, else,
     /// as a planned lesson gets a new id once logged, the only one of its subject at its time.
     func latest(in week: [Lesson]) -> Lesson {
@@ -25,6 +24,7 @@ extension Lesson {
     }
     /// The school system's word for its state; a coming lesson's is only its placeholder ("Nem naplózott"), so none.
     func shownState(at now: Date) -> String? { start <= now || cancelled ? stateText : nil }
+    /// Cancelled or substituted, in words (not only by strikethrough and colour).
     var status: String? { cancelled ? "Elmarad" : substitute != nil ? "Helyettesítés" : nil }
     /// Its row's second line: who and where; a substitute's name with its word, so that both fit one line.
     var rowDetails: String {
