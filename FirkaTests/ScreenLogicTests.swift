@@ -1153,4 +1153,32 @@ struct ScreenLogicTests {
         #expect(Renames.spread(["Digitális 2": "Digi"], over: n.subjects) == ["Digitális 2": "Digi", "Digitális kultúra 2": "Digi"])
         #expect(Renames.spread(["Digitális 2": "A", "Digitális kultúra 2": "B"], over: n.subjects) == ["Digitális 2": "A", "Digitális kultúra 2": "B"])
     }
+
+    @Test("an id shared by unrelated subjects groups none: a university's course code, a blank KRÉTA id",
+          arguments: [(true, "EA"), (false, " "), (false, "")])
+    func renameSharedID(university: Bool, id: String) {
+        var d = Snapshot()
+        d.university = university
+        d.lessons = ["Analízis", "Fizika"].enumerated().map { i, name in
+            var l = lesson("\(i)", day: monday, from: 480 + 60 * i, subject: name)
+            l.subject?.id = id
+            return l
+        }
+        #expect(Renames.names(in: d).subjects == [["Analízis"], ["Fizika"]])
+    }
+
+    @Test("an open page follows a planned lesson given a new id once logged, only when no other could be it")
+    func latestLogged() {
+        let planned = lesson("plan", day: monday, from: 480)
+        var logged = lesson("log", day: monday, from: 480)
+        logged.testID = "t"
+        #expect(planned.latest(in: [logged]) == logged)
+        let other = lesson("else", day: monday, from: 480, subject: "fizika"), later = lesson("later", day: monday, from: 535)
+        #expect(planned.latest(in: [other, later]) == planned)
+        #expect(planned.latest(in: [logged, lesson("log2", day: monday, from: 480)]) == planned)
+        var blank = planned, unknown = logged
+        blank.subject?.id = " "
+        unknown.subject?.id = " "
+        #expect(blank.latest(in: [unknown]) == blank)
+    }
 }

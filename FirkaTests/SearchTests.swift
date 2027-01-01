@@ -54,6 +54,20 @@ import UIKit
         #expect(items.first { $0.kind == .lesson }?.subtitle.contains("8-as terem") == true)
     }
 
+    @Test("an id shared by unrelated subjects: a lesson is found by its own subject's name only",
+          arguments: [(true, "EA"), (false, " ")])
+    func searchSharedID(university: Bool, id: String) {
+        var data = Snapshot()
+        data.university = university
+        let lessons = ["analízis", "fizika"].enumerated().map { i, name in
+            var l = lesson("\(i)", day: monday.adding(days: 1), from: 480 + 60 * i, number: i + 1, subject: name)
+            l.subject?.id = id
+            return l
+        }
+        let items = index(lessons: lessons, data: data)
+        #expect(SearchLogic.search("analízis", in: items, now: now).first { $0.kind == .lesson }?.items.map(\.title) == ["Analízis"])
+    }
+
     @Test("search privacy: an unrevealed grade or a hidden lesson isn't there, nor a subject only they have")
     func searchPrivacy() {
         let hid = lesson("h", day: monday.adding(days: 1), from: 800, number: 7, subject: "hittan")
