@@ -443,10 +443,18 @@ enum StatsLogic {
             .map { "\(distribution[$0]) \(gradeWords[$0])" }.joined(separator: " · ")
     }
 
+    /// The days from the oldest absence to the newest; nil without any.
+    static func absenceRange(_ absences: [Absence]) -> DayRange? {
+        let days = absences.map { $0.date.startOfDay }
+        guard let first = days.min(), let last = days.max() else { return nil }
+        return DayRange(start: first, last: last)
+    }
+
     struct ClassComparison {
         var rows: [(subject: Subject, mine: Double, theirs: Double)]
         var mine: Double, theirs: Double
-        var difference: Double { mine - theirs }
+        /// Of the two averages as they are shown, so the three numbers add up.
+        var difference: Double { (mine.hundredths - theirs.hundredths) / 100 }
         /// Subjects with an average of the student's: more than `rows` when some have no class average.
         var subjects: Int
         /// What it's made of, where it's shown: "9 közös tantárgy alapján".

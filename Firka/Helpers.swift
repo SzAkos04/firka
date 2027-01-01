@@ -36,6 +36,9 @@ extension Absence.State {
         case .pending: "Igazolandó"
         }
     }
+    /// The ground of the state's capsule in a list.
+    var capsule: Color { color.opacity(0.1) }
+    static let capsuleGround = Color(.secondarySystemGroupedBackground)
     var color: Color {
         switch self {
         case .excused: .justified

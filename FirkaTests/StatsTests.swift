@@ -441,4 +441,16 @@ struct StatsTests {
         #expect(change.note == "súly nélküli jegy miatt", "#162a the December case: its 0% physics 2, said so")
     }
     #endif
+
+    @Test("the absences' days, oldest to newest; none without any")
+    func absenceRange() throws {
+        #expect(StatsLogic.absenceRange([]) == nil)
+    }
+
+    @Test("the class difference is between the two averages as they are shown")
+    func classDifferenceAsShown() {
+        let day = budapest(2026, 10, 1, 8)
+        let c = StatsLogic.classComparison([g("m", 4, 100, day)], classAverages: ["mat": 3.925])
+        #expect(c?.theirs.hu2 == "3,93" && c?.difference.signedHu2 == "+0,07")
+    }
 }

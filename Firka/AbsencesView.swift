@@ -42,8 +42,7 @@ struct AbsencesView: View {
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                         .accessibilityIdentifier("absencesEmpty")
-                } else if filter == .subjects {
-                    let range = DayRange(start: all[all.count - 1].date.startOfDay, last: all[0].date.startOfDay)  // every one of them: newest first
+                } else if filter == .subjects, let range = StatsLogic.absenceRange(all) {  // none after a sync: no range
                     Section {
                         ForEach(StatsLogic.absenceSubjects(all), id: \.subject.id) { s in
                             let route = StatsRoute.absenceList(title: s.subject.name, pick: .init(kind: .all, range: range, subjectID: s.subject.id))
@@ -122,7 +121,8 @@ struct AbsenceRow: View {
                 .foregroundStyle(a.state.color)
                 .fixedSize()
                 .padding(.horizontal, 8).padding(.vertical, 3)
-                .background(a.state.color.opacity(0.15), in: Capsule())
+                .background(a.state.capsule, in: Capsule())
+                .background(Absence.State.capsuleGround, in: Capsule())  // the same on every theme's rows
         }
         .accessibilityElement(children: .combine)
     }
