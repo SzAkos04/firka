@@ -201,6 +201,8 @@ extension FirkaUITests {
         scrollDown()
         let columns = Set(expected.allElementsBoundByIndex.filter { $0.exists }.map { abs($0.frame.midX - half.midX) < 12 })
         XCTAssertEqual(columns, [true, false], "forecasts in both columns, each subject's own")
+        let terms = expected.allElementsBoundByIndex.filter { $0.exists }.map(\.label)
+        XCTAssertTrue(terms.allSatisfy { $0.hasSuffix(", félév") || $0.hasSuffix(", év vége") }, "VoiceOver says which term: \(terms)")
         both("p46-report-card-forecast")
     }
 

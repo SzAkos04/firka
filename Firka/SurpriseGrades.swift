@@ -144,7 +144,7 @@ struct NewGradeRow: View {
                 if !hidden, let note {
                     // a low grade's is longer: a little smaller before it takes another line
                     ViewThatFits(in: .horizontal) { Text(note.text).lineLimit(1); Text(note.text).font(.caption2).lineLimit(1); Text(note.text) }
-                        .foregroundStyle(note.good ? Color.firkaGreen : .secondary)  // "better": Firka green, whatever the accent
+                        .foregroundStyle(note.good ? Color.firkaGreen : theme.style.second)  // "better": Firka green, whatever the accent
                         .transition(late)
                 }
             }
@@ -174,15 +174,15 @@ struct NewGradeRow: View {
         .onTapGesture { if hidden { onReveal() } else { onOpen?() } }
         .accessibilityElement(children: hidden ? .ignore : .combine)
         // hidden: no value said; flipped: the subject and the grade (an empty label here read out nothing)
-        .accessibilityLabel(Self.spoken(grade, hidden: hidden))
+        .accessibilityLabel(Self.spoken(grade, hidden: hidden, note: note))
         .accessibilityAddTraits(hidden || opens ? .isButton : [])
         .accessibilityAction { if hidden { onReveal() } else { onOpen?() } }
         .accessibilityIdentifier("newGradeRow")
     }
 
-    /// hidden: no value, but what the row shows of it.
-    static func spoken(_ g: Grade, hidden: Bool) -> String {
-        [hidden ? "Új \(g.subject.name) jegy, rejtve" : "\(g.subject.name): \(g.said)", g.details.nilIfEmpty].compactMap { $0 }.joined(separator: ", ")
+    /// hidden: no value, but what the row shows of it. Revealed: also what it did to the average.
+    static func spoken(_ g: Grade, hidden: Bool, note: RevealNote? = nil) -> String {
+        [hidden ? "Új \(g.subject.name) jegy, rejtve" : "\(g.subject.name): \(g.said)", g.details.nilIfEmpty, hidden ? nil : note?.text].compactMap { $0 }.joined(separator: ", ")
     }
 }
 

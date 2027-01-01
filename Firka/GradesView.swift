@@ -203,7 +203,7 @@ struct SubjectView: View {
                             HStack(spacing: 6) {
                                 ForEach(Array(whatIf.enumerated()), id: \.offset) { i, w in
                                     // tap one to take it back
-                                    Button { whatIf.remove(at: i) } label: {
+                                    Button { if whatIf.indices.contains(i) { whatIf.remove(at: i) } } label: {  // a second tap may come before the redraw
                                         Text(w.weight == 100 ? "\(w.grade)" : "\(w.grade) · \(w.weight)%")
                                             .font(.subheadline.weight(.semibold))
                                             .padding(.horizontal, 10).padding(.vertical, 4)
@@ -402,7 +402,7 @@ struct ReportCardSection: View {
             if typeSize.isAccessibilitySize {
                 // two columns would leave the names no room: the values under each name, labelled
                 ForEach(rows, content: stacked)
-                stacked("Átlag") { Text(half) } end: { Text(end) }.font(.headline.monospacedDigit())
+                stacked("Átlag") { Text(half).accessibilityLabel("\(half), félév") } end: { Text(end).accessibilityLabel("\(end), év vége") }.font(.headline.monospacedDigit())
             } else {
                 HStack {
                     Text("Tantárgy")
@@ -420,8 +420,8 @@ struct ReportCardSection: View {
                         HStack {
                             Text(row.subject.name).lineLimit(2)
                             Spacer()
-                            cell(row.half, expected: row.expected(.half)).frame(width: column)
-                            cell(row.end, expected: row.expected(.end)).frame(width: column)
+                            cell(row.half, expected: row.expected(.half), term: .half).frame(width: column)
+                            cell(row.end, expected: row.expected(.end), term: .end).frame(width: column)
                         }
                     }
                 }
@@ -429,8 +429,8 @@ struct ReportCardSection: View {
                 HStack {
                     Text("Átlag").font(.headline)
                     Spacer()
-                    Text(half).frame(width: column)
-                    Text(end).frame(width: column)
+                    Text(half).accessibilityLabel("\(half), félév").frame(width: column)
+                    Text(end).accessibilityLabel("\(end), év vége").frame(width: column)
                 }
                 .font(.headline.monospacedDigit())
             }
@@ -442,7 +442,7 @@ struct ReportCardSection: View {
     }
 
     private func stacked(_ row: ReportRow) -> some View {
-        stacked(row.subject.name) { cell(row.half, expected: row.expected(.half)) } end: { cell(row.end, expected: row.expected(.end)) }
+        stacked(row.subject.name) { cell(row.half, expected: row.expected(.half), term: .half) } end: { cell(row.end, expected: row.expected(.end), term: .end) }
     }
 
     private func stacked(_ name: String, @ViewBuilder half: () -> some View, @ViewBuilder end: () -> some View) -> some View {
@@ -453,12 +453,15 @@ struct ReportCardSection: View {
         }
     }
 
+    /// A column says nothing to VoiceOver: each value says its term.
     @ViewBuilder
-    private func cell(_ g: Grade?, expected: Int?) -> some View {
+    private func cell(_ g: Grade?, expected: Int?, term: Term) -> some View {
+        let said = { (value: String) in "\(value), \(term == .half ? "félév" : "év vége")" }
         if let words = g?.words {
-            Text(words).font(.subheadline)
+            Text(words).font(.subheadline).accessibilityLabel(said(words))
         } else if let g {
             GradeBadge(text: g.badge, grade: g.level, size: 34)
+                .accessibilityElement(children: .ignore).accessibilityLabel(said(g.badge))
         } else if let e = expected {
             let s = typeSize.isAccessibilitySize ? scale : 1  // as big as the given grades beside it
             Text("\(e)")
@@ -467,9 +470,9 @@ struct ReportCardSection: View {
                 .frame(width: 34 * s, height: 34 * s)
                 .background(Color.grade(e).opacity(0.35), in: RoundedRectangle(cornerRadius: 8 * s))
                 .overlay(RoundedRectangle(cornerRadius: 8 * s).strokeBorder(Color.onGrade(e).opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
-                .accessibilityLabel("várható \(e)")
+                .accessibilityLabel(said("várható \(e)"))
         } else {
-            Text("–").foregroundStyle(.tertiary)
+            Text("–").foregroundStyle(.tertiary).accessibilityLabel(said("nincs jegy"))
         }
     }
 }
