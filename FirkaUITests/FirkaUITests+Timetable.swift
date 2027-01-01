@@ -177,6 +177,44 @@ extension FirkaUITests {
         XCTAssertTrue(openLink(timetableLink(monday), until: selectedDay("hétfő")), "the link's day")
     }
 
+    /// "Ma" in the evening leads back to today; the next morning that is yesterday, and the day's rules move on.
+    func testTodayButtonThenTheNextMorning() {
+        let calendar = Self.budapest, monday = Self.monday
+        let at = { (h: Int) in self.iso(calendar.date(byAdding: .hour, value: h, to: monday)!) }
+        launch(["FIRKA_TIMETABLE_ENTRY_NOW": at(18), "FIRKA_TIMETABLE_RETURN_NOW": at(33)], on: "Órarend")
+        XCTAssertTrue(shows(selectedDay("kedd")), "in the evening: the next school day")
+        app.navigationBars.buttons["Ma"].tap()
+        XCTAssertTrue(shows(selectedDay("hétfő")))
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertTrue(shows(selectedDay("kedd")), "the next morning: today, not yesterday")
+    }
+
+    /// At the largest text a note and its button are one under the other, not squeezed side by side.
+    func testLargestTextStacksTimetableRetryAndUndo() {
+        textSize = Self.largestText
+        launch(["FIRKA_DEMO": "offline"], on: "Órarend")
+        func under(_ button: XCUIElement, _ text: XCUIElement, _ what: String) {
+            XCTAssertTrue(shows(text, timeout: 10) && shows(button), what)
+            XCTAssertGreaterThanOrEqual(button.frame.minY, text.frame.maxY - 1, "\(what): \(text.frame) \(button.frame)")
+        }
+        let stale = app.descendants(matching: .any).matching(identifier: "timetableStale").firstMatch
+        if !shows(stale, timeout: 2) { app.buttons["nextWeek"].tap() }
+        under(app.buttons["timetableStaleRetry"], stale, "the cached week's note")
+        let row = app.buttons.matching(identifier: "lessonRow").firstMatch
+        XCTAssertTrue(shows(row))
+        row.press(forDuration: 1)
+        app.buttons["Elrejtés…"].tap()
+        app.buttons["A tantárgy összes órája"].tap()
+        under(app.buttons["Visszavonás"], app.staticTexts["Óra elrejtve"], "the undo banner")
+        app.buttons["Hónap"].tap()
+        still()
+        keepScreenshot("large-month")
+        app.buttons["Következő hónap"].tap()
+        app.buttons["Következő hónap"].tap()
+        under(app.buttons["timetableRetry"], app.staticTexts["Nem sikerült betölteni"], "the month's failed day")
+    }
+
     /// Changing weeks selects Monday (today's week: today); "Ma" goes back to where the timetable opened, and is off there.
     /// A week with no lessons at all shows the week's state with nothing picked (#107). The clock is the demo week's
     /// Monday, so the next week has lessons and the one before has none, whatever day the test runs.

@@ -366,11 +366,20 @@ private struct WeekBlock: View {
                     if let test {
                         UprightLabel(lesson: l, room: room, test: test, look: look, width: geo.size.width - 9 - edge)
                     } else if short {
-                        (Text(name).substituted(l) + Text(narrow ? "" : room.map { " · \($0)" } ?? "").foregroundStyle(look.second)).blockName().lineLimit(1)
+                        // the subject's short name where the whole one would be cut
+                        let line = { (name: String) in
+                            (Text(name).substituted(l) + Text(narrow ? "" : room.map { " · \($0)" } ?? "").foregroundStyle(look.second)).blockName().lineLimit(1)
+                        }
+                        ViewThatFits(in: .horizontal) { line(name); line(l.shortTitle) }
                     } else {
-                        // the sign at the room, or here when that isn't shown
-                        (narrow || room == nil ? Text(name).substituted(l) : Text(name)).marked(look.marked).blockName().lineLimit(2)
-                        if !narrow, let room { Text(room).substituted(l).font(.caption2).foregroundStyle(look.second).lineLimit(1) }
+                        let lines = { (name: String) in
+                            VStack(alignment: .leading, spacing: 0) {
+                                // the sign at the room, or here when that isn't shown
+                                (narrow || room == nil ? Text(name).substituted(l) : Text(name)).marked(look.marked).blockName().lineLimit(2)
+                                if !narrow, let room { Text(room).substituted(l).font(.caption2).foregroundStyle(look.second).lineLimit(1) }
+                            }
+                        }
+                        ViewThatFits(in: .vertical) { lines(name); lines(l.shortTitle) }
                     }
                 }
                 .strikethrough(l.cancelled)

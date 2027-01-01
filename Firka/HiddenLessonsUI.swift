@@ -68,18 +68,20 @@ struct HideLessonDialog: ViewModifier {
 struct UndoHideBanner: View {
     @Environment(AppStore.self) private var store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         if let rule = HiddenLessons.shared.undoable {
-            HStack {
+            (AnyLayout.beside(typeSize)) {
                 Text("Óra elrejtve").foregroundStyle(.second)
-                Spacer()
+                if !typeSize.isAccessibilitySize { Spacer() }
                 Button("Visszavonás") { store.changeHidden { HiddenLessons.shared.undo(rule) } }
                     .accentAction()
                     .bold()
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal).padding(.vertical, 10)
-            .background(.regularMaterial, in: Capsule())
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22))  // a capsule on one line; two stay inside
             .padding(.horizontal).padding(.bottom, 6)
             .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             .task(id: rule) {
