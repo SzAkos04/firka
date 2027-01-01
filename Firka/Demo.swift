@@ -284,7 +284,7 @@ extension Snapshot {
                                       number: n, teacher: teachers[Int(s.id.dropFirst())!],
                                       substitute: d == 1 && n == 3 ? "Fekete Lili" : nil, room: "\(100 + n * 7)", topic: "Gyakorlás",
                                       cancelled: cancelled, stateText: cancelled ? "Elmaradt" : "Naplózott",
-                                      testID: d == 3 && n == 2 ? "t0" : nil, homeworkID: d == 4 && n == 1 ? "h0" : nil))
+                                      testID: d == 3 && n == 1 ? "t0" : nil, homeworkID: d == 4 && n == 4 ? "h0" : nil))
             }
         }
 
@@ -321,7 +321,7 @@ extension Snapshot {
                        Homework(id: "h1", subject: subjects[1], teacher: teachers[1], html: "<p>Olvasónapló a 3. fejezetig.</p>",
                                 given: now.adding(days: -3), due: week.adding(days: 3), done: true)],
             tests: [AnnouncedTest(id: "t0", date: week.adding(days: 3), announced: now.adding(days: -5), subject: subjects[2],
-                                  lessonNumber: 2, topic: "Az Árpád-kor", mode: "Írásbeli témazáró", teacher: teachers[2])],
+                                  lessonNumber: 1, topic: "Az Árpád-kor", mode: "Írásbeli témazáró", teacher: teachers[2])],
             messageList: messages.sorted { $0.date > $1.date }, messageSources: ["n", "f", "p"],
             // every subject but PE: a subject without one happens in real data too
             classAverages: Dictionary(uniqueKeysWithValues: zip(subjects.dropLast().map(\.id), [3.92, 4.21, 3.85, 3.6, 3.4, 4.05, 3.75])),

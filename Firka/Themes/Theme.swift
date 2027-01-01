@@ -424,7 +424,7 @@ struct BarCover: ViewModifier {
     nonisolated static let line: CGFloat = { if #available(iOS 26, *) { 54 } else { 44 } }()
 
     func body(content: Content) -> some View {
-        let height = Self.height(bar: bar, status: UIApplication.shared.connectedScenes.lazy.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.safeAreaInsets.top ?? 0, under: under)
+        let height = Self.height(bar: bar, status: UIApplication.shared.connectedScenes.lazy.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.rootViewController?.view.safeAreaInsets.top ?? 0, under: under)
         // in two halves iOS's blur would end at a line too, where the other half begins
         let paper = (theme == .kockas || theme.style.bare || half != nil) && !pictured
         content

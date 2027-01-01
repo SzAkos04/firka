@@ -63,7 +63,7 @@ extension Global {
         @Test("without a school code there's no request: log in again")
         func noInstitute() async {
             Stub.start { _ in .init() }
-            await #expect(throws: KretaError.self) { let _: [Ertekeles] = try await KretaClient(token: testToken(institute: "")).list("Ertekelesek") }
+            await #expect(throws: KretaError.reauth) { let _: [Ertekeles] = try await KretaClient(token: testToken(institute: "")).list("Ertekelesek") }
             #expect(Stub.requests.isEmpty)
         }
 
@@ -88,7 +88,7 @@ extension Global {
         func still401() async {
             testToken().save()
             Stub.start { r in r.url?.path == "/connect/token" ? .init(body: grantJSON(access: "acc2")) : .init(status: 401, body: "") }
-            await #expect(throws: KretaError.self) { let _: [Ertekeles] = try await KretaClient(token: testToken()).list("Ertekelesek") }
+            await #expect(throws: KretaError.reauth) { let _: [Ertekeles] = try await KretaClient(token: testToken()).list("Ertekelesek") }
         }
 
         @Test("an expired token is renewed before the request")
@@ -124,7 +124,7 @@ extension Global {
             let old = testToken(expiresIn: -10)
             old.save()
             Stub.start { r in r.url?.path == "/connect/token" ? .init(status: 400, body: #"{"error":"invalid_grant"}"#) : .init() }
-            await #expect(throws: KretaError.self) { try await TokenRefresher.shared.fresh(old, force: false) }
+            await #expect(throws: KretaError.reauth) { try await TokenRefresher.shared.fresh(old, force: false) }
             #expect(await Renewal.held == 0)
         }
 
@@ -133,7 +133,7 @@ extension Global {
             let old = testToken(expiresIn: -10)
             old.save()
             Stub.start { r in r.url?.path == "/connect/token" ? .init(status: 400, body: #"{"error":"invalid_grant"}"#) : .init() }
-            await #expect(throws: KretaError.self) { let _: [Ertekeles] = try await KretaClient(token: old).list("Ertekelesek") }
+            await #expect(throws: KretaError.reauth) { let _: [Ertekeles] = try await KretaClient(token: old).list("Ertekelesek") }
         }
 
         @Test("parallel expired requests renew once")
@@ -247,7 +247,7 @@ extension Global {
                 return .init()
             }
             testToken(expiresIn: -10).save()
-            await #expect(throws: KretaError.self) { let _: [Ertekeles] = try await KretaClient(token: testToken(expiresIn: -10)).list("Ertekelesek") }
+            await #expect(throws: KretaError.reauth) { let _: [Ertekeles] = try await KretaClient(token: testToken(expiresIn: -10)).list("Ertekelesek") }
             #expect(Token.load() == nil)
         }
 

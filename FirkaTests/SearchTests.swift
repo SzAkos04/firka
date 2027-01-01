@@ -71,7 +71,12 @@ import UIKit
     @Test("search privacy: an unrevealed grade or a hidden lesson isn't there, nor a subject only they have")
     func searchPrivacy() {
         let hid = lesson("h", day: monday.adding(days: 1), from: 800, number: 7, subject: "hittan")
-        let items = index(lessons: [hid], grades: [g("g1", 5, 100)], hidden: ["h"])  // the store hands only visible grades
+        var s = Snapshot()
+        s.grades = [g("g1", 5, 100), g("g9", 1, 100, subject: "ének", topic: "Népdal")]  // g9 is still a surprise
+        // the store hands only visible grades: the snapshot's own list is not to be searched
+        let items = index(lessons: [hid], grades: [g("g1", 5, 100)], hidden: ["h"], data: s)
+        #expect(SearchLogic.search("ének", in: items, now: now).isEmpty, "a hidden grade's subject")
+        #expect(SearchLogic.search("népdal", in: items, now: now).isEmpty, "a hidden grade's topic")
         #expect(SearchLogic.search("hittan", in: items, now: now).isEmpty, "a hidden lesson's subject")
         #expect(!items.contains { $0.kind == .grade && $0.id != "g:g1" })
     }
