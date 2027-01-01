@@ -69,6 +69,14 @@ struct WidgetEntryData {
 
     /// "Az órarended jan. 3-ig ismert."
     var knownLine: String? { knownUntil.map { "Az órarended \($0.until(month: "MMM").unbroken) ismert." } }
+
+    /// The Lock Screen's rectangle has one short line for it.
+    var knownShortLine: String? { knownUntil.map { "Órarend: \($0.until(month: "MMM").unbroken)" } }
+
+    /// The large widget's last line: the next day's first lesson.
+    var nextDayLine: String? {
+        nextDayFirst.map { f in "\(f.start.dayWord(from: date)) \(f.start.time) · \(f.subject)" + (f.room.map { " · \($0)" } ?? "") }
+    }
 }
 
 /// The headline: what's on, else where to go next, and why there's a wait (a break, a free period, before the day).
@@ -268,8 +276,8 @@ struct FirkaWidgetView: View {
                 }
             }
             Spacer(minLength: 0)
-            if let f = entry.nextDayFirst, left.count < 6, h.kind != .laterDay, rest != nil {
-                Text("\(f.start.dayWord(from: entry.date)) \(f.start.time)-tól · \(f.subject)" + (f.room.map { " · \($0)" } ?? ""))
+            if let line = entry.nextDayLine, left.count < 6, h.kind != .laterDay, rest != nil {
+                Text(line)
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
         }
@@ -281,7 +289,7 @@ struct FirkaWidgetView: View {
         let (symbol, title, detail): (String, String, String?) = switch entry.shown {
         case .unknown: ("arrow.clockwise", "Nincs friss órarend", "Nyisd meg a Firkát")
         case .allHidden(let next): ("eye.slash", "A mai óráidat elrejtetted", next.map { "\($0.start.dayWord(from: entry.date)) \($0.start.time) · \($0.subject)" })
-        default: ("sun.max.fill", "Nincs több ismert órád", entry.knownLine)
+        default: ("sun.max.fill", "Nincs több ismert órád", family == .accessoryRectangular ? entry.knownShortLine : entry.knownLine)
         }
         return Group {
             if family == .accessoryInline { Text(title) }
@@ -434,6 +442,11 @@ struct Countdown: View {
     }
 }
 
+extension Color {
+    /// A cancelled lesson's number and "elmarad" on the Live Activity's card.
+    static let liveCancelled = Color.cancelled
+}
+
 /// One thin bar per lesson, each filling itself. Shown when the app hasn't run since the headline went stale:
 /// the filling bar is the lesson in progress, with its room underneath.
 struct PassiveDay: View {
@@ -448,7 +461,7 @@ struct PassiveDay: View {
             }
             HStack(alignment: .top, spacing: 4) {
                 ForEach(state.lessons, id: \.self) { l in
-                    let dim = l.cancelled ? AnyShapeStyle(Color.red.opacity(0.8)) : AnyShapeStyle(.secondary)
+                    let dim = l.cancelled ? AnyShapeStyle(Color.liveCancelled) : AnyShapeStyle(.secondary)
                     VStack(spacing: 3) {
                         Text(l.number.map(String.init) ?? "").font(.caption2.monospacedDigit()).foregroundStyle(dim)
                         // a name made smaller to fit keeps the line's height, so the bars stay in one line
@@ -480,7 +493,7 @@ struct DayBars: View {
                     if numbers {
                         Text(l.number.map(String.init) ?? "")
                             .font(.caption2.monospacedDigit())
-                            .foregroundStyle(l.cancelled ? AnyShapeStyle(Color.red.opacity(0.8)) : AnyShapeStyle(.secondary))
+                            .foregroundStyle(l.cancelled ? AnyShapeStyle(Color.liveCancelled) : AnyShapeStyle(.secondary))
                             .strikethrough(l.cancelled)
                     }
                 }

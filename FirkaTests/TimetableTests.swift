@@ -314,6 +314,24 @@ struct WidgetEdgeTests {
         e.knownUntil = budapest(2027, 1, 3)
         #expect(e.knownLine == "Az órarended jan.\u{A0}3\u{2011}ig ismert.")
     }
+
+    @Test("the Lock Screen's rectangle says the last known day short enough to fit")
+    func lockScreenKnownDay() {
+        var e = WidgetEntryData(date: budapest(2026, 12, 14), shown: .unknown)
+        #expect(e.knownShortLine == nil)
+        e.knownUntil = budapest(2027, 1, 10)
+        #expect(e.knownShortLine == "Órarend: jan.\u{A0}10\u{2011}ig")
+    }
+
+    @Test("the next day's first lesson: its time without a suffix, which would change with the number")
+    func nextDayLineTime() {
+        var e = WidgetEntryData(date: budapest(2026, 12, 14), shown: .unknown)
+        #expect(e.nextDayLine == nil)
+        let start = budapest(2026, 12, 15).addingTimeInterval(12 * 3600 + 49 * 60)
+        e.nextDayFirst = WidgetLesson(subject: "fizika", room: "128", start: start, end: start.addingTimeInterval(2700), number: 6,
+                                      cancelled: false, substituted: false)
+        #expect(e.nextDayLine == "Holnap 12:49 · fizika · 128")
+    }
 }
 
 extension Global {
