@@ -297,13 +297,14 @@ final class FirkaUITests: XCTestCase {
     func keepScreenshot(_ name: String) {
         if Self.pictures { attach(name) }
     }
-    /// The same in dark mode, and light again. `fade`: the app repaints a moment after the switch.
-    func keepDark(_ name: String, fade: TimeInterval = 0) {
+    /// The same in dark mode, and light again. `fade`: the app repaints a moment after each switch.
+    func keepDark(_ name: String, fade: TimeInterval = 0.5) {
         guard Self.pictures else { return }
         XCUIDevice.shared.appearance = .dark
         Thread.sleep(forTimeInterval: fade)
         attach(name)
         XCUIDevice.shared.appearance = .light
+        Thread.sleep(forTimeInterval: fade)
     }
     /// The one the app is on: an iPhone Duo's main screen is the outer one, dark while it is open.
     private func screen() -> XCUIScreenshot {

@@ -444,7 +444,7 @@ extension Global {
             s.lessons = ls
             s.syncedWeeks = [today.startOfWeek, today.startOfWeek.adding(days: 7)]
             s.updated = Date()
-            #expect(s.widgetData.shown(at: today.addingTimeInterval(22 * 3600)) != .noMore)
+            #expect(s.widgetData.shown(at: today.addingTimeInterval(22 * 3600)) == .allHidden(next: nil))
         }
     }
 }

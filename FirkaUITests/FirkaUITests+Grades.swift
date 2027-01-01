@@ -783,6 +783,7 @@ extension FirkaUITests {
     func testP46Statistics() {
         continueAfterFailure = true
         launch(Self.december, on: "Jegyek")
+        XCTAssertTrue(shows(app.buttons.matching(NSPredicate(format: "label CONTAINS ', Matematika,'")).firstMatch))
         both("p46-grades")
         openStats()
         app.buttons["Tanév"].tap()

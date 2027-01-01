@@ -564,6 +564,7 @@ extension FirkaUITests {
             XCTAssertEqual(app.activityIndicators.count, 0, name)
             keepScreenshot("first-sync-\(name)")
             XCTAssertTrue(gone(skeleton, timeout: 6), "\(name): the data in their place")
+            if Self.pictures { Thread.sleep(forTimeInterval: 0.5) }  // the data fade in over the skeleton's place
             keepScreenshot("first-sync-\(name)-loaded")
         }
         for theme in ["kockas", "negyvenot", "merleg"] {
@@ -1082,8 +1083,7 @@ extension FirkaUITests {
         XCTAssertFalse(timetableFree.label.contains("27-ig"), timetableFree.label)
         XCTAssertFalse(app.buttons["Ma"].isEnabled, "already where Ma leads")
         keepScreenshot("break-weekend-light")
-        XCUIDevice.shared.appearance = .dark
-        keepScreenshot("break-weekend-dark")
+        keepDark("break-weekend-dark")
 
         app.buttons["nextWeek"].tap()
         until(NSPredicate(format: "label == %@", "dec. 21–25."), weekTitle, "the empty week")
@@ -1092,8 +1092,7 @@ extension FirkaUITests {
         XCTAssertTrue(timetableFree.label.contains("Következő tanítási nap: január 4., hétfő"), timetableFree.label)
         XCTAssertEqual(selectedDays.count, 0, "a whole empty week: no day picked")
         XCTAssertTrue(app.buttons["Ma"].isEnabled)
-        keepScreenshot("break-week-dark")
-        XCUIDevice.shared.appearance = .light
+        keepDark("break-week-dark")
         keepScreenshot("break-week-light")
         days.element(boundBy: 2).tap()
         XCTAssertTrue(shows(selectedDay("szerda")), "a tapped day is picked")
@@ -1149,6 +1148,7 @@ extension FirkaUITests {
         XCTAssertTrue(shows(selectedDay("szombat")), "upright again: the picked Saturday")
         // the toolbar fades back in after the turn: a tap on "Ma" mid-fade is lost
         until(NSPredicate(format: "isHittable == true AND isEnabled == true"), app.buttons["Ma"], "the toolbar back upright")
+        settle(app.buttons["Ma"])
         app.buttons["Ma"].tap()
         overview("Ma after a picked Saturday")
         XCTAssertTrue(openLink("firka://timetable/2026-12-20", until: selectedDay("vasárnap")), "a linked Sunday: its column")

@@ -164,7 +164,7 @@ extension FirkaUITests {
     /// A test's day, and its lesson and time when certain, on Home and in the list alike.
     func testAssessmentTimes() {
         continueAfterFailure = true
-        // this week's Monday morning: from Thursday 9:40 on the demo's test is over and Home doesn't list it (#71)
+        // this week's Monday morning: from Thursday 8:45 on the demo's test is over and Home doesn't list it (#71)
         launch(["FIRKA_DEMO": "1", "FIRKA_HOME_NOW": iso(Self.monday.addingTimeInterval(10 * 3600))])
         let when = any("testWhen")
         scrollTo(when)
@@ -208,7 +208,7 @@ extension FirkaUITests {
     func testHomeWithNothingToShow() {
         continueAfterFailure = true
         launch(["FIRKA_DEMO": "noMessages", "FIRKA_HOME_SECTIONS": "messages"])
-        _ = shows(any("homeNothing"))
+        _ = poll(5) { self.any("homeNothing").isHittable }  // the last test's sheet is gone
         keepScreenshot("qa-home-nothing")
         XCTAssertTrue(any("homeNothing").exists, "not a blank Home")
         XCTAssertTrue(app.buttons["customizeHome"].exists)
@@ -425,7 +425,8 @@ extension FirkaUITests {
         XCTAssertTrue(shows(field))
         field.typeText("matek")
         let first = app.buttons.matching(identifier: "searchResult").firstMatch
-        XCTAssertTrue(shows(first) && first.label.contains("Matematika"), first.label)
+        // the results follow the typing a moment later
+        until(NSPredicate(format: "label CONTAINS 'Matematika'"), first, "the subject first")
         keepScreenshot("p4-search-matek")
         keepDark("p4-search-matek-dark")
         first.tap()
@@ -439,6 +440,11 @@ extension FirkaUITests {
         field.typeText("jegy")
         XCTAssertTrue(shows(app.buttons.matching(identifier: "searchResult").firstMatch) && app.staticTexts["Jegyek"].exists, "AUD-011 what its own intro names")
         keepScreenshot("p4-search-kind")
+        field.buttons.firstMatch.tap()
+        field.typeText("testnevelés jegy")  // the demo's newest two of that subject are still surprises
+        // the grades alone: three rows, which is all a group shows, and with more of them "Mind (…)" beside its title
+        XCTAssertTrue(poll(3) { self.app.staticTexts["Jegyek"].exists && !self.app.staticTexts["Órák"].exists }, "the typed words' results")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Mind ('")).firstMatch.exists, "no hidden grade")
         app.navigationBars.buttons.firstMatch.tap()  // the field's own close: iOS hides Back while it's active
         let backButton = app.buttons["BackButton"].firstMatch
         if shows(backButton) { backButton.tap() }
@@ -888,6 +894,8 @@ extension FirkaUITests {
         }
         textSize = Self.largestText
         relaunch(["FIRKA_WIDGET_GALLERY": "subst"])
+        XCTAssertTrue(shows(app.staticTexts["subst"]))
+        settle(any("gallery-systemSmall"))
         keepScreenshot("p4-gallery-subst-largest")
     }
 

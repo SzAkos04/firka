@@ -192,14 +192,15 @@ available in Neptun for now.
   running then), so it shows no lesson or break in between: the day instead of an expired "Most" or 0:00.
 
 **First use**
-- After the first sign-in, a tutorial of at most five pages (Home, surprise grades, hiding a lesson that isn't held,
-  widgets, notifications), which can be skipped; the notification permission is asked after it. Beállítások opens it
+- After the first sign-in, a tutorial of six pages (Home, surprise grades, hiding a lesson that isn't held,
+  widgets, choosing a theme, notifications), which can be skipped; the notification permission is asked after it. Beállítások opens it
   again.
 - Opening tab (Beállítások › Kezdő fül): the tab Firka opens on. A tapped notification or widget opens its own.
 
 **Personalization** (Beállítások › Személyre szabás)
-- System, light or dark appearance. Accent colour: the original Firka green, or a custom colour from the iOS colour
-  picker; Firka adjusts a custom colour's shade so it stays readable in light and dark mode.
+- System, light or dark appearance, and four themes: Kihegyezve (the default), Kockás füzet, Negyvenöt and Mérleg.
+  Each has its own colours and fonts; grade colours are the same in all of them. In Mérleg the "what if" grade drops onto
+  the subject's scale, which settles at the new average.
 - Home section visibility and order (with the handle at each row's right edge), preview lengths of 3, 5 or 10 items.
 - Fold finished lessons on Home (on by default).
 - Home and all personalization can be reset separately; neither touches the account or the downloaded data. If an older
@@ -336,7 +337,6 @@ it deletes the saved logins, hidden lessons, renames, personalization and a few 
 | `FIRKA_DEMO=breakGap`, `shortSeptember` | the `december` data: one week of the winter break failed to download, the retry has it; four grades on four consecutive days |
 | `FIRKA_DEMO=gradeSyncs` | the `december` data with these syncs in turn: failed; only the grades come; failed; whole; only the two newest grades |
 | `FIRKA_DEMO=schoolBreak` | a break at the end of `FIRKA_HOME_NOW`'s week: lessons that week, the next week empty; later weeks download in 1 s: one more empty, then lessons again |
-| `FIRKA_CUSTOM_ACCENT=<RRGGBB>` | the custom accent colour, as if picked before (Eredeti stays chosen); `FIRKA_ACCENT=<RRGGBB>`: chosen too |
 | `FIRKA_DEMO=freeDays`, `finishedTest`, `reportCard`, `noClassAverages` | free days and a working Saturday; a finished test; half-year grades; no class averages |
 | `FIRKA_DEMO=offline`, `offlineFirst`, `slowFirst`, `slowWeeks`, `noMessages`, `manyMessages`, `partialMessages`, `reauth`, `loggedOut` | network and loading states, an expired login, signed out |
 | `FIRKA_HOME_NOW`, `FIRKA_TIMETABLE_ENTRY_NOW`, `FIRKA_TIMETABLE_RETURN_NOW` | the clock of Home and the timetable (ISO 8601) |

@@ -733,19 +733,19 @@ extension Global {
         func renewalAfterParking() async throws {
             let s = world("A", parked: ["B"]), a = try #require(s.signedInAs?.id)
             Stub.start { r in r.url?.path == "/connect/token" ? .init(body: grantJSON(access: "accA2", refresh: "refA2")) : Self.answers(r) }
-            guard case .kreta(let old)? = Login.active else { return }
+            guard case .kreta(let old)? = Login.active else { Issue.record("no active login"); return }
             #expect(try s.switchAccount(to: s.parked.at(0).id))
             _ = try await TokenRefresher.shared.fresh(old, force: true)
             let again = try await TokenRefresher.shared.fresh(old, force: true)  // a client that still holds the old one
             #expect(Stub.requests.filter { $0.url?.path == "/connect/token" }.map { $0.form["refresh_token"] } == ["refA"] && again.refreshToken == "refA2")
-            guard case .kreta(let t)? = Accounts.all()?.first?.login else { return }
+            guard case .kreta(let t)? = Accounts.all()?.first?.login else { Issue.record("no parked login"); return }
             #expect(t.refreshToken == "refA2" && t.loginID == a && who(Login.active) == "B")
         }
 
         @Test("a renewed token the Keychain refuses for a parked account is said, and the list stays")
         func parkedRenewalRefused() async throws {
             let s = world("A", parked: ["B"])
-            guard case .kreta(let old)? = Login.active else { return }
+            guard case .kreta(let old)? = Login.active else { Issue.record("no active login"); return }
             #expect(try s.switchAccount(to: s.parked.at(0).id))
             Stub.start { r in r.url?.path == "/connect/token" ? .init(body: grantJSON(access: "accA2", refresh: "refA2")) : Self.answers(r) }
             TestFault.failingWrites = [Accounts.key]
@@ -757,7 +757,7 @@ extension Global {
         @Test("Neptun: a renewal and the cookies of a late answer stay with the parked session")
         func neptunRenewalCrossingASwitch() async throws {
             let s = world("N", parked: ["A"]), n = try #require(s.signedInAs?.id), gate = Gate()
-            guard case .neptun(var old)? = Login.active else { return }
+            guard case .neptun(var old)? = Login.active else { Issue.record("no active login"); return }
             old.accessToken = neptunJWT("régi", expires: Date().addingTimeInterval(5))
             old.save()
             let fresh = neptunJWT("friss", expires: Date().addingTimeInterval(600))

@@ -287,6 +287,23 @@ extension Global {
             #expect(s.data.failed == [])
         }
 
+        @Test("one unreadable homework or test row stops that list: the cached one stays, marked", arguments: ["homework", "tests"])
+        func unreadableRow(list: String) async throws {
+            var old = cachedSnapshot()
+            let subject = Subject(id: "s", raw: "fizika")
+            old.homework = [Homework(id: "régi", subject: subject, given: Date(), due: Date())]
+            old.tests = [AnnouncedTest(id: "régi", date: Date(), announced: Date(), subject: subject)]
+            let path = list == "homework" ? "HaziFeladatok" : "BejelentettSzamonkeresek"
+            let dates = list == "homework" ? ["FeladasDatuma", "HataridoDatuma"] : ["BejelentesDatuma", "Datum"]
+            let good = #"{"Uid":"jó","Tantargy":\#(subjectJSON),"\#(dates[0])":"2026-11-09T07:00:00Z","\#(dates[1])":"2026-11-10T07:00:00Z"}"#
+            let s = store(cache: old)
+            let fake = FakeKreta()
+            Stub.start { r in FakeKreta.name(r) == path ? .init(body: "[\(good),{\"Uid\":\"rossz\"}]") : fake.reply(r) }
+            await s.refresh()
+            #expect(s.error == nil && s.data.failed == [list], "\(s.data.failed)")
+            #expect((list == "homework" ? s.data.homework.map(\.id) : s.data.tests.map(\.id)) == ["régi"])
+        }
+
         @Test("background refresh downloads, saves and records the run")
         func backgroundRun() async throws {
             var old = cachedSnapshot()
@@ -1316,7 +1333,7 @@ extension Global {
             #expect(s.data.studentName.isEmpty && Token.load()?.loginID != nil && Snapshot.load() == nil)
         }
 
-        @Test("a KRÉTA code exchange that finishes after Mégse logs nobody in")
+        @Test("a KRÉTA code exchange that finishes as Mégse is tapped logs nobody in")
         func cancelledCodeExchange() async throws {
             Token.delete(); NeptunSession.delete()
             let gate = Gate()
@@ -1324,8 +1341,11 @@ extension Global {
             let s = AppStore()
             let login = Task { try await s.login(code: "c", pkce: PKCE()) }
             try await Stub.waitForRequest { $0.url?.path == "/connect/token" }
-            login.cancel()  // Mégse
             gate.release()
+            // the main actor held while the answer arrives: the cancel finds the exchange done, the login not yet saved
+            func hold() { Thread.sleep(forTimeInterval: 0.5) }
+            hold()
+            login.cancel()
             _ = try? await login.value
             #expect(Token.load() == nil && !s.loggedIn)
         }

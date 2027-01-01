@@ -235,7 +235,7 @@ struct SoftFetchTests {
 
     @Test("an expired login and a cancel still stop the refresh")
     func stopsRefresh() async {
-        await #expect(throws: KretaError.self) { try await Snapshot.soft("x") { () -> [Int] in throw KretaError.reauth } }
+        await #expect(throws: KretaError.reauth) { try await Snapshot.soft("x") { () -> [Int] in throw KretaError.reauth } }
         await #expect(throws: CancellationError.self) { try await Snapshot.soft("x") { () -> [Int] in throw URLError(.cancelled) } }
     }
 }
